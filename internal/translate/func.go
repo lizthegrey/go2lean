@@ -1250,11 +1250,15 @@ func (f *funcCtx) assignStmt(s *ast.AssignStmt, ind int) {
 	vals := make([]string, len(s.Rhs))
 	for i, r := range s.Rhs {
 		tn := f.tmp("t")
-		v := f.value(r)
+		var lt types.Type
 		if l := s.Lhs[i]; !isBlank(l) && isNew(l) == nil {
-			if lt := t.lhsType(l); lt != nil {
-				v = f.valueAs(r, lt)
-			}
+			lt = t.lhsType(l)
+		}
+		var v string
+		if lt != nil {
+			v = f.valueAs(r, lt) // nil has no type without the variable
+		} else {
+			v = f.value(r)
 		}
 		f.line(ind, fmt.Sprintf("let %s := %s", tn, v))
 		vals[i] = tn
