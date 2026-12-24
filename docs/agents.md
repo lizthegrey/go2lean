@@ -120,6 +120,14 @@ contracts.lock @your-team
 
 Each trusted contract shows up in the axiom check. Say which ones there are when you report the work, because a person must accept each of them.
 
+### Assembly
+
+A function in assembly has no body in Go. Call it from a small `//lean:trusted` function, and write what the assembly needs and promises as the contract of that function. go2lean proves that the callers that it translates meet the `requires` lines, and takes the `ensures` lines as true. It does not read the assembly.
+
+The assembly can have a proof of its own, about its instructions. [Verified Garbage](https://github.com/pyca/verified-garbage) has Lean models of the instructions of x86-64, ARM64 and other architectures, and conventions for contracts, memory and the stack. For amd64 and arm64 it also [writes Go packages](https://github.com/pyca/verified-garbage/blob/main/go/README.md), with stubs for Go's calling convention. [The proofs of pierrec/lz4](https://github.com/pierrec/lz4/tree/v4/proofs) use its models for assembly that comes from another generator.
+
+No tool compares the two contracts, so change them together. A go2lean contract has no addresses, so it cannot say that two buffers must not overlap: say that in the doc comment.
+
 ## When the work is done
 
 The work is done when all of these are true:

@@ -159,6 +159,32 @@ func (t *translator) hasTrusted() (found bool) {
 	return found
 }
 
+// onlyTrustedUses tells if the package uses fn, a function with no body such
+// as one in assembly, and only in the bodies of //lean:trusted functions. They
+// are not translated, and a call of fn there counts as one that go2lean cannot
+// follow: it writes its arguments and reads inputs (paramUse, findStateUses).
+func (t *translator) onlyTrustedUses(fn types.Object) bool {
+	uses := 0
+	for _, o := range t.info.Uses {
+		if o == fn {
+			uses++
+		}
+	}
+	trusted := 0
+	t.eachFunc(func(fd *ast.FuncDecl, _ *types.Func) {
+		if fd.Body == nil || !docHas(fd.Doc, "//lean:trusted") {
+			return
+		}
+		ast.Inspect(fd.Body, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok && t.info.Uses[id] == fn {
+				trusted++
+			}
+			return true
+		})
+	})
+	return uses > 0 && uses == trusted
+}
+
 // checkTrustedWrites rejects a trusted function that can write memory in a
 // parameter that is not a slice, a map or a pointer: the function gives back
 // only the final value of one of those.
