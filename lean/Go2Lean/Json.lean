@@ -33,7 +33,7 @@ def marshal (s : GoString) : List UInt8 :=
 theorem marshal_length (s : GoString) : (marshal s).length ≤ 6 * s.size + 2 := by
   have he (p : Nat × Int32) : (escape s.data p).length ≤ 6 := by
     unfold escape
-    dsimp only
+    (try dsimp only)
     repeat' split
     all_goals first | decide | (have := (GoString.length_encodeRune p.2).2; omega) |
       simp [Strconv.hexDigits]

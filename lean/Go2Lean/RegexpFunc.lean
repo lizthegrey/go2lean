@@ -149,7 +149,7 @@ private theorem longestOrdered (src : Array UInt8) (entry : Nat) (code : Array L
       have hi : s ≤ i ∧ 1 < c.size := hj _ (.head _)
       have ht : ∀ j ∈ jobs, s ≤ j.2.1 ∧ 1 < j.2.2.size := fun j h => hj j (.tail _ h)
       rw [Longest.search.go]
-      dsimp only
+      (try dsimp only)
       split
       · apply ih <;> assumption
       split
@@ -160,7 +160,7 @@ private theorem longestOrdered (src : Array UInt8) (entry : Nat) (code : Array L
           | some p =>
             obtain ⟨j, prev⟩ := p
             unfold Longest.record
-            dsimp only
+            (try dsimp only)
             split
             · simp [EndsAfter, hi.1, hi.2]
             · exact hb

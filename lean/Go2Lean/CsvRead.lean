@@ -144,11 +144,10 @@ def csvRead (s : GoString) : GoM (Slice GoString × Option Err) :=
   have h := Csv.first_bounds s
   unfold csvRead
   split
-  · vcgen
-    simp_all [Io.eof, errorsSentinel, Err.isSentinel]
+  · vcgen <;> simp_all [Io.eof, errorsSentinel, Err.isSentinel]
   · split
     · vcgen
-      split <;> simp_all [Csv.parseError, errorsNew, Err.isSentinel, Slice.ofList]
+      all_goals (try split) <;> simp_all [Csv.parseError, errorsNew, Err.isSentinel, Slice.ofList]
     · vcgen
       simp_all
       omega

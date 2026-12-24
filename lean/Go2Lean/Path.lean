@@ -138,7 +138,7 @@ private theorem cleanParts_weight (rooted : Bool) (acc ps : List (List UInt8)) :
   | nil => simp [cleanParts, weight]
   | cons p ps ih =>
     rw [cleanParts.eq_def, weight_cons]
-    dsimp only
+    (try dsimp only)
     have skip := ih acc
     have keep := ih (p :: acc)
     rw [weight_cons] at keep
@@ -146,11 +146,11 @@ private theorem cleanParts_weight (rooted : Bool) (acc ps : List (List UInt8)) :
     · omega
     split
     · cases acc with
-      | nil => dsimp only; split <;> omega
+      | nil => (try dsimp only); split <;> omega
       | cons q qs =>
         have pop := ih qs
         rw [weight_cons] at keep ⊢
-        dsimp only; split <;> omega
+        (try dsimp only); split <;> omega
     · omega
 
 private theorem body_length (ps : List (List UInt8)) :
@@ -165,7 +165,7 @@ theorem cleanBytes_length (l : List UInt8) : (cleanBytes l).length ≤ max 1 l.l
   unfold cleanBytes
   split
   · simp_all
-  dsimp only
+  (try dsimp only)
   split
   · rename_i h
     obtain ⟨t, rfl⟩ := List.head?_eq_some_iff.mp h
@@ -415,7 +415,7 @@ theorem base_data (s : GoString) :
     unfold baseBytes
     split
     · decide
-    dsimp only
+    (try dsimp only)
     split
     · decide
     rw [List.length_reverse]

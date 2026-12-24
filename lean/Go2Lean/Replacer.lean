@@ -416,7 +416,7 @@ the conservative `replacerFits` bound is too large. -/
 theorem replacerReplace_ok_iff (x : Replacer) (s out : GoString) :
     replacerReplace (some x) s = .ok out ↔ out.data.toList = Strings.replacerBytes x s := by
   unfold replacerReplace
-  dsimp only
+  (try dsimp only)
   split
   · constructor
     · intro h

@@ -75,7 +75,7 @@ theorem allMatches_length_le (r : Regexp) (b : Array UInt8) (limit : Nat) :
         cases search r b pos with
         | none => simp
         | some c =>
-          dsimp only
+          (try dsimp only)
           repeat' split
           all_goals first
             | exact ih _ _ _

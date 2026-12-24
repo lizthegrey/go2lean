@@ -40,7 +40,7 @@ theorem writeField_length (s : GoString) : (writeField s).length ≤ 2 * s.size 
       split <;> simp only [List.length_cons, List.length_nil] <;> omega
   have h := hl s.data.toList
   unfold writeField
-  dsimp only
+  (try dsimp only)
   split <;> simp only [List.length_cons, List.length_append, List.length_nil,
     Array.length_toList, GoString.size] at * <;> omega
 

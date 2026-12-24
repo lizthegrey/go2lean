@@ -259,15 +259,17 @@ theorem readerRead_run (w : World) (r : Reader) (p : Slice UInt8) :
 @[spec] theorem readerRead_spec (r : Reader) (p : Slice UInt8) :
     ⦃ fun _ => True ⦄ readerRead r p
     ⦃ fun (n, _, p') _ => 0 ≤ n.toInt ∧ n.toInt ≤ p.data.size ∧ p'.data.size = p.data.size ⦄ := by
-  vcgen [readerRead, World.fresh]
-  rename_i w
-  simp only [readAt, readBuffer]
-  have hs := p.size_lt
-  have hn : (Int64.ofNat (min (readerCount w.tick r) p.data.size)).toInt =
-      (min (readerCount w.tick r) p.data.size : Nat) :=
-    toInt_ofNat_small _ (by omega)
-  rw [hn, Array.size_mapIdx]
-  exact ⟨by omega, by exact_mod_cast Nat.min_le_right _ _, rfl⟩
+  vcgen -simp [readerRead, World.fresh]
+  all_goals
+    rename_i w
+    simp only [readAt, readBuffer]
+    have hs := p.size_lt
+    have hn : (Int64.ofNat (min (readerCount w.tick r) p.data.size)).toInt =
+        (min (readerCount w.tick r) p.data.size : Nat) :=
+      toInt_ofNat_small _ (by omega)
+    first
+      | exact Array.size_mapIdx ..
+      | (rw [hn]; first | omega | exact_mod_cast Nat.min_le_right _ _)
 
 /-- Final error of a terminating ReadFull. The input is the error at which
 the reader stopped. A full buffer takes precedence over any error. -/
@@ -312,15 +314,17 @@ theorem readerReadFull_run (w : World) (r : Reader) (p : Slice UInt8) :
     ⦃ fun (n, err, p') _ => 0 ≤ n.toInt ∧ n.toInt ≤ p.data.size ∧ p'.data.size = p.data.size ∧
         (err = none ↔ n.toInt = p.data.size) ∧
         (Err.isSentinel err "io.EOF" = true → n.toInt = 0) ⦄ := by
+  have hn (k : Nat) : min (readerCount k r) p.data.size ≤ p.data.size := Nat.min_le_right _ _
+  have hi (k : Nat) := toInt_ofNat_small _ (Nat.lt_of_le_of_lt (hn k) p.size_lt)
+  have he (k : Nat) := readFullError_spec (min (readerCount k r) p.data.size) p.data.size (readerStop k r)
   vcgen [readerReadFull, World.fresh]
-  · simp_all
-  · rename_i w _
-    let n := min (readerCount w.tick r) p.data.size
-    have hn : n ≤ p.data.size := Nat.min_le_right _ _
-    rw [toInt_ofNat_small n (Nat.lt_of_le_of_lt hn p.size_lt)]
-    have he := readFullError_spec n p.data.size (readerStop w.tick r)
-    exact ⟨by omega, by exact_mod_cast hn, Array.size_mapIdx ..,
-      by exact_mod_cast he.1, fun h => by exact_mod_cast he.2 h⟩
+  case vc1 | vc2 | vc3 | vc4 => simp_all
+  case vc7 => exact Array.size_mapIdx ..
+  all_goals simp +zetaDelta only [hi]
+  case vc5 => omega
+  case vc6 => exact_mod_cast hn _
+  case vc8 => exact_mod_cast (he _).1
+  case vc9 h => exact_mod_cast (he _).2 h
 
 /-- Go `io.ReadAll(r)`.
 [Go 1.24.11, io/io.go:709–726](https://github.com/golang/go/blob/go1.24.11/src/io/io.go#L709-L726) -/

@@ -515,7 +515,7 @@ theorem expand_length (r : Regexp) (src : Array UInt8) (c : Caps) (fuel : Nat) (
     split
     · omega
     · rename_i i _
-      dsimp only
+      (try dsimp only)
       split
       · have := recBound ((t.drop (i+1)).drop 1) (by simp)
         simp only [List.length_append, List.length_take, List.length_cons, List.length_nil]

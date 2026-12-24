@@ -78,7 +78,7 @@ private theorem renderIPv6_length (ip : List UInt8) : (renderIPv6 ip).length ≤
     repeat' split
     all_goals simp)
   unfold renderIPv6
-  dsimp only
+  (try dsimp only)
   generalize hw : (List.range 8).map _ = words
   have hl : words.length = 8 := by simp [← hw]
   generalize List.foldl _ _ _ = best
@@ -183,7 +183,7 @@ def netIPString (ip : Slice UInt8) : GoM GoString :=
   have bound (h : ip.size = 4 ∨ ip.size = 16) :=
     NetIP.text_length_le ip.data.toList (by simpa [Slice.size] using h)
   unfold netIPString
-  dsimp only
+  (try dsimp only)
   split
   · vcgen <;> simp [GoString.ofList]
     exact bound (by assumption)
@@ -210,7 +210,7 @@ def netIPMaskString (m : Slice UInt8) : GoM GoString :=
     ⦃ fun r => r.data.toList = NetIP.maskText m.data.toList ∧
       (m.size ≠ 0 → r.size = 2 * m.size) ⦄ := by
   unfold netIPMaskString
-  dsimp only
+  (try dsimp only)
   split
   · vcgen <;> simp_all [GoString.ofList, NetIP.maskText]
   · vcgen

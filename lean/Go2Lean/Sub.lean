@@ -132,7 +132,7 @@ def splice [Inhabited α] (a : Slice α) (lo hi : GoInt) (b : Slice α) : GoM (S
   vcgen [splice]
   case vc1 => simp
   case vc2 h k =>
-    dsimp only
+    (try dsimp only)
     rw [getElem!_mapIdx']
     split
     · rfl
