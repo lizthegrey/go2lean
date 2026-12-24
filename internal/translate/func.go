@@ -1294,11 +1294,10 @@ func (f *funcCtx) path(l ast.Expr, ind int) (*ast.Ident, []step, bool) {
 			f.line(ind, fmt.Sprintf("let %s := %s", tn, strip(i)))
 			i = tn
 		}
-		kind := byte('i')
 		if isMap(t.info.Types[x.X].Type) {
-			kind = 'm'
+			return root, append(steps, step{kind: 'm', index: atom(i)}), ok
 		}
-		return root, append(steps, step{kind: kind, index: atom(i)}), ok
+		return root, append(steps, step{kind: 'i', index: f.toIndex(x.Index, atom(i))}), ok
 	case *ast.StarExpr:
 		root, steps, ok := f.path(x.X, ind)
 		return root, append(steps, step{kind: 'd'}), ok
@@ -1511,7 +1510,7 @@ func (f *funcCtx) swapIdiom(s *ast.AssignStmt, ind int) bool {
 		return false
 	}
 	a := f.ident(a1)
-	f.line(ind, fmt.Sprintf("%s ← %s.swap %s %s", a, a, atom(f.value(i1)), atom(f.value(i2))))
+	f.line(ind, fmt.Sprintf("%s ← %s.swap %s %s", a, a, f.index(i1), f.index(i2)))
 	return true
 }
 
