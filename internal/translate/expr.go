@@ -245,11 +245,17 @@ func (f *funcCtx) expr(e ast.Expr) val {
 			// m[k] is the value of k, or the zero value: it does not panic.
 			return val{s: t.mapFind(atom(f.value(e.X)), atom(f.value(e.Index)), xt.(*types.Map), e)}
 		default:
+			if t.arrayPointer(e.X) {
+				break // p[i] is (*p)[i]
+			}
 			if !isString(xt) {
 				return val{s: t.unsupported(e, "index of "+types.TypeString(xt, t.qualifier))}
 			}
 		}
 		a := atom(f.value(e.X))
+		if t.arrayPointer(e.X) {
+			a = f.deref(a)
+		}
 		i := atom(f.index(e.Index))
 		if f.pure {
 			// For an invariant: the loop ends only after the index was in range.

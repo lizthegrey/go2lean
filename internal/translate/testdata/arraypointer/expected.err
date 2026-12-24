@@ -1,0 +1,6 @@
+input.go:8:16: //lean:ensures: unsupported index expression
+input.go:8:16: //lean:ensures: == needs two values of the same kind
+input.go:8:16: //lean:ensures needs a condition
+input.go:14:16: //lean:ensures: unsupported index expression
+input.go:14:16: //lean:ensures: == needs two values of the same kind
+input.go:14:16: //lean:ensures needs a condition

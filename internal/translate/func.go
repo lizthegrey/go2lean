@@ -1258,6 +1258,17 @@ type step struct {
 	index string
 }
 
+// arrayPointer tells if e is a pointer to an array, which Go dereferences in an
+// index expression: p[i] is (*p)[i].
+func (t *translator) arrayPointer(e ast.Expr) bool {
+	p, ok := t.typeOf(e).Underlying().(*types.Pointer)
+	if !ok {
+		return false
+	}
+	_, ok = p.Elem().Underlying().(*types.Array)
+	return ok
+}
+
 // path splits an assignment target into its root variable and the steps
 // to the part that changes. An index with an effect is evaluated first, as
 // in Go.
@@ -1286,6 +1297,9 @@ func (f *funcCtx) path(l ast.Expr, ind int) (*ast.Ident, []step, bool) {
 			return root, append(steps, step{kind: 'i', index: tn}), ok
 		}
 		root, steps, ok := f.path(x.X, ind)
+		if t.arrayPointer(x.X) {
+			steps = append(steps, step{kind: 'd'}) // p[i] = v is (*p)[i] = v
+		}
 		i := f.value(x.Index)
 		if tn, ok := f.pre[x.Index]; ok {
 			i = tn
@@ -1497,6 +1511,9 @@ func (f *funcCtx) swapIdiom(s *ast.AssignStmt, ind int) bool {
 		}
 		if isMap(f.t.info.Types[ix.X].Type) {
 			return nil, nil, false // a map has no swap: the general case
+		}
+		if f.t.arrayPointer(ix.X) {
+			return nil, nil, false // the pointer has to be read first: the general case
 		}
 		id, ok := ast.Unparen(ix.X).(*ast.Ident)
 		return id, ix.Index, ok
