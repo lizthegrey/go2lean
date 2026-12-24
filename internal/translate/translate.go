@@ -440,6 +440,9 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 			undo()
 		}
 	}
+	for _, f := range files {
+		derefArrayIndexes(f, info)
+	}
 	if opts.depFuncs == nil {
 		opts.depFuncs = map[string]map[string][]int{}
 	}
