@@ -15,6 +15,7 @@ A contract is a set of `//lean:` comments. The Go file stays valid Go.
 | `//lean:system` | the doc comment of a function | The function starts a concurrent program. go2lean proves that no schedule deadlocks, panics or has a data race (`S.safe`). See [subset.md](subset.md#concurrency). |
 | `//lean:always <cond>` | with `//lean:system` | An invariant: go2lean proves that the condition is true in each state that the program can reach (`S.always_1` for the first one). The condition is over the variables of the top level of the function body (integers, booleans, strings, and the elements and `len` of slices, arrays and maps), with `forall i < n :: cond` for each `i` from 0 to `n - 1`, with `len(ch)` and `cap(ch)` of its channels, the fields of its structs (`c.n`), `*p` and `n.Load()` of an atomic value. See [subset.md](subset.md#concurrency). |
 | `//lean:terminates` | with `//lean:system` | go2lean also proves that every execution ends (`S.terminates`), and that a goroutine that waits at a `Lock` gets it (`S.locksGranted`, a `leads_to` property). |
+| `//lean:import M` | before the `package` clause | The Lean body of a `//lean:def` function can name the definitions of `M`, a Lean module of your project. See [subset.md](subset.md#lean-modules-for-contracts-leanimport). |
 
 A `//lean:` comment in another place is an error.
 
