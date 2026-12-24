@@ -252,6 +252,7 @@ func (f *funcCtx) specExpr(d directive, scopePos token.Pos, resObjs map[types.Ob
 		}
 		return t.errorf(d.pos, "//lean:%s: %s", d.kind, msg)
 	}
+	derefArrayIndexes(e, info)
 	if !t.checkStdUses(info.Uses, d.pos) {
 		return "sorry"
 	}
