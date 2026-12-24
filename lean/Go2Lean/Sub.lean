@@ -171,6 +171,17 @@ theorem splice_extract [Inhabited α] (a : Slice α) (lo hi : GoInt)
     simp only [size, Array.size_extract, true_and] at *
     omega
 
+/-- Go `clear(s)`: the new `s`, with as many elements, each of them `zero`, the
+zero value of Go. The translator permits it where no other slice shares the
+memory of `s`. -/
+def zeroed (s : Slice α) (zero : α) : GoM (Slice α) :=
+  pure ⟨Array.replicate s.size zero, by simp [s.size_lt]⟩
+
+@[spec] theorem zeroed_spec [Inhabited α] (s : Slice α) (zero : α) :
+    ⦃ True ⦄ s.zeroed zero
+    ⦃ fun r => r.size = s.size ∧ ∀ k : Nat, k < s.size → r.at! k = zero ⦄ := by
+  vcgen [zeroed] <;> simp_all
+
 /-- Go `copy(dst, src)`: the number of elements copied, `min (len dst) (len src)`,
 and the new `dst`: its first elements are the first elements of `src`. `src` is a
 value, so an overlap of the two slices (`copy(a[1:], a)`) gives what Go's

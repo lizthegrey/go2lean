@@ -143,14 +143,15 @@ func (f *funcCtx) borrowOf(call *ast.CallExpr, a ast.Expr) (borrow, string, bool
 	}
 }
 
-// ownedPointerArrayCopy recognizes copy(p[:], src) and a full slice of an
-// array field of *p. The copy has the length of the array it updates, so
-// the whole result can go back to the place. Its source cannot rebind the
+// ownedPointerArrayCopy recognizes copy(p[:], src), clear(p[:]) and a full
+// slice of an array field of *p. The new value has the length of the array, so
+// all of it can go back to the place. The source of a copy cannot rebind the
 // pointer between the read and the write-back.
 func (f *funcCtx) ownedPointerArrayCopy(call *ast.CallExpr, se *ast.SliceExpr) (borrow, bool) {
 	t := f.t
-	if !isBuiltinCall(t.info, call, "copy") || len(call.Args) != 2 || ast.Unparen(call.Args[0]) != se ||
-		se.Low != nil || se.High != nil || se.Slice3 || hasCall(t.info, call.Args[1]) || f.litOf(se) != nil {
+	isCopy := isBuiltinCall(t.info, call, "copy") && len(call.Args) == 2
+	if !isCopy && !isBuiltinCall(t.info, call, "clear") || ast.Unparen(call.Args[0]) != se ||
+		se.Low != nil || se.High != nil || se.Slice3 || isCopy && hasCall(t.info, call.Args[1]) || f.litOf(se) != nil {
 		return borrow{}, false
 	}
 	switch f.parentOf(call).(type) {
@@ -304,7 +305,7 @@ func (f *funcCtx) ownedArrayBorrow(se *ast.SliceExpr) bool {
 		return false
 	}
 	call := f.callOfArg(se)
-	return isBuiltinCall(f.t.info, call, "copy") || !f.t.callKeeps(call, se)
+	return isBuiltinCall(f.t.info, call, "copy") || isBuiltinCall(f.t.info, call, "clear") || !f.t.callKeeps(call, se)
 }
 
 // isRefType: a slice, a pointer or a map, whose memory a call can write for
