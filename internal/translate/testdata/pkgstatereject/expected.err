@@ -36,8 +36,10 @@ input.go:67:7: unsupported: a slice or a map of a package-level variable that a 
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
 input.go:71:2: unsupported: clear of a package-level variable that a function changes
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
-input.go:71:2: unsupported: this call of a function value (go2lean translates a call of a variable, of a function literal and of the result of a call)
+input.go:71:2: unsupported: clear of a value that is not a slice
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:71:8: unsupported: a call that writes a package-level variable that a function changes through an argument
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
 input.go:71:8: unsupported: a slice or a map of a package-level variable that a function changes, used other than by an index, len, delete, a range, a comparison with nil or an append to itself (a copy would share its memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
 input.go:75:7: unsupported: a slice or a map of a package-level variable that a function changes, used other than by an index, len, delete, a range, a comparison with nil or an append to itself (a copy would share its memory)

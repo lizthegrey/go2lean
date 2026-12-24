@@ -859,6 +859,9 @@ func (f *funcCtx) callTerm(c *ast.CallExpr) string {
 	if isBuiltinCall(t.info, c, "copy") && len(c.Args) == 2 {
 		return f.copyTerm(c)
 	}
+	if isBuiltinCall(t.info, c, "clear") {
+		return f.clearTerm(c)
+	}
 	fn := t.calledFunc(c)
 	if fn == nil {
 		if it, m := t.ifaceCall(c); it != nil {
@@ -1550,4 +1553,19 @@ func (f *funcCtx) copyTerm(c *ast.CallExpr) string {
 		src = "(GoString.toSlice " + atom(src) + ")"
 	}
 	return "Go2Lean.Slice.copyInto " + atom(f.value(c.Args[0])) + " " + atom(src)
+}
+
+// clearTerm translates clear(s) of a slice: Slice.zeroed gives the new s, which
+// callWithWriteBack takes back, as for copy.
+func (f *funcCtx) clearTerm(c *ast.CallExpr) string {
+	t := f.t
+	ty := t.typeOf(c.Args[0])
+	if n, ok := types.Unalias(ty).(*types.Named); ok && n.Obj().Pkg() != nil && isStdPath(n.Obj().Pkg().Path()) {
+		return t.unsupported(c, "clear of a value of the type "+types.TypeString(ty, t.qualifier)+" of the standard library (its model is read-only)")
+	}
+	st, ok := ty.Underlying().(*types.Slice)
+	if !ok {
+		return t.unsupported(c, "clear of a value that is not a slice")
+	}
+	return "Go2Lean.Slice.zeroed " + atom(f.value(c.Args[0])) + " " + atom(t.zero(st.Elem(), c))
 }
