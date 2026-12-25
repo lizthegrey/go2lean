@@ -54,6 +54,7 @@ func TestLeanImport(t *testing.T) {
 	}{
 		{"good", 0, "checked 1 contracts, 0 without a proof"},
 		{"measure", 0, "checked 2 contracts, 0 without a proof"},
+		{"recur", 0, "checked 1 contracts, 0 without a proof"},
 		{"broken", 1, "go_verify could not prove this condition"},
 		{"cheat", 1, "cheat.F.correct uses [Cheat.trusted]"},
 		{"inst", 1, "inst.F is not the same without the modules of //lean:import"},
