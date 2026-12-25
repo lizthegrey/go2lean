@@ -87,7 +87,7 @@ Strengthen the contract from the intent, as in step 4. Don't copy the code into 
 
 ## The contract lock
 
-`check` fails when the code breaks its contract, and also when a contract differs from `contracts.lock`. The lock is next to `go.mod`, and a person makes it with `go tool go2lean lock ./...` and commits it. It holds, for each function with a contract, its signature and the text of each `//lean:requires`, `ensures`, `always`, `may_panic`, `on_panic`, `trusted` and `weak` line, and the hash of the body of each `//lean:trusted` function. `//lean:invariant` and `//lean:decreases` are not locked.
+`check` fails when the code breaks its contract, and also when a contract differs from `contracts.lock`. The lock is next to `go.mod`, and a person makes it with `go tool go2lean lock ./...` and commits it. It holds, for each function with a contract, its signature and the text of each `//lean:requires`, `ensures`, `always`, `may_panic`, `on_panic`, `trusted`, `slice` and `weak` line, and the hash of the body of each `//lean:trusted` function. `//lean:invariant` and `//lean:decreases` are not locked.
 
 `check` lists each difference with its Go position:
 
@@ -134,6 +134,17 @@ func block(src, dst []byte, table *[1024]uint16) (n int)
 ```
 
 The model takes the assembly to write each argument, so the contract must also say what stays the same (`src`). Without `//go:noescape`, go2lean takes it to keep each argument too, and rejects it if a parameter or a package-level variable, such as a `sync.Pool`, can hold the argument. With it, a slice of numbers and a pointer to numbers are not kept. The line is a promise that Go trusts too: false, it breaks the program.
+
+Assembly often gets a pointer to the first element of a slice, and not the slice. Name such parameters in a `//lean:slice` line. They are slices in the contract, and the caller still gives `&src[0]`:
+
+```go
+//lean:trusted
+//lean:slice src
+//lean:requires 0 < len(src) && n == len(src)
+//lean:ensures len(src) == len(old(src))
+//go:noescape
+func sum(src *byte, n int) (s int)
+```
 
 The assembly can have a proof of its own, about its instructions. [Verified Garbage](https://github.com/pyca/verified-garbage) has Lean models of the instructions of x86-64, ARM64 and other architectures, and conventions for contracts, memory and the stack. For amd64 and arm64 it also [writes Go packages](https://github.com/pyca/verified-garbage/blob/main/go/README.md), with stubs for Go's calling convention. [The proofs of pierrec/lz4](https://github.com/pierrec/lz4/tree/v4/proofs) use its models for assembly that comes from another generator.
 

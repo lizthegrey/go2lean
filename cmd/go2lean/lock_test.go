@@ -120,6 +120,7 @@ func TestLockChanges(t *testing.T) {
 		{"on_panic", "//lean:ensures  result >= 0\nfunc F", "//lean:on_panic n > 9\n//lean:ensures  result >= 0\nfunc F", "the line //lean:on_panic n > 9 is new", "", false},
 		{"trusted body", "func T(n int) int { return n }", "func T(n int) int { return 0 }", "the body of a //lean:trusted function changed", "", false},
 		{"trusted body formatting", "func T(n int) int { return n }", "func T(n int) int {\n\t// a comment\n\treturn n\n}", "", "", false},
+		{"slice", "//lean:trusted\n", "//lean:trusted\n//lean:slice n\n", "the line //lean:slice n is new", "", false},
 		{"signature", "func F(n int) int {", "func F(n int64) int {", "the signature changed", "", false},
 		{"new contract", "// G has no contract.\nfunc G() {}", "// G has one.\n//\n//lean:ensures true\nfunc G() {}", "", "G has a contract", false},
 		{"new function", "func G() {}", "//lean:ensures true\nfunc H() {}", "", "H has a contract", false},

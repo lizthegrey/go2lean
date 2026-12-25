@@ -48,7 +48,7 @@ lock 1
 // proof is still checked.
 var lockedKinds = map[string]bool{
 	"requires": true, "ensures": true, "always": true,
-	"may_panic": true, "on_panic": true, "trusted": true, "weak": true,
+	"may_panic": true, "on_panic": true, "trusted": true, "slice": true, "weak": true,
 }
 
 type lockEntry struct {
@@ -286,7 +286,7 @@ func lockProblems(lock, code []*lockEntry, scanned func(pkg string) bool) (fails
 			why = append(why, "the body of a //lean:trusted function changed: its proofs rest on it")
 		}
 		// The lines that are compared by strength: requires and ensures.
-		// Any other line (always, trusted, may_panic, weak) must be the
+		// Any other line (always, trusted, slice, may_panic, weak) must be the
 		// same, apart from the removal of may_panic, of weak and of all
 		// on_panic lines, which makes the contract stronger.
 		var oldC, curC, oldO, curO []string

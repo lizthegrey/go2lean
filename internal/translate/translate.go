@@ -484,15 +484,19 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 		dropEndBreaks(f)
 	}
 	// A trusted function with no body calls the assembly (asm.go).
-	if opts.source {
-	} else if undo := lowerAsm(files); undo != nil {
-		loweredInfo := newInfo()
-		loweredConf := conf
-		loweredConf.DisableUnusedImportCheck = true
-		if loweredPkg, err := checkTypes(&loweredConf, pkgPath, fset, files, loweredInfo, opts.Dir); err == nil {
-			pkg, info = loweredPkg, loweredInfo
-		} else {
-			undo()
+	var asmErrs []*asmError
+	if !opts.source {
+		undo, errs := lowerAsm(info, files)
+		asmErrs = errs
+		if undo != nil {
+			loweredInfo := newInfo()
+			loweredConf := conf
+			loweredConf.DisableUnusedImportCheck = true
+			if loweredPkg, err := checkTypes(&loweredConf, pkgPath, fset, files, loweredInfo, opts.Dir); err == nil {
+				pkg, info = loweredPkg, loweredInfo
+			} else {
+				undo()
+			}
 		}
 	}
 	// Labels and goto become loops (jumps.go), before any analysis: a second
@@ -565,6 +569,9 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 	}
 	if opts.source {
 		return t, nil
+	}
+	for _, e := range asmErrs {
+		t.errorf(e.pos, "%s", e.msg)
 	}
 	// The types marked //lean:heap (issue #90): a pointer to one is an
 	// address, which no rule of the value model follows.

@@ -1,0 +1,38 @@
+input.go:5:1: //lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable
+input.go:6:1: //lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable
+input.go:7:1: //lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable
+input.go:9:1: unsupported: functions without a body, other than in the body of a //lean:trusted function
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:13:1: //lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable
+input.go:14:1: //lean:slice n: the parameter must have a type *T
+input.go:14:1: //lean:slice needs the names of parameters, such as //lean:slice dst, src: name has no parameter "src"
+input.go:14:1: //lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable
+input.go:16:1: unsupported: functions without a body, other than in the body of a //lean:trusted function
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:20:1: //lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable
+input.go:21:1: //lean:slice needs the names of parameters, such as //lean:slice dst, src: empty has no parameter ""
+input.go:21:1: //lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable
+input.go:23:1: unsupported: functions without a body, other than in the body of a //lean:trusted function
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:29:1: //lean:slice is permitted only on a function with no body that has //lean:trusted, and not on a method
+input.go:33:1: //lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable
+input.go:35:1: //lean:slice is permitted only on a function with no body that has //lean:trusted, and not on a method
+input.go:35:1: unsupported: functions without a body, other than in the body of a //lean:trusted function
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:42:4: unsupported: an argument for a parameter with //lean:slice that is not &x[0], where x is a variable or a field that is a slice
+input.go:43:4: unsupported: an argument for a parameter with //lean:slice that is not &x[0], where x is a variable or a field that is a slice
+input.go:44:4: unsupported: an argument for a parameter with //lean:slice that is not &x[0], where x is a variable or a field that is a slice
+input.go:45:4: unsupported: an argument for a parameter with //lean:slice that is not &x[0], where x is a variable or a field that is a slice
+input.go:45:4: unsupported: the address of a variable (two names for one value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:46:7: unsupported: a use of f, which has //lean:slice, that is not a statement of its own with no other call, such as n = f(&x[0])
+input.go:47:14: unsupported: a use of f, which has //lean:slice, that is not a statement of its own with no other call, such as n = f(&x[0])
+input.go:51:11: unsupported: a use of f, which has //lean:slice, that is not a statement of its own with no other call, such as n = f(&x[0])
+input.go:52:7: unsupported: a use of f, which has //lean:slice, that is not a statement of its own with no other call, such as n = f(&x[0])
+input.go:53:22: unsupported: the address of a variable (two names for one value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:59:1: //lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable
+input.go:61:1: unsupported: functions without a body, other than in the body of a //lean:trusted function
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:65:6: unsupported: a pointer to an element, given to a function with no body: the function can use the elements after it, and the model has only the one. Name the parameter in a //lean:slice line of one, or give a pointer to the array
+input.go:66:6: unsupported: a pointer to an element, given to a function with no body: the function can use the elements after it, and the model has only the one. Name the parameter in a //lean:slice line of one, or give a pointer to the array
