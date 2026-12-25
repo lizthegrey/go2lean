@@ -220,7 +220,7 @@ abbrev Drop.spec : Prop :=
 def Reset : (HeapM Mem) Unit := do
   modify fun mem => { mem with cache := (GoMap.ofList [] : (GoMap GoString Int64)) }
   modify fun mem_1 => { mem_1 with names := (default : (Slice GoString)) }
-  modify fun mem_2 => { mem_2 with grid := (Slice.ofList [0, 0, 0, 0] : (Slice Int64)) }
+  modify fun mem_2 => { mem_2 with grid := (Slice.ofList (List.replicate 4 0) : (Slice Int64)) }
   modify fun mem_3 => { mem_3 with st := ({ seen := (GoMap.make : (GoMap GoString Bool)) } : stats) }
   pure ()
 

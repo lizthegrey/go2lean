@@ -37,7 +37,13 @@ instance : Inhabited (Slice α) := ⟨⟨#[], by simp⟩⟩
 @[simp, go_simp] theorem default_data_size : (default : Slice α).data.size = 0 := rfl
 
 /-- Make a slice from a list. For tests and examples. -/
-def ofList (l : List α) (h : l.length < 2 ^ 63 := by first | decide +kernel | decide | simp) : Slice α :=
+def ofList (l : List α) (h : l.length < 2 ^ 63 := by
+    first
+      -- With no evaluation of the list: it can have thousands of elements.
+      | (rw [List.length_replicate]; decide)
+      | decide +kernel
+      | decide
+      | simp) : Slice α :=
   ⟨l.toArray, by simpa using h⟩
 
 /-- A literal of `n` equal elements, as `[n]T{}` and `make([]T, n)` of constants
@@ -46,6 +52,14 @@ translate it, has `n` elements. -/
     (h : (List.replicate n a).length < 2 ^ 63) :
     (ofList (List.replicate n a) h).data.size = n := by
   simp [ofList]
+
+/-- Each element of a literal of `n` equal elements. -/
+@[go_simp] theorem ofList_replicate_getElem! [Inhabited α] (n : Nat) (a : α)
+    (h : (List.replicate n a).length < 2 ^ 63) (i : Nat) :
+    (ofList (List.replicate n a) h).data[i]! = if i < n then a else default := by
+  simp only [ofList, List.toArray_replicate, Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?,
+    Array.getElem?_replicate]
+  split <;> rfl
 
 /-- An empty literal `[]T{}` has no elements. -/
 @[simp, go_simp] theorem ofList_nil_data_size (h : ([] : List α).length < 2 ^ 63) :

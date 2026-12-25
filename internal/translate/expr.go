@@ -1201,6 +1201,11 @@ func (f *funcCtx) compositeLitOf(e *ast.CompositeLit, ty types.Type) string {
 		var elems []string
 		var elemType types.Type
 		if a, ok := u.(*types.Array); ok {
+			if len(e.Elts) == 0 {
+				// [N]T{} is the zero value, with no list of N elements: Lean
+				// cannot read a list of some thousands of them.
+				return fmt.Sprintf("(%s : %s)", t.zero(ty, e), t.leanType(ty, e))
+			}
 			elemType = a.Elem()
 		} else {
 			elemType = u.(*types.Slice).Elem()

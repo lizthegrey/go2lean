@@ -39,3 +39,17 @@ func Zeros(n int, m map[int][2]byte, r map[string]Rec) int {
 	var z Rec
 	return len(a[0]) + len(b[0]) + len(c[0].A) + len(m[2]) + len(x) + len(r["k"].A) + len(z.A)
 }
+
+type Table struct {
+	InUse [2048]uint32
+	Small [4]int
+}
+
+// Reset assigns the zero array: the model does not list its elements.
+//
+//lean:requires t != nil
+//lean:ensures len(t.InUse) == 2048 && len(t.Small) == 4
+func (t *Table) Reset() {
+	t.InUse = [2048]uint32{}
+	t.Small = [4]int{3: 1}
+}
