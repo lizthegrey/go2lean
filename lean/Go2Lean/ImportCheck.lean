@@ -104,21 +104,21 @@ def compare (ref : Environment) (defs : Array Name) : MetaM Unit := do
 
 end Go2Lean.ImportCheck
 
-/-- `go_check_imports [M, …] F (x : T) : R; …` is the last command of a
+/-- `go_check_imports [M, …] | F (x : T) : R | …` is the last command of a
 generated file with `//lean:import M`. It elaborates the file again with no
 import of `M` and with an unknown value in place of each `//lean:def`
 definition `F`, and fails if a declaration of the file is not the same. -/
-syntax (name := goCheckImports) "go_check_imports" "[" ident,* "]" (ppLine declId ppIndent(declSig))* : command
+syntax (name := goCheckImports) "go_check_imports" "[" ident,* "]" (ppLine "| " declId ppIndent(declSig))* : command
 
 @[command_elab goCheckImports] def elabGoCheckImports : CommandElab := fun stx => do
   let some start := stx.getPos? | throwUnsupportedSyntax
   let src := (← getFileMap).source
-  let text (s : Syntax) : CommandElabM String := do
-    let some r := s.getRange? | throwUnsupportedSyntax
-    return String.Pos.Raw.extract src r.start r.stop
-  let modules ← stx[2].getSepArgs.mapM text
+  let textOf (first last : Syntax) : CommandElabM String := do
+    let (some a, some b) := (first.getPos?, last.getTailPos?) | throwUnsupportedSyntax
+    return String.Pos.Raw.extract src a b
+  let modules ← stx[2].getSepArgs.mapM fun m => textOf m m
   let ns ← getCurrNamespace
-  let defs := stx[4].getArgs.map fun d => ns ++ d[0][0].getId
-  let axioms ← stx[4].getArgs.mapM fun d => return "axiom " ++ (← text d)
+  let defs := stx[4].getArgs.map fun d => ns ++ d[1][0].getId
+  let axioms ← stx[4].getArgs.mapM fun d => return "axiom " ++ (← textOf d[1] d[2])
   let ref ← Go2Lean.ImportCheck.elabText (← Go2Lean.ImportCheck.referenceText modules defs axioms start) (← getOptions)
   liftTermElabM (Go2Lean.ImportCheck.compare ref defs)

@@ -8,9 +8,14 @@ package good
 //lean:def Bridge.within n.toInt s.data
 func within(s []byte, n int) bool { return 0 <= n && n <= len(s) }
 
+// half says that n is half of the length of s.
+//
+//lean:def Bridge.half n.toInt s.data
+func half(s []byte, n int) bool { return n == len(s)/2 }
+
 // F gives a position in s.
 //
-//lean:ensures within(s, result)
+//lean:ensures within(s, result) && half(s, result)
 func F(s []byte) int {
 	return len(s) / 2
 }

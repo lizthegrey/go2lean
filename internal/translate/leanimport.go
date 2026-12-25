@@ -98,7 +98,7 @@ func (t *translator) checkImportsText(modules []string) string {
 		if result == "" {
 			result = t.leanType(d.obj.Type().(*types.Signature).Results().At(0).Type(), d.fd)
 		}
-		fmt.Fprintf(&b, "  %s : %s\n", head, result)
+		fmt.Fprintf(&b, "  | %s : %s\n", head, result)
 	}
 	return b.String()
 }
