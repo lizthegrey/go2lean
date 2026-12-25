@@ -29,6 +29,7 @@ example (b : Slice UInt8) : ⦃ True ⦄ regexpFindAll none b 0 ⦃ fun xs => xs
   all_goals simp_all
 
 -- The result of a submatch form depends on the version of Go here, so no proof has it.
+set_option linter.unusedVariables false in
 example (b : Slice UInt8) (s : GoString) : True := by
   fail_if_success
     have : ⦃ True ⦄ regexpFindAllSubmatch none b 0 ⦃ fun _ => True ⦄ := by
