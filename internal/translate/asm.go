@@ -1,9 +1,12 @@
 package translate
 
 import (
+	"fmt"
 	"go/ast"
+	"go/token"
 	"go/types"
 	"slices"
+	"strings"
 )
 
 // Functions with no body, as those in assembly.
@@ -65,7 +68,10 @@ func noPointer(ty types.Type) bool {
 // the program does not need one: Go does not inline each such function. The
 // caller type-checks the result, and calls undo if that fails. undo is nil if
 // there is no such function.
-func lowerAsm(files []*ast.File) (undo func()) {
+//
+// With //lean:slice dst, the parameter dst *byte is a []byte in the model, and
+// the body calls the assembly with &dst[0]. lowerElems changes the calls.
+func lowerAsm(info *types.Info, files []*ast.File) (undo func(), errs []*asmError) {
 	names := map[string]bool{}
 	for _, file := range files {
 		ast.Inspect(file, func(n ast.Node) bool {
@@ -77,6 +83,8 @@ func lowerAsm(files []*ast.File) (undo func()) {
 	}
 	var fds []*ast.FuncDecl
 	decls := map[*ast.File][]ast.Decl{}
+	elems, elemErrs := lowerElems(info, files)
+	errs = elemErrs
 	for _, file := range files {
 		old := file.Decls
 		for _, d := range old {
@@ -92,6 +100,12 @@ func lowerAsm(files []*ast.File) (undo func()) {
 				named = named && len(field.Names) > 0
 				for _, id := range field.Names {
 					named = named && id.Name != "_"
+					if star := elems.star[field]; star != nil {
+						first := &ast.IndexExpr{X: ident(id.Name), Lbrack: at, Index: &ast.BasicLit{ValuePos: at, Kind: token.INT, Value: "0"}, Rbrack: at}
+						call.Args = append(call.Args, &ast.UnaryExpr{OpPos: at, Op: token.AND, X: first})
+						params.List = append(params.List, &ast.Field{Type: star})
+						continue
+					}
 					call.Args = append(call.Args, ident(id.Name))
 					params.List = append(params.List, &ast.Field{Type: field.Type})
 				}
@@ -131,14 +145,273 @@ func lowerAsm(files []*ast.File) (undo func()) {
 		}
 	}
 	if fds == nil {
-		return nil
+		elems.undo()
+		return nil, errs
 	}
 	return func() {
+		elems.undo()
 		for file, old := range decls {
 			file.Decls = old
 		}
 		for _, fd := range fds {
 			fd.Body = nil
 		}
+	}, errs
+}
+
+// asmError is an error in a //lean:slice line, or in a call of a function that
+// has one.
+type asmError struct {
+	pos token.Pos
+	msg string
+}
+
+// loweredElems is what lowerElems changed: star has the type *T that a
+// parameter had.
+type loweredElems struct {
+	star  map[*ast.Field]ast.Expr
+	undos []func()
+}
+
+func (l *loweredElems) undo() {
+	for _, f := range slices.Backward(l.undos) {
+		f()
 	}
+}
+
+// lowerElems is for the functions with no body, and //lean:trusted, that have
+// a line such as //lean:slice dst. It says that dst, which has a type *T, points
+// to the first element of a slice, and that the function uses no memory after
+// the last one through it. In the model, dst has the type []T.
+//
+// Go has only the pointer, so each call must give &x[0], where x is a slice. In
+//
+//	n = block(&x[0])
+//
+// Go checks the index before the call, and the statement becomes
+//
+//	_ = x[0]
+//	n = block(x)
+//
+// The call must be all of its statement, or its only value on the right, and
+// the statement must have no other call, so that the order is the same.
+func lowerElems(info *types.Info, files []*ast.File) (l *loweredElems, errs []*asmError) {
+	l = &loweredElems{star: map[*ast.Field]ast.Expr{}}
+	fail := func(pos token.Pos, format string, args ...any) {
+		errs = append(errs, &asmError{pos, fmt.Sprintf(format, args...)})
+	}
+	index := map[types.Object][]int{} // which arguments of a function
+	for _, file := range files {
+		for _, d := range file.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || !docHas(fd.Doc, "//lean:slice") {
+				continue
+			}
+			if fd.Body != nil || fd.Recv != nil || fd.Type.TypeParams != nil || !docHas(fd.Doc, "//lean:trusted") {
+				fail(fd.Pos(), "//lean:slice is permitted only on a function with no body that has //lean:trusted, and not on a method")
+				continue
+			}
+			names := map[string]token.Pos{}
+			for _, c := range fd.Doc.List {
+				if kind, rest, ok := cutDirective(c); ok && kind == "slice" {
+					for _, name := range strings.Split(rest, ",") {
+						names[strings.TrimSpace(name)] = c.Pos()
+					}
+				}
+			}
+			var list []*ast.Field // with one name each
+			var at []int
+			n := 0
+			for _, field := range fd.Type.Params.List {
+				if len(field.Names) == 0 {
+					list = append(list, field)
+				}
+				for _, id := range field.Names {
+					f := &ast.Field{Names: []*ast.Ident{id}, Type: field.Type}
+					if pos, ok := names[id.Name]; ok {
+						if star, ok := ast.Unparen(field.Type).(*ast.StarExpr); ok {
+							f.Type = &ast.ArrayType{Lbrack: star.Star, Elt: star.X}
+							l.star[f] = field.Type
+							at = append(at, n)
+						} else {
+							fail(pos, "//lean:slice %s: the parameter must have a type *T", id.Name)
+						}
+						delete(names, id.Name)
+					}
+					list = append(list, f)
+					n++
+				}
+			}
+			for name, pos := range names {
+				fail(pos, "//lean:slice needs the names of parameters, such as //lean:slice dst, src: %s has no parameter %q", fd.Name.Name, name)
+			}
+			if at == nil {
+				continue
+			}
+			old := fd.Type.Params
+			fd.Type.Params = &ast.FieldList{Opening: old.Opening, List: list, Closing: old.Closing}
+			l.undos = append(l.undos, func() { fd.Type.Params = old })
+			index[info.Defs[fd.Name]] = at
+		}
+	}
+	if len(index) == 0 {
+		return l, errs
+	}
+	done := map[*ast.Ident]bool{}
+	// stmts gives list with the checks before the calls.
+	stmts := func(list []ast.Stmt) []ast.Stmt {
+		var out []ast.Stmt
+		for _, s := range list {
+			inner := s
+			for {
+				ls, ok := inner.(*ast.LabeledStmt)
+				if !ok {
+					break
+				}
+				inner = ls.Stmt
+			}
+			var e ast.Expr
+			switch s := inner.(type) {
+			case *ast.ExprStmt:
+				e = s.X
+			case *ast.AssignStmt:
+				if len(s.Rhs) == 1 {
+					e = s.Rhs[0]
+				}
+			case *ast.ReturnStmt:
+				if len(s.Results) == 1 {
+					e = s.Results[0]
+				}
+			}
+			call, _ := ast.Unparen(e).(*ast.CallExpr)
+			if call == nil || inner != s {
+				out = append(out, s)
+				continue
+			}
+			id, _ := ast.Unparen(call.Fun).(*ast.Ident)
+			at := index[info.Uses[id]]
+			if at == nil || !noOtherCall(info, s, call) {
+				out = append(out, s)
+				continue
+			}
+			args := slices.Clone(call.Args)
+			var checks []ast.Stmt
+			for _, i := range at {
+				x := firstElem(info, args[i])
+				if x == nil {
+					fail(args[i].Pos(), "unsupported: an argument for a parameter with //lean:slice that is not &x[0], where x is a variable or a field that is a slice")
+					continue
+				}
+				pos := args[i].Pos()
+				check := &ast.IndexExpr{X: copyPlace(x), Lbrack: pos, Index: &ast.BasicLit{ValuePos: pos, Kind: token.INT, Value: "0"}, Rbrack: pos}
+				checks = append(checks, &ast.AssignStmt{Lhs: []ast.Expr{&ast.Ident{NamePos: pos, Name: "_"}}, TokPos: pos, Tok: token.ASSIGN, Rhs: []ast.Expr{check}})
+				args[i] = x
+			}
+			done[id] = true
+			if len(checks) == len(at) {
+				old := call.Args
+				call.Args = args
+				l.undos = append(l.undos, func() { call.Args = old })
+				out = append(out, checks...)
+			}
+			out = append(out, s)
+		}
+		return out
+	}
+	for _, file := range files {
+		ast.Inspect(file, func(n ast.Node) bool {
+			var list *[]ast.Stmt
+			switch n := n.(type) {
+			case *ast.BlockStmt:
+				list = &n.List
+			case *ast.CaseClause:
+				list = &n.Body
+			case *ast.CommClause:
+				list = &n.Body
+			default:
+				return true
+			}
+			if out := stmts(*list); len(out) != len(*list) {
+				old := *list
+				*list = out
+				l.undos = append(l.undos, func() { *list = old })
+			}
+			return true
+		})
+	}
+	for _, file := range files {
+		ast.Inspect(file, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok && index[info.Uses[id]] != nil && !done[id] {
+				fail(id.Pos(), "unsupported: a use of %s, which has //lean:slice, that is not a statement of its own with no other call, such as n = %s(&x[0])", id.Name, id.Name)
+			}
+			return true
+		})
+	}
+	return l, errs
+}
+
+// firstElem gives x if e is &x[0], where x is a slice and a variable or a field
+// of one, or nil.
+func firstElem(info *types.Info, e ast.Expr) ast.Expr {
+	u, ok := ast.Unparen(e).(*ast.UnaryExpr)
+	if !ok || u.Op != token.AND {
+		return nil
+	}
+	ix, ok := ast.Unparen(u.X).(*ast.IndexExpr)
+	if !ok {
+		return nil
+	}
+	if lit, ok := ast.Unparen(ix.Index).(*ast.BasicLit); !ok || lit.Value != "0" {
+		return nil
+	}
+	if tv := info.Types[ix.X]; tv.Type == nil {
+		return nil
+	} else if _, ok := tv.Type.Underlying().(*types.Slice); !ok {
+		return nil
+	}
+	for x := ast.Unparen(ix.X); ; {
+		switch y := x.(type) {
+		case *ast.Ident:
+			return ix.X
+		case *ast.SelectorExpr:
+			x = ast.Unparen(y.X)
+		default:
+			return nil
+		}
+	}
+}
+
+// noOtherCall tells if s has no call but call, other than of len, cap, min and max
+// and conversions, and no other place where something can happen before it.
+func noOtherCall(info *types.Info, s ast.Stmt, call *ast.CallExpr) bool {
+	ok := true
+	ast.Inspect(s, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			ok = false
+		case *ast.UnaryExpr:
+			ok = ok && n.Op != token.ARROW
+		case *ast.CallExpr:
+			if n == call || info.Types[n.Fun].IsType() {
+				break
+			}
+			id, _ := ast.Unparen(n.Fun).(*ast.Ident)
+			b, _ := info.Uses[id].(*types.Builtin)
+			ok = ok && b != nil && slices.Contains([]string{"len", "cap", "min", "max"}, b.Name())
+		}
+		return ok
+	})
+	return ok
+}
+
+// copyPlace copies a variable or a field that firstElem gave, because each node
+// has one place in the tree.
+func copyPlace(x ast.Expr) ast.Expr {
+	switch x := ast.Unparen(x).(type) {
+	case *ast.SelectorExpr:
+		return &ast.SelectorExpr{X: copyPlace(x.X), Sel: &ast.Ident{NamePos: x.Sel.NamePos, Name: x.Sel.Name}}
+	case *ast.Ident:
+		return &ast.Ident{NamePos: x.NamePos, Name: x.Name}
+	}
+	return x
 }

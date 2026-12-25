@@ -1,0 +1,8 @@
+input.go:16:1: unsupported: the //lean:trusted function keeps can keep the memory of its parameter dst in the package-level variable trustedasmsliceshare.last []byte: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
+    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+input.go:23:35: unsupported: the same slice or pointer two times in one call
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:28:14: unsupported: two arguments of a call can share memory, and the function writes one of them
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:34:7: unsupported: a write through a copy of a slice or a map: in Go the place that it was copied from sees the write, and the model writes only the copy (use one name)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
