@@ -2487,8 +2487,8 @@ func (t *translator) structDecl(s *ast.TypeSpec) string {
 
 // constraintInstances gives the Lean instance binders for a type parameter:
 // [Inhabited T] for the zero value, [DecidableEq T] for comparable, and
-// also [GoOrdered T] for cmp.Ordered. Other constraints are not supported
-// yet.
+// also [GoOrdered T] for cmp.Ordered. For a union of integer types it is
+// [GoInteger T], the conversions. Other constraints are not supported yet.
 func (t *translator) constraintInstances(tp *types.TypeParam, at ast.Node) []string {
 	n := leanName(tp.Obj().Name())
 	out := []string{"[Inhabited " + n + "]"}
@@ -2500,8 +2500,10 @@ func (t *translator) constraintInstances(tp *types.TypeParam, at ast.Node) []str
 		out = append(out, "[DecidableEq "+n+"]")
 	case isOrdered(tp):
 		out = append(out, "[DecidableEq "+n+"]", "[GoOrdered "+n+"]")
+	case isIntegerUnion(tp):
+		out = append(out, "[DecidableEq "+n+"]", "[GoInteger "+n+"]")
 	default:
-		t.unsupported(at, "the constraint "+types.TypeString(tp.Constraint(), t.qualifier)+" (any, comparable and cmp.Ordered are supported)")
+		t.unsupported(at, "the constraint "+types.TypeString(tp.Constraint(), t.qualifier)+" (any, comparable, cmp.Ordered and a union of integer types are supported)")
 	}
 	return out
 }

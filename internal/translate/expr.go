@@ -131,6 +131,9 @@ func (f *funcCtx) expr(e ast.Expr) val {
 				return val{s: f.heapNew(lit, ty, e)}
 			}
 		}
+		if ty := t.substType(t.typeOf(e.X)); isIntegerParam(ty) && (e.Op == token.SUB || e.Op == token.XOR) {
+			return val{s: t.unsupported(e, "operator "+e.Op.String()+" on "+types.TypeString(ty, t.qualifier))}
+		}
 		x := f.expr(e.X)
 		switch e.Op {
 		case token.SUB:
@@ -356,6 +359,10 @@ func (f *funcCtx) constant(tv types.TypeAndValue, at ast.Expr) string {
 			return f.floatConstant(tv, at)
 		}
 		s := tv.Value.ExactString()
+		if tv.Type != nil && isIntegerParam(f.t.substType(tv.Type)) {
+			// A constant fits in each type of the union.
+			return "(conv (" + s + " : Int64) : " + f.t.leanType(tv.Type, at) + ")"
+		}
 		if strings.HasPrefix(s, "-") {
 			return "(" + s + ")"
 		}
@@ -1176,6 +1183,13 @@ func (f *funcCtx) conversion(c *ast.CallExpr, to types.Type) string {
 	}
 	if isNil(t.info, c.Args[0]) && isSliceType(to) {
 		return f.nilOf(to, c) // []int(nil)
+	}
+	if (isIntegerParam(from) || isInteger(from)) && isIntegerParam(to) || isIntegerParam(from) && isInteger(to) {
+		x := atom(f.value(c.Args[0]))
+		if t.info.Types[c.Args[0]].Value != nil {
+			x = "(" + x + " : Int64)" // a constant fits in each type of the union
+		}
+		return fmt.Sprintf("(conv %s : %s)", x, t.leanType(to, c))
 	}
 	if types.Identical(from.Underlying(), to.Underlying()) {
 		if isEmptyStruct(from) || isEmptyStruct(to) {

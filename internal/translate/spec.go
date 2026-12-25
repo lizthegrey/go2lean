@@ -402,6 +402,8 @@ func (c *specCtx) typed(s string, ty types.Type) specVal {
 		return c.errorf("a float in a contract (a proof knows no value or order of a float; use math.IsNaN and the like in the code)")
 	}
 	switch {
+	case isIntegerParam(ty):
+		return specVal{s: "(GoInteger.toGoInt " + atom(s) + ")", kind: kInt}
 	case isBool(ty):
 		return specVal{s: "(" + s + " = true)", kind: kProp}
 	case isSigned(ty):
@@ -746,13 +748,19 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 		if (isString(from) && isString(to)) || (isBool(from) && isBool(to)) {
 			return c.expr(e.Args[0])
 		}
-		if !isInteger(from) || !isInteger(to) {
-			return c.errorf("a conversion other than between integer types, between string types or between bool types")
+		froms := []types.Type{c.f.t.substType(from)}
+		if isIntegerParam(froms[0]) {
+			froms = unionTerms(types.Unalias(from).(*types.TypeParam))
 		}
-		fs, ts := isSigned(from), isSigned(to)
-		fb, tb := intBits(from), intBits(to)
-		if c.info.Types[e.Args[0]].Value == nil && !((fs == ts && fb <= tb) || (!fs && ts && fb < tb)) {
-			return c.errorf("a conversion that can change the value (use a wider type)")
+		for _, from := range froms {
+			if !isInteger(from) || !isInteger(to) {
+				return c.errorf("a conversion other than between integer types, between string types or between bool types")
+			}
+			fs, ts := isSigned(from), isSigned(to)
+			fb, tb := intBits(from), intBits(to)
+			if c.info.Types[e.Args[0]].Value == nil && !((fs == ts && fb <= tb) || (!fs && ts && fb < tb)) {
+				return c.errorf("a conversion that can change the value (use a wider type)")
+			}
 		}
 		return c.expr(e.Args[0])
 	}

@@ -220,22 +220,12 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 	// Type parameters: implicit, with instances for the zero value and ==.
 	// An instance of a function with union constraints has none.
 	var tbinders, tparams []string
-	tpl := sig.TypeParams()
-	if sig.RecvTypeParams().Len() > 0 {
-		tpl = sig.RecvTypeParams()
-	}
-	if tpl != nil && tpl.Len() > 0 && t.typeSubst == nil {
-		var names, insts []string
-		for i := 0; i < tpl.Len(); i++ {
-			tp := tpl.At(i)
-			names = append(names, leanName(tp.Obj().Name()))
-			f.usedNames[leanName(tp.Obj().Name())] = true
-			insts = append(insts, t.constraintInstances(tp, fd)...)
-		}
-		tbinders = append([]string{"{" + strings.Join(names, " ") + " : Type}"}, insts...)
-		tparams = append(names, make([]string, len(insts))...)
-		for i := len(names); i < len(tparams); i++ {
-			tparams[i] = "_"
+	if t.typeSubst == nil {
+		tbinders, tparams = t.typeBinders(sig, fd)
+		for _, tp := range tparams {
+			if tp != "_" {
+				f.usedNames[tp] = true
+			}
 		}
 	}
 

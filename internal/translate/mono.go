@@ -11,6 +11,12 @@ import (
 // each combination of the types (an instance). The instance for string is
 // F_string, and for []byte F_slice_byte. A call uses the instance of its
 // type arguments.
+//
+// A generic struct has one Lean structure, also when its constraint is a union
+// of integer types ([GoInteger T]). Then its methods, and each function with
+// such a struct of its own type parameter in the signature, are translated
+// once for all the types: arithmetic and an order of values of T are errors in
+// them, as Go2Lean has no laws of an integer type that it does not know.
 
 // monoInst is one instance: the type of each type parameter.
 type monoInst struct {
@@ -39,12 +45,61 @@ func unionTerms(tp *types.TypeParam) []types.Type {
 	return out
 }
 
+// isIntegerUnion tells if the constraint of tp is a union of integer types.
+func isIntegerUnion(tp *types.TypeParam) bool {
+	terms := unionTerms(tp)
+	for _, ty := range terms {
+		if !isInteger(ty) {
+			return false
+		}
+	}
+	return len(terms) > 0
+}
+
+// isIntegerParam tells if ty is a type parameter with a union of integer types.
+func isIntegerParam(ty types.Type) bool {
+	tp, ok := types.Unalias(ty).(*types.TypeParam)
+	return ok && isIntegerUnion(tp)
+}
+
+// hasUnionStruct tells if ty has in it an instance of a generic type whose
+// constraint is a union, with a type parameter as the argument.
+func hasUnionStruct(ty types.Type) bool {
+	switch ty := types.Unalias(ty).(type) {
+	case *types.Named:
+		for i := range ty.TypeArgs().Len() {
+			arg := ty.TypeArgs().At(i)
+			if _, ok := types.Unalias(arg).(*types.TypeParam); ok && unionTerms(ty.TypeParams().At(i)) != nil || hasUnionStruct(arg) {
+				return true
+			}
+		}
+	case *types.Pointer:
+		return hasUnionStruct(ty.Elem())
+	case *types.Slice:
+		return hasUnionStruct(ty.Elem())
+	case *types.Array:
+		return hasUnionStruct(ty.Elem())
+	case *types.Map:
+		return hasUnionStruct(ty.Key()) || hasUnionStruct(ty.Elem())
+	case *types.Signature:
+		return hasUnionStruct(ty.Params()) || hasUnionStruct(ty.Results())
+	case *types.Tuple:
+		for i := range ty.Len() {
+			if hasUnionStruct(ty.At(i).Type()) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // monoInstances gives the instances of a generic function whose type
-// parameters all have union constraints, or nil.
+// parameters all have union constraints, or nil. A function with a generic
+// struct of its type parameter in the signature has none (see above).
 func (t *translator) monoInstances(fn *types.Func) []monoInst {
 	sig := fn.Type().(*types.Signature)
 	tps := sig.TypeParams()
-	if tps == nil || tps.Len() == 0 || sig.Recv() != nil {
+	if tps == nil || tps.Len() == 0 || sig.Recv() != nil || hasUnionStruct(sig) {
 		return nil
 	}
 	insts := []monoInst{{subst: map[*types.TypeParam]types.Type{}}}
@@ -67,6 +122,29 @@ func (t *translator) monoInstances(fn *types.Func) []monoInst {
 		insts = next
 	}
 	return insts
+}
+
+// typeBinders gives the Lean binders of the type parameters of a function or
+// of its receiver, with their instances, and the names of the parameters ("_"
+// for an instance).
+func (t *translator) typeBinders(sig *types.Signature, at ast.Node) (binders, names []string) {
+	tps := sig.TypeParams()
+	if sig.RecvTypeParams().Len() > 0 {
+		tps = sig.RecvTypeParams()
+	}
+	if tps.Len() == 0 {
+		return nil, nil
+	}
+	var insts []string
+	for i := range tps.Len() {
+		names = append(names, leanName(tps.At(i).Obj().Name()))
+		insts = append(insts, t.constraintInstances(tps.At(i), at)...)
+	}
+	binders = append([]string{"{" + strings.Join(names, " ") + " : Type}"}, insts...)
+	for range insts {
+		names = append(names, "_")
+	}
+	return binders, names
 }
 
 func joinSuffix(a, b string) string {
@@ -127,7 +205,11 @@ func (t *translator) callInstance(c *ast.CallExpr, fn *types.Func) string {
 	}
 	suffix := ""
 	for i := 0; i < inst.TypeArgs.Len(); i++ {
-		suffix = joinSuffix(suffix, typeSuffix(t.substType(inst.TypeArgs.At(i))))
+		arg := t.substType(inst.TypeArgs.At(i))
+		if isTypeParam(arg) {
+			t.unsupported(c, "a call of "+fn.Name()+", which is translated once for each type, with the type parameter "+types.TypeString(arg, t.qualifier)+" of code that is translated once for all of them")
+		}
+		suffix = joinSuffix(suffix, typeSuffix(arg))
 	}
 	return suffix
 }
