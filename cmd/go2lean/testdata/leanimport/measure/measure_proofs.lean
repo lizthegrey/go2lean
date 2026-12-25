@@ -4,9 +4,11 @@ open Go2Lean Std.WP
 
 namespace measure
 
+attribute [local go_simp] left Measure.left_eq
+
 theorem Count.correct : Count.spec := by
   intro n
-  go_verify [Count, left, Measure.left]
+  go_verify [Count]
 go_spec Count.correct
 
 theorem Len.correct : Len.spec := by
