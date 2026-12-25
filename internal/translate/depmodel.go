@@ -79,6 +79,9 @@ type depModel struct {
 	// path and the name, issue #776).
 	consts    map[string]bool
 	sentinels map[string]string
+	// stringErrors are the named string types of the package that its model
+	// has as error types, with an ErrType dictionary.
+	stringErrors map[string]bool
 	// varWhy gives the reason that a package-level variable is not a
 	// constant of the model, by name.
 	varWhy map[string]string
@@ -430,6 +433,12 @@ func (t *translator) depModelOfPkg(p *types.Package) *depModel {
 			if dt.sentinels[obj] {
 				m.sentinels[obj.Name()] = dt.sentinelID(obj)
 			}
+		}
+	}
+	m.stringErrors = map[string]bool{}
+	for tn := range dt.errMethods() {
+		if isString(tn.Type()) && strings.Contains(res.Gen, "\ndef "+leanName(tn.Name())+".errType :") {
+			m.stringErrors[tn.Name()] = true
 		}
 	}
 	m.mem, m.slots = res.MemName, dt.packageSlots

@@ -42,7 +42,7 @@ reachclosed.go:45:18: unsupported: an error type with a field of type map[depsho
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
 reachclosed.go:46:18: unsupported: an argument of depshow.ShowErr of another package has the type Gen[depshow.GS], which can be printed by the GoString method of depshow.GS, inside a value of type Gen[depshow.GS] (it has a Format or GoString method). That code can print it with fmt, its fmt guard does not see this type, and the model of the print call does not run the method, so an effect of it (a write of a variable, a panic) is lost (issue #667)
     Make the GoString method pure, or pass a value of a type that has no such method (a string, the fields), or call a function of this package
-reachclosed.go:46:18: unsupported: a value of type Gen[depshow.GS] as an error (only struct and named string types of the package with an Error() string method, and &T{…} for structs)
+reachclosed.go:46:18: unsupported: a value of type Gen[depshow.GS] as an error (only struct types of the package and named string types of the program with an Error() string method, and &T{…} for structs)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
 reachclosed.go:47:2: unsupported: a cross-package heap call outside a sequential function body
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/598

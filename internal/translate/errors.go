@@ -18,11 +18,13 @@ import (
 // identity is its Go import path and its name (sentinelID, issue #776).
 // Each other call
 // of errors.New makes an error with no identity, so the translator permits
-// only nil and sentinels as the target of errors.Is and as an operand of ==:
-// then the model is exact.
+// only nil, sentinels and values of string error types (stringError, which Go
+// compares by type and text) as the target of errors.Is and as an operand of
+// ==: then the model is exact.
 //
 // An error type of the package is a struct or a named string with an Error()
-// string method. A pointer error must be a fresh &T{…} of a struct, and a
+// string method. A named string of another package of the program is one too,
+// with the dictionary of the model of that package. A pointer error must be a fresh &T{…} of a struct, and a
 // *T target of errors.As must not be written through. The translator supplies
 // an ErrType dictionary for the Go type.
 
@@ -152,6 +154,25 @@ func (t *translator) sentinelIn(info *types.Info, e ast.Expr) (lean, id string, 
 	return "", "", false
 }
 
+// stringError gives the error type of e if e is a value of a named string
+// type that is an error type (type Error string): one of the package, or of
+// another package of the program. As an error, Go compares it with == by its
+// type and its text (Err.isStr), so the model needs no identity for it.
+func (t *translator) stringError(info *types.Info, e ast.Expr) (errRef, bool) {
+	ty := info.Types[e].Type
+	if ty == nil || !isString(ty) {
+		return errRef{}, false
+	}
+	ref, ok := t.errRefOf(ty)
+	return ref, ok && ref.tn != nil && (ref.tn.Pkg() != t.pkg || t.errTypeProblem(ref.tn) == "")
+}
+
+// isStringError gives the call of fn (Err.isStr for ==, or Err.hasStr for
+// errors.Is) for the error err and the value x of the type ref.
+func (r errRef) isStringError(fn, err, x string) string {
+	return "(" + fn + " " + atom(err) + " (" + r.typedCall("ErrType.name") + ") " + atom(x) + ")"
+}
+
 // errTarget translates the target of errors.Is: nil or a sentinel.
 func (t *translator) errTarget(e ast.Expr) (string, bool) {
 	if isNil(t.info, e) {
@@ -160,7 +181,7 @@ func (t *translator) errTarget(e ast.Expr) (string, bool) {
 	if l, _, ok := t.sentinel(e); ok {
 		return l, true
 	}
-	return t.unsupportedIn(e, "a target of errors.Is that is not nil or a package-level variable with an errors.New value (each errors.New makes a new error, which the model cannot compare)", issueErrors), false
+	return t.unsupportedIn(e, "a target of errors.Is that is not nil, a package-level variable with an errors.New value or a value of a string error type (each errors.New makes a new error, which the model cannot compare)", issueErrors), false
 }
 
 // errorsCall translates errors.Is, errors.Unwrap and errors.Join, or gives
@@ -171,6 +192,10 @@ func (f *funcCtx) errorsCall(c *ast.CallExpr) (string, bool) {
 	errT := types.Universe.Lookup("error").Type()
 	switch {
 	case isPkgFunc(t.info, c, "errors", "Is"):
+		if ref, ok := t.stringError(t.info, c.Args[1]); ok {
+			err := f.valueAs(c.Args[0], errT)
+			return ref.isStringError("Err.hasStr", err, f.value(c.Args[1])), true
+		}
 		target, ok := t.errTarget(c.Args[1])
 		if !ok {
 			return target, true
@@ -400,9 +425,10 @@ func (f *funcCtx) checkTargetUses(id *ast.Ident) bool {
 }
 
 // errRef is an error type that errors.As and a conversion to error can
-// use: a local struct or named string, or a supported pointer.
+// use: a struct or named string of the package, a named string of another
+// package of the program, or a supported pointer.
 type errRef struct {
-	tn   *types.TypeName // the type of the package, or nil
+	tn   *types.TypeName // the type of the program, or nil
 	lean string          // its Lean name
 	ptr  bool            // a pointer to it
 	dict string          // explicit ErrType dictionary, or empty to infer it
@@ -441,6 +467,15 @@ func (t *translator) errRefOf(ty types.Type) (errRef, bool) {
 	if named.Obj().Pkg() != t.pkg {
 		if l, ok := stdErrTypes[named.Obj().Pkg().Path()+"."+named.Obj().Name()]; ok && ptr {
 			return errRef{lean: l, ptr: true}, true
+		}
+		// A named string of another package of the program: the model of
+		// that package has its dictionary, if it supports the type.
+		if p := named.Obj().Pkg(); !ptr && isString(named) && named.TypeArgs().Len() == 0 && t.isDep(p) {
+			if m := t.depModelOf(named.Obj()); m.err == nil && m.stringErrors[named.Obj().Name()] {
+				t.useDep(p)
+				l := t.depModule(p) + "." + leanName(named.Obj().Name())
+				return errRef{tn: named.Obj(), lean: l, dict: l + ".errType"}, true
+			}
 		}
 		return errRef{}, false
 	}
@@ -494,6 +529,16 @@ func (t *translator) errTypeOf(ty types.Type) *types.TypeName {
 		}
 	}
 	return nil
+}
+
+// isErrType tells if ty is an error type of the package (errTypeOf), or a
+// string error type of another package of the program.
+func (t *translator) isErrType(ty types.Type) bool {
+	if t.errTypeOf(ty) != nil {
+		return true
+	}
+	ref, ok := t.errRefOf(ty)
+	return ok && ref.tn != nil
 }
 
 // errMethod gives the method name of the type tn, or nil.
@@ -563,8 +608,12 @@ func (t *translator) errTypeProblem(tn *types.TypeName) string {
 	return ""
 }
 
-// checkErrType reports what the model does not support in an error type.
+// checkErrType reports what the model does not support in an error type. The
+// model of another package has a dictionary only for a type that it supports.
 func (t *translator) checkErrType(tn *types.TypeName, at ast.Node) bool {
+	if tn.Pkg() != t.pkg {
+		return true
+	}
 	if p := t.errTypeProblem(tn); p != "" {
 		t.unsupportedIn(at, p, issueErrors)
 		return false
@@ -761,6 +810,11 @@ func (t *translator) errTypeInstance(tn *types.TypeName) string {
 		ref.dict = name + ".errType"
 	}
 	writeErrTypeLemmas(&b, name+".errType", ref, t.sentinelID(tn), errCall, unwrap)
+	if !isStruct {
+		// == and errors.Is compare the text (Err.isStr).
+		fmt.Fprintf(&b, "\n@[simp, go_simp] theorem %s.errType_isText (x : %s) (s : GoString) :\n    ErrField.isText (%s x) (%s x) s = decide (x = s) := rfl\n",
+			name, name, ref.typedCall("ErrType.fields"), ref.typedCall("ErrType.errs"))
+	}
 	return b.String()
 }
 
@@ -794,7 +848,7 @@ func (f *funcCtx) toError(e ast.Expr, from types.Type) string {
 	ref, ok := t.errRefOf(from)
 	if !ok || ref.tn == nil {
 		return t.unsupportedIn(e, "a value of type "+types.TypeString(from, t.qualifier)+
-			" as an error (only struct and named string types of the package with an Error() string method, and &T{…} for structs)", issueErrors)
+			" as an error (only struct types of the package and named string types of the program with an Error() string method, and &T{…} for structs)", issueErrors)
 	}
 	if !t.checkErrType(ref.tn, e) {
 		return "sorry"
