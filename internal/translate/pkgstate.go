@@ -11,7 +11,7 @@ package translate
 //
 //	structure Mem where
 //	  world : World := {}
-//	  count : Int64 := (GoM.valueD initVars 0)
+//	  count : Int64 := (GoM.valueD initVars (GoM.initFailed "p"))
 //
 // The initial value of a field is the value of the variable after its
 // declared value and the init functions (init.go): `{}` is the state of the

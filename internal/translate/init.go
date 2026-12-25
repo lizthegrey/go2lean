@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/types"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -21,7 +22,7 @@ import (
 //	  let table : T := <initial value>
 //	  let r1 ← init_1 table
 //	  pure r1
-//	def table : T := (GoM.valueD initVars <zero>)
+//	def table : T := (GoM.valueD initVars (GoM.initFailed "p"))
 //
 // Each init function takes the variables that the init functions write and
 // gives their new values, as a function gives the parameters that it writes
@@ -30,10 +31,12 @@ import (
 //
 // If an init function panics or exits (or loops forever), Go stops before
 // any function of the package runs: no run of a function of the package
-// sees the table. The model then gives the zero values, which no run can
-// contradict. So a proof about a function that reads a table holds for each
-// run of Go, also when an init function fails. The differential test checks
-// that the values are the same as in Go.
+// sees the table. But the model of an init function can fail where Go does
+// not (a slice expression up to the capacity, time.Unix), so the table then
+// has a value that a proof does not know (GoM.initFailed). So a proof about a
+// function that reads a table holds for each run of Go, also when an init
+// function fails. The differential test checks that the values are the same
+// as in Go.
 
 // initSection translates the init functions, and the variables that they
 // write. It comes after the other package-level variables, which the init
@@ -131,6 +134,7 @@ func (t *translator) initSection(inits []*ast.FuncDecl) string {
 	}
 	fmt.Fprintf(&b, "  pure %s\n", tuple(cur))
 
+	failed := "(GoM.initFailed " + strconv.Quote(t.pkg.Path()) + ")"
 	for j, o := range objs {
 		if t.scope.dropped[o] {
 			continue
@@ -138,11 +142,11 @@ func (t *translator) initSection(inits []*ast.FuncDecl) string {
 		if t.isStateObj(o) {
 			// A variable that a function changes (issue #134): the initial
 			// value of its field of Mem (memDecl).
-			t.stateInit[o] = fmt.Sprintf("%s := (GoM.valueD %s %s)%s", types_[j], all, tuple(zeros), proj(j, len(objs)))
+			t.stateInit[o] = fmt.Sprintf("%s := (GoM.valueD %s %s)%s", types_[j], all, failed, proj(j, len(objs)))
 			continue
 		}
-		fmt.Fprintf(&b, "\n/-- `var %s`: its value after the init functions (zero if one fails, and then no\nfunction of the package runs). -/\n", o.Name())
-		fmt.Fprintf(&b, "def %s : %s :=\n  (GoM.valueD %s %s)%s\n", leanName(o.Name()), types_[j], all, tuple(zeros), proj(j, len(objs)))
+		fmt.Fprintf(&b, "\n/-- `var %s`: its value after the init functions (unknown if the model of one\nfails). -/\n", o.Name())
+		fmt.Fprintf(&b, "def %s : %s :=\n  (GoM.valueD %s %s)%s\n", leanName(o.Name()), types_[j], all, failed, proj(j, len(objs)))
 	}
 	return b.String()
 }

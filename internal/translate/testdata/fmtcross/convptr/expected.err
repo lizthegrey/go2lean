@@ -1,4 +1,4 @@
-convptr.go:20:1: unsupported: the constraint ~*error (any, comparable and cmp.Ordered are supported)
+convptr.go:20:1: unsupported: the constraint ~*error (any, comparable, cmp.Ordered and a union of integer types are supported)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 convptr.go:20:1: unsupported: type unsafe.Pointer
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
