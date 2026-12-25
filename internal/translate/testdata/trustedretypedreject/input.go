@@ -50,11 +50,6 @@ func Items(x []Item) []uint64 { return unsafe.Slice((*uint64)(unsafe.Pointer(&x[
 //lean:trusted
 func Put(s *S, q *Q) { func() { q.b = unsafe.Slice((*byte)(unsafe.Pointer(s)), 8) }() }
 
-func view(s *S) []byte
-
-//lean:trusted
-func Assembly(s *S) []byte { return view(s) }
-
 //lean:trusted
 func (s *S) Literal() []byte {
 	f := func(p *uint64) []byte { return unsafe.Slice((*byte)(unsafe.Pointer(p)), 8) }

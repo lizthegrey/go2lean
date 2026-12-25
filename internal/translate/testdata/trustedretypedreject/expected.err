@@ -22,9 +22,5 @@ input.go:48:1: unsupported: the //lean:trusted function Items can put the memory
     Give a copy, or give the numbers that the caller needs.
 input.go:51:1: unsupported: the //lean:trusted function Put can put the memory of its parameter s, with another type, in its parameter q: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
-input.go:53:1: unsupported: functions without a body
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:56:1: unsupported: the //lean:trusted function Assembly can put the memory of its parameter s, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
-    Give a copy, or give the numbers that the caller needs.
-input.go:59:1: unsupported: the //lean:trusted function Literal can put the memory of its parameter s, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+input.go:54:1: unsupported: the //lean:trusted function Literal can put the memory of its parameter s, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
