@@ -89,4 +89,9 @@ theorem FatalIfNegative.correct : FatalIfNegative.spec := by
   go_verify [FatalIfNegative]
 go_spec FatalIfNegative.correct
 
+theorem Tee.correct : Tee.spec := by
+  intro w logs b
+  go_verify [Tee]
+go_spec Tee.correct
+
 end examples.iosync

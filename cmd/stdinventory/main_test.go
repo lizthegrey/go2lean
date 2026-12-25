@@ -166,6 +166,29 @@ func TestUseWeights(t *testing.T) {
 	}
 }
 
+// TestMultiWriterRestricted counts io.MultiWriter(a, b), and not
+// io.MultiWriter(ws...).
+func TestMultiWriterRestricted(t *testing.T) {
+	dir := t.TempDir()
+	for path, src := range map[string]string{
+		"go.mod": "module example.org/calls\n\ngo 1.24\n",
+		"calls.go": `package calls
+ import "io"
+ func check(a, b io.Writer, ws []io.Writer) (io.Writer, io.Writer) { return io.MultiWriter(a, b), io.MultiWriter(ws...) }`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, path), []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := &row{Package: "io", Status: "modelled", Fidelity: "assumption"}
+	if err := calls(dir, map[string]*row{"io.MultiWriter": r}, true); err != nil {
+		t.Fatal(err)
+	}
+	if r.Survey != 2 || r.SurveyRestricted != 1 {
+		t.Fatalf("unexpected counts %+v", r)
+	}
+}
+
 // TestExitCodeRestricted counts ExitCode of an *exec.ExitError, and not of
 // another *os.ProcessState.
 func TestExitCodeRestricted(t *testing.T) {

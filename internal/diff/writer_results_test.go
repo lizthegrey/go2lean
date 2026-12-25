@@ -1,6 +1,7 @@
 package diff
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -201,5 +202,37 @@ example (w : Writer) (hs : writerStop 8 w = none)
 	}
 	if out, err := runLeanFile(lean, proof.String(), false); err != nil {
 		t.Fatalf("print results: %v\n%s", err, out)
+	}
+}
+
+// limitWriter writes at most n bytes, and gives err.
+type limitWriter struct {
+	n   int
+	err error
+}
+
+func (w limitWriter) Write(p []byte) (int, error) { return min(w.n, len(p)), w.err }
+
+// TestMultiWriterOutcomes checks in Go the facts that the model of
+// io.MultiWriter has (Std.ioMultiWriter): the count of a write is from 0 to
+// len(p), and the error can be nil, io.ErrShortWrite or that of a writer.
+func TestMultiWriterOutcomes(t *testing.T) {
+	bad := errors.New("bad")
+	for _, c := range []struct {
+		ws  []io.Writer
+		n   int
+		err error
+	}{
+		{nil, 3, nil},
+		{[]io.Writer{limitWriter{9, nil}, limitWriter{9, nil}}, 3, nil},
+		{[]io.Writer{limitWriter{9, nil}, limitWriter{1, nil}}, 1, io.ErrShortWrite},
+		{[]io.Writer{limitWriter{0, bad}, limitWriter{9, nil}}, 0, bad},
+		{[]io.Writer{io.MultiWriter(limitWriter{2, bad})}, 2, bad},
+		{[]io.Writer{limitWriter{9, nil}, limitWriter{9, bad}}, 3, bad},
+	} {
+		n, err := io.MultiWriter(c.ws...).Write([]byte("abc"))
+		if n != c.n || err != c.err {
+			t.Errorf("%v: %d, %v, want %d, %v", c.ws, n, err, c.n, c.err)
+		}
 	}
 }

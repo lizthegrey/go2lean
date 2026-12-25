@@ -40,6 +40,19 @@ def writerWriteResult (w : Writer) (p : Slice UInt8) : GoIO (Int64 × Option Err
   all_goals go_zeta
   all_goals (rw [hc]; first | exact Int.natCast_nonneg _ | exact Int.ofNat_le.mpr (Nat.min_le_right _ _))
 
+/-- Go `io.MultiWriter(ws...)`: a new writer that calls `Write` of each
+writer in order, until one gives an error or a short count. The translator
+permits only opaque writers, so the result is one too: `writerWriteResult`
+gives each count, error and panic that the calls can give. In Go the count is
+the count of the last call, or `len(p)`, so it is at most `len(p)` if that
+is so for each writer in `ws`. Status: assumption, as `Writer`.
+[Go 1.24.11, src/io/multi.go:79–137](https://github.com/golang/go/blob/go1.24.11/src/io/multi.go#L79-L137) -/
+def ioMultiWriter (_ws : List Writer) : GoM Writer := pure {}
+
+@[spec] theorem ioMultiWriter_spec (ws : List Writer) :
+    ⦃ True ⦄ ioMultiWriter ws ⦃ fun r => r = {} ⦄ := by
+  vcgen [ioMultiWriter]
+
 /-- Formatting can call user code, so its byte length is a fresh input.
 Use a slice to bound the size only on a normal return. -/
 opaque formattedBytes : Nat → GoString → List FmtArg → Slice UInt8 :=

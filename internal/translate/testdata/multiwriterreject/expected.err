@@ -1,0 +1,16 @@
+input.go:13:31: unsupported: a strings.Builder or a bytes.Buffer as an io.Writer (only as the first argument of fmt.Fprint, Fprintln and Fprintf: the effect of another call on the buffer would be lost)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:19:24: unsupported: a strings.Builder or a bytes.Buffer as an io.Writer (only as the first argument of fmt.Fprint, Fprintln and Fprintf: the effect of another call on the buffer would be lost)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:25:60: unsupported: nil as an io.Writer (the model has no nil io.Writer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:27:47: unsupported: io.MultiWriter(ws...) with a slice (give the writers one by one: the model does not know if a writer in a slice is nil)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:30:38: unsupported: comparison of io.Writer with another value (Go compares the types and the addresses, and panics on some types: the model has neither)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:39:31: unsupported: a value of the type *count as an io.Writer (only os.Stdout, os.Stderr, os.Stdin and an io.Writer parameter)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:45:6: unsupported: zero value of io.Writer
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:53:43: unsupported: a slice in a struct or a slice shares its memory
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

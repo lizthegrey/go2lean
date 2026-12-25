@@ -145,6 +145,16 @@ func Copy(w io.Writer, r io.Reader) {
 	io.Copy(w, r)
 }
 
+// Tee writes b to w and to the log, as one writer. The model does not know if
+// the writes succeed, but the count is not more than len(b).
+//
+//lean:ensures 0 <= result0 && result0 <= len(b)
+//lean:may_panic
+func Tee(w, logs io.Writer, b []byte) (int, error) {
+	out := io.MultiWriter(w, logs)
+	return out.Write(b)
+}
+
 // Echo copies the standard input to the standard output.
 //
 //lean:ensures true

@@ -187,6 +187,7 @@ io.ErrNoProgress	modelled	exact	Errors.lean:errNoProgress	Package sentinel ident
 io.ErrShortBuffer	modelled	exact	Errors.lean:errShortBuffer	Package sentinel identity for the supported error tree
 io.ErrShortWrite	modelled	exact	Errors.lean:errShortWrite	Package sentinel identity for the supported error tree
 io.ErrUnexpectedEOF	modelled	exact	Errors.lean:errUnexpectedEOF	Package sentinel identity for the supported error tree
+io.MultiWriter	modelled	assumption	WriterResults.lean:ioMultiWriter	A new opaque writer; writers given one by one, no buffer, builder or slice of writers
 io.ReadAll	havoc	havoc	Os.lean:ioReadAllResult	External input
 io.ReadFull	havoc	havoc	Os.lean:readerReadFullResult	External input
 io.Reader	havoc	havoc	Sys.lean:Reader	Opaque source, each read supplies a fresh input

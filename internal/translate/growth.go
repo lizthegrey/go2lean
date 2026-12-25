@@ -411,6 +411,12 @@ func reachesSliceIn(ty types.Type, seen map[types.Type]bool) bool {
 	if ty == nil || seen[ty] || !mayHold(ty) {
 		return false
 	}
+	// An io.Writer or an io.Reader is opaque: its model has no fields, and a
+	// value of the program with a slice cannot become one, unless it is a new
+	// reader that has no other name (asSink).
+	if sinkType(ty) != "" {
+		return false
+	}
 	// The model of an error has no field that is a slice, and the type of a
 	// value (reflect.Type) is not of the program.
 	if n, ok := types.Unalias(ty).(*types.Named); ok && types.IsInterface(ty) {
