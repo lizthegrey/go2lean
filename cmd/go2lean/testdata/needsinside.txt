@@ -53,7 +53,7 @@ Library code with no model: 13, at 23 places
        no issue: search https://github.com/kitproj/go2lean/issues?q=time.Timer or open https://github.com/kitproj/go2lean/issues/new?title=Model+for+time.Timer
        at: inside.go:20:2
 
-Unsupported constructs: 64, at 107 places
+Unsupported constructs: 66, at 110 places
 
    12  channels
        at: inside.go:19:1, inside.go:21:2, inside.go:29:14, inside.go:31:7, inside.go:58:1 and 7 more
@@ -106,6 +106,9 @@ Unsupported constructs: 64, at 107 places
     2  range over this type in a concurrent program
        at: inside.go:133:2, system.go:53:2
 
+    2  the variable v of the type any in a concurrent program
+       at: inside.go:117:6, system.go:24:6
+
     1  a //lean:system function with parameters or results
        and 5 uses of the names it sets, not counted
        at: system.go:44:1
@@ -126,7 +129,6 @@ Unsupported constructs: 64, at 107 places
        at: inside.go:93:36
 
     1  a call of context.WithCancel in a concurrent program
-       and 3 uses of the names it sets, not counted
        at: inside.go:93:17
 
     1  a call of net.Dial in a concurrent program
@@ -246,6 +248,10 @@ Unsupported constructs: 64, at 107 places
 
     1  the statement *ast.LabeledStmt in a concurrent program
        at: inside.go:122:1
+
+    1  the variable ctx of the type context.Context in a concurrent program
+       and 3 uses of the names it sets, not counted
+       at: inside.go:93:2
 
     1  this continue in a concurrent program
        at: inside.go:129:4

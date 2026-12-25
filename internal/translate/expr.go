@@ -172,6 +172,9 @@ func (f *funcCtx) expr(e ast.Expr) val {
 			if f.returnedAddr(e) {
 				return val{s: "(some " + atom(f.value(e.X)) + ")"}
 			}
+			if _, ok := f.parentOf(e).(*ast.ReturnStmt); ok && t.throughHeap(e.X) {
+				return val{s: t.unsupportedShared(e, "the address of a place in a //lean:heap node as a result (it is a second name for the place, and the model gives a copy)", RuleHeap)}
+			}
 			return val{s: t.unsupportedShared(e, "the address of a variable (two names for one value)", f.ruleOfAddr(e))}
 		case token.ARROW:
 			return val{s: t.unsupported(e, "channels")}

@@ -788,6 +788,9 @@ func (f *funcCtx) returnedAddr(e *ast.UnaryExpr) bool {
 	if hasCall(t.info, e.X) || !f.placeResult(e) {
 		return false
 	}
+	if t.throughHeap(e.X) {
+		return false // other pointers to the node reach the place after the return
+	}
 	x := f.rootVar(e.X)
 	if x == nil || isGlobalVar(x) || !f.isLocalVar(x) && !f.isParamVar(x) {
 		return false

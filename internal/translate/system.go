@@ -508,11 +508,19 @@ func (sf *sysFunc) sig() *types.Signature {
 	return sf.t.info.Defs[sf.fd.Name].Type().(*types.Signature)
 }
 
+// noModel rejects a variable of a type that the model does not have.
+func (sf *sysFunc) noModel(obj types.Object) {
+	sf.errorf(&ast.Ident{NamePos: obj.Pos()}, "the variable "+obj.Name()+" of the type "+types.TypeString(obj.Type(), sf.t.qualifier))
+}
+
 // local gives the first local of a variable. A struct has one local for
 // each field (see sysshared.go).
 func (sf *sysFunc) local(obj types.Object) int {
 	if i, ok := sf.locals[obj]; ok {
 		return i
+	}
+	if name := obj.Name(); name != "" && name != "_" && !sysVarType(obj.Type()) {
+		sf.noModel(obj)
 	}
 	i := sf.nlocals
 	sf.locals[obj] = i
@@ -587,9 +595,17 @@ func (sf *sysFunc) compile(index map[*ast.FuncDecl]int) {
 		if flatType(r.Type()) {
 			sf.errorf(sf.fd, "a result that is a pointer to a struct, or a struct with a lock in it")
 		}
-		if r.Name() != "" && r.Name() != "_" {
-			sf.plain(r, sf.fd, "a result")
+		if r.Name() == "" {
+			continue
 		}
+		// A return with no values gives each named result, also one that is _.
+		if r.Name() == "_" && !sysVarType(r.Type()) {
+			sf.noModel(r) // local does it for the other names
+		} else if _, ptr := types.Unalias(r.Type()).(*types.Pointer); ptr && sf.kind(r.Type()) != "" {
+			// In Go it starts as nil, and a call of its methods panics.
+			sf.errorf(&ast.Ident{NamePos: r.Pos()}, "a named result that is a pointer to a synchronization primitive (give the result no name)")
+		}
+		sf.plain(r, sf.fd, "a result")
 	}
 	// A parameter that is shared memory: a new cell with the argument.
 	for _, p := range params {
@@ -597,6 +613,15 @@ func (sf *sysFunc) compile(index map[*ast.FuncDecl]int) {
 			slot, tmp := sf.local(p), sf.tmp()
 			sf.emit(sf.fd.Body, fmt.Sprintf(".alloc %d [(.var %d)]", tmp, slot))
 			sf.emit(sf.fd.Body, fmt.Sprintf(".assign %d (.var %d)", slot, tmp))
+		}
+	}
+	for i := 0; i < sig.Results().Len(); i++ {
+		// A named result starts with its zero value, also one that is _, and a
+		// local with 0.
+		if r := sig.Results().At(i); r.Name() != "" && sysVal(r.Type()) {
+			if z := sf.zero(r.Type()); z != "(.lit 0)" {
+				sf.emit(sf.fd.Body, fmt.Sprintf(".assign %d %s", sf.local(r), z))
+			}
 		}
 	}
 	sf.index = index
