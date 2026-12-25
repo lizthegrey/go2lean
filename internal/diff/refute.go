@@ -30,8 +30,9 @@ type Refutation struct {
 	LeanPanic bool
 	// Holds tells if the contract holds for the input: the model returns a
 	// value for which the ensures lines are true (or it panics, and the
-	// contract has //lean:may_panic).
-	Holds bool
+	// contract has //lean:may_panic, or a //lean:on_panic that is true).
+	Holds  bool
+	permit string // the line of the contract that permits the panic
 	// Go is the result of the Go function, or "panic: <message>".
 	Go      string
 	GoPanic bool
@@ -150,6 +151,9 @@ func Refute(dir, name string, args []string, leanDir string, cells ...string) (*
 	if fn.Trusted {
 		return nil, fmt.Errorf("%s is trusted (//lean:trusted): it has no model to run", name)
 	}
+	if fn.Panicking {
+		return nil, fmt.Errorf("%s calls recover, whose value depends on the function that defers it: refute the contract of that function", name)
+	}
 	sig := fn.Obj.Type().(*types.Signature)
 	if sig.TypeParams().Len() > 0 || sig.RecvTypeParams().Len() > 0 {
 		return nil, fmt.Errorf("%s is generic: go2lean refute takes a function with no type parameters", name)
@@ -179,6 +183,9 @@ func Refute(dir, name string, args []string, leanDir string, cells ...string) (*
 		scn = lc.scn
 		scn.showArgs(vals)
 	}
+	if fn.OnPanic != "" && (scn != nil || fn.Heap || fn.Input) {
+		return nil, fmt.Errorf("%s has //lean:on_panic, and it reads an input or uses the heap: go2lean refute does not decide its contract", name)
+	}
 	r := &Refutation{Func: name, Call: callStringAs(*fn, vals, true)}
 
 	// Lean: the requires lines, the result and the ensures lines.
@@ -205,8 +212,12 @@ func Refute(dir, name string, args []string, leanDir string, cells ...string) (*
 	case has(lines, "PANIC") || has(lines, "EXIT"):
 		r.LeanPanic = true
 		r.Holds = fn.MayPanic
+		r.permit = "//lean:may_panic"
 		if m, ok := lines["PANIC"]; ok {
 			r.Lean = "panic: " + strings.Replace(m, translate.StopPrefix, "", 1)
+			if lines["ONPANIC"] == "true" {
+				r.Holds, r.permit = true, "//lean:on_panic"
+			}
 		} else {
 			r.Lean = "exit " + lines["EXIT"]
 		}
@@ -409,7 +420,10 @@ func leanEvalFile(res *translate.Result, fn translate.Func, vals []value, scn *h
 	}
 	fmt.Fprintf(&b, "  match %s with\n", call)
 	fmt.Fprintf(&b, "  | .ok go2leanR => IO.println (\"POST \" ++ toString (decide ((%s) go2leanR)))\n", fn.Post)
-	b.WriteString("  | .error (.panic go2leanM) => IO.println (\"PANIC \" ++ go2leanM)\n")
+	b.WriteString("  | .error (.panic go2leanM) =>\n    IO.println (\"PANIC \" ++ go2leanM)\n")
+	if fn.OnPanic != "" {
+		fmt.Fprintf(&b, "    IO.println (\"ONPANIC \" ++ toString (decide (%s)))\n", fn.OnPanic)
+	}
 	b.WriteString("  | .error (.exit go2leanC) => IO.println (\"EXIT \" ++ toString go2leanC)\n")
 	fmt.Fprintf(&b, "\nend %s\n\ndef main : IO Unit := %s.go2leanRefute\n", res.Namespace, res.Namespace)
 	return b.String()
@@ -450,8 +464,11 @@ func theoremFile(res *translate.Result, fn translate.Func, vals []value, r *Refu
 		return b.String()
 	}
 	lemma := "GoM.not_triple"
-	if fn.MayPanic {
+	switch {
+	case fn.MayPanic:
 		lemma = "GoM.not_triple_mayPanic"
+	case fn.OnPanic != "":
+		lemma = "GoM.not_triple_onPanic"
 	}
 	world := ""
 	switch {
@@ -576,7 +593,7 @@ func (r *Refutation) Print(w io.Writer) {
 	}
 	switch {
 	case r.Holds && r.LeanPanic:
-		fmt.Fprintf(w, "  The model panics, and the contract permits it (//lean:may_panic): the input is not a counterexample.\n")
+		fmt.Fprintf(w, "  The model panics, and the contract permits it (%s): the input is not a counterexample.\n", r.permit)
 	case r.Holds:
 		fmt.Fprintf(w, "  The contract of %s holds for this input: it is not a counterexample.\n", r.Func)
 	case r.Proved:

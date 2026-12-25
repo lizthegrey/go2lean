@@ -17,13 +17,13 @@ type table struct {
 //lean:requires table != nil
 //lean:ensures table != nil && len(dst) == len(old(dst))
 //lean:ensures 0 <= n && n <= len(dst)
-//
 //go:noescape
 func block(src, dst []byte, table *[16]uint16) (n int)
 
+// clean writes dst.
+//
 //lean:trusted
 //lean:ensures len(dst) == len(old(dst))
-//
 //go:noescape
 func clean(dst []byte)
 

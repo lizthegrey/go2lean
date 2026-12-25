@@ -108,7 +108,7 @@ func (t *translator) panicFree(fn *types.Func) bool {
 	if fd.Doc != nil {
 		for _, c := range fd.Doc.List {
 			switch kind, _, _ := cutDirective(c); kind {
-			case "may_panic", "trusted":
+			case "may_panic", "on_panic", "trusted":
 				return false
 			case "requires":
 				// The receiver is trusted not to be nil. Another one can be false.

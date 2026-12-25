@@ -16,7 +16,7 @@ structure table where
 /-- The zero value of `table`: its fields have the zero values of Go, which `default` of a fixed array does not give (issue #388). -/
 instance : Inhabited table := ⟨{}⟩
 
-/-- `func block(src []byte, dst []byte, table *[16]uint16) (n int)` (input.go:22), trusted: go2lean did not translate its body. -/
+/-- `func block(src []byte, dst []byte, table *[16]uint16) (n int)` (input.go:21), trusted: go2lean did not translate its body. -/
 opaque block (src : (Slice UInt8)) (dst : (Slice UInt8)) (table_1 : (Option (Slice UInt16))) : GoIO (Int64 × (Slice UInt8) × (Slice UInt8) × (Option (Slice UInt16))) :=
   placeholder "block" fun _ => default
 

@@ -1,0 +1,619 @@
+package translate
+
+import (
+	"fmt"
+	"go/ast"
+	"go/token"
+	"go/types"
+	"go/version"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// recover, and the functions that go on after a panic.
+//
+// Go gives recover() a value that is not nil only in a function that a defer
+// statement called directly, while the function with the defer panics. So the
+// model of a function f that calls recover() has a first parameter, panicking,
+// and recover() != nil is panicking = true. A plain call of f passes false.
+//
+// A function F that starts with defer f(&err) has this model:
+//
+//	match (← GoM.recovering (do the rest of F)) with
+//	| some (n, err, dst) => the deferred call with false; return its results
+//	| none => the deferred call with true; return the results of a panic
+//
+// GoM keeps no memory of a call that panics. So after a panic a result that
+// F writes only in a return is zero, as in Go, and all else that F could have
+// written is unknown (GoM.lost): a proof must hold for each value.
+//
+// The model of a body can panic where Go does not (reslice.go, sortpanic.go,
+// recursion.go). A proof of F does not exclude the panics that F recovers, so
+// F has the same limits as a function with //lean:may_panic (toleratesPanic).
+
+// panicking is the name of the first parameter of a function that calls
+// recover, and of the function that a contract reads it with.
+const panicking = "panicking"
+
+// recoverCalls gives the calls of recover in n, but not those in a function
+// literal, which is a function of its own.
+func (t *translator) recoverCalls(n ast.Node) []*ast.CallExpr {
+	var out []*ast.CallExpr
+	ast.Inspect(n, func(n ast.Node) bool {
+		if _, ok := n.(*ast.FuncLit); ok {
+			return false
+		}
+		if c, ok := n.(*ast.CallExpr); ok && isBuiltinCall(t.info, c, "recover") {
+			out = append(out, c)
+		}
+		return true
+	})
+	return out
+}
+
+// recovers tells if fn, a function of the package, calls recover.
+func (t *translator) recovers(fn *types.Func) bool {
+	if fn == nil || fn.Pkg() != t.pkg {
+		return false
+	}
+	fd := t.declOf(fn)
+	return fd != nil && fd.Body != nil && len(t.recoverCalls(fd.Body)) > 0
+}
+
+// recoverNames gives the functions of the package that call recover, by
+// funcKey, for the packages that use it (see depModel).
+func (t *translator) recoverNames() map[string]bool {
+	out := map[string]bool{}
+	for _, f := range t.files {
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Body == nil || len(t.recoverCalls(fd.Body)) == 0 {
+				continue
+			}
+			if fn, ok := t.info.Defs[fd.Name].(*types.Func); ok {
+				out[funcKey(fn)] = true
+			}
+		}
+	}
+	return out
+}
+
+// anyRecovers is recovers, also for a function of another package of the
+// program. A call of an interface method can be a call of each method with its
+// name.
+func (t *translator) anyRecovers(fn *types.Func) bool {
+	if fn == nil {
+		return false
+	}
+	if r := fn.Type().(*types.Signature).Recv(); r != nil && types.IsInterface(r.Type()) {
+		t.declGraph()
+		for _, f := range t.files {
+			for _, d := range f.Decls {
+				if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv != nil && fd.Name.Name == fn.Name() && fd.Body != nil && len(t.recoverCalls(fd.Body)) > 0 {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if t.recovers(fn) {
+		return true
+	}
+	return fn.Pkg() != nil && t.isDep(fn.Pkg()) && t.depModelOf(fn).recovers[funcKey(fn)]
+}
+
+// findRecover finds the call of recover in the body of a function that go2lean
+// translates, and the variable that has its value. It gives an error for each
+// call that the model does not have.
+func (f *funcCtx) findRecover() {
+	t := f.t
+	calls := t.recoverCalls(f.fd.Body)
+	if len(calls) == 0 {
+		return
+	}
+	f.recoverCalls = calls
+	if f.sig.Recv() != nil || f.sig.TypeParams().Len() > 0 || t.rec[t.funcObj(f.fd)] != nil {
+		t.unsupportedFix(calls[0], "recover in a method, a generic function or a recursive function",
+			"recover in a method, a generic function or a recursive function",
+			"Call recover in a function that has no receiver and no type parameters, and defer that function.")
+		return
+	}
+	first := t.firstRecover(f.fd.Body)
+	for _, c := range calls {
+		if c != first {
+			t.unsupportedFix(c, "recover that is not the first thing that the function does",
+				"recover that is not the first thing that the function does, or a second one (it can have a value only once, and a deferred function that does not get to it lets the panic go on)",
+				"Start the function with r := recover(), if r := recover(); r != nil or if recover() != nil.")
+			return
+		}
+	}
+	f.recoverCall = first
+	f.panicking = f.declare(nil, panicking, 0)
+	// The value: only a comparison with nil.
+	used := map[*ast.Ident]bool{}
+	var value types.Object
+	ast.Inspect(f.fd.Body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.AssignStmt:
+			if len(n.Rhs) == 1 && ast.Unparen(n.Rhs[0]) == ast.Expr(first) {
+				id := n.Lhs[0].(*ast.Ident)
+				if value = t.info.Defs[id]; value == nil && id.Name != "_" {
+					t.unsupported(n, "a value of recover in a variable that is not new")
+				}
+			}
+		case *ast.BinaryExpr:
+			if n.Op == token.EQL || n.Op == token.NEQ {
+				for _, p := range [][2]ast.Expr{{n.X, n.Y}, {n.Y, n.X}} {
+					if id, ok := ast.Unparen(p[0]).(*ast.Ident); ok && isNil(t.info, p[1]) {
+						used[id] = true
+					}
+				}
+			}
+		}
+		return true
+	})
+	if value == nil {
+		return
+	}
+	f.recoverValue = value
+	ast.Inspect(f.fd.Body, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && t.info.Uses[id] == value && !used[id] {
+			t.unsupportedFix(id, "a use of the value of recover other than r == nil and r != nil",
+				"a use of the value of recover other than r == nil and r != nil (the model does not know the value of a panic)",
+				"Compare it with nil only.")
+		}
+		return true
+	})
+}
+
+// firstRecover gives the call of recover that the body evaluates before all
+// else, or nil: r := recover() or recover() as the first statement, or as the
+// init of a first if, or the left operand of its condition.
+func (t *translator) firstRecover(body *ast.BlockStmt) *ast.CallExpr {
+	if len(body.List) == 0 {
+		return nil
+	}
+	call := func(e ast.Expr) *ast.CallExpr {
+		if c, ok := ast.Unparen(e).(*ast.CallExpr); ok && isBuiltinCall(t.info, c, "recover") {
+			return c
+		}
+		return nil
+	}
+	simple := func(s ast.Stmt) *ast.CallExpr {
+		switch s := s.(type) {
+		case *ast.ExprStmt:
+			return call(s.X)
+		case *ast.AssignStmt:
+			if len(s.Lhs) == 1 && len(s.Rhs) == 1 && isIdent(s.Lhs[0]) {
+				return call(s.Rhs[0])
+			}
+		}
+		return nil
+	}
+	s, ok := body.List[0].(*ast.IfStmt)
+	if !ok {
+		return simple(body.List[0])
+	}
+	if s.Init != nil {
+		return simple(s.Init)
+	}
+	for e := s.Cond; ; {
+		b, ok := ast.Unparen(e).(*ast.BinaryExpr)
+		if !ok {
+			return nil
+		}
+		if b.Op == token.EQL || b.Op == token.NEQ {
+			if isNil(t.info, b.Y) {
+				return call(b.X)
+			}
+			return nil
+		}
+		if b.Op != token.LAND && b.Op != token.LOR {
+			return nil
+		}
+		e = b.X
+	}
+}
+
+// isRecoverStmt tells if s is the statement of a call of recover: r :=
+// recover(), _ = recover() or recover(). The model has the value as the
+// parameter panicking, or findRecover gave an error.
+func (f *funcCtx) isRecoverStmt(s ast.Stmt) bool {
+	var e ast.Expr
+	switch s := s.(type) {
+	case *ast.ExprStmt:
+		e = s.X
+	case *ast.AssignStmt:
+		if len(s.Rhs) == 1 {
+			e = s.Rhs[0]
+		}
+	}
+	c, ok := ast.Unparen(e).(*ast.CallExpr)
+	return ok && slices.Contains(f.recoverCalls, c)
+}
+
+// recoverTest translates r == nil, r != nil, recover() == nil and
+// recover() != nil.
+func (f *funcCtx) recoverTest(e *ast.BinaryExpr) (val, bool) {
+	t := f.t
+	if f.recoverCall == nil || e.Op != token.EQL && e.Op != token.NEQ {
+		return val{}, false
+	}
+	for _, p := range [][2]ast.Expr{{e.X, e.Y}, {e.Y, e.X}} {
+		x := ast.Unparen(p[0])
+		id, isID := x.(*ast.Ident)
+		if !isNil(t.info, p[1]) || x != ast.Expr(f.recoverCall) && !(isID && f.recoverValue != nil && t.info.Uses[id] == f.recoverValue) {
+			continue
+		}
+		return val{s: "(" + f.panicking + " = " + strconv.FormatBool(e.Op == token.NEQ) + ")", prop: true}, true
+	}
+	return val{}, false
+}
+
+// recoverDefer gives the defer statement of a function that calls recover, in
+// the body of fd, or nil.
+func (t *translator) recoverDefer(fd *ast.FuncDecl) *ast.DeferStmt {
+	if fd.Body == nil || docHas(fd.Doc, "//lean:trusted") {
+		return nil
+	}
+	var found *ast.DeferStmt
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		if _, ok := n.(*ast.FuncLit); ok {
+			return false
+		}
+		if d, ok := n.(*ast.DeferStmt); ok && found == nil && t.anyRecovers(t.callee(d.Call)) {
+			found = d
+		}
+		return true
+	})
+	return found
+}
+
+// toleratesPanic gives why a proof of fd does not exclude that the model
+// panics, for an error message, or "": its contract permits a panic, or fd
+// recovers from one.
+func (t *translator) toleratesPanic(fd *ast.FuncDecl) string {
+	if fd == nil || fd.Body == nil {
+		return ""
+	}
+	for _, kind := range []string{"//lean:may_panic", "//lean:on_panic"} {
+		if docHas(fd.Doc, kind) {
+			return kind
+		}
+	}
+	if t.recoverDefer(fd) != nil {
+		return "a deferred recover"
+	}
+	return ""
+}
+
+// checkRecoverDefer gives an error for a function with a deferred recover that
+// the model does not have, and tells if it has one that the model has.
+func (f *funcCtx) checkRecoverDefer() bool {
+	t := f.t
+	d := t.recoverDefer(f.fd)
+	if d == nil {
+		return false
+	}
+	fn := t.callee(d.Call)
+	reject := func(n ast.Node, what, fix string) bool {
+		t.unsupportedFix(n, "a deferred recover: "+what, "a deferred call of "+fn.Name()+", which calls recover: "+what, fix)
+		return false
+	}
+	if !t.recovers(fn) || docHas(t.declOf(fn).Doc, "//lean:trusted") {
+		return reject(d, "the function is //lean:trusted, a method, or in another package, so the model does not know what it does after a panic",
+			"Defer a function of the package, with no receiver, that go2lean translates.")
+	}
+	if f.fd.Body.List[0] != ast.Stmt(d) {
+		return reject(d, "the defer is not the first statement of the function",
+			"Make it the first statement, or put the code after it in a function of its own.")
+	}
+	defers := 0
+	ast.Inspect(f.fd.Body, func(n ast.Node) bool {
+		if _, ok := n.(*ast.DeferStmt); ok {
+			defers++
+		}
+		return true
+	})
+	if defers > 1 {
+		return reject(d, "the function has another defer, which also runs after a panic",
+			"Put the code with the other defer in a function of its own.")
+	}
+	if f.heap || f.io {
+		return reject(d, "the function (or one that it calls) reads an input, or uses the heap or a package-level variable that changes, and the model does not know their state after a panic",
+			"Use them in the caller.")
+	}
+	if own := t.funcObj(f.fd); t.appendRetHas(own) || t.rec[own] != nil {
+		return reject(d, "the function is recursive, or returns an append to its parameter",
+			"Put the code after the defer in a function of its own.")
+	}
+	if v := t.pkg.GoVersion(); v != "" && version.Compare(v, "go1.21") < 0 {
+		return reject(d, "the package has "+v+", and before go1.21 recover gives nil for panic(nil)",
+			"Use go 1.21 or later in go.mod.")
+	}
+	for _, r := range f.namedResults() {
+		if f.writtenInBody(d, r) && mayHold(r.Type()) && !isError(r.Type()) {
+			return reject(d, "the function assigns "+r.Name()+", a result that can hold a slice, a map or a pointer: after a panic it can share memory with a parameter",
+				"Assign a local variable, and return it.")
+		}
+	}
+	// A lock that a panic leaves locked, and a Once that it marks as done, are
+	// not in the model.
+	taint := t.taintFrom(t.usesSync, func(types.Object) bool { return true })
+	ok := true
+	ast.Inspect(f.fd.Body, func(n ast.Node) bool {
+		if !ok || n == nil {
+			return false
+		}
+		bad := t.usesSync(n)
+		for _, u := range t.capUsesIn(n) {
+			_, isFunc := u.(*types.Func)
+			bad = bad || taint[u] || isFunc && u.Pkg() != t.pkg && t.isDep(u.Pkg())
+		}
+		if bad {
+			ok = reject(n, "the function uses sync, or calls a function of another package or one that does (the model does not know the state of a lock after a panic)",
+				"Call it in the caller.")
+		}
+		return ok
+	})
+	return ok
+}
+
+// appendRetHas tells if fn returns an append to its parameter.
+func (t *translator) appendRetHas(fn *types.Func) bool {
+	_, ok := t.appendRetOf(fn)
+	return ok
+}
+
+// usesSync tells if n is a call of a function or a method of sync.
+func (t *translator) usesSync(n ast.Node) bool {
+	c, ok := n.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	fn := t.callee(c)
+	return fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "sync"
+}
+
+// writtenInBody tells if the function can write the named result r other than
+// in a return with values: it assigns r or a part of it, or takes its address
+// other than in the defer statement d.
+func (f *funcCtx) writtenInBody(d *ast.DeferStmt, r types.Object) bool {
+	t := f.t
+	found := false
+	root := func(e ast.Expr) {
+		v := directRoot(t.info, e)
+		found = found || v != nil && types.Object(v) == r
+	}
+	ast.Inspect(f.fd.Body, func(n ast.Node) bool {
+		if n == ast.Node(d) || n == nil || found {
+			return false
+		}
+		placesWritten(t.info, n, root)
+		switch n := n.(type) {
+		case *ast.UnaryExpr:
+			if n.Op == token.AND {
+				root(n.X)
+			}
+		case *ast.SliceExpr:
+			root(n.X)
+		case *ast.SelectorExpr:
+			if sel := t.info.Selections[n]; sel != nil && sel.Kind() == types.MethodVal {
+				root(n.X)
+			}
+		case *ast.CallExpr:
+			for _, a := range t.inoutArgs(n) {
+				root(a)
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+// recoverBody writes the body of a function that starts with a deferred
+// recover. body writes the rest of the function at an indent.
+func (f *funcCtx) recoverBody(body func(ind int)) {
+	t := f.t
+	d := f.fd.Body.List[0].(*ast.DeferStmt)
+	call := d.Call
+	fn := t.callee(call)
+	params := fn.Type().(*types.Signature).Params()
+
+	// The arguments. Go evaluates them at the defer, before a panic that it
+	// recovers.
+	args := make([]string, len(call.Args))
+	result := make([]int, len(call.Args)) // the result whose address it gets, or -1
+	seen := map[int]bool{}
+	ok := params.Len() == len(call.Args) && !call.Ellipsis.IsValid() && !fn.Type().(*types.Signature).Variadic()
+	for i, a := range call.Args {
+		if !ok {
+			break
+		}
+		result[i] = -1
+		if u, isU := ast.Unparen(a).(*ast.UnaryExpr); isU && u.Op == token.AND {
+			if id, isID := ast.Unparen(u.X).(*ast.Ident); isID {
+				result[i] = slices.Index(f.results, t.info.Uses[id])
+			}
+			ok = result[i] >= 0 && !seen[result[i]]
+			seen[result[i]] = true
+			continue
+		}
+		ok = !mayHold(params.At(i).Type())
+		if ok {
+			args[i] = f.tmp("d")
+			f.line(1, fmt.Sprintf("let %s : %s := %s", args[i], t.leanType(params.At(i).Type(), a), strip(f.valueAs(a, params.At(i).Type()))))
+		}
+	}
+	if !ok {
+		t.unsupportedFix(call, "an argument of a deferred recover that is not the address of a named result, a number or a string",
+			"an argument of a deferred call of "+fn.Name()+", which calls recover, that is not the address of a named result (each at most once), a number or a string",
+			"Pass &err for a named result err, and values that hold no slice, map or pointer.")
+		return
+	}
+
+	f.line(1, "match (← GoM.recovering (α := "+f.resultTypeText+") (do")
+	start := f.b.Len()
+	body(4)
+	text := f.b.String()
+	f.b.Reset()
+	f.b.WriteString(text[:start] + strings.TrimSuffix(text[start:], "\n") + ")) with\n")
+
+	n := len(f.resultNames)
+	arm := func(vals []string, panics bool) {
+		term := t.funcLeanName(fn) + " " + strconv.FormatBool(panics)
+		for i, a := range args {
+			if result[i] >= 0 {
+				a = "(some " + atom(vals[result[i]]) + ")"
+			}
+			term += " " + a
+		}
+		inout := t.inoutOf(fn)
+		nres := t.resultCount(call)
+		r := "_"
+		if len(inout) > 0 {
+			r = f.tmp("r")
+		}
+		f.line(2, fmt.Sprintf("let %s ← %s", r, term))
+		for k, i := range inout {
+			if result[i] >= 0 {
+				vals[result[i]] = fmt.Sprintf("(%s%s.getD default)", r, proj(nres+k, nres+len(inout)))
+			}
+		}
+		if len(vals) == 0 {
+			f.line(2, "return ()")
+			return
+		}
+		f.line(2, "return "+tuple(vals))
+	}
+	var vals []string
+	for i := 0; i < n; i++ {
+		vals = append(vals, f.tmp("rv"))
+	}
+	for _, p := range f.inout {
+		vals = append(vals, f.tmp(p.Name()))
+	}
+	pat := "_"
+	if len(vals) > 0 {
+		pat = tuple(append([]string{}, vals...))
+	}
+	f.line(1, "| some "+pat+" =>")
+	arm(vals, false)
+
+	f.line(1, "| none =>")
+	vals = nil
+	for i := 0; i < n; i++ {
+		ty := f.sig.Results().At(i).Type()
+		tn := f.tmp("rv")
+		v := t.zero(ty, f.fd)
+		if i < len(f.results) && f.results[i].Name() != "_" && f.writtenInBody(d, f.results[i]) {
+			v = f.lost(f.results[i].Name())
+		}
+		f.line(2, fmt.Sprintf("let %s : %s := %s", tn, t.leanType(ty, f.fd), strip(v)))
+		vals = append(vals, tn)
+	}
+	for _, p := range f.inout {
+		tn := f.tmp(p.Name())
+		f.line(2, fmt.Sprintf("let %s : %s := %s", tn, t.leanType(p.Type(), f.fd), strip(f.lostMemory(p.Type(), f.paramNames[p], p.Name(), 3))))
+		vals = append(vals, tn)
+	}
+	arm(vals, true)
+}
+
+// lost gives an unknown value for a place that the function can write before
+// a panic: a function of the place and of the arguments of the call.
+func (f *funcCtx) lost(place string) string {
+	return "(GoM.lost " + f.lostArgs(place) + ")"
+}
+
+func (f *funcCtx) lostArgs(place string) string {
+	var ps []string
+	for _, p := range allParams(f.sig) {
+		ps = append(ps, f.paramNames[p])
+	}
+	args := "()"
+	if len(ps) > 0 {
+		args = tuple(ps)
+	}
+	return strconv.Quote(f.t.pkg.Path()+"."+declName(f.fd)+"."+place) + " " + args
+}
+
+// lostMemory gives what the caller knows after a panic of the memory of a
+// parameter that the function writes. v is its value at the call. The length
+// of a slice parameter and of each array is the same; a pointer parameter that
+// is nil stays nil. The rest is unknown.
+func (f *funcCtx) lostMemory(ty types.Type, v, place string, depth int) string {
+	t := f.t
+	switch u := t.substType(ty).Underlying().(type) {
+	case *types.Slice:
+		if place != "" && !strings.Contains(place, ".") {
+			return fmt.Sprintf("(Slice.lost %s %s)", f.lostArgs(place), atom(v))
+		}
+	case *types.Array:
+		return fmt.Sprintf("(Slice.lost %s %s)", f.lostArgs(place), atom(v))
+	case *types.Pointer:
+		if strings.Contains(place, ".") {
+			break // a field: the function can set it to another pointer
+		}
+		x := f.tmp("v")
+		return fmt.Sprintf("(%s.map fun %s => %s)", atom(v), x, strip(f.lostMemory(u.Elem(), x, place+".*", depth)))
+	case *types.Struct:
+		n, ok := types.Unalias(ty).(*types.Named)
+		if !ok || n.Obj().Pkg() != t.pkg || n.TypeParams().Len() > 0 || depth == 0 || u.NumFields() == 0 {
+			break
+		}
+		// Only the arrays have something to keep.
+		var fields []string
+		keeps := false
+		for i := 0; i < u.NumFields(); i++ {
+			fld := u.Field(i)
+			if fld.Embedded() || fld.Name() == "_" {
+				return f.lost(place)
+			}
+			if _, ok := fld.Type().Underlying().(*types.Array); ok {
+				keeps = true
+			}
+			fields = append(fields, leanField(fld.Name())+" := "+strip(f.lostMemory(fld.Type(), v+"."+leanField(fld.Name()), place+"."+fld.Name(), depth-1)))
+		}
+		if keeps {
+			return fmt.Sprintf("({ %s } : %s)", strings.Join(fields, ", "), t.leanType(ty, f.fd))
+		}
+	}
+	return f.lost(place)
+}
+
+// trustedFunc tells if fn, a function of the package, is //lean:trusted.
+func (t *translator) trustedFunc(fn *types.Func) bool {
+	fd := t.declOf(fn)
+	return fd != nil && docHas(fd.Doc, "//lean:trusted")
+}
+
+// lenAtPanic tells if e, the argument of len in a //lean:on_panic condition,
+// has the same length at the panic as at the call, also if the function writes
+// it: a slice parameter, or the array behind a pointer parameter.
+func (c *specCtx) lenAtPanic(e ast.Expr) bool {
+	if c.d.kind != "on_panic" {
+		return false
+	}
+	x := ast.Unparen(e)
+	if s, ok := x.(*ast.StarExpr); ok {
+		if _, ok := c.info.Types[e].Type.Underlying().(*types.Array); !ok {
+			return false
+		}
+		x = ast.Unparen(s.X)
+	}
+	id, ok := x.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	v, ok := c.info.Uses[id].(*types.Var)
+	if !ok || !slices.Contains(c.f.inout, types.Object(v)) {
+		return false
+	}
+	switch c.info.Types[e].Type.Underlying().(type) {
+	case *types.Slice, *types.Array:
+		return true
+	}
+	return false
+}

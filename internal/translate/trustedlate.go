@@ -78,7 +78,7 @@ func isChan(ty types.Type) bool {
 // recovers tells if the code after a panic in the body can run: the body calls
 // recover, not in a goroutine of its own, or its contract permits a panic.
 func (b *bodyFlow) recovers() bool {
-	found := docHas(b.fd.Doc, "//lean:may_panic")
+	found := docHas(b.fd.Doc, "//lean:may_panic") || docHas(b.fd.Doc, "//lean:on_panic")
 	ast.Inspect(b.fd.Body, func(n ast.Node) bool {
 		if _, ok := n.(*ast.GoStmt); ok {
 			return false

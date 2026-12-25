@@ -77,6 +77,17 @@ type funcCtx struct {
 	envSet bool
 	// mayPanic: //lean:may_panic, the contract permits a panic.
 	mayPanic bool
+	// onPanic are the //lean:on_panic conditions: the contract permits a
+	// panic, and each is true if the function panics.
+	onPanic []string
+	// panicking is the Lean name of the first parameter of a function that
+	// calls recover, or "". recoverCall is that call, and recoverValue the
+	// variable that has its value, or nil. recoverCalls are all the calls,
+	// also in a function that findRecover rejects (recover.go).
+	panicking    string
+	recoverCall  *ast.CallExpr
+	recoverCalls []*ast.CallExpr
+	recoverValue types.Object
 	// io: the function reads an input and runs in GoIO (see inputs.go).
 	io bool
 	// heap: the function uses the heap of the marked types and runs in
@@ -143,8 +154,10 @@ type funcOut struct {
 	// The contract, for go2lean refute: the precondition, the
 	// postcondition as a function of the result, and //lean:may_panic.
 	// heapContract: the contract reads the heap.
+	// onPanic is the //lean:on_panic condition, or "".
 	pre, post    string
 	mayPanic     bool
+	onPanic      string
 	heapContract bool
 	defs         []string
 	// The binders of the parameters and the type of the result, so that
@@ -258,6 +271,10 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 	f.checkReslice()
 	f.checkSortLess()
 	f.checkRecursionPanic()
+	if !docHas(fd.Doc, "//lean:trusted") {
+		f.findRecover()
+	}
+	recoverDefer := f.checkRecoverDefer()
 	f.checkFlags()
 	if !f.trusted {
 		f.t.checkFmtHooks(f.fd.Body)
@@ -294,39 +311,28 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 	// Body. A parameter that the function changes gets a mutable copy with
 	// its own name, so that old(p) in a loop invariant can name the value at
 	// the call.
+	var mutParams []string
 	for i, p := range params {
 		if f.mut[allPs[i]] {
 			n := f.declare(allPs[i], allPs[i].Name(), i)
-			f.line(1, fmt.Sprintf("let mut %s := %s", n, p))
+			mutParams = append(mutParams, fmt.Sprintf("let mut %s := %s", n, p))
 		}
 	}
-	for i, r := range f.results {
-		f.line(1, fmt.Sprintf("let mut %s : %s := %s", f.resultNames[i], t.leanType(r.Type(), fd), t.zero(r.Type(), fd)))
+	if f.panicking != "" {
+		params = append([]string{f.panicking}, params...)
+		binders = append([]string{"(" + f.panicking + " : Bool)"}, binders...)
+		f.binderText = strings.Join(append(append([]string{}, tbinders...), binders...), " ")
 	}
-	f.declareDefers(fd.Body)
-	if returnInLoop(fd.Body) && !hasDefer(fd.Body) {
-		f.retVar = f.tmp("ret")
-		f.line(1, fmt.Sprintf("let mut %s : Option %s := none", f.retVar, atom(resultType)))
-		if post := conj(ensures); post != "True" {
-			if f.heapContract {
-				t.heapNeeds(fd, "a return in a loop of a function whose contract reads the heap (the invariant of the loop would need the contract at each heap; return after the loop)")
-			}
-			pat := f.resultPattern(post)
-			f.retPost = fmt.Sprintf("(match %s with | none => True | some %s => %s)", f.retVar, pat, post)
+	body := func(stmts []ast.Stmt, ind int) {
+		for _, l := range mutParams {
+			f.line(ind, l)
 		}
+		f.body(stmts, ind, ensures)
 	}
-	f.block(fd.Body.List, 1)
-	if sig.Results().Len() == 0 && !terminates(fd.Body.List) {
-		f.runDeferred(1)
-	}
-	if sig.Results().Len() == 0 {
-		if len(f.inout) > 0 {
-			f.line(1, "return "+tuple(f.inoutValues()))
-		} else {
-			f.line(1, "pure ()")
-		}
-	} else if !terminates(fd.Body.List) {
-		f.line(1, `throw (.panic "unreachable")`)
+	if recoverDefer {
+		f.recoverBody(func(ind int) { body(fd.Body.List[1:], ind) })
+	} else {
+		body(fd.Body.List, 1)
 	}
 
 	var b strings.Builder
@@ -360,12 +366,52 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 	return f.withContract(funcOut{name: name, params: append(tparams, params...), text: b.String()}, requires, ensures)
 }
 
+// body writes the statements of the body of the function at an indent, with
+// its named results as variables, and the return at its end.
+func (f *funcCtx) body(stmts []ast.Stmt, ind int, ensures []string) {
+	t, fd := f.t, f.fd
+	for i, r := range f.results {
+		f.line(ind, fmt.Sprintf("let mut %s : %s := %s", f.resultNames[i], t.leanType(r.Type(), fd), t.zero(r.Type(), fd)))
+	}
+	recovers := t.recoverDefer(fd) != nil
+	if !recovers {
+		f.declareDefers(fd.Body)
+	}
+	if returnInLoop(fd.Body) && (!hasDefer(fd.Body) || recovers) {
+		f.retVar = f.tmp("ret")
+		f.line(ind, fmt.Sprintf("let mut %s : Option %s := none", f.retVar, atom(f.resultTypeText)))
+		if post := conj(ensures); post != "True" {
+			if f.heapContract {
+				t.heapNeeds(fd, "a return in a loop of a function whose contract reads the heap (the invariant of the loop would need the contract at each heap; return after the loop)")
+			}
+			pat := f.resultPattern(post)
+			f.retPost = fmt.Sprintf("(match %s with | none => True | some %s => %s)", f.retVar, pat, post)
+		}
+	}
+	f.block(stmts, ind)
+	if f.sig.Results().Len() == 0 && !terminates(fd.Body.List) {
+		f.runDeferred(ind)
+	}
+	if f.sig.Results().Len() == 0 {
+		if len(f.inout) > 0 {
+			f.line(ind, "return "+tuple(f.inoutValues()))
+		} else {
+			f.line(ind, "pure ()")
+		}
+	} else if !terminates(fd.Body.List) {
+		f.line(ind, `throw (.panic "unreachable")`)
+	}
+}
+
 // withContract adds the contract to the output of a function, as
 // specText writes it.
 func (f *funcCtx) withContract(out funcOut, requires, ensures []string) funcOut {
 	out.pre = conj(requires)
 	out.post = fmt.Sprintf("fun %s => %s", f.resultPattern(conj(ensures)), conj(ensures))
 	out.mayPanic = f.mayPanic
+	if len(f.onPanic) > 0 {
+		out.onPanic = conj(f.onPanic)
+	}
 	out.heapContract = f.heapContract
 	out.defs = f.defs
 	out.binders, out.resultType = f.binderText, f.resultTypeText
@@ -407,7 +453,8 @@ func (f *funcCtx) declare(obj types.Object, goName string, index int) string {
 // deferStmt records a defer statement. Go evaluates the function and its
 // arguments at the defer statement, and runs the call when the function
 // returns. The model runs it before each return; it does not run it on a
-// panic, which ends the program in the model (recover is not supported).
+// panic, which ends the program in the model. A defer of a function that calls
+// recover is not here: see recoverBody.
 //
 // A defer in a nested block that is not in a loop runs at most once, so its
 // call goes to a variable of its own, which does nothing until then
@@ -480,6 +527,12 @@ func hasGoto(body *ast.BlockStmt) bool {
 func (f *funcCtx) deferStmtAt(s *ast.DeferStmt, ind int) {
 	t := f.t
 	call := s.Call
+	if t.anyRecovers(t.callee(call)) {
+		if t.recoverDefer(f.fd) == nil {
+			t.unsupported(s, "a deferred recover in this place")
+		}
+		return // checkRecoverDefer gave the reason
+	}
 	if fn := t.callee(call); fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "sync" {
 		if place, _ := t.lockHavoc(call); place != nil {
 			t.unsupported(s, "defer of a Lock of a mutex that another goroutine can reach (the lock makes the struct that holds it unknown, and the model has no write after the return)")
@@ -677,8 +730,6 @@ func (f *funcCtx) specText(name string, tbinders, binders, tparams, params []str
 	if f.heap {
 		return b.String() + f.heapSpecText(call, tbinders, binders, pre, post, resPat)
 	}
-	// With //lean:may_panic, the error postcondition is True: the function
-	// can panic, and the postcondition is true if it returns.
 	postFn := fmt.Sprintf("fun %s => %s", resPat, post)
 	if f.io {
 		// GoIO: the assertions take the world, and the contract holds for
@@ -686,9 +737,7 @@ func (f *funcCtx) specText(name string, tbinders, binders, tparams, params []str
 		pre = "fun _ => " + pre
 		postFn = fmt.Sprintf("fun %s _ => %s", resPat, post)
 	}
-	if f.mayPanic {
-		postFn += "; fun _ => True"
-	}
+	postFn += f.errorPost()
 	if all := append(tbinders, binders...); len(all) > 0 {
 		fmt.Fprintf(&b, "  ∀ %s,\n", strings.Join(all, " "))
 		fmt.Fprintf(&b, "    ⦃ %s ⦄ %s ⦃ %s ⦄\n", pre, call, postFn)
@@ -696,6 +745,20 @@ func (f *funcCtx) specText(name string, tbinders, binders, tparams, params []str
 		fmt.Fprintf(&b, "  ⦃ %s ⦄ %s ⦃ %s ⦄\n", pre, call, postFn)
 	}
 	return b.String()
+}
+
+// errorPost gives the error postcondition of the contract, after the
+// postcondition. With //lean:may_panic it is True: the function can panic, and
+// the postcondition is true if it returns. With //lean:on_panic it is the
+// condition, for a panic. Without them there is none: the function returns.
+func (f *funcCtx) errorPost() string {
+	switch {
+	case f.mayPanic:
+		return "; fun _ => True"
+	case len(f.onPanic) > 0:
+		return "; GoError.onPanic (" + conj(f.onPanic) + ")"
+	}
+	return ""
 }
 
 // heapSpecText gives the triple of the contract of a function in HeapM
@@ -725,9 +788,7 @@ func (f *funcCtx) heapSpecText(call string, tbinders, binders []string, pre, pos
 	for _, fr := range frame {
 		fmt.Fprintf(&b, " ∧\n        %s", atom(fr))
 	}
-	if f.mayPanic {
-		b.WriteString("; fun _ => True")
-	}
+	b.WriteString(f.errorPost())
 	b.WriteString(" ⦄\n")
 	return b.String()
 }
@@ -896,6 +957,9 @@ func (f *funcCtx) block(list []ast.Stmt, ind int) {
 func (f *funcCtx) stmt(s ast.Stmt, ind int) {
 	t := f.t
 	f.curInd = ind
+	if f.isRecoverStmt(s) {
+		return // the parameter panicking has the value
+	}
 	switch s := s.(type) {
 	case *ast.EmptyStmt:
 	case *ast.BlockStmt:

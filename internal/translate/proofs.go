@@ -23,7 +23,11 @@ func ProofStub(fn Func) string {
 		fmt.Fprintf(&b, "go_spec %s.correct\n", fn.Name)
 		return b.String()
 	}
-	fmt.Fprintf(&b, "  go_verify [%s]\n", fn.Name)
+	tactic := "go_verify"
+	if fn.OnPanic != "" || fn.Recovers {
+		tactic = "go_verify_panic" // a panic is a path of the proof
+	}
+	fmt.Fprintf(&b, "  %s [%s]\n", tactic, fn.Name)
 	fmt.Fprintf(&b, "go_spec %s.correct\n", fn.Name)
 	return b.String()
 }
