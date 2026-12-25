@@ -295,3 +295,13 @@ func Exits(xs []int) int {
 	reaches(xs)
 	return 1
 }
+
+// SetsNil sets a parameter that it writes to nil: a deferred call can see it.
+//
+//lean:ensures true
+func SetsNil(p *int) (err error) {
+	defer ok(&err)
+	*p = 1
+	p = nil
+	return nil
+}

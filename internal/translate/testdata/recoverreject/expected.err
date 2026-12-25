@@ -78,3 +78,5 @@ input.go:279:2: unsupported: a deferred call in a function with //lean:on_panic:
     Make the call before each return, or put the code that can panic in a function of its own.
 input.go:295:2: unsupported: a use of reaches in a function with a deferred recover: it has a deferred call, or uses a function with one: Go runs the deferred call after a panic too, where it can end the program, and the model does not run it
     Make the deferred call before each return.
+input.go:305:2: unsupported: an assignment to a pointer, slice or map parameter that the function writes: in Go the caller keeps its own value, and the model gives the caller the value of the new one (use a new variable)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
