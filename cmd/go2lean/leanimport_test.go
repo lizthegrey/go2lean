@@ -42,7 +42,7 @@ func TestLeanImport(t *testing.T) {
 	// Use this copy of the library, and make the modules a part of the project.
 	lf := regexp.MustCompile(`(?m)^git = .*\nrev = .*\nsubDir = .*$`).
 		ReplaceAllString(readFile(t, "lakefile.toml"), `path = "`+filepath.Join(repo, "lean")+`"`)
-	lf = strings.Replace(lf, "roots = [", `roots = ["Bridge", "Inst", "Coe", "Notation", "Capture", "Cheat",`, 1)
+	lf = strings.Replace(lf, "roots = [", `roots = ["Bridge", "«my-specs».Table", "Inst", "Coe", "Notation", "Capture", "Cheat",`, 1)
 	if err := writeFile("lakefile.toml", lf); err != nil {
 		t.Fatal(err)
 	}

@@ -23,7 +23,7 @@ def fits (src : (Slice UInt8)) (n : Int64) : Prop :=
 
 /-- `func (t Table) ok() bool` (input.go:22), a definition for contracts (`//lean:def`). -/
 def Table.ok (t : Table) : Prop :=
-  Spec.Table.ok t.at'.data
+  Spec.Table.ok t.«at».data
 
 /-- `func Half(t Table, src []byte) int` (input.go:28) -/
 def Half (t : Table) (src : (Slice UInt8)) : GoM Int64 := do

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -33,6 +34,9 @@ func TestGoldensBuild(t *testing.T) {
 			t.Fatal(err)
 		}
 		name := filepath.Base(filepath.Dir(file))
+		if strings.Contains(string(src), "\ngo_check_imports [") {
+			continue // it needs the modules of //lean:import: TestLeanImport builds such a model
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()

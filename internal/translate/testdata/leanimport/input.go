@@ -18,7 +18,7 @@ type Table struct{ at [4]int }
 
 // ok is a definition on a method.
 //
-//lean:def Spec.Table.ok t.at'.data
+//lean:def Spec.Table.ok t.«at».data
 func (t Table) ok() bool { return true }
 
 // Half gives half of the length.

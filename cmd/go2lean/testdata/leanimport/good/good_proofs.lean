@@ -5,7 +5,7 @@ open Go2Lean Std.WP
 namespace good
 
 theorem F.correct : F.spec := by
-  intro s
+  intro t s
   vcgen [F]
   all_goals simp only [within, Bridge.within, half, Bridge.half]
   go_vcs

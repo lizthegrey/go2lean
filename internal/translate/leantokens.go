@@ -27,7 +27,7 @@ var LeanTokenWords = []string{
 	"docs_to_verso", "dsimproc", "dsimproc_decl", "elab", "elab_rules", "elab_stx_quot",
 	"else", "end", "eval_prec", "eval_prio", "example", "exists",
 	"export", "extends", "finally", "for", "forall", "from",
-	"fun", "generalizing", "go_ordered_int", "go_ordered_uint", "go_spec", "grind_annotated",
+	"fun", "generalizing", "go_check_imports", "go_ordered_int", "go_ordered_uint", "go_spec", "grind_annotated",
 	"grind_pattern", "grind_propagator", "have", "haveI", "hiding", "idbg",
 	"if", "import", "in", "include", "include_str", "inductive",
 	"inductive_fixpoint", "inferInstanceAs", "infix", "infixl", "infixr", "init_grind_norm",

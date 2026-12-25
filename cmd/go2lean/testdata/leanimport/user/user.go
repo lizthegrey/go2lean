@@ -6,4 +6,4 @@ import "example.com/leanimport/good"
 // G calls F.
 //
 //lean:ensures result <= len(s)
-func G(s []byte) int { return good.F(s) }
+func G(s []byte) int { return good.F(good.Table{}, s) }
