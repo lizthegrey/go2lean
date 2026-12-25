@@ -284,7 +284,10 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 	recoverDefer := f.checkRecoverDefer()
 	f.checkFlags()
 	if !f.trusted {
-		f.t.checkFmtHooks(f.fd.Body)
+		// (f.trusted comes later, from the contract, so a trusted body gets here.)
+		t.trustedBody = docHas(fd.Doc, "//lean:trusted")
+		t.checkFmtHooks(f.fd.Body)
+		t.trustedBody = false
 	}
 	if docHas(fd.Doc, "//lean:trusted") {
 		f.checkTrustedResult()
