@@ -244,7 +244,8 @@ The caller of a function whose result is a place of a parameter takes the result
 
 - `&x` or a method with a pointer receiver on a value, if the function keeps the pointer, or if its result can hold it or share its memory. The result can share it if the program reads only its length or compares it with nil (`len(t.Command()) > 0`), because nothing keeps the result;
 - a call whose result is a function value that holds the memory of an argument, unless the call is called at once (`h(p)()`) or its result is not used: in Go the function reads the memory as it is when it runs, and the model has the value at the call;
-- `return &x` of a parameter that is not a pointer, of a variable of the package, or in a function with `defer`; and a return of a place of a parameter as an interface value (`error`, `any`).
+- `return &x` of a parameter that is not a pointer, of a variable of the package, or in a function with `defer`; and a return of a place of a parameter as an interface value (`error`, `any`);
+- a result that is a slice of an array in the memory of a parameter: `return id(s.arr[:])` with `s *S`, where the result of `id` shares its argument. A write of `s.arr[0]` or `*s` changes the result in Go. Return a copy.
 
 The summaries are in `internal/translate/keeps.go`.
 

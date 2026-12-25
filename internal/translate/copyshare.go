@@ -1582,6 +1582,12 @@ const (
 	sharesCapturedStorage = -3
 )
 
+// sharesArray: the result can be a slice of an array that is a part of the
+// memory of a parameter, as id(s.arr[:]) for an s *S. A slice, for the checks of
+// the callers, shares only the elements of other slices, so they do not see
+// that s.arr[0] = 1 or *s = S{} writes it.
+const sharesArray = -4
+
 // findResShares computes resShares: for each function of the package and
 // each of its results, the parameters (the receiver is 0) whose memory the
 // result can share, and the flags for storage outside the parameters. A result shares
@@ -1663,6 +1669,10 @@ func (t *translator) checkResultStorage(at ast.Node, sig *types.Signature, share
 			t.unsupportedShared(at, "a function literal result that shares memory with a captured variable (return a copy of the storage)", RuleSummary)
 			return
 		}
+		if set[sharesArray] {
+			t.unsupportedShared(at, "a result that is a slice of an array in the memory of a parameter (return a copy)", RuleSummary)
+			return
+		}
 	}
 }
 
@@ -1717,6 +1727,11 @@ func (t *translator) returnsShared(body *ast.BlockStmt, ft *ast.FuncType, sig *t
 			if mayHold(sig.Results().At(r.i).Type()) {
 				fl.shares(r.e, r.res, out[r.i], map[*types.Var]bool{})
 			}
+		}
+	}
+	for _, set := range out {
+		if len(set) == 1 {
+			delete(set, sharesArray) // no parameter: the array is new
 		}
 	}
 	return out
@@ -1945,8 +1960,13 @@ func (fl *shareFlow) shares(e ast.Expr, res int, out map[int]bool, busy map[*typ
 		v, _ := t.info.Uses[id].(*types.Var)
 		fl.sharesVar(v, out, busy)
 	case *ast.SliceExpr:
-		if _, array := t.typeOf(x.X).Underlying().(*types.Array); array {
+		_, array := t.typeOf(x.X).Underlying().(*types.Array)
+		if array {
 			fl.nonlocalPlace(x.X, out)
+		}
+		if array && t.behindPointer(x.X) || t.isPointer(x.X) {
+			fl.sharesPlace(x.X, out, busy)
+			out[sharesArray] = true
 		}
 		fl.shares(x.X, 0, out, busy)
 	case *ast.TypeAssertExpr:
@@ -1954,6 +1974,9 @@ func (fl *shareFlow) shares(e ast.Expr, res int, out map[int]bool, busy map[*typ
 	case *ast.UnaryExpr:
 		if x.Op == token.AND {
 			fl.nonlocalPlace(x.X, out)
+			if t.behindPointer(x.X) {
+				fl.sharesPlace(x.X, out, busy)
+			}
 			fl.shares(x.X, 0, out, busy)
 		}
 	case *ast.CompositeLit:
@@ -2014,6 +2037,41 @@ func (fl *shareFlow) shares(e ast.Expr, res int, out map[int]bool, busy map[*typ
 			if set[j] {
 				fl.shares(a, 0, out, busy)
 			}
+		}
+	}
+}
+
+// sharesPlace adds to out what the memory of the place e belongs to. shares gives
+// nothing for a place of a type that holds no memory, as an array of bytes, but
+// a slice of the place or its address shares it.
+func (fl *shareFlow) sharesPlace(e ast.Expr, out map[int]bool, busy map[*types.Var]bool) {
+	id, _ := fl.t.placeRoot(e)
+	if id == nil {
+		out[-1] = true // a place in the result of a call
+		return
+	}
+	fl.sharesVar(fl.obj(id), out, busy)
+}
+
+// behindPointer tells whether the place e is in memory that a pointer, a slice or
+// a map gives, and not in the variable that e starts with.
+func (t *translator) behindPointer(e ast.Expr) bool {
+	for {
+		switch x := ast.Unparen(e).(type) {
+		case *ast.SelectorExpr:
+			if s := t.info.Selections[x]; s != nil && s.Indirect() {
+				return true
+			}
+			e = x.X
+		case *ast.IndexExpr:
+			if _, array := t.typeOf(x.X).Underlying().(*types.Array); !array {
+				return true
+			}
+			e = x.X
+		case *ast.Ident, *ast.CompositeLit, *ast.CallExpr:
+			return false
+		default:
+			return true
 		}
 	}
 }
