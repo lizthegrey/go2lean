@@ -75,7 +75,7 @@ func (t *translator) checkDepImports() {
 			if !ok {
 				continue
 			}
-			if m := t.depModelOfPkg(p, posIn(p)); len(m.leanImports) > 0 {
+			if m := t.depModelOfPkg(p); len(m.leanImports) > 0 {
 				t.unsupported(s, fmt.Sprintf("a use of package %s, whose model imports the Lean module %s (//lean:import)", path, m.leanImports[0]))
 			}
 		}

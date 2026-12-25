@@ -26,8 +26,8 @@ input.go:130:2: unsupported: a deferred call of seep with a slice, a map, a poin
     Make the call before each return in place of the defer, or defer a call with only numbers and strings.
 input.go:137:2: unsupported: a deferred call of see with a slice, a map, a pointer or another value that can hold one, in a function that writes such memory after the defer (line 139): in Go the deferred call sees the write, and the model gives it the memory as it is at the defer (issue #971)
     Make the call before each return in place of the defer, or defer a call with only numbers and strings.
-input.go:154:2: unsupported: defer in a loop, in a function with goto or in a function literal (the number of calls at the return is known only when the program runs: put the body of the loop in a function of its own)
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:154:2: unsupported: a deferred call of see with a slice, a map, a pointer or another value that can hold one, in a function that writes such memory after the defer (line 151): in Go the deferred call sees the write, and the model gives it the memory as it is at the defer (issue #971)
+    Make the call before each return in place of the defer, or defer a call with only numbers and strings.
 input.go:160:2: unsupported: a deferred call of see with a slice, a map, a pointer or another value that can hold one, in a function that writes such memory after the defer (line 161): in Go the deferred call sees the write, and the model gives it the memory as it is at the defer (issue #971)
     Make the call before each return in place of the defer, or defer a call with only numbers and strings.
 input.go:169:8: unsupported: f(g()) with a multi-value g

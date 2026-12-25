@@ -23,19 +23,19 @@ input.go:77:2: unsupported: a deferred call of quiet, which calls recover: the d
     Make it the first statement, or put the code after it in a function of its own.
 input.go:84:3: unsupported: a deferred call of quiet, which calls recover: the defer is not the first statement of the function
     Make it the first statement, or put the code after it in a function of its own.
-input.go:84:3: unsupported: defer in a loop, in a function with goto or in a function literal (the number of calls at the return is known only when the program runs: put the body of the loop in a function of its own)
+input.go:84:3: unsupported: defer in a function with goto or in a function literal (put the code in a function of its own)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:92:3: unsupported: a deferred call of quiet, which calls recover: the defer is not the first statement of the function
     Make it the first statement, or put the code after it in a function of its own.
-input.go:92:3: unsupported: defer in a loop, in a function with goto or in a function literal (the number of calls at the return is known only when the program runs: put the body of the loop in a function of its own)
+input.go:92:3: unsupported: defer in a function with goto or in a function literal (put the code in a function of its own)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:99:2: unsupported: a deferred call of quiet, which calls recover: the function has another defer, which also runs after a panic
     Put the code with the other defer in a function of its own.
 input.go:100:2: unsupported: a deferred call in a function with a deferred recover: Go runs the deferred call after a panic too, where it can end the program, and the model does not run it
     Make the call before each return, or put the code that can panic in a function of its own.
-input.go:106:2: unsupported: defer of this call
+input.go:106:2: unsupported: defer of a function literal (put the code before each return, or in a function of its own)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:113:3: unsupported: defer in a loop, in a function with goto or in a function literal (the number of calls at the return is known only when the program runs: put the body of the loop in a function of its own)
+input.go:113:3: unsupported: defer in a function with goto or in a function literal (put the code in a function of its own)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:121:7: unsupported: the function quiet as a value: it calls recover, and the model does not know which calls of a function value a defer makes
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

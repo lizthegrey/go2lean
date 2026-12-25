@@ -305,6 +305,7 @@ func (f *funcCtx) scanLoop(s *ast.ForStmt, c *ast.CallExpr, ind int) {
 	invs = append(f.untilReturn(invs, s.Body), sc+" ≠ none")
 	invs = append(invs, f.retInvariants(s, s.Body, "")...)
 	invs = append(f.heapLoopFrame(ind, s.Cond, s.Post, s.Body), invs...)
+	invs = append(invs, f.deferInvariant(s)...)
 	f.line(ind, "while true")
 	f.line(ind+1, f.invariantHead())
 	inv := "True"
@@ -317,7 +318,7 @@ func (f *funcCtx) scanLoop(s *ast.ForStmt, c *ast.CallExpr, ind int) {
 	f.loops++
 	saved, savedPost := f.switches, f.post
 	f.switches, f.post = 0, nil
-	f.startLoop(facts, ind+1)
+	f.saveMeasure(facts, ind+1)
 	r := f.tmp("scan")
 	f.line(ind+1, "let "+r+" ← Std.scannerScanP "+sc)
 	f.assign(sel.X, r+".2", ind+1)

@@ -942,8 +942,8 @@ func (f *funcCtx) enterLoop(s ast.Stmt, invs []string, dec string, post ast.Stmt
 	return lf
 }
 
-// startLoop writes the line at the start of the body that saves the measure.
-func (f *funcCtx) startLoop(lf *loopFacts, ind int) {
+// saveMeasure writes the line at the start of the body that saves the measure.
+func (f *funcCtx) saveMeasure(lf *loopFacts, ind int) {
 	if lf.start != "" {
 		f.line(ind, fmt.Sprintf("let %s := %s", lf.start, lf.dec))
 	}
