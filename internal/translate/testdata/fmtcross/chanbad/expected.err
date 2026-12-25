@@ -74,7 +74,7 @@ chanbad.go:68:14: unsupported: an argument of fmt.Println of type any can be pri
     Make the method pure (reads of its receiver and arguments, locals, and calls of strings, strconv, fmt.Sprintf and the like; no variable of the package, no write through a pointer), or format the value yourself
 chanbad.go:68:14: unsupported: channels
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-chanbad.go:71:1: unsupported: the constraint ~chan any (any, comparable and cmp.Ordered are supported)
+chanbad.go:71:1: unsupported: the constraint ~chan any (any, comparable, cmp.Ordered and a union of integer types are supported)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 chanbad.go:71:32: unsupported: channels
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

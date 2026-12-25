@@ -178,7 +178,7 @@ func (t *translator) findParamUses() {
 			return
 		}
 		for i, p := range ps {
-			t.paramUses[fn][i] = usedLost // not known
+			t.paramUses[fn][i] = noBodyUse(fn.Type().(*types.Signature))
 			if t.noEscape(fd, p) {
 				t.paramUses[fn][i] = usedWrite
 			}
