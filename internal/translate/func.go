@@ -1253,15 +1253,33 @@ func (f *funcCtx) bindIndexes(e ast.Expr, ind int) {
 		f.bindIndexes(x.X, ind)
 	case *ast.IndexExpr:
 		f.bindIndexes(x.X, ind)
-		if hasCall(f.t.info, x.Index) {
-			f.bindIndex(x.Index, ind)
-		}
+		// Only the calls: Go reads w[0] of s[next()+w[0]] = g(w) after g.
+		ast.Inspect(x.Index, func(n ast.Node) bool {
+			e, ok := n.(ast.Expr)
+			if ok && f.bindsWhole(e) {
+				f.bindIndex(e, ind)
+				return false
+			}
+			return true
+		})
 	default:
 		// Another place in the result of a call is an error (path).
 		if isHeapPtr(f.t.typeOf(x)) && hasCall(f.t.info, x) {
 			f.bindIndex(x, ind)
 		}
 	}
+}
+
+// bindsWhole tells if bindIndexes binds the part e of an index, and not only the
+// calls in e: e is a call, or a && or || that can leave out a call.
+func (f *funcCtx) bindsWhole(e ast.Expr) bool {
+	switch e := e.(type) {
+	case *ast.CallExpr:
+		return hasCall(f.t.info, &ast.CallExpr{Fun: e.Fun})
+	case *ast.BinaryExpr:
+		return (e.Op == token.LAND || e.Op == token.LOR) && hasCall(f.t.info, e)
+	}
+	return false
 }
 
 // changes tells whether the expression e calls a function that changes the
@@ -1403,10 +1421,10 @@ func (f *funcCtx) assignStmt(s *ast.AssignStmt, ind int) {
 	if !f.checkHeapAssign(s) {
 		return
 	}
-	if len(s.Lhs) == 1 {
-		// Go calls the functions of the target first: one can change the
-		// program, read an input, print, panic or exit (issue #1029).
-		f.bindIndexes(s.Lhs[0], ind)
+	// Go calls the functions of the targets first: one can change the program,
+	// read an input, print, panic or exit (issue #1029).
+	for _, l := range s.Lhs {
+		f.bindIndexes(l, ind)
 	}
 	if f.swapIdiom(s, ind) || f.appendStmt(s, ind) {
 		return
@@ -1417,7 +1435,10 @@ func (f *funcCtx) assignStmt(s *ast.AssignStmt, ind int) {
 		f.line(ind, "let _ ← "+f.callTerm(call))
 		return
 	}
-	if !f.hoistTargets(s, ind) {
+	// Go makes the call of a[w[0]], b = f(w) before it reads w[0].
+	call, isCall := ast.Unparen(s.Rhs[0]).(*ast.CallExpr)
+	isCall = isCall && len(s.Lhs) > 1 && len(s.Rhs) == 1
+	if !isCall && !f.hoistTargets(s, ind) {
 		return
 	}
 	if len(s.Rhs) == 1 {
@@ -1525,13 +1546,15 @@ func (f *funcCtx) assignStmt(s *ast.AssignStmt, ind int) {
 
 	if len(s.Rhs) == 1 && len(s.Lhs) > 1 {
 		// a, b := f(x)
-		call, ok := ast.Unparen(s.Rhs[0]).(*ast.CallExpr)
-		if !ok {
+		if !isCall {
 			t.unsupported(s, "this multi-value assignment")
 			return
 		}
 		r := f.tmp("r")
 		f.line(ind, fmt.Sprintf("let %s ← %s", r, f.callTerm(call)))
+		if !f.hoistTargets(s, ind) {
+			return
+		}
 		res, _ := t.info.Types[call].Type.(*types.Tuple)
 		for i, l := range s.Lhs {
 			v := r + proj(i, len(s.Lhs))
@@ -1680,9 +1703,10 @@ func (f *funcCtx) path(l ast.Expr, ind int) (*ast.Ident, []step, bool) {
 // key operands of its targets, as Go does (Assignment statements: the
 // operands of index expressions and pointer indirections on the left are
 // evaluated first, then the assignments happen left to right), so that
-// i, a[i] = 1, 2 indexes with the i from before. It reports false, after an
-// error, for a target whose slice, map or pointer is itself a target of the
-// statement: that operand would have to be saved too.
+// i, a[i] = 1, 2 indexes with the i from before. bindIndexes did it for
+// the calls in them. It reports false, after an error, for a target whose
+// slice, map or pointer is itself a target of the statement: that operand would
+// have to be saved too.
 func (f *funcCtx) hoistTargets(s *ast.AssignStmt, ind int) bool {
 	if s.Tok != token.ASSIGN || len(s.Lhs) < 2 {
 		return true
@@ -1732,7 +1756,7 @@ func (f *funcCtx) hoistTargets(s *ast.AssignStmt, ind int) bool {
 				return true
 			case *ast.IndexExpr:
 				ref := walk(x.X)
-				if x.Index != nil && t.info.Types[x.Index].Value == nil && !stable(x.Index) {
+				if x.Index != nil && t.info.Types[x.Index].Value == nil && !f.bindsWhole(ast.Unparen(x.Index)) && !stable(x.Index) {
 					f.bindIndex(x.Index, ind)
 				}
 				switch t.info.Types[x.X].Type.Underlying().(type) {
@@ -2116,7 +2140,7 @@ func (f *funcCtx) callWithWriteBack(call *ast.CallExpr, as *ast.AssignStmt, ind 
 			f.line(ind, fmt.Sprintf("%s := %s%s", f.ident(id), r, proj(nres+k, total)))
 		}
 	}
-	if as == nil {
+	if as == nil || !f.hoistTargets(as, ind) {
 		return
 	}
 	for i, l := range as.Lhs {

@@ -42,6 +42,34 @@ func FromCall() int {
 	return i*100 + s[0]*10 + s[1]
 }
 
+func SetIndex(w []int) (int, bool) {
+	w[0] = 2
+	return 5, true
+}
+
+// AfterCall writes z[2]: Go makes the call before it reads w[0].
+func AfterCall() int {
+	w := []int{0}
+	z := []int{0, 0, 0}
+	z[w[0]], _ = SetIndex(w)
+	return z[0]*10 + z[2]
+}
+
+func Zero() int { return 0 }
+
+func SetOne(w []int) int {
+	w[0] = 2
+	return 5
+}
+
+// MixedIndex writes z[2]: Go calls Zero, then SetOne, and then reads w[0].
+func MixedIndex() int {
+	w := []int{0}
+	z := []int{0, 0, 0}
+	z[Zero()+w[0]] = SetOne(w)
+	return z[0]*10 + z[2]
+}
+
 // A map swap has no GoMap.swap (#343).
 func MapSwap() int {
 	m := map[int]int{0: 1, 1: 2}
