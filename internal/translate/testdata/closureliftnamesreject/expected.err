@@ -21,7 +21,7 @@ input.go:62:16: unsupported: a function literal that changes the variable n of t
 input.go:73:2: //lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable
 input.go:74:16: unsupported: a function literal that changes the variable n of the code around it: Go shares the variable, and the model gives the literal a copy (return the new value, or write the loop in the function)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:82:1: unsupported: the constraint ~int8 | ~int16 (any, comparable and cmp.Ordered are supported)
+input.go:82:1: unsupported: the constraint ~int8 | ~int16 (any, comparable, cmp.Ordered and a union of integer types are supported)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:84:2: //lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable
 input.go:85:16: unsupported: a function literal that changes the variable n of the code around it: Go shares the variable, and the model gives the literal a copy (return the new value, or write the loop in the function)

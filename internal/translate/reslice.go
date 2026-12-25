@@ -86,7 +86,7 @@ func (t *translator) hiddenReslices(n ast.Node, reaches func(types.Object) bool)
 				case *ast.IndexListExpr:
 					fun = x.X
 				}
-				if id := calledIdent(fun); id != nil && !inside {
+				if id := identOf(fun); id != nil && !inside {
 					fn, ok := t.info.Uses[id].(*types.Func)
 					called[id] = ok && (fn.Signature().Recv() == nil || !types.IsInterface(fn.Signature().Recv().Type()))
 				}

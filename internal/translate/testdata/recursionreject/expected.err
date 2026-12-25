@@ -37,7 +37,9 @@ input.go:120:1: unsupported: recursive functions through the Less method that so
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:133:1: unsupported: recursive functions with type parameters, where a recursive call does not pass on the type parameters of its function by the same names
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:136:1: unsupported: the constraint int | string (any, comparable and cmp.Ordered are supported)
+input.go:136:1: unsupported: the constraint int | string (any, comparable, cmp.Ordered and a union of integer types are supported)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:136:1: unsupported: recursive functions with a type parameter that has no name or that has a constraint with a union
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:136:53: unsupported: a call of Union, which is translated once for each type, with the type parameter T of code that is translated once for all of them
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
