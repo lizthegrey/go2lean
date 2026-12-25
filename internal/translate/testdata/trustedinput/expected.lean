@@ -103,16 +103,16 @@ axiom Out.trusted : Out.spec
 go_spec Out.trusted
 
 /-- `func Exec() string` (input.go:42), trusted: go2lean did not translate its body. -/
-opaque Exec : GoIO GoString :=
-  placeholder "Exec" fun _ => default
+opaque Exec' : GoIO GoString :=
+  placeholder "Exec'" fun _ => default
 
 /-- The contract of `Exec`. -/
-abbrev Exec.spec : Prop :=
-  ⦃ fun _ => True ⦄ Exec ⦃ fun _ _ => True ⦄
+abbrev Exec'.spec : Prop :=
+  ⦃ fun _ => True ⦄ Exec' ⦃ fun _ _ => True ⦄
 
 /-- The contract of `Exec` is trusted (//lean:trusted). -/
-axiom Exec.trusted : Exec.spec
-go_spec Exec.trusted
+axiom Exec'.trusted : Exec'.spec
+go_spec Exec'.trusted
 
 /-- `func Stdin() string` (input.go:45), trusted: go2lean did not translate its body. -/
 opaque Stdin : GoIO GoString :=

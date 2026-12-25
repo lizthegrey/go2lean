@@ -3,6 +3,7 @@ package translate
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -46,7 +47,9 @@ var reservedParts = map[string]bool{
 //     go-toml is go_toml, yaml.v3 is yaml_v3;
 //   - a part that starts with a digit gets a leading _: 2d is _2d;
 //   - a part that is a Lean keyword or a name of Lean or Lake (end, fun, in,
-//     Lean, Std, Go2Lean, ...) gets a trailing _: end is end_.
+//     Lean, Std, Go2Lean, ...) gets a trailing _: end is end_;
+//   - so does a part that is a name of the go2lean library which the
+//     generated code uses (hidesLibrary): Exec is Exec_.
 //
 // The mapping is not one to one (go-toml and go_toml are both go_toml), so
 // go2lean checks that no two packages of a module have one namespace.
@@ -63,10 +66,19 @@ func LeanPart(s string) string {
 	if out == "" || unicode.IsDigit([]rune(out)[0]) {
 		out = "_" + out
 	}
-	if leanKeywords[out] || reservedParts[out] {
+	if leanKeywords[out] || reservedParts[out] || hidesLibrary(out) {
 		out += "_"
 	}
 	return out
+}
+
+// hidesLibrary tells if a part of a namespace is the first part of a name
+// that the generated code writes without a qualifier. In a package Exec, Lean
+// would read Exec.ExitError as the type of the package, and in a package foo
+// with a package foo/Exec as the type of that one. The names with a small
+// letter are functions (set, max): a namespace does not hide a function.
+func hidesLibrary(s string) bool {
+	return unicode.IsUpper([]rune(s)[0]) && (leanReserved[s] || slices.Contains(LeanNamespaceNames, s))
 }
 
 // modulePart gives one part of a Lean module name: the name of a directory

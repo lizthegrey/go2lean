@@ -497,6 +497,25 @@ func modelField(ty types.Type, name string) string {
 	return strings.ToLower(name[:1]) + name[1:]
 }
 
+// modelledFields are the structs of the standard library whose model does not
+// have all the exported fields, with the fields that it has.
+var modelledFields = map[string]map[string]bool{
+	"os/exec.ExitError": {},
+}
+
+const noModelFieldFix = "read or set it in a function with //lean:trusted and a contract that states what it does"
+
+// noModelField gives the full name of the field name of the struct ty, or of
+// the struct that ty points to, if its model does not have it, or "".
+func noModelField(ty types.Type, name string) string {
+	path, typ, _ := sysNamed(ty)
+	fields, ok := modelledFields[path+"."+typ]
+	if !ok || fields[name] {
+		return ""
+	}
+	return path + "." + typ + "." + name
+}
+
 // LeanName is leanName, for the code that writes Lean about a Go package
 // (run-diff, refute): the Lean name of a Go name of the package.
 func LeanName(s string) string { return leanName(s) }

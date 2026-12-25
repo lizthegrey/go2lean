@@ -52,6 +52,13 @@ var stdSentinels = map[string]stdSentinel{
 	"os.ErrClosed":           {"Fs.errClosed", "io/fs.ErrClosed"},
 	"encoding/hex.ErrLength": {"Std.hexErrLength", "encoding/hex.ErrLength"},
 	"flag.ErrHelp":           {"Std.flagErrHelp", "flag.ErrHelp"},
+
+	// context.DeadlineExceeded is not an errors.New value: it is a value of
+	// the type context.deadlineExceededError, an empty struct that no other
+	// package can name. So only the variable has a value equal to it.
+	"context.Canceled":         {"Std.contextCanceled", "context.Canceled"},
+	"context.DeadlineExceeded": {"Std.contextDeadlineExceeded", "context.DeadlineExceeded"},
+	"net/http.ErrServerClosed": {"Std.httpErrServerClosed", "net/http.ErrServerClosed"},
 }
 
 // stdSentinel is a sentinel of the standard library: its Lean name and its
@@ -60,10 +67,11 @@ var stdSentinels = map[string]stdSentinel{
 type stdSentinel struct{ lean, id string }
 
 // stdErrTypes are the error types of the standard library that the model
-// has, by name: only as a pointer (*strconv.NumError), as an errors.As
+// has, by name: only as a pointer (*strconv.NumError, *exec.ExitError), as an errors.As
 // target.
 var stdErrTypes = map[string]string{
-	"strconv.NumError": "Strconv.NumError",
+	"strconv.NumError":  "Strconv.NumError",
+	"os/exec.ExitError": "Exec.ExitError",
 }
 
 // isSentinelInit tells if e is errors.New with a constant string: the value
@@ -216,7 +224,7 @@ func (f *funcCtx) errorsCall(c *ast.CallExpr) (string, bool) {
 		if r, ok := f.hoisted[c]; ok {
 			return r, true
 		}
-		return t.unsupportedIn(c, "errors.As other than as the condition of an if, the value of an assignment, a statement, or a returned value", issueErrors), true
+		return t.unsupportedIn(c, "errors.As other than as the condition of an if, the only expression of a case of a switch with no tag, the value of an assignment, a statement, or a returned value", issueErrors), true
 	}
 	return "", false
 }
@@ -289,7 +297,7 @@ func (f *funcCtx) asTarget(c *ast.CallExpr) (*ast.Ident, bool) {
 	ref, ok := t.errRefOf(ty)
 	if !ok {
 		t.unsupportedIn(c.Args[1], "errors.As with a target of type "+types.TypeString(ty, t.qualifier)+
-			" (only local structs and named strings with an Error() string method, pointers to those structs, and *strconv.NumError)", issueErrors)
+			" (only local structs and named strings with an Error() string method, pointers to those structs, *strconv.NumError and *exec.ExitError)", issueErrors)
 		return nil, false
 	}
 	if ref.tn != nil && !t.checkErrType(ref.tn, c.Args[1]) {

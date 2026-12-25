@@ -656,6 +656,12 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 			return t.unsupported(c, "a promoted Write method"), sysStmt, true
 		}
 		return "Std.writerWriteResult " + atom(f.asSink(sel.X, "Writer")) + " " + atom(f.valueAs(c.Args[0], sig.Params().At(0).Type())), sysValue, true
+	case "os.ProcessState.ExitCode":
+		// exitErr.ExitCode() of an *exec.ExitError, which embeds the
+		// *os.ProcessState. The model has no other *os.ProcessState.
+		if path, n, ptr := sysNamed(t.info.Types[sel.X].Type); path == "os/exec" && n == "ExitError" && ptr {
+			return "Std.exitErrorExitCode " + atom(f.value(sel.X)), sysValue, true
+		}
 	case "os.File.Close", "os.File.Sync":
 		if s := t.info.Selections[sel]; s != nil && len(s.Index()) > 1 {
 			return t.unsupported(c, "a promoted "+name+" method"), sysValue, true

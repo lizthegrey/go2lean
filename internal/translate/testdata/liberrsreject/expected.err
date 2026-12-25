@@ -1,0 +1,69 @@
+input.go:15:10: unsupported: errors.As other than as the condition of an if, the only expression of a case of a switch with no tag, the value of an assignment, a statement, or a returned value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
+input.go:24:7: unsupported: errors.As other than as the condition of an if, the only expression of a case of a switch with no tag, the value of an assignment, a statement, or a returned value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
+input.go:33:7: unsupported: errors.As other than as the condition of an if, the only expression of a case of a switch with no tag, the value of an assignment, a statement, or a returned value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
+input.go:43:16: field os/exec.ExitError.Stderr has no model in go2lean dev
+    Until it has one, read or set it in a function with //lean:trusted and a contract that states what it does.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=os%2Fexec.ExitError.Stderr, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+os%2Fexec.ExitError.Stderr
+input.go:51:12: field os/exec.ExitError.ProcessState has no model in go2lean dev
+    Until it has one, read or set it in a function with //lean:trusted and a contract that states what it does.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=os%2Fexec.ExitError.ProcessState, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+os%2Fexec.ExitError.ProcessState
+input.go:59:10: os.ProcessState.Pid has no model in go2lean dev
+    Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=os.ProcessState.Pid, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+os.ProcessState.Pid
+input.go:65:24: field os/exec.ExitError.Stderr has no model in go2lean dev
+    Until it has one, read or set it in a function with //lean:trusted and a contract that states what it does.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=os%2Fexec.ExitError.Stderr, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+os%2Fexec.ExitError.Stderr
+input.go:68:1: type os.ProcessState has no model in go2lean dev
+    Until it has one, use the type only in functions with //lean:trusted, whose parameters and results have types that go2lean translates.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=os.ProcessState, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+os.ProcessState
+input.go:69:24: field os/exec.ExitError.ProcessState has no model in go2lean dev
+    Until it has one, read or set it in a function with //lean:trusted and a contract that states what it does.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=os%2Fexec.ExitError.ProcessState, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+os%2Fexec.ExitError.ProcessState
+input.go:72:1: type os.ProcessState has no model in go2lean dev
+    Until it has one, use the type only in functions with //lean:trusted, whose parameters and results have types that go2lean translates.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=os.ProcessState, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+os.ProcessState
+input.go:72:44: os.ProcessState.ExitCode has no model in go2lean dev
+    Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=os.ProcessState.ExitCode, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+os.ProcessState.ExitCode
+input.go:75:42: os.ProcessState.ExitCode has no model in go2lean dev
+    Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=os.ProcessState.ExitCode, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+os.ProcessState.ExitCode
+input.go:77:31: unsupported: a value of type *exec.ExitError as an error (only struct and named string types of the package with an Error() string method, and &T{…} for structs)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
+input.go:83:11: unsupported: an assertion or a case of type Coder on an any: *exec.ExitError implements it, and the interface has a case only for each struct type
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:84:9: unsupported: the name ok
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:88:55: unsupported: a target of errors.Is that is not nil or a package-level variable with an errors.New value (each errors.New makes a new error, which the model cannot compare)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
+input.go:90:14: unsupported: the name context
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:94:2: unsupported: assignment to this expression
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:94:4: field os/exec.ExitError.Stderr has no model in go2lean dev
+    Until it has one, read or set it in a function with //lean:trusted and a contract that states what it does.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=os%2Fexec.ExitError.Stderr, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+os%2Fexec.ExitError.Stderr
+input.go:95:9: os.ProcessState.ExitCode has no model in go2lean dev
+    Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=os.ProcessState.ExitCode, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+os.ProcessState.ExitCode
+input.go:99:2: unsupported: assignment to this expression
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:99:4: field os/exec.ExitError.Stderr has no model in go2lean dev
+    Until it has one, read or set it in a function with //lean:trusted and a contract that states what it does.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=os%2Fexec.ExitError.Stderr, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+os%2Fexec.ExitError.Stderr
+input.go:100:9: os.ProcessState.ExitCode has no model in go2lean dev
+    Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=os.ProcessState.ExitCode, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+os.ProcessState.ExitCode
+input.go:104:2: unsupported: a write through a slice, a map or a pointer in a parameter that is a struct or an array: in Go the caller sees the write, and the model writes a copy (pass a pointer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:104:2: unsupported: assignment to this expression
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:104:4: field os/exec.ExitError.Stderr has no model in go2lean dev
+    Until it has one, read or set it in a function with //lean:trusted and a contract that states what it does.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=os%2Fexec.ExitError.Stderr, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+os%2Fexec.ExitError.Stderr
+input.go:105:9: os.ProcessState.ExitCode has no model in go2lean dev
+    Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=os.ProcessState.ExitCode, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+os.ProcessState.ExitCode

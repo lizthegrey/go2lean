@@ -166,6 +166,29 @@ func TestUseWeights(t *testing.T) {
 	}
 }
 
+// TestExitCodeRestricted counts ExitCode of an *exec.ExitError, and not of
+// another *os.ProcessState.
+func TestExitCodeRestricted(t *testing.T) {
+	dir := t.TempDir()
+	for path, src := range map[string]string{
+		"go.mod": "module example.org/calls\n\ngo 1.24\n",
+		"calls.go": `package calls
+ import "os/exec"
+ func check(e *exec.ExitError) (int, int) { return e.ExitCode(), e.ProcessState.ExitCode() }`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, path), []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := &row{Package: "os", Status: "modelled", Fidelity: "assumption"}
+	if err := calls(dir, map[string]*row{"os.ProcessState.ExitCode": r}, true); err != nil {
+		t.Fatal(err)
+	}
+	if r.Survey != 2 || r.SurveyRestricted != 1 {
+		t.Fatalf("unexpected counts %+v", r)
+	}
+}
+
 func TestStatusValidation(t *testing.T) {
 	const good = "a.F\tmodelled\texact\tA.lean:f\twithin preconditions\n"
 	for _, data := range []string{good + good, strings.Replace(good, "a.F", "b.G", 1), strings.Replace(good, "exact", "maybe", 1), "a.F\trejected\trejected\t\t\n"} {

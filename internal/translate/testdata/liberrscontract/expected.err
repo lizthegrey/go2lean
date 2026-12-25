@@ -1,0 +1,4 @@
+input.go:7:16: //lean:ensures: the field os/exec.ExitError.Stderr has no model
+input.go:7:16: //lean:ensures: len needs a slice, a string or a map
+input.go:7:16: //lean:ensures: == needs two values of the same kind
+input.go:7:16: //lean:ensures needs a condition

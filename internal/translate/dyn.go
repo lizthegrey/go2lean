@@ -209,7 +209,8 @@ func (f *funcCtx) probeOf(at ast.Node, x string, subject, target types.Type) pro
 }
 
 // errorMethods are the names of the methods of the dynamic types of the
-// errors that the model makes, apart from the error types of the program:
+// errors that the model makes, apart from the error types of the program and
+// *exec.ExitError (exitErrorMethods):
 // errors.New, fmt.Errorf, errors.Join, *strconv.NumError and the errors of
 // the models of os, io, net/url and net/http (*fs.PathError,
 // *os.SyscallError, syscall.Errno, *url.Error, *net.OpError). An interface
@@ -217,9 +218,43 @@ func (f *funcCtx) probeOf(at ast.Node, x string, subject, target types.Type) pro
 // model of an error type with another method must add its name here.
 var errorMethods = map[string]bool{"Error": true, "Unwrap": true, "Is": true, "As": true, "Timeout": true, "Temporary": true}
 
+// exitErrorMethods are the methods of *exec.ExitError: its own Error, and
+// those of the *os.ProcessState in it. They are here because the program
+// need not import os/exec.
+var exitErrorMethods = map[string]string{
+	"Error": "func() string", "ExitCode": "func() int", "Exited": "func() bool", "Pid": "func() int",
+	"String": "func() string", "Success": "func() bool", "Sys": "func() any", "SysUsage": "func() any",
+	"SystemTime": "func() time.Duration", "UserTime": "func() time.Duration",
+}
+
+// exitErrorImplements tells if *exec.ExitError implements the interface.
+func exitErrorImplements(iface *types.Interface) bool {
+	for i := 0; i < iface.NumMethods(); i++ {
+		m := iface.Method(i)
+		sig := m.Type().(*types.Signature)
+		// Without the names of the results, and with any for interface{}.
+		plain := types.NewSignatureType(nil, nil, nil, sig.Params(), unnamed(sig.Results()), sig.Variadic())
+		s := strings.ReplaceAll(types.TypeString(plain, nil), "interface{}", "any")
+		if exitErrorMethods[m.Name()] != s {
+			return false
+		}
+	}
+	return true
+}
+
+// unnamed gives the results of a function without their names and aliases.
+func unnamed(tup *types.Tuple) *types.Tuple {
+	var vs []*types.Var
+	for i := 0; i < tup.Len(); i++ {
+		vs = append(vs, types.NewVar(0, nil, "", types.Unalias(tup.At(i).Type())))
+	}
+	return types.NewTuple(vs...)
+}
+
 // errImplements tells if an error in an any (the case err of GoAny) can
 // implement the interface iface: "all" if each error does (iface has only
-// Error() string), "none" if no error does, and "" if the model cannot tell.
+// Error() string), "none" if no error does, "exit" if only an
+// *exec.ExitError does, and "" if the model cannot tell.
 func (t *translator) errImplements(iface *types.Interface) string {
 	if types.Implements(types.Universe.Lookup("error").Type(), iface) {
 		return "all"
@@ -265,6 +300,9 @@ func (t *translator) errImplements(iface *types.Interface) string {
 	if walk(t.pkg) {
 		return ""
 	}
+	if exitErrorImplements(iface) {
+		return "exit"
+	}
 	return "none"
 }
 
@@ -299,9 +337,23 @@ func (f *funcCtx) ifaceProbe(at ast.Node, x string, target types.Type, iface *ty
 			return probe{}
 		}
 		arms = append(arms, fmt.Sprintf("| .err _ => some %s", x))
+	case "exit":
+		if it != nil {
+			t.unsupported(at, "an assertion or a case of type "+name+" on an any: *exec.ExitError implements it, and the interface has a case only for each struct type")
+			return probe{}
+		}
+		arms = append(arms, fmt.Sprintf("| .err e => if (Err.asType Exec.ExitError true e).isSome then some %s else none", x))
 	case "":
 		t.unsupported(at, "an assertion or a case of type "+name+" on an any: an error in the any can implement it, and the model does not know the dynamic type of an error")
 		return probe{}
+	}
+	if len(arms) == 0 {
+		// Lean cannot infer the type of none in a match with no other arm.
+		ty := "GoAny"
+		if it != nil {
+			ty = t.leanType(target, at)
+		}
+		return probe{s: "(none : Option " + atom(ty) + ")", ok: true, opaque: it == nil}
 	}
 	arms = append(arms, "| _ => none")
 	return probe{s: fmt.Sprintf("(match %s with %s)", x, strings.Join(arms, " ")), ok: true, opaque: it == nil}

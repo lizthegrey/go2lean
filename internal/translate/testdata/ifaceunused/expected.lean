@@ -86,7 +86,7 @@ def typeAssertInterface : GoM Int64 := do
   let r := match (match x with | .assertInterfaceDevice v => some (assertInterfaceReader.assertInterfaceDevice v) | _ => none) with | some v => (v, true) | none => (assertInterfaceReader.nil, false)
   let reader : assertInterfaceReader := r.1
   let okReader : Bool := r.2
-  let r_1 := match (match x with | _ => none) with | some v => (v, true) | none => (assertInterfaceWriter.nil, false)
+  let r_1 := match (none : Option assertInterfaceWriter) with | some v => (v, true) | none => (assertInterfaceWriter.nil, false)
   let okWriter : Bool := r_1.2
   let mut score : Int64 := 0
   if okReader then

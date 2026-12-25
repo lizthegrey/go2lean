@@ -252,6 +252,15 @@ func restrictedCall(key string, c *ast.CallExpr, info *types.Info) bool {
 		// The scan cannot establish ownership of the set and destination or
 		// validate the String and Set method bodies.
 		return true
+	case "os.ProcessState.ExitCode":
+		// Only the promoted method of an *exec.ExitError has a model.
+		sel, _ := ast.Unparen(c.Fun).(*ast.SelectorExpr)
+		s := info.Selections[sel]
+		n := (*types.Named)(nil)
+		if s != nil {
+			n = named(s.Recv())
+		}
+		return n == nil || n.Obj().Pkg() == nil || n.Obj().Pkg().Path() != "os/exec" || n.Obj().Name() != "ExitError"
 	case "io.Writer.Write", "os.File.Write", "io.StringWriter.WriteString", "os.File.WriteString":
 		sel, _ := ast.Unparen(c.Fun).(*ast.SelectorExpr)
 		if s := info.Selections[sel]; s != nil {

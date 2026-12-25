@@ -183,6 +183,9 @@ func (f *funcCtx) expr(e ast.Expr) val {
 			return val{s: t.unsupported(e, "the Usage callback of flag.FlagSet")}
 		}
 		if sel, ok := t.info.Selections[e]; ok && sel.Kind() == types.FieldVal {
+			if name := noModelField(sel.Recv(), e.Sel.Name); name != "" {
+				return val{s: t.missingModel(e.Sel, "field "+name, name, 0, noModelFieldFix)}
+			}
 			x := f.value(e.X)
 			if t.isHeapPtrExpr(e.X) {
 				// p.f of a marked type reads the node in the heap (issue #90).
@@ -1339,12 +1342,18 @@ func (f *funcCtx) compositeLitOf(e *ast.CompositeLit, ty types.Type) string {
 	for i, el := range e.Elts {
 		if kv, ok := el.(*ast.KeyValueExpr); ok {
 			id := kv.Key.(*ast.Ident)
+			if name := noModelField(ty, id.Name); name != "" {
+				return t.missingModel(id, "field "+name, name, 0, noModelFieldFix)
+			}
 			var ft types.Type
 			if v, ok := t.info.Uses[id].(*types.Var); ok {
 				ft = v.Type()
 			}
 			fields = append(fields, modelField(ty, id.Name)+" := "+fieldValue(kv.Value, ft))
 		} else {
+			if name := noModelField(ty, st.Field(i).Name()); name != "" {
+				return t.missingModel(el, "field "+name, name, 0, noModelFieldFix)
+			}
 			fields = append(fields, modelField(ty, st.Field(i).Name())+" := "+fieldValue(el, st.Field(i).Type()))
 		}
 	}

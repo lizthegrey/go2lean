@@ -95,6 +95,8 @@ bytes.TrimSuffix	modelled	exact	Bytes.lean:bytesTrimSuffix	Within model precondi
 cmp.Compare	modelled	exact	Slices.lean:cmpCompare	Ordered or zero-comparable types accepted by the translator
 cmp.Less	modelled	exact	SlicesOrd.lean:cmpLess	Ordered or zero-comparable types accepted by the translator
 cmp.Or	modelled	exact	Slices.lean:cmpOr	Ordered or zero-comparable types accepted by the translator
+context.Canceled	modelled	exact	Errors.lean:contextCanceled	Sentinel identity and message; errors.Is and == work as for any sentinel
+context.DeadlineExceeded	modelled	exact	Errors.lean:contextDeadlineExceeded	Sentinel identity and message: the only value of an unexported type
 crypto/md5.New	not yet	unreviewed	HashState.lean:md5New	Owned standard hashes only, dispatch pending (#449)
 crypto/sha1.New	not yet	unreviewed	HashState.lean:sha1New	Owned standard hashes only, dispatch pending (#449)
 encoding/binary.bigEndian.AppendUint16	modelled	exact	Binary.lean:binaryBigAppendUint16	Big-endian 16-bit append in slice value model
@@ -376,6 +378,7 @@ net.Interfaces	havoc	havoc	Net.lean:netInterfaces	Fresh interface table or error
 net.ParseCIDR	modelled	assumption	NetCIDR.lean:netParseCIDR	Exact bytes and nil results; the error is a *net.ParseError by text only: tested against nil, not by type or identity (#608)
 net.ParseIP	modelled	exact	NetIP.lean:netParseIP	IPv4 and IPv6 syntax of Go 1.24, nil for invalid text, 16 bytes otherwise (#608)
 net/http.CanonicalHeaderKey	modelled	exact	HttpHeader.lean:httpCanonicalHeaderKey	ASCII token canonicalization, preserving every byte if any is invalid; closed constant arguments in private immutable package initializers
+net/http.ErrServerClosed	modelled	exact	Errors.lean:httpErrServerClosed	Sentinel identity and message; errors.Is and == work as for any sentinel
 net/url.Parse	modelled	assumption	Url.lean:urlParse	Parser port, result unknown where the Go versions differ, with what the error wraps (#903), error text uses Unicode 17, no concrete *url.Error
 net/url.ParseQuery	modelled	unreviewed	UrlValues.lean:urlParseQuery	Dispatched (#475); the map is an in-out variable, no second name for it; unknown for 10000 & or more: the Go versions differ there (#903)
 net/url.PathEscape	modelled	exact	Url.lean:urlPathEscape	Path segment byte escapes including slash, uppercase hex
@@ -429,6 +432,7 @@ os.Mkdir	havoc	havoc	Os.lean:osMkdir	External input or effect
 os.MkdirAll	havoc	havoc	Os.lean:osMkdirAll	External input or effect
 os.Open	havoc	havoc	Os.lean:osOpen	External input or effect
 os.OpenFile	havoc	havoc	Os.lean:osOpenFile	External input or effect
+os.ProcessState.ExitCode	modelled	assumption	Errors.lean:exitErrorExitCode	Only through an *exec.ExitError; no other *os.ProcessState
 os.ReadFile	havoc	havoc	Os.lean:osReadFile	External input or effect
 os.Remove	havoc	havoc	Os.lean:osRemove	External input or effect
 os.Setenv	havoc	havoc	Os.lean:osSetenv	External input or effect
@@ -438,6 +442,7 @@ os.Stdin	modelled	assumption	Sys.lean:File	Fixed non-nil File.stdin handle
 os.Stdout	modelled	assumption	Sys.lean:File	Fixed non-nil File.stdout handle
 os.Unsetenv	havoc	havoc	Os.lean:osUnsetenv	External input or effect
 os.WriteFile	havoc	havoc	Os.lean:osWriteFile	External input or effect
+os/exec.ExitError	modelled	assumption	Errors.lean:Exec.ExitError	Only as the pointer target of errors.As, with ExitCode and the error text; no Stderr or ProcessState field
 path.Base	modelled	exact	Path.lean:pathBase	last nonempty slash component with dot and root defaults
 path.Clean	modelled	exact	Path.lean:pathClean	lexical slash cleanup with rooted parent handling
 path.Dir	modelled	exact	Path.lean:pathDir	cleaned directory from final slash split

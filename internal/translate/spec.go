@@ -559,6 +559,9 @@ func (c *specCtx) expr(e ast.Expr) specVal {
 			}
 			return c.errorf("unsupported selector")
 		}
+		if name := noModelField(sel.Recv(), e.Sel.Name); name != "" {
+			return c.errorf("the field " + name + " has no model")
+		}
 		if isHeapPtr(c.info.Types[e.X].Type) {
 			// A read of a node: the value at the address in the heap of
 			// the contract, or the zero value if it is nil (Heap.at!).

@@ -33,6 +33,7 @@ The walk. `errors.Is` and `errors.As` visit the error and then the errors
 that it wraps, depth first, in the order of `Unwrap()` (`Err.chain`).
 -/
 import Go2Lean.Strings
+import Go2Lean.Ptr
 
 open Std.WP
 
@@ -594,6 +595,35 @@ instance : ErrType Strconv.NumError where
 @[simp, go_simp] theorem Strconv.NumError.toErr_eq (x : Strconv.NumError) :
     x.toErr = toErrPtr x := rfl
 
+/-- `*exec.ExitError`, the error of a command that ran and did not succeed.
+Its `Error` and `ExitCode` methods are those of the `*os.ProcessState` in it,
+so the model keeps their results. Its other fields and methods (`Stderr`,
+`ProcessState`, `Pid`) are not in the model. The defaults are the results for
+a nil `*os.ProcessState`, as in `exec.ExitError{}`.
+[Go 1.24.11, os/exec/exec.go:876–895](https://github.com/golang/go/blob/go1.24.11/src/os/exec/exec.go#L876-L895),
+[os/exec_posix.go:108–146](https://github.com/golang/go/blob/go1.24.11/src/os/exec_posix.go#L108-L146) -/
+structure Exec.ExitError where
+  /-- What `ExitCode()` gives: the exit code, or -1 if a signal ended the process. -/
+  code : Int64 := -1
+  /-- What `Error()` gives, such as `exit status 1`. -/
+  text : GoString := GoString.ofString "<nil>"
+  deriving DecidableEq, Repr
+
+instance : Inhabited Exec.ExitError := ⟨{}⟩
+
+/-- `errors.As(err, &e)` with `var e *exec.ExitError` finds an `*exec.ExitError`.
+It has no `Unwrap` method. -/
+instance : ErrType Exec.ExitError where
+  name := "os/exec.ExitError"
+  fields x := [.int64 x.code, .str x.text]
+  errs _ := []
+  ofFields fs es := match fs, es with
+    | [.int64 c, .str s], [] => some { code := c, text := s }
+    | _, _ => none
+  ofFields_fields _ := rfl
+  error x := x.text
+  unwrap _ := none
+
 namespace Io
 
 /-- Go `io.EOF`, a sentinel. -/
@@ -646,6 +676,33 @@ namespace Std
 [Go 1.24.11, flag](https://github.com/golang/go/blob/go1.24.11/src/flag/flag.go#L98-L101) -/
 @[go_simp] def flagErrHelp : Option Err :=
   errorsSentinel "flag.ErrHelp" (GoString.ofString "flag: help requested")
+
+/-- Go `context.Canceled`, a sentinel.
+[Go 1.24.11, context](https://github.com/golang/go/blob/go1.24.11/src/context/context.go#L165-L167) -/
+@[go_simp] def contextCanceled : Option Err :=
+  errorsSentinel "context.Canceled" (GoString.ofString "context canceled")
+
+/-- Go `context.DeadlineExceeded`. It is the only value of a type that no
+other package can name, so it has an identity as an `errors.New` variable has.
+[Go 1.24.11, context](https://github.com/golang/go/blob/go1.24.11/src/context/context.go#L169-L177) -/
+@[go_simp] def contextDeadlineExceeded : Option Err :=
+  errorsSentinel "context.DeadlineExceeded" (GoString.ofString "context deadline exceeded")
+
+/-- Go `http.ErrServerClosed`, a sentinel.
+[Go 1.24.11, net/http](https://github.com/golang/go/blob/go1.24.11/src/net/http/server.go#L3380-L3382) -/
+@[go_simp] def httpErrServerClosed : Option Err :=
+  errorsSentinel "net/http.ErrServerClosed" (GoString.ofString "http: Server closed")
+
+/-- Go `e.ExitCode()` for an `*exec.ExitError`: the promoted method of the
+`*os.ProcessState` in it. A nil `e` panics.
+[Go 1.24.11, os/exec_posix.go:138–146](https://github.com/golang/go/blob/go1.24.11/src/os/exec_posix.go#L138-L146) -/
+def exitErrorExitCode (e : Option Exec.ExitError) : GoM Int64 := do
+  return (← Ptr.get e).code
+
+@[spec] theorem exitErrorExitCode_spec (e : Option Exec.ExitError) :
+    ⦃ e ≠ none ⦄ exitErrorExitCode e ⦃ fun r => ∃ x, e = some x ∧ r = x.code ⦄ := by
+  vcgen [exitErrorExitCode]
+  all_goals grind
 
 /-- Go `errors.Is(err, target)`. -/
 def errorsIs (e target : Option Err) : GoM Bool := pure (Go2Lean.errorsIs e target)

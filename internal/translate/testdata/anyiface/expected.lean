@@ -151,7 +151,7 @@ def Kind (x : GoAny) : GoM Int64 := do
   else if let some v_1 := (match x_1 with | .Sq v => some (Shape.Sq v) | .Rect v => some (Shape.Rect v) | _ => none) then
     let v_2 := v_1
     return (← Shape.Area v_2)
-  else if (match x_1 with | .Name _ => some x_1 | .Rect _ => some x_1 | _ => none).isSome then
+  else if (match x_1 with | .Name _ => some x_1 | .Rect _ => some x_1 | .err e => if (Err.asType Exec.ExitError true e).isSome then some x_1 else none | _ => none).isSome then
     return 2
   else if let some v_3 := (GoAny.toError x_1) then
     let v_4 := some v_3
@@ -167,7 +167,7 @@ abbrev Kind.spec : Prop :=
 
 /-- `func IsStringer(x any) bool` (input.go:56) -/
 def IsStringer (x : GoAny) : GoM Bool := do
-  let r := match (match x with | .Name _ => some x | .Rect _ => some x | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
+  let r := match (match x with | .Name _ => some x | .Rect _ => some x | .err e => if (Err.asType Exec.ExitError true e).isSome then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
   let ok : Bool := r.2
   return ok
 
@@ -201,7 +201,7 @@ abbrev IsErrorLike.spec : Prop :=
 /-- `func Both(x any) int` (input.go:72) -/
 def Both (x : GoAny) : GoM Int64 := do
   let x_1 := x
-  if (match x_1 with | .Name _ => some x_1 | .Rect _ => some x_1 | _ => none).isSome || (match x_1 with | .Sq v => some (Shape.Sq v) | .Rect v => some (Shape.Rect v) | _ => none).isSome then
+  if (match x_1 with | .Name _ => some x_1 | .Rect _ => some x_1 | .err e => if (Err.asType Exec.ExitError true e).isSome then some x_1 else none | _ => none).isSome || (match x_1 with | .Sq v => some (Shape.Sq v) | .Rect v => some (Shape.Rect v) | _ => none).isSome then
     return 1
   else
     pure ()

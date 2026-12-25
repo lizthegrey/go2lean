@@ -374,4 +374,35 @@ theorem Classify.correct : Classify.spec := by
   go_verify [Classify]
 go_spec Classify.correct
 
+theorem ExitCode.correct : ExitCode.spec := by
+  intro succeeded err
+  go_verify [ExitCode]
+go_spec ExitCode.correct
+
+theorem Stop.correct : Stop.spec := by
+  intro kind wrap
+  go_verify [Stop]
+go_spec Stop.correct
+
+theorem StopKind.correct : StopKind.spec := by
+  intro err
+  have hc := Err.hasId_of_sentinel_eq (e := err) (sid := "context.Canceled")
+  have hd := Err.hasId_of_sentinel_eq (e := err) (sid := "context.DeadlineExceeded")
+  have hs := Err.hasId_of_sentinel_eq (e := err) (sid := "net/http.ErrServerClosed")
+  vcgen [StopKind]
+  all_goals
+    simp only [Std.contextCanceled, Std.contextDeadlineExceeded, Std.httpErrServerClosed,
+      errorsIs_sentinel] at *
+    first
+      | (have h := hc (by assumption); clear hc hd hs; simp_all; done)
+      | (have h := hd (by assumption); clear hc hd hs; simp_all; done)
+      | (have h := hs (by assumption); clear hc hd hs; simp_all; done)
+      | (clear hc hd hs; subst_vars; simp_all; done)
+go_spec StopKind.correct
+
+theorem StopTwice.correct : StopTwice.spec := by
+  intro kind wrap
+  go_verify [StopTwice]
+go_spec StopTwice.correct
+
 end examples.errs

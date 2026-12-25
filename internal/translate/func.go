@@ -1619,6 +1619,10 @@ func (f *funcCtx) path(l ast.Expr, ind int) (*ast.Ident, []step, bool) {
 			t.unsupported(x, "the Usage callback of flag.FlagSet")
 			return nil, nil, false
 		}
+		if name := noModelField(t.typeOf(x.X), x.Sel.Name); name != "" {
+			t.missingModel(x.Sel, "field "+name, name, 0, noModelFieldFix)
+			return nil, nil, false
+		}
 		root, steps, ok := f.path(x.X, ind)
 		if t.isPointer(x.X) {
 			steps = append(steps, step{kind: 'd'})
@@ -2795,6 +2799,17 @@ func (f *funcCtx) switchStmt(s *ast.SwitchStmt, ind int) {
 		kw := "if"
 		if i > 0 {
 			kw = "else if"
+		}
+		if s.Tag == nil && len(cc.List) == 1 && f.t.errorsAsIn(cc.List[0]) != nil {
+			// errors.As writes its target, so the call is a statement before
+			// the if. Go makes it only if no earlier case matches: it is in
+			// the else branch of the case before it.
+			if i > 0 {
+				f.line(ind, "else")
+				ind++
+				kw = "if"
+			}
+			f.hoistAs(cc.List[0], ind)
 		}
 		f.line(ind, kw+" "+f.caseCond(cc, tag)+" then")
 		f.block(cc.Body, ind+1)
