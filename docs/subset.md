@@ -848,6 +848,41 @@ The translator rejects (issue #90):
 - in a contract: `length(p)` (only in `//lean:decreases`), a read of a node in a function that does not use the heap, and a `return` in a loop of a function whose contract reads the heap (the invariant would need the contract for each heap; return after the loop),
 - for `//lean:def`: another directive on the function, no Lean body, not one result, a generic function, a `...` parameter, a parameter named `h` or `h0`, a call in code, and an argument that is not one of the forms above.
 
+## Lean modules for contracts (`//lean:import`)
+
+The Lean body of a `//lean:def` function can name the definitions of a Lean module that you wrote, for example the contract of an assembly routine that another tool proves. Name the module in a comment before the `package` clause, one line for each module:
+
+```go
+// Package lz4block compresses blocks.
+//
+//lean:import Bridge
+package lz4block
+
+// fits says that n is a position in dst.
+//
+//lean:def Bridge.within n.toInt dst.data
+func fits(dst []byte, n int) bool { return 0 <= n && n <= len(dst) }
+```
+
+`gen` writes `import Bridge` in `<pkg>_gen.lean`. Lake must know the module: put `Bridge.lean` next to `lakefile.toml` and add `"Bridge"` to its `roots` (`gen` keeps it there), or make a `[[lean_lib]]` or a `[[require]]` for it.
+
+`go_verify` stops at the name of a `//lean:def` definition. In the proof, put its meaning, and that of the definitions of the module, in its place first. For a function `F(dst []byte) int` with `//lean:ensures fits(dst, result)`:
+
+```lean
+theorem F.correct : F.spec := by
+  intro dst
+  vcgen [F]
+  all_goals simp only [fits, Bridge.within]
+  go_vcs
+```
+
+Only the `//lean:def` definitions can use the module. An import can also change what the rest of the file means: an instance of `HDiv Int64 Int64 Int64`, a coercion, a notation for `-`, or a name in the namespace of the package takes the place of the one that go2lean means. So the generated file ends with `go_check_imports`, which elaborates the file again without the modules and with an unknown value in place of each `//lean:def` definition. The build fails if a type, a function or a contract is not the same.
+
+The translator rejects:
+
+- a line that is not the name of one Lean module, and a `_gen` or `_proofs` module: go2lean imports the models of Go packages itself,
+- a call of a package whose model has a `//lean:import`: its modules would come into the model of the caller, where `go_check_imports` cannot leave them out.
+
 ## Standard library packages from their source
 
 `std/` has copies of the Go source of `unicode/utf8`, `unicode` and `math/bits` from Go 1.27.4, with `//lean:` contracts. go2lean translates each one into the library (`go2lean gen -lib`), to `lean/Go2Lean/Gen/`, and the proofs are in `lean/Go2Lean/Proofs/`; the namespace is `Go2Lean.<Package>`. A call of one of these packages from your code is a call of the translation, and its proof uses the proved contract, as for a package of your program. A Go test in each copy checks that it gives the same results as the standard library; the differential test runs each translation in Lean.

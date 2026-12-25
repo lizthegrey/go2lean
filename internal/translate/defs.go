@@ -220,23 +220,8 @@ func (t *translator) leanDefsText() string {
 		}
 		fmt.Fprintf(&b, "\n/-- `func %s%s%s` (%s:%d), a definition for contracts (`//lean:def`). -/\n", recv, d.fd.Name.Name,
 			strings.TrimPrefix(types.TypeString(sig, t.qualifier), "func"), filepath.Base(pos.Filename), pos.Line)
-		t.ns = recvNamed(sig)
-		fmt.Fprintf(&b, "def %s", t.funcLeanName(d.obj))
-		if t.hasState() && d.usesHeap() {
-			fmt.Fprintf(&b, " (h : %s)", t.memName())
-			if d.usesOld() {
-				fmt.Fprintf(&b, " (h0 : %s)", t.memName())
-			}
-		}
-		for i, p := range allParams(sig) {
-			n := p.Name()
-			if n == "" || n == "_" {
-				n = fmt.Sprintf("arg%d", i)
-			}
-			fmt.Fprintf(&b, " (%s : %s)", leanName(n), t.defParamType(p.Type(), d.fd))
-		}
-		rt, _ := t.defType(sig.Results().At(0).Type())
-		t.ns = nil
+		head, rt := t.leanDefSig(d)
+		fmt.Fprintf(&b, "def %s", head)
 		if rt != "" {
 			fmt.Fprintf(&b, " : %s", rt)
 		}
@@ -246,6 +231,31 @@ func (t *translator) leanDefsText() string {
 		}
 	}
 	return b.String()
+}
+
+// leanDefSig gives the name and the parameters of the Lean definition d, and
+// the type of its result ("": Lean infers it from the body).
+func (t *translator) leanDefSig(d *leanDef) (head, result string) {
+	sig := d.obj.Type().(*types.Signature)
+	t.ns = recvNamed(sig)
+	defer func() { t.ns = nil }()
+	var b strings.Builder
+	b.WriteString(t.funcLeanName(d.obj))
+	if t.hasState() && d.usesHeap() {
+		fmt.Fprintf(&b, " (h : %s)", t.memName())
+		if d.usesOld() {
+			fmt.Fprintf(&b, " (h0 : %s)", t.memName())
+		}
+	}
+	for i, p := range allParams(sig) {
+		n := p.Name()
+		if n == "" || n == "_" {
+			n = fmt.Sprintf("arg%d", i)
+		}
+		fmt.Fprintf(&b, " (%s : %s)", leanName(n), t.defParamType(p.Type(), d.fd))
+	}
+	result, _ = t.defType(sig.Results().At(0).Type())
+	return b.String(), result
 }
 
 // sortDefs puts the definitions in the order of the source.

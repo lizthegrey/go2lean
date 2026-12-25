@@ -65,6 +65,8 @@ type depModel struct {
 	inputs, embeds map[string]bool
 	// leaky tells if the package has a method that translator.leaky tells of.
 	leaky bool
+	// leanImports are the modules of the //lean:import lines of the package.
+	leanImports []string
 	// noMemError tells that the package declares no error type with memory in it
 	// (translator.ownMemError). It is false if this is not known.
 	noMemError bool
@@ -326,6 +328,7 @@ func (t *translator) depModelOfPkg(p *types.Package, at token.Pos) *depModel {
 		}
 	}
 	m.leaky = slices.ContainsFunc(dt.allMethods(), dt.leaky)
+	m.leanImports = dt.leanImports()
 	for obj := range dt.embeddedTypes() {
 		m.embeds[typeKey(obj)] = true
 	}
