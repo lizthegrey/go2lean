@@ -92,6 +92,12 @@ func (t *translator) nodeVaries(n ast.Node) string {
 		if _, ok := t.info.TypeOf(n.X).Underlying().(*types.Pointer); ok && (n.Op == token.EQL || n.Op == token.NEQ) {
 			return "it compares pointers"
 		}
+	case *ast.SwitchStmt:
+		if n.Tag != nil {
+			if _, ok := t.info.TypeOf(n.Tag).Underlying().(*types.Pointer); ok {
+				return "it compares pointers"
+			}
+		}
 	case *ast.CallExpr:
 		if b, ok := t.builtinName(n); ok {
 			if b == "cap" {

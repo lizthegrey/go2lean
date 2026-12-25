@@ -1,0 +1,58 @@
+input.go:27:7: unsupported: comparison of two pointers (the model has no pointer identity)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:35:7: unsupported: comparison of io.Writer with another value (Go compares the types and the addresses, and panics on some types: the model has neither)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:43:7: unsupported: comparison of io.Reader with another value (Go compares the types and the addresses, and panics on some types: the model has neither)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:51:7: unsupported: comparison of two values of type *log.Logger (the model has no address of them)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:59:7: unsupported: comparison of io.Writer with another value (Go compares the types and the addresses, and panics on some types: the model has neither)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:67:7: unsupported: comparison of two values of type *os.File (the model has no address of them)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:75:7: unsupported: comparison of two pointers (the model has no pointer identity)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:83:7: unsupported: comparison of two pointers (the model has no pointer identity)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:91:7: unsupported: comparison of two pointers (the model has no pointer identity)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:99:7: unsupported: comparison of two pointers (the model has no pointer identity)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:107:7: unsupported: comparison of two pointers (the model has no pointer identity)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:115:7: unsupported: comparison of time.Time with a time.Time in it (Go compares the location and the monotonic clock too: use Equal)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:123:7: unsupported: comparison of fs.FileInfo
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:131:7: unsupported: comparison of two interface values
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:139:7: unsupported: comparison of two interface values
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:147:7: unsupported: comparison of two error values, other than with nil or a package-level variable with an errors.New value (each errors.New makes a new error)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
+input.go:155:7: unsupported: comparison of two error values, other than with nil or a package-level variable with an errors.New value (each errors.New makes a new error)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
+input.go:167:7: unsupported: comparison of two interface values
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:177:7: unsupported: comparison of F (it has a float, and the model has no equality of floats that Go would use for a struct)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:187:7: unsupported: comparison of P, which has a pointer that is not to a //lean:heap type (the value model compares the pointed-to values, not the addresses)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:197:7: unsupported: comparison of structs with an error field (each errors.New makes a new error)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
+input.go:207:7: unsupported: comparison of T with a time.Time in it (Go compares the location and the monotonic clock too: use Equal)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:215:7: unsupported: comparison of [2]int
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:221:1: unsupported: the parameter a of type reflect.Value of an exported function or a method (a caller can pass a Type or Value outside the represented metadata: make the Type or the Value in the function with reflect.TypeOf or reflect.ValueOf)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:221:1: unsupported: the parameter b of type reflect.Value of an exported function or a method (a caller can pass a Type or Value outside the represented metadata: make the Type or the Value in the function with reflect.TypeOf or reflect.ValueOf)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:223:7: unsupported: comparison of reflect.Values (Go compares the values that they hold, and the model of a reflect.Value does not preserve its Go identity)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:236:7: unsupported: comparison of two pointers (the model has no pointer identity)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:236:10: unsupported: comparison of two pointers (the model has no pointer identity)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:244:7: unsupported: case nil in a switch
+    Write if x == nil { … } in place of the case.

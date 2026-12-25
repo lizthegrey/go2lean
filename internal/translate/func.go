@@ -2823,7 +2823,6 @@ func (f *funcCtx) switchStmt(s *ast.SwitchStmt, ind int) {
 	}
 	tag := ""
 	if s.Tag != nil {
-		f.checkReflectSwitch(s)
 		f.hoistAcquire(ind, nil, s.Tag)
 		f.hoistInout(ind, nil, nil, s.Tag)
 		tag = f.value(s.Tag)
@@ -2865,7 +2864,7 @@ func (f *funcCtx) switchStmt(s *ast.SwitchStmt, ind int) {
 			}
 			f.hoistAs(cc.List[0], ind)
 		}
-		f.line(ind, kw+" "+f.caseCond(cc, tag)+" then")
+		f.line(ind, kw+" "+f.caseCond(cc, s.Tag, tag)+" then")
 		f.block(cc.Body, ind+1)
 	}
 	if def != nil {
@@ -2887,15 +2886,15 @@ func (f *funcCtx) switchStmt(s *ast.SwitchStmt, ind int) {
 // action in its expressions after the first, is a plain condition, and
 // the other cases test each expression after the first in a branch of
 // its own, as || does.
-func (f *funcCtx) caseCond(cc *ast.CaseClause, tag string) string {
+func (f *funcCtx) caseCond(cc *ast.CaseClause, tag ast.Expr, tagVal string) string {
 	var conds []val
 	for _, e := range cc.List {
 		if isNil(f.t.info, e) {
 			conds = append(conds, val{s: f.t.unsupportedFix(e, "case nil in a switch", "case nil in a switch", "Write if x == nil { … } in place of the case.")})
 			continue
 		}
-		if tag != "" {
-			conds = append(conds, val{s: fmt.Sprintf("%s = %s", tag, atom(f.value(e))), prop: true})
+		if tag != nil {
+			conds = append(conds, f.binary(f.tagEquals(tag, tagVal, e)))
 		} else {
 			conds = append(conds, f.expr(e))
 		}
@@ -2925,6 +2924,20 @@ func (f *funcCtx) caseCond(cc *ast.CaseClause, tag string) string {
 		rest = val{s: fmt.Sprintf("(← if %s then pure true else (do return %s))", strip(conds[i].s), ys)}
 	}
 	return strip(rest.s)
+}
+
+// tagEquals gives the comparison tag == e that Go makes for the case e of a
+// switch, so that a case has each check that == has (issue #1142). The value
+// of the tag, tagVal, is evaluated before the cases, so a name at the place of
+// the case stands for it.
+func (f *funcCtx) tagEquals(tag ast.Expr, tagVal string, e ast.Expr) *ast.BinaryExpr {
+	id := &ast.Ident{NamePos: e.Pos(), Name: "tag"}
+	f.t.info.Types[id] = f.t.info.Types[tag]
+	if f.pre == nil {
+		f.pre = map[ast.Expr]string{}
+	}
+	f.pre[id] = tagVal
+	return &ast.BinaryExpr{X: id, OpPos: e.Pos(), Op: token.EQL, Y: e}
 }
 
 // terminates tells if a list of statements ends with a terminating statement
