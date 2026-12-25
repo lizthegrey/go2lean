@@ -19,9 +19,10 @@ var (
 	leanIdentRE = regexp.MustCompile(`(?:^|[^.\w'«»])([A-Za-z_][\w']*(?:\.[A-Za-z_][\w']*)*)`)
 	// What a model binds or declares in itself: the names after these
 	// words, the names in a binder (x y : T), and the fields.
-	leanDeclRE   = regexp.MustCompile(`(?:\b(?:def|abbrev|structure|inductive|theorem|instance|class|let|mut|fun|∀|∃)\s+(?:mut\s+)?|\|\s*\.?)([A-Za-z_][\w']*(?:\s+[A-Za-z_][\w']*)*)`)
-	leanBinderRE = regexp.MustCompile(`[({\[]([A-Za-z_][\w']*(?:\s+[A-Za-z_][\w']*)*)\s*:`)
-	leanFieldRE  = regexp.MustCompile(`(?m)^\s+([A-Za-z_][\w']*)\s*:`)
+	leanDeclRE       = regexp.MustCompile(`(?:\b(?:def|abbrev|structure|inductive|theorem|instance|class|let|mut|fun|∀|∃)\s+(?:mut\s+)?|\|\s*\.?)([A-Za-z_][\w']*(?:\s+[A-Za-z_][\w']*)*)`)
+	leanBinderRE     = regexp.MustCompile(`[({\[]([A-Za-z_][\w']*(?:\s+[A-Za-z_][\w']*)*)\s*:`)
+	leanUserImportRE = regexp.MustCompile(`(?m)^import ([A-Za-z_]\w*)`)
+	leanFieldRE      = regexp.MustCompile(`(?m)^\s+([A-Za-z_][\w']*)\s*:`)
 )
 
 // TestLeanReservedNames checks translate.LeanReservedNames (issues #390,
@@ -55,6 +56,13 @@ func TestLeanReservedNames(t *testing.T) {
 			}
 			src := leanDocRE.ReplaceAllString(string(b), " ")
 			bound := map[string]bool{}
+			for _, m := range leanUserImportRE.FindAllStringSubmatch(src, -1) {
+				// A module of //lean:import: only the text of a //lean:def
+				// that the user wrote names it.
+				if m[1] != "Go2Lean" {
+					bound[m[1]] = true
+				}
+			}
 			for _, re := range []*regexp.Regexp{leanDeclRE, leanBinderRE, leanFieldRE} {
 				for _, m := range re.FindAllStringSubmatch(src, -1) {
 					for _, w := range strings.Fields(m[1]) {
