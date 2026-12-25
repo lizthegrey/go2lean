@@ -49,6 +49,10 @@ const (
 	// trusted body can put a slice in one.
 	opaqueWrite
 	opaqueResult
+	// usedRetyped: unsafe, or a function with no body, can give the memory another
+	// type where usedResult or usedKeep puts it. It is not in opaqueUse, so it stays
+	// for memory in an opaque value.
+	usedRetyped
 )
 
 // usedLost is a use that go2lean does not follow.
@@ -75,6 +79,33 @@ type flowState struct {
 	// kinds tells which results of a call that gives more than one can have
 	// the memory: usedResult and usedHidden, or 0 if each one can.
 	kinds memUse
+	// from is the type of the memory if the value is an unsafe.Pointer or a uintptr
+	// that a pointer to it gave, and other tells that the value has another type for
+	// the memory: (*byte)(unsafe.Pointer(&s.n)).
+	from  types.Type
+	other bool
+}
+
+// convert gives the state of a value of type from after a conversion to the
+// type to.
+func (st flowState) convert(from, to types.Type) flowState {
+	if p, ok := from.Underlying().(*types.Pointer); ok && isUnsafePointer(to) {
+		st.from = p.Elem()
+	}
+	if p, ok := to.Underlying().(*types.Pointer); ok && isUnsafePointer(from) {
+		st.other = st.other || st.from != nil && !types.Identical(st.from, p.Elem())
+		st.from = nil
+	}
+	return st
+}
+
+// retyped adds usedRetyped to the use of a value with the state st, if the use
+// puts the value in a place that lives after the call.
+func (st flowState) retyped(use memUse) memUse {
+	if (st.other || st.from != nil) && use&(usedResult|usedHidden|usedKeep) != 0 {
+		use |= usedRetyped
+	}
+	return use
 }
 
 // flowTo is called for each local variable that takes a value.
@@ -233,6 +264,13 @@ func (f *funcCtx) checkTrustedWrites() {
 				"Wait for the goroutine: go2lean sees it for a local sync.WaitGroup w, with w.Add(1) before the go statement, defer w.Done() first in the goroutine, and w.Wait() as a statement of the function body.")
 			return
 		}
+		if where := retypedIn(f.sig, use); where != "" {
+			what := "the //lean:trusted function " + f.fd.Name.Name + " can put the memory of its parameter " + p.Name() + ", with another type, in " + where
+			t.unsupportedFix(f.fd, what,
+				what+": the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe",
+				"Give a copy, or give the numbers that the caller needs.")
+			return
+		}
 		if where := t.carries(f.sig, p, use); where != "" {
 			what := "the //lean:trusted function " + f.fd.Name.Name + " can put the memory of its parameter " + p.Name() + " in " + where
 			t.unsupportedFix(f.fd, what,
@@ -266,6 +304,38 @@ func (f *funcCtx) checkTrustedWrites() {
 			"Give the function the slice, the map or a pointer, or the parts that it needs (numbers and strings).")
 		return
 	}
+}
+
+// retypedIn tells where a function with the signature sig can put memory of a
+// parameter with another type (usedRetyped): "its result", or a parameter that
+// has a place for memory. It is "" if there is no such place.
+func retypedIn(sig *types.Signature, use memUse) string {
+	if use&usedRetyped == 0 {
+		return ""
+	}
+	if !opaque(sig.Results()) {
+		return "its result"
+	}
+	if use&usedKeep == 0 {
+		return ""
+	}
+	for _, q := range allParams(sig) {
+		var elem types.Type
+		switch u := q.Type().Underlying().(type) {
+		case *types.Slice:
+			elem = u.Elem()
+		case *types.Map:
+			elem = u.Elem()
+		case *types.Pointer:
+			elem = u.Elem()
+		default:
+			continue
+		}
+		if !opaque(elem) {
+			return "its parameter " + q.Name()
+		}
+	}
+	return ""
 }
 
 // carries tells where a function with the signature sig and the use use of its
@@ -413,7 +483,11 @@ func (t *translator) paramUse(fn *types.Func, j int) memUse {
 		}
 	}
 	if j >= len(uses) {
-		return usedLost // not known: it has no body
+		// Not known: it has no body.
+		if opaque(sig.Results()) {
+			return usedLost
+		}
+		return usedLost | usedRetyped
 	}
 	return uses[j]
 }
@@ -457,7 +531,7 @@ func (b *bodyFlow) memory(e ast.Expr, st flowState) (use memUse) {
 			if l.st.opaque {
 				use |= opaqueResult
 			} else {
-				use |= resultKinds(l.v.Type())
+				use |= l.st.retyped(resultKinds(l.v.Type()))
 			}
 		}
 		for _, id := range b.uses[l.v] {
@@ -555,10 +629,14 @@ func (b *bodyFlow) use(e ast.Expr, st flowState, flow flowTo) (use memUse) {
 			before, use, st.opaque = use, 0, true
 		}
 	}
+	// lost is the use of the memory by unsafe.Slice and unsafe.Add.
+	var lost memUse
 	defer func() {
+		use = st.retyped(use)
 		if st.opaque {
 			use = before | opaqueUse(use)
 		}
+		use |= lost
 	}()
 	for {
 		up := b.parent[e]
@@ -684,11 +762,24 @@ func (b *bodyFlow) use(e ast.Expr, st flowState, flow flowTo) (use memUse) {
 			}
 			for _, cc := range sw.Body.List {
 				if v, ok := t.info.Implicits[cc].(*types.Var); ok {
-					flow(v, flowState{opaque: st.opaque, whole: st.whole})
+					flow(v, flowState{opaque: st.opaque, whole: st.whole, from: st.from, other: st.other})
 				}
 			}
 			return use
 		case *ast.CallExpr:
+			if tv := t.info.Types[p.Fun]; tv.IsType() {
+				st = st.convert(t.typeOf(e), tv.Type)
+			}
+			if slices.Index(p.Args, e) == 0 && (t.isUnsafeCall(p, "Slice") || t.isUnsafeCall(p, "Add")) {
+				// The body can reach all the memory from here. What it does
+				// with the result says only if another place has the memory
+				// with another type.
+				if lost |= usedLost; st.opaque {
+					lost = opaqueUse(lost)
+				}
+				e = p
+				break
+			}
 			u, result := b.arg(p, e, st, flow)
 			use |= u
 			if result == 0 || use&usedKeep != 0 {
@@ -707,7 +798,7 @@ func (b *bodyFlow) use(e ast.Expr, st flowState, flow flowTo) (use memUse) {
 			}
 			// A deferred function literal can use a named result after this.
 			res := t.funcObj(b.fd).Type().(*types.Signature).Results()
-			to := flowState{opaque: st.opaque, whole: st.whole}
+			to := flowState{opaque: st.opaque, whole: st.whole, from: st.from, other: st.other}
 			if i := slices.Index(p.Results, e); len(p.Results) == res.Len() {
 				flow(res.At(i), to)
 				return use | resultKinds(res.At(i).Type())
@@ -733,7 +824,7 @@ func (b *bodyFlow) use(e ast.Expr, st flowState, flow flowTo) (use memUse) {
 			for _, x := range []ast.Expr{p.Key, p.Value} {
 				if x != nil && holdsVisible(t.typeOf(x)) {
 					// x has the type of the element, or the assignment converts it.
-					use |= b.into([]ast.Expr{x}, 0, 1, flowState{direct: st.direct && p.Tok == token.DEFINE, opaque: st.opaque, whole: st.whole && !st.direct}, flow)
+					use |= b.into([]ast.Expr{x}, 0, 1, flowState{direct: st.direct && p.Tok == token.DEFINE, opaque: st.opaque, whole: st.whole && !st.direct, from: st.from, other: st.other}, flow)
 				}
 			}
 			return use
@@ -840,7 +931,7 @@ func (b *bodyFlow) method(sel *ast.SelectorExpr, e ast.Expr, st flowState, flow 
 	}
 	use, result := b.callUse(c, e, 0, st, flow)
 	if result != 0 && use&usedKeep == 0 {
-		to := flowState{shared: true, opaque: st.opaque, whole: st.whole}
+		to := flowState{shared: true, opaque: st.opaque, whole: st.whole, from: st.from, other: st.other}
 		if resultCount(b.t.typeOf(c)) > 1 {
 			to.kinds = result
 		}
@@ -988,11 +1079,27 @@ func resultType(ty types.Type, i int) types.Type {
 	return ty
 }
 
+// usesUnsafe tells if the body names the package unsafe.
+func (b *bodyFlow) usesUnsafe() (found bool) {
+	ast.Inspect(b.fd.Body, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok {
+			p, ok := b.t.info.Uses[id].(*types.PkgName)
+			found = found || ok && p.Imported() == types.Unsafe
+		}
+		return !found
+	})
+	return found
+}
+
 func (b *bodyFlow) calleeUse(c *ast.CallExpr, e ast.Expr, j int, st flowState, flow flowTo) (use, result memUse) {
 	t := b.t
 	fn := t.callee(c)
 	if fn == nil {
-		return b.funcUse(c.Fun, j, len(c.Args), st, flow), 0
+		use = b.funcUse(c.Fun, j, len(c.Args), st, flow)
+		if use&usedKeep != 0 && b.usesUnsafe() && !opaque(t.typeOf(c)) {
+			use |= usedRetyped // the function value can be a literal of the body
+		}
+		return use, 0
 	}
 	fn = fn.Origin()
 	recv := fn.Type().(*types.Signature).Recv()
