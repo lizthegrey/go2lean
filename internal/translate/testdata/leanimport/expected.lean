@@ -35,7 +35,7 @@ abbrev Half.spec : Prop :=
     ⦃ Table.ok t ⦄ Half t src ⦃ fun result => fits src result ⦄
 
 go_check_imports [Spec.Chunk, «my-specs».Table]
-  fits (src : (Slice UInt8)) (n : Int64) : Prop
-  Table.ok (t : Table) : Prop
+  | fits (src : (Slice UInt8)) (n : Int64) : Prop
+  | Table.ok (t : Table) : Prop
 
 end leanimport
