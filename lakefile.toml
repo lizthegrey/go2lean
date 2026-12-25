@@ -64,6 +64,8 @@ roots = [
   "examples.httpget.httpget_proofs",
   "examples.iosync.iosync_gen",
   "examples.iosync.iosync_proofs",
+  "examples.labels.labels_gen",
+  "examples.labels.labels_proofs",
   "examples.lang.lang_gen",
   "examples.lang.lang_proofs",
   "examples.list.list_gen",

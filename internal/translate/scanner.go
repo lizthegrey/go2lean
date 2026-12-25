@@ -297,6 +297,8 @@ func (f *funcCtx) scanLoop(s *ast.ForStmt, c *ast.CallExpr, ind int) {
 	sc := atom(f.value(sel.X))
 	f.loopInd = ind
 	invs, dec := f.loopContracts(s, s.Body.Lbrace, true)
+	facts := f.enterLoop(s, invs, dec, nil)
+	invs = f.jumpInvariants(s, invs, s.Body, "")
 	if dec == "" {
 		dec = "((" + sc + ".map (fun (s : Go2Lean.Scanner) => s.remaining.length)).getD 0)"
 	}
@@ -313,15 +315,16 @@ func (f *funcCtx) scanLoop(s *ast.ForStmt, c *ast.CallExpr, ind int) {
 	f.line(ind+1, f.decreasing(dec))
 	f.line(ind, "do")
 	f.loops++
-	saved := f.switches
-	f.switches = 0
+	saved, savedPost := f.switches, f.post
+	f.switches, f.post = 0, nil
+	f.startLoop(facts, ind+1)
 	r := f.tmp("scan")
 	f.line(ind+1, "let "+r+" ← Std.scannerScanP "+sc)
 	f.assign(sel.X, r+".2", ind+1)
 	f.line(ind+1, "if ¬ "+r+".1 then")
 	f.line(ind+2, "break")
 	f.block(s.Body.List, ind+1)
-	f.switches = saved
+	f.switches, f.post = saved, savedPost
 	f.loops--
 	f.afterLoop(s.Body, ind)
 }

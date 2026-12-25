@@ -57,6 +57,13 @@ type funcCtx struct {
 
 	loops    int // depth of loops
 	switches int // depth of switch statements in the current loop
+	// post is the post statement of the innermost loop, or nil: a continue
+	// runs it.
+	post ast.Stmt
+	// loopFacts and labels are the contracts of the loops and of the labels
+	// around the code that is translated now (jumps.go).
+	loopFacts map[ast.Stmt]*loopFacts
+	labels    map[*ast.LabeledStmt]*labelFacts
 	// selectAt is loops and switches at the select that insideSelect looks at.
 	selectAt *[2]int
 
@@ -957,13 +964,18 @@ func (f *funcCtx) stmt(s ast.Stmt, ind int) {
 		f.switchStmt(s, ind)
 	case *ast.BranchStmt:
 		switch {
+		case t.jumps.named[s]:
+			f.line(ind, "break")
 		case s.Label != nil:
-			t.unsupported(s, "labels")
+			t.unsupported(s, f.labelsWhy())
 		case s.Tok == token.BREAK && f.breaksSelect():
 			// The select around it has the error.
 		case s.Tok == token.BREAK && f.switches > 0:
 			t.unsupported(s, "break in a switch")
 		case (s.Tok == token.BREAK || s.Tok == token.CONTINUE) && f.loops > 0:
+			if s.Tok == token.CONTINUE && f.post != nil {
+				f.stmt(f.post, ind)
+			}
 			f.line(ind, s.Tok.String())
 		default:
 			t.unsupported(s, s.Tok.String())
@@ -983,7 +995,12 @@ func (f *funcCtx) stmt(s ast.Stmt, ind int) {
 	case *ast.DeferStmt:
 		f.deferStmt(s, ind)
 	case *ast.LabeledStmt:
-		t.unsupported(s, "labels")
+		if t.jumps.why[f.fd] == "" && f.lit == nil {
+			// The label of a loop that a break in a switch leaves.
+			f.stmt(s.Stmt, ind)
+			return
+		}
+		t.unsupported(s, f.labelsWhy())
 		f.inside(func() { f.stmt(s.Stmt, ind) })
 	case *ast.TypeSwitchStmt:
 		f.typeSwitch(s, ind)
@@ -2285,19 +2302,6 @@ func (f *funcCtx) forStmt(s *ast.ForStmt, ind int) {
 	if s.Init != nil {
 		f.stmt(s.Init, ind)
 	}
-	if s.Post != nil {
-		ast.Inspect(s.Body, func(n ast.Node) bool {
-			switch n := n.(type) {
-			case *ast.FuncLit, *ast.ForStmt, *ast.RangeStmt:
-				return false
-			case *ast.BranchStmt:
-				if n.Tok == token.CONTINUE {
-					f.t.unsupported(n, "continue in a for loop with a post statement")
-				}
-			}
-			return true
-		})
-	}
 	cond, exitCond := "true", "true"
 	if s.Cond != nil {
 		cond = f.cond(s.Cond)
@@ -2325,7 +2329,15 @@ func (f *funcCtx) forStmt(s *ast.ForStmt, ind int) {
 	// condition was evaluated without a panic, so the divisor is not zero.
 	checkInBody := strings.Contains(cond, "(←")
 	f.loopInd = ind
-	invs, dec := f.loopContracts(s, s.Body.Lbrace, false)
+	var invs []string
+	var dec string
+	if reg := f.t.jumps.regions[s]; reg != nil {
+		invs, dec = f.regionContracts(s, reg)
+	} else {
+		invs, dec = f.loopContracts(s, s.Body.Lbrace, false)
+	}
+	facts := f.enterLoop(s, invs, dec, s.Post)
+	invs = f.jumpInvariants(s, invs, s.Body, exitCond)
 	hasExit := loopHasExit(s, s.Body)
 	if !hasExit && exitCond != "" {
 		// When the loop ends, the condition is false.
@@ -2348,17 +2360,19 @@ func (f *funcCtx) forStmt(s *ast.ForStmt, ind int) {
 	f.line(ind+1, f.decreasing(dec))
 	f.line(ind, "do")
 	f.loops++
-	saved := f.switches
-	f.switches = 0
+	saved, savedPost := f.switches, f.post
+	f.switches, f.post = 0, s.Post
+	f.startLoop(facts, ind+1)
 	if checkInBody {
 		f.line(ind+1, "if ¬ "+atom(cond)+" then")
 		f.line(ind+2, "break")
 	}
 	f.block(s.Body.List, ind+1)
-	if s.Post != nil {
+	n := len(s.Body.List)
+	if s.Post != nil && (n == 0 || !isJump(s.Body.List[n-1])) {
 		f.stmt(s.Post, ind+1)
 	}
-	f.switches = saved
+	f.switches, f.post = saved, savedPost
 	f.loops--
 	f.afterLoop(s.Body, ind)
 }
@@ -2772,6 +2786,8 @@ func (f *funcCtx) rangeStmt(s *ast.RangeStmt, ind int) {
 	f.loopInd = ind
 	invs, dec := f.loopContracts(s, s.Body.Lbrace, true)
 	f.rangeCounter = ""
+	facts := f.enterLoop(s, invs, dec, nil)
+	invs = f.jumpInvariants(s, invs, s.Body, fmt.Sprintf("%s < %s", counter, n))
 	invs = f.untilReturn(invs, s.Body)
 	auto := []string{fmt.Sprintf("(0 ≤ %s.toInt ∧ %s.toInt ≤ %s.toInt)", counter, counter, n)}
 	if src != "" {
@@ -2792,8 +2808,9 @@ func (f *funcCtx) rangeStmt(s *ast.RangeStmt, ind int) {
 	f.line(ind+1, f.decreasing(dec))
 	f.line(ind, "do")
 	f.loops++
-	saved := f.switches
-	f.switches = 0
+	saved, savedPost := f.switches, f.post
+	f.switches, f.post = 0, nil
+	f.startLoop(facts, ind+1)
 	if pairs {
 		if keyObj != nil || valObj != nil {
 			e := f.tmp("e")
@@ -2829,7 +2846,7 @@ func (f *funcCtx) rangeStmt(s *ast.RangeStmt, ind int) {
 	}
 	f.line(ind+1, fmt.Sprintf("%s := %s + 1", counter, counter))
 	f.block(s.Body.List, ind+1)
-	f.switches = saved
+	f.switches, f.post = saved, savedPost
 	f.loops--
 	f.afterLoop(s.Body, ind)
 	_ = elem
