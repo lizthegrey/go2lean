@@ -51,12 +51,13 @@ def elabText (text : String) (opts : Options) : CommandElabM Environment := do
   return s.commandState.env
 
 /-- The text of the file before `stop`, with no import of `modules`, and with
-the declaration `axioms[i]` in place of the definition `defs[i]`. -/
-def referenceText (modules : Array String) (defs : Array Name) (axioms : Array String)
+the declaration `opaques[i]` in place of the definition `defs[i]`. It is opaque,
+and not an axiom, so that Lean can compile a loop whose measure uses it. -/
+def referenceText (modules : Array String) (defs : Array Name) (opaques : Array String)
     (stop : String.Pos.Raw) : CommandElabM String := do
   let map ← getFileMap
   let mut cuts : Array (Nat × Nat × String) := #[]
-  for d in defs, a in axioms do
+  for d in defs, a in opaques do
     let some r ← findDeclarationRanges? d | throwError "go_check_imports: no definition {d}"
     cuts := cuts.push ((map.ofPosition r.range.pos).byteIdx, (map.ofPosition r.range.endPos).byteIdx, a)
   let mut out := ""
@@ -124,6 +125,6 @@ syntax (name := goCheckImports) "go_check_imports" "[" ident,* "]" (ppLine "| " 
   let modules ← stx[2].getSepArgs.mapM fun m => textOf m m
   let ns ← getCurrNamespace
   let defs := stx[4].getArgs.map fun d => ns ++ d[1][0].getId
-  let axioms ← stx[4].getArgs.mapM fun d => return "axiom " ++ (← textOf d[1] d[2])
-  let ref ← Go2Lean.ImportCheck.elabText (← Go2Lean.ImportCheck.referenceText modules defs axioms start) (← getOptions)
+  let opaques ← stx[4].getArgs.mapM fun d => return "opaque " ++ (← textOf d[1] d[2])
+  let ref ← Go2Lean.ImportCheck.elabText (← Go2Lean.ImportCheck.referenceText modules defs opaques start) (← getOptions)
   liftTermElabM (Go2Lean.ImportCheck.compare ref defs)
