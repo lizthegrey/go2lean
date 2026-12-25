@@ -2137,6 +2137,8 @@ func (f *funcCtx) checkAliasing() {
 				if rule := f.ruleOfSliceCopy(e, nil, at); !copyOK(rule) {
 					t.unsupportedShared(e, "a slice in a struct or a slice shares its memory", rule)
 				}
+			} else if se, ok := ast.Unparen(e).(*ast.SliceExpr); ok && f.ownedArrayMove(se) {
+				// T{b: buf[:]}, where nothing names buf after it.
 			} else if isView(e) && isSliceType(e) {
 				if rule := f.ruleOfKeptView(f.viewRoot(e), at); !copyOK(rule) || !f.localView(e) {
 					t.unsupportedShared(e, "a slice in a struct or a slice shares its memory", rule)
@@ -2212,7 +2214,7 @@ func (f *funcCtx) checkAliasing() {
 				// move (issue #87): the caller knows what the result
 				// shares (findResShares).
 				if se, ok := ast.Unparen(r).(*ast.SliceExpr); ok && !isString(t.info.Types[se.X].Type) {
-					if f.ownedArrayReturn(se) {
+					if f.ownedArrayMove(se) {
 						// A full slice of an owned value array is new storage
 						// for the caller and has no spare capacity.
 					} else if f.paramView(se) {
@@ -2248,7 +2250,7 @@ func (f *funcCtx) checkAliasing() {
 				base = ptr.Elem().Underlying()
 			}
 			_, array := base.(*types.Array)
-			if !isString(base) && (writesSlice || writesArray && array) && !f.isInoutArg(n) && !f.consumedView(n) && !f.paramView(n) && !f.ownedArrayReturn(n) {
+			if !isString(base) && (writesSlice || writesArray && array) && !f.isInoutArg(n) && !f.consumedView(n) && !f.paramView(n) && !f.ownedArrayMove(n) {
 				// A move such as a = a[1:] (issue #87): sharedCopies
 				// and checkStores follow it.
 				if rule := f.ruleOfView(n, n.X); rule != RuleMove || !f.localView(n) {
