@@ -122,32 +122,6 @@ func Value() {
 	f()
 }
 
-// Cap has a panic in the model that Go does not have.
-//
-//lean:ensures result == 0
-func Cap(xs []int, n int) int {
-	defer quiet()
-	ys := xs[:n]
-	return len(ys) - len(ys) + 1
-}
-
-func capIn(xs []int, n int) int { return len(xs[:n]) }
-
-//lean:ensures true
-func CapCall(xs []int, n int) int {
-	defer quiet()
-	return capIn(xs, n)
-}
-
-// CapOnPanic is the same with a condition for the panic.
-//
-//lean:on_panic n > len(xs)
-//lean:ensures result == 0
-func CapOnPanic(xs []int, n int) int {
-	ys := xs[:n]
-	return len(ys) - len(ys) + 1
-}
-
 func fact(n int) int {
 	if n <= 0 {
 		return 1
@@ -252,21 +226,6 @@ func Calls(e *error, t *T) {
 	generic(1)
 	again(2)
 }
-
-func sum(xs ...int) int { return len(xs) }
-
-// Spread gives a part up to the capacity.
-//
-//lean:on_panic n > len(xs)
-func Spread(xs []int, n int) int {
-	xs[0] = 1
-	return sum(xs[:n]...)
-}
-
-// CopyPart copies a part up to the capacity.
-//
-//lean:on_panic n > len(src)
-func CopyPart(dst, src []byte, n int) int { return copy(dst, src[:n]) }
 
 //lean:may_panic
 func stop() { os.Exit(3) }

@@ -9,8 +9,9 @@ expression only in a function that writes no slice and does not return it
 (see `docs/subset.md`).
 
 `hi` must not be more than `len(a)`. Go permits `hi` up to `cap(a)`; the
-model has no capacity, so it panics there. Thus a proof that the model does
-not panic is also true for Go.
+model has no capacity, so it stops with `GoError.pastLen` there, which no
+contract permits (`Slice.outOfRange`). Thus each proof shows that `hi` is at
+most `len(a)`, and then the model does what Go does.
 -/
 import Go2Lean.Slice
 import Go2Lean.Str
@@ -30,13 +31,19 @@ namespace Slice
 
 variable {α : Type}
 
-/-- Go `a[lo:hi]`, as a copy. It panics if `0 ≤ lo ≤ hi ≤ len(a)` is false. -/
+/-- Why the model stops at `a[lo:hi]` with bounds that are not
+`0 ≤ lo ≤ hi ≤ len(a)`: a panic, if Go panics for each capacity of `a`. -/
+def outOfRange (a : Slice α) (lo hi : GoInt) (msg : String) : GoError :=
+  if 0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ a.size < hi.toInt then .pastLen else .panic msg
+
+/-- Go `a[lo:hi]`, as a copy. It stops if `0 ≤ lo ≤ hi ≤ len(a)` is false
+(`outOfRange`). -/
 def slice (a : Slice α) (lo hi : GoInt) : GoM (Slice α) :=
   if 0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ a.size then
     pure ⟨a.data.extract lo.toInt.toNat hi.toInt.toNat, by
       have := a.size_lt
       simp only [Array.size_extract]; omega⟩
-  else throw (.panic "slice bounds out of range")
+  else throw (a.outOfRange lo hi "slice bounds out of range")
 
 @[spec] theorem slice_spec [Inhabited α] (a : Slice α) (lo hi : GoInt) :
     ⦃ 0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ a.size ⦄ a.slice lo hi
@@ -51,12 +58,13 @@ def slice (a : Slice α) (lo hi : GoInt) : GoM (Slice α) :=
     exact getElem!_extract' _ _ _ _ hk
   case vc3 => contradiction
 
-/-- Go `a[lo:hi:max]`. The model has no capacity (it is the length), so it
-panics if `max ≤ len(a)` is false; Go panics only if `max ≤ cap(a)` is false.
-The value is `a[lo:hi]`. -/
+/-- Go `a[lo:hi:max]`. The model has no capacity, so it stops if `max ≤ len(a)`
+is false; Go panics only if `max ≤ cap(a)` is false. The value is
+`a[lo:hi]`. -/
 def slice3 (a : Slice α) (lo hi max : GoInt) : GoM (Slice α) :=
   if hi.toInt ≤ max.toInt ∧ max.toInt ≤ a.size then a.slice lo hi
-  else throw (.panic "slice bounds out of range")
+  else throw (if lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ max.toInt then
+    a.outOfRange lo max "slice bounds out of range" else .panic "slice bounds out of range")
 
 @[spec] theorem slice3_spec [Inhabited α] (a : Slice α) (lo hi max : GoInt) :
     ⦃ 0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ max.toInt ∧ max.toInt ≤ a.size ⦄ a.slice3 lo hi max
@@ -84,13 +92,13 @@ def extract (a : Slice α) (lo hi : GoInt) : GoM (Slice α) := a.slice lo hi
 
 /-- The index in `a` of the element `k` of the part `a[lo:hi]`: `lo + k`. A
 use of an alias `b := a[lo:hi]` is the place (issue #86): `b[k]` is
-`a[lo:hi][k]`, that is `a[a.partIdx lo hi k]`. It panics if
-`0 ≤ lo ≤ hi ≤ len(a)` or `0 ≤ k < hi - lo` is false, as Go does. -/
+`a[lo:hi][k]`, that is `a[a.partIdx lo hi k]`. It stops if
+`0 ≤ lo ≤ hi ≤ len(a)` (`outOfRange`) or `0 ≤ k < hi - lo` is false. -/
 def partIdx (a : Slice α) (lo hi k : GoInt) : GoM GoInt :=
   if 0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ a.size ∧ 0 ≤ k.toInt ∧
       k.toInt < hi.toInt - lo.toInt then
     pure (lo + k)
-  else throw (.panic "index out of range")
+  else throw (a.outOfRange lo hi "index out of range")
 
 @[spec] theorem partIdx_spec (a : Slice α) (lo hi k : GoInt) :
     ⦃ 0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ a.size ∧ 0 ≤ k.toInt ∧
@@ -115,13 +123,13 @@ theorem getElem!_mapIdx' [Inhabited α] (a : Array α) (f : Nat → α → α) (
 /-- The write back after a call that wrote the part `a[lo:hi]` (see
 `extract`): the elements `lo` to `hi` of `a` become the elements of `b`.
 The callee cannot change the length of the part, so `b` has `hi - lo`
-elements; the model panics if not, or if the bounds are out of range. -/
+elements; the model stops if not, or if the bounds are out of range. -/
 def splice [Inhabited α] (a : Slice α) (lo hi : GoInt) (b : Slice α) : GoM (Slice α) :=
   if 0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ a.size ∧ (b.size : Int) = hi.toInt - lo.toInt then
     pure ⟨a.data.mapIdx fun k x =>
         if lo.toInt.toNat ≤ k ∧ k < hi.toInt.toNat then b.at! (k - lo.toInt.toNat) else x,
       by simp [a.size_lt]⟩
-  else throw (.panic "slice bounds out of range")
+  else throw (a.outOfRange lo hi "slice bounds out of range")
 
 @[spec] theorem splice_spec [Inhabited α] (a : Slice α) (lo hi : GoInt) (b : Slice α) :
     ⦃ 0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ a.size ∧ (b.size : Int) = hi.toInt - lo.toInt ⦄

@@ -835,10 +835,14 @@ func (f *funcCtx) specText(name string, tbinders, binders, tparams, params []str
 
 // errorPost gives the error postcondition of the contract, after the
 // postcondition. With //lean:may_panic it is True: the function can panic, and
-// the postcondition is true if it returns. With //lean:on_panic it is the
+// the postcondition is true if it returns. If it reaches a slice expression
+// that can go past the length, a proof must exclude that (reslice.go). With
+// //lean:on_panic it is the
 // condition, for a panic. Without them there is none: the function returns.
 func (f *funcCtx) errorPost() string {
 	switch {
+	case f.mayPanic && f.t.capTaint[f.t.funcObj(f.fd)]:
+		return "; GoError.mayPanic"
 	case f.mayPanic:
 		return "; fun _ => True"
 	case len(f.onPanic) > 0:

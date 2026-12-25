@@ -21,13 +21,13 @@ namespace Go2Lean
 panics, and it does not end the program (`os.Exit`), which nothing recovers. -/
 @[reducible] def GoError.onPanic (C : Prop) : GoError → Prop
   | .panic _ => C
-  | .exit _ => False
+  | _ => False
 
 /-- The error postcondition of a body whose panics are recovered: `C` for a
-panic, and `E` for an exit. -/
+panic, and `E` for an exit or a slice past its length. -/
 @[reducible] def GoError.recovered (C : Prop) (E : GoError → Prop) : GoError → Prop
   | .panic _ => C
-  | .exit c => E (.exit c)
+  | e => E e
 
 /-- Run the body of a Go function that has a deferred call of `recover()`: its
 result, or `none` if it panicked. An exit is not a panic: it ends the program. -/
@@ -35,7 +35,7 @@ def GoM.recovering {α : Type} (x : GoM α) : GoM (Option α) :=
   match x with
   | .ok a => .ok (some a)
   | .error (.panic _) => .ok none
-  | .error (.exit c) => .error (.exit c)
+  | .error e => .error e
 
 @[spec] theorem GoM.recovering_spec {α : Type} (x : GoM α) (Q : Option α → Prop)
     (E : GoError → Prop) :
@@ -53,6 +53,8 @@ def GoM.recovering {α : Type} (x : GoM α) : GoM (Option α) :=
     | panic s => exact (by vcgen : ⦃ Q none ⦄ (pure none : GoM (Option α)) ⦃ Q; E ⦄).le_wp this
     | exit c =>
       exact (by vcgen : ⦃ E (.exit c) ⦄ (throw (.exit c) : GoM (Option α)) ⦃ Q; E ⦄).le_wp this
+    | pastLen =>
+      exact (by vcgen : ⦃ E .pastLen ⦄ (throw .pastLen : GoM (Option α)) ⦃ Q; E ⦄).le_wp this
 
 /-- The value of a place that a function wrote before it panicked: unknown. It
 depends on the place and on the arguments of the call, so two reads of one
@@ -81,7 +83,7 @@ def GoIO.recovering {α : Type} (place : String) (x : GoIO α) : GoIO (Option α
   match x.run w with
   | .ok (a, w') => .ok (some a, w')
   | .error (.panic _) => .ok (none, World.lost place w)
-  | .error (.exit c) => .error (.exit c)
+  | .error e => .error e
 
 @[spec] theorem GoIO.recovering_spec {α : Type} (place : String) (x : GoIO α)
     (Q : Option α → World → Prop) (E : GoError → Prop) :
@@ -98,7 +100,7 @@ def GoIO.recovering {α : Type} (place : String) (x : GoIO α) : GoIO (Option α
   change wp (match x.run w with
     | .ok (a, w') => .ok (some a, w')
     | .error (.panic _) => .ok (none, World.lost place w)
-    | .error (.exit c) => .error (.exit c) : GoM (Option α × World)) _ _
+    | .error e => .error e : GoM (Option α × World)) _ _
   cases hx : x.run w with
   | ok a =>
     rw [hx] at this
@@ -114,6 +116,9 @@ def GoIO.recovering {α : Type} (place : String) (x : GoIO α) : GoIO (Option α
     | exit c =>
       exact (by vcgen : ⦃ E (.exit c) ⦄ (throw (.exit c) : GoM (Option α × World))
         ⦃ fun p => Q p.1 p.2; E ⦄).le_wp this
+    | pastLen =>
+      exact (by vcgen : ⦃ E .pastLen ⦄ (throw .pastLen : GoM (Option α × World))
+        ⦃ fun p => Q p.1 p.2; E ⦄).le_wp this
 
 /-! ## The operations that can panic
 
@@ -121,10 +126,10 @@ The spec of `a[i]` in `Slice.lean` has the precondition that `i` is in range,
 so a proof with it shows that there is no panic. `go_verify_panic` uses these
 specs in its place: each has two paths, the value, and the panic. -/
 
-/-- The two paths of an operation that panics exactly if `P` is false. -/
-theorem GoM.triple_panics {α : Type} {x : GoM α} {P : Prop} {R : α → Prop} {msg : String}
-    (h : ⦃ P ⦄ x ⦃ R ⦄) (hn : ¬ P → x = throw (.panic msg)) (Q : α → Prop) (E : GoError → Prop) :
-    ⦃ (P → ∀ r, R r → Q r) ∧ (¬ P → E (.panic msg)) ⦄ x ⦃ Q; E ⦄ := by
+/-- The two paths of an operation that stops with `e` exactly if `P` is false. -/
+theorem GoM.triple_stops {α : Type} {x : GoM α} {P : Prop} {R : α → Prop} {e : GoError}
+    (h : ⦃ P ⦄ x ⦃ R ⦄) (hn : ¬ P → x = throw e) (Q : α → Prop) (E : GoError → Prop) :
+    ⦃ (P → ∀ r, R r → Q r) ∧ (¬ P → E e) ⦄ x ⦃ Q; E ⦄ := by
   apply Triple.intro
   intro ⟨hq, he⟩
   by_cases hp : P
@@ -132,7 +137,29 @@ theorem GoM.triple_panics {α : Type} {x : GoM α} {P : Prop} {R : α → Prop} 
     subst hr
     exact (by vcgen : ⦃ Q r ⦄ (pure r : GoM α) ⦃ Q; E ⦄).le_wp (hq hp r hR)
   · rw [hn hp]
-    exact (by vcgen : ⦃ E (.panic msg) ⦄ (throw (.panic msg) : GoM α) ⦃ Q; E ⦄).le_wp (he hp)
+    exact (by vcgen : ⦃ E e ⦄ (throw e : GoM α) ⦃ Q; E ⦄).le_wp (he hp)
+
+/-- `GoM.triple_stops` for an operation that panics. -/
+theorem GoM.triple_panics {α : Type} {x : GoM α} {P : Prop} {R : α → Prop} {msg : String}
+    (h : ⦃ P ⦄ x ⦃ R ⦄) (hn : ¬ P → x = throw (.panic msg)) (Q : α → Prop) (E : GoError → Prop) :
+    ⦃ (P → ∀ r, R r → Q r) ∧ (¬ P → E (.panic msg)) ⦄ x ⦃ Q; E ⦄ :=
+  GoM.triple_stops h hn Q E
+
+/-- The three paths of a slice expression with the bounds `lo` and `hi`: the
+value, the panic, and a bound that is more than the length. -/
+theorem Slice.triple_outOfRange {α β : Type} {a : Slice α} {lo hi : GoInt} {x : GoM β} {P : Prop}
+    {R : β → Prop} {msg : String} (h : ⦃ P ⦄ x ⦃ R ⦄) (hn : ¬ P → x = throw (a.outOfRange lo hi msg))
+    (Q : β → Prop) (E : GoError → Prop) :
+    ⦃ (P → ∀ r, R r → Q r) ∧
+      (¬ P → ¬ (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ a.size < hi.toInt) → E (.panic msg)) ∧
+      (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ a.size < hi.toInt → ¬ P → E .pastLen) ⦄ x ⦃ Q; E ⦄ := by
+  apply Triple.intro
+  intro ⟨hq, he, hl⟩
+  refine (GoM.triple_stops h hn Q E).le_wp ⟨hq, fun hp => ?_⟩
+  unfold Slice.outOfRange
+  split
+  · exact hl ‹_› hp
+  · exact he hp ‹_›
 
 section
 variable {α : Type} [Inhabited α]
@@ -178,34 +205,53 @@ theorem Slice.slice_panics (a : Slice α) (lo hi : GoInt) (Q : Slice α → Prop
     ⦃ (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ a.size →
           ∀ r : Slice α, ((r.size : Int) = hi.toInt - lo.toInt ∧
         ∀ k : Nat, k < r.size → r.at! k = a.at! (lo.toInt.toNat + k)) → Q r) ∧
-      (¬ (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ a.size) → E (.panic "slice bounds out of range")) ⦄
-    a.slice lo hi ⦃ Q; E ⦄ :=
-  GoM.triple_panics (Slice.slice_spec a lo hi) (msg := "slice bounds out of range")
-    (fun h => by simp only [Slice.slice, ite_eq_right h]) Q E
+      (¬ (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ a.size) →
+        ¬ (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ a.size < hi.toInt) → E (.panic "slice bounds out of range")) ∧
+      (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ a.size < hi.toInt → E .pastLen) ⦄
+    a.slice lo hi ⦃ Q; E ⦄ := by
+  refine Triple.intro fun ⟨hq, he, hl⟩ => ?_
+  exact (Slice.triple_outOfRange (Slice.slice_spec a lo hi)
+    (fun h => by simp only [Slice.slice, ite_eq_right h]) Q E).le_wp ⟨hq, he, fun h _ => hl h⟩
 
 theorem Slice.extract_panics (a : Slice α) (lo hi : GoInt) (Q : Slice α → Prop)
     (E : GoError → Prop) :
     ⦃ (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ a.size →
           ∀ r : Slice α, ((r.size : Int) = hi.toInt - lo.toInt ∧
         ∀ k : Nat, k < r.size → r.at! k = a.at! (lo.toInt.toNat + k)) → Q r) ∧
-      (¬ (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ a.size) → E (.panic "slice bounds out of range")) ⦄
-    a.extract lo hi ⦃ Q; E ⦄ :=
-  GoM.triple_panics (Slice.extract_spec a lo hi) (msg := "slice bounds out of range")
-    (fun h => by simp only [Slice.extract, Slice.slice, ite_eq_right h]) Q E
+      (¬ (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ a.size) →
+        ¬ (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ a.size < hi.toInt) → E (.panic "slice bounds out of range")) ∧
+      (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ a.size < hi.toInt → E .pastLen) ⦄
+    a.extract lo hi ⦃ Q; E ⦄ := by
+  refine Triple.intro fun ⟨hq, he, hl⟩ => ?_
+  exact (Slice.triple_outOfRange (Slice.extract_spec a lo hi)
+    (fun h => by simp only [Slice.extract, Slice.slice, ite_eq_right h]) Q E).le_wp ⟨hq, he, fun h _ => hl h⟩
 
 theorem Slice.slice3_panics (a : Slice α) (lo hi max : GoInt) (Q : Slice α → Prop)
     (E : GoError → Prop) :
     ⦃ (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ max.toInt ∧ max.toInt ≤ a.size →
           ∀ r : Slice α, ((r.size : Int) = hi.toInt - lo.toInt ∧
         ∀ k : Nat, k < r.size → r.at! k = a.at! (lo.toInt.toNat + k)) → Q r) ∧
-      (¬ (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ max.toInt ∧ max.toInt ≤ a.size) → E (.panic "slice bounds out of range")) ⦄
-    a.slice3 lo hi max ⦃ Q; E ⦄ :=
-  GoM.triple_panics (Slice.slice3_spec a lo hi max) (msg := "slice bounds out of range")
-    (fun h => by
-      simp only [Slice.slice3, Slice.slice]
-      split
-      · rw [ite_eq_right (by omega)]
-      · rfl) Q E
+      (¬ (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ max.toInt ∧ max.toInt ≤ a.size) →
+        ¬ (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ max.toInt ∧ a.size < max.toInt) →
+        E (.panic "slice bounds out of range")) ∧
+      (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ max.toInt ∧ a.size < max.toInt →
+        E .pastLen) ⦄
+    a.slice3 lo hi max ⦃ Q; E ⦄ := by
+  refine Triple.intro fun ⟨hq, he, hl⟩ => ?_
+  by_cases hp : 0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ max.toInt ∧ a.size < max.toInt
+  · exact (GoM.triple_stops (Slice.slice3_spec a lo hi max) (e := .pastLen)
+      (fun _ => by
+        simp only [Slice.slice3, Slice.outOfRange]
+        rw [ite_eq_right (by omega), ite_eq_left (by omega), ite_eq_left (by omega)]) Q E).le_wp
+      ⟨hq, fun _ => hl hp⟩
+  · exact (GoM.triple_panics (Slice.slice3_spec a lo hi max) (msg := "slice bounds out of range")
+      (fun h => by
+        simp only [Slice.slice3, Slice.slice, Slice.outOfRange]
+        split
+        · rw [ite_eq_right (by omega), ite_eq_right (by omega)]
+        · split
+          · rw [ite_eq_right (by omega)]
+          · rfl) Q E).le_wp ⟨hq, fun h => he h hp⟩
 
 omit [Inhabited α] in
 theorem Slice.partIdx_panics (a : Slice α) (lo hi k : GoInt) (Q : GoInt → Prop)
@@ -214,10 +260,13 @@ theorem Slice.partIdx_panics (a : Slice α) (lo hi k : GoInt) (Q : GoInt → Pro
         k.toInt < hi.toInt - lo.toInt →
           ∀ r : GoInt, (r.toInt = lo.toInt + k.toInt) → Q r) ∧
       (¬ (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ a.size ∧ 0 ≤ k.toInt ∧
-        k.toInt < hi.toInt - lo.toInt) → E (.panic "index out of range")) ⦄
-    a.partIdx lo hi k ⦃ Q; E ⦄ :=
-  GoM.triple_panics (Slice.partIdx_spec a lo hi k) (msg := "index out of range")
-    (fun h => by simp only [Slice.partIdx, ite_eq_right h]) Q E
+        k.toInt < hi.toInt - lo.toInt) →
+        ¬ (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ a.size < hi.toInt) → E (.panic "index out of range")) ∧
+      (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ a.size < hi.toInt → E .pastLen) ⦄
+    a.partIdx lo hi k ⦃ Q; E ⦄ := by
+  refine Triple.intro fun ⟨hq, he, hl⟩ => ?_
+  exact (Slice.triple_outOfRange (Slice.partIdx_spec a lo hi k)
+    (fun h => by simp only [Slice.partIdx, ite_eq_right h]) Q E).le_wp ⟨hq, he, fun h _ => hl h⟩
 
 theorem Slice.splice_panics (a : Slice α) (lo hi : GoInt) (b : Slice α) (Q : Slice α → Prop)
     (E : GoError → Prop) :
@@ -225,10 +274,13 @@ theorem Slice.splice_panics (a : Slice α) (lo hi : GoInt) (b : Slice α) (Q : S
           ∀ r : Slice α, (r.size = a.size ∧
         ∀ k : Nat, r.at! k = if lo.toInt.toNat ≤ k ∧ k < hi.toInt.toNat
           then b.at! (k - lo.toInt.toNat) else a.at! k) → Q r) ∧
-      (¬ (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ a.size ∧ (b.size : Int) = hi.toInt - lo.toInt) → E (.panic "slice bounds out of range")) ⦄
-    a.splice lo hi b ⦃ Q; E ⦄ :=
-  GoM.triple_panics (Slice.splice_spec a lo hi b) (msg := "slice bounds out of range")
-    (fun h => by simp only [Slice.splice, ite_eq_right h]) Q E
+      (¬ (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ a.size ∧ (b.size : Int) = hi.toInt - lo.toInt) →
+        ¬ (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ a.size < hi.toInt) → E (.panic "slice bounds out of range")) ∧
+      (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ a.size < hi.toInt → E .pastLen) ⦄
+    a.splice lo hi b ⦃ Q; E ⦄ := by
+  refine Triple.intro fun ⟨hq, he, hl⟩ => ?_
+  exact (Slice.triple_outOfRange (Slice.splice_spec a lo hi b)
+    (fun h => by simp only [Slice.splice, ite_eq_right h]) Q E).le_wp ⟨hq, he, fun h _ => hl h⟩
 
 end
 
@@ -289,6 +341,7 @@ theorem GoM.triple_onPanic {α : Type} {x : GoM α} {P C : Prop} {R : α → Pro
     | panic s =>
       exact (by vcgen : ⦃ E (.panic s) ⦄ (throw (.panic s) : GoM α) ⦃ Q; E ⦄).le_wp (he s this)
     | exit c => exact this.elim
+    | pastLen => exact this.elim
 
 /-- `GoM.triple_onPanic` for a function that reads an input. -/
 theorem GoIO.triple_onPanic {α : Type} {x : GoIO α} {P C : Prop} {R : α → Prop}
@@ -313,6 +366,7 @@ theorem GoIO.triple_onPanic {α : Type} {x : GoIO α} {P C : Prop} {R : α → P
       exact (by vcgen : ⦃ E (.panic s) ⦄ (throw (.panic s) : GoM (α × World))
         ⦃ fun p => Q p.1 p.2; E ⦄).le_wp (he s this)
     | exit c => exact this.elim
+    | pastLen => exact this.elim
 
 /-- `GoM.recovering` is right: with a proved triple of the body, a panic gives
 `none`, and only a panic. -/
@@ -323,13 +377,14 @@ theorem GoM.recovering_eq_none {α : Type} (x : GoM α) :
   | error e => cases e <;> simp [GoM.recovering]
 
 /-- `x` returns a value for which `Q` is false, panics with `C` false, or
-exits. -/
+exits. A slice past its length decides nothing. -/
 def GoM.refutesOnPanic {α : Type} (x : GoM α) (Q : α → Prop) (C : Prop) [DecidablePred Q]
     [Decidable C] : Bool :=
   match x with
   | .ok r => !decide (Q r)
   | .error (.panic _) => !decide C
   | .error (.exit _) => true
+  | .error .pastLen => false
 
 /-- A contract with `//lean:on_panic C` is false if its precondition is true
 and `GoM.refutesOnPanic` is (`go2lean refute`). -/
@@ -346,6 +401,7 @@ theorem GoM.not_triple_onPanic {α : Type} {x : GoM α} {P C : Prop} {Q : α →
       have hc : C := this
       simp [GoM.refutesOnPanic, hc] at hx
     | exit c => exact this.elim
+    | pastLen => exact this.elim
 
 end Go2Lean
 

@@ -5,41 +5,103 @@ import (
 	"go/types"
 )
 
-// checkReslice rejects, in a function with //lean:may_panic, a slice
-// expression on a slice whose upper bound is not the length (issue #400).
+// A slice expression can have an upper bound that is more than the length.
 //
-// Go allows s[:n] with len(s) < n <= cap(s) and the model has no capacity,
-// so the model panics where Go returns a slice. A panic is permitted by
-// //lean:may_panic, and then the postcondition is proved for the returns
-// only: a contract could prove "result == 99" about a function that returns
-// 3. Without //lean:may_panic the proof must show that the model does not
-// panic, and then Go does not panic either, so the contract is sound.
+// Go allows s[:n] with len(s) < n <= cap(s) and the model has no capacity, so
+// the model does not know if Go returns a slice or panics. It stops with
+// GoError.pastLen, which is not a panic: no contract permits it and no
+// recover() catches it, so each proof shows that n <= len(s), also in a
+// function with //lean:may_panic (GoError.mayPanic). If the model panicked
+// there, a contract with //lean:may_panic could prove "result == 99" about a
+// function that returns 3 (issues #400 and #407).
+//
+// That needs a model that passes the error on. A direct call of a function or
+// of a method does. A function value or a method that the standard library
+// calls does not always (GoM.valueD, sortBy), and go2lean does not follow
+// where a function value or an interface goes, so these stay errors
+// (hiddenReslices).
+
+// checkReslice rejects, in a function whose contract or whose deferred
+// recover permits a panic, a use of a slice expression whose error the model
+// can lose.
 func (f *funcCtx) checkReslice() {
 	t := f.t
 	why := t.toleratesPanic(f.fd)
 	if why == "" {
 		return
 	}
-	for _, se := range t.badReslices(f.fd.Body) {
-		t.unsupportedFix(se, "a slice expression with an upper bound that can be more than the length, in a function with "+why,
-			"Go allows an upper bound up to cap(s) and the model has no capacity, so the model panics where Go returns, and "+why+" would let a contract prove a false postcondition (issue #400)",
-			"Move the slice expression into a function without "+why+", with a //lean:requires line that bounds it by len(s), or use len(s) as the upper bound")
-	}
-	// A call of a function that reaches such an expression is the same
-	// (issue #407): the callee can have //lean:requires that bound it, and
-	// the call in the model still panics where Go returns.
 	t.capTainted()
-	ast.Inspect(f.fd.Body, func(n ast.Node) bool {
-		for _, u := range t.capUsesIn(n) {
-			if t.capReaches(u) {
-				t.unsupportedFix(n, "a use of "+u.Name()+" in a function with "+why+", which reaches a slice expression with an upper bound that can be more than the length",
-					u.Name()+" (or a function that it uses) slices a slice up to a bound that Go allows up to cap(s); the model has no capacity, so the call panics in the model where Go returns, and "+why+" would let a contract prove a false postcondition (issue #407)",
-					"Do not use it in a function with "+why+", or change it to use len(s) as the upper bound")
-				break
-			}
+	bad := t.hiddenReslices(f.fd.Body, func(u types.Object) bool { return t.capHidden[u] || t.capDepHidden(u) })
+	for _, h := range bad {
+		if h.obj == nil {
+			t.unsupportedFix(h.node, "a slice expression with an upper bound that can be more than the length, in a function literal or a goroutine of a function with "+why,
+				"Go allows an upper bound up to cap(s) and the model has no capacity; the model can lose the error of a function value, so "+why+" would let a contract prove a false postcondition (issue #400)",
+				"Put the slice expression in a function that is called directly, or use len(s) as the upper bound")
+			continue
 		}
-		return true
-	})
+		t.unsupportedFix(h.node, "a use of "+h.obj.Name()+" in a function with "+why+", which reaches a slice expression with an upper bound that can be more than the length",
+			h.obj.Name()+" (or a function that it uses) slices a slice up to a bound that Go allows up to cap(s); the model has no capacity, and it can lose the error of a function value and of a method that an interface or the standard library calls, so "+why+" would let a contract prove a false postcondition (issue #407)",
+			"Call the function with the slice expression directly, or change it to use len(s) as the upper bound")
+	}
+}
+
+// hiddenReslice is a use of a slice expression that badReslices finds, or of
+// obj, which reaches one, where the model can lose its error.
+type hiddenReslice struct {
+	node ast.Node
+	obj  types.Object // nil for the slice expression itself
+}
+
+// hiddenReslices gives the uses in n that are not a slice expression or a
+// direct call in the statements of n: those in a function literal or a go
+// statement, a function as a value, a package-level variable, a call of an
+// interface method, and a call of the standard library that calls a method. It also gives each use of an
+// object for which reaches is true.
+func (t *translator) hiddenReslices(n ast.Node, reaches func(types.Object) bool) []hiddenReslice {
+	var out []hiddenReslice
+	var walk func(n ast.Node, inside bool)
+	walk = func(n ast.Node, inside bool) {
+		called := map[ast.Node]bool{} // the names of the functions that a call calls
+		ast.Inspect(n, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.FuncLit:
+				if !inside {
+					walk(n.Body, true)
+					return false
+				}
+			case *ast.GoStmt:
+				if !inside {
+					walk(n.Call, true)
+					return false
+				}
+			case *ast.SliceExpr:
+				if inside && t.badReslice(n) {
+					out = append(out, hiddenReslice{node: n})
+				}
+			case *ast.CallExpr:
+				fun := ast.Unparen(n.Fun)
+				switch x := fun.(type) {
+				case *ast.IndexExpr:
+					fun = x.X
+				case *ast.IndexListExpr:
+					fun = x.X
+				}
+				if id := calledIdent(fun); id != nil && !inside {
+					fn, ok := t.info.Uses[id].(*types.Func)
+					called[id] = ok && (fn.Signature().Recv() == nil || !types.IsInterface(fn.Signature().Recv().Type()))
+				}
+			}
+			for _, u := range t.capUsesIn(n) {
+				if reaches(u) || !called[n] && t.capReaches(u) {
+					out = append(out, hiddenReslice{n, u})
+					break
+				}
+			}
+			return true
+		})
+	}
+	walk(n, false)
+	return out
 }
 
 // badReslices gives the slice expressions in n on a slice whose upper bound
@@ -47,33 +109,37 @@ func (f *funcCtx) checkReslice() {
 func (t *translator) badReslices(n ast.Node) []*ast.SliceExpr {
 	var out []*ast.SliceExpr
 	ast.Inspect(n, func(n ast.Node) bool {
-		se, ok := n.(*ast.SliceExpr)
-		if !ok {
-			return true
+		if se, ok := n.(*ast.SliceExpr); ok && t.badReslice(se) {
+			out = append(out, se)
 		}
-		if _, ok := t.typeOf(se.X).Underlying().(*types.Slice); !ok {
-			return true // a string or an array: the capacity is the length
-		}
-		bound := se.High
-		if se.Slice3 {
-			bound = se.Max
-		}
-		if bound == nil || t.isLenOf(bound, se.X) || t.isZeroConst(bound) {
-			return true
-		}
-		out = append(out, se)
 		return true
 	})
 	return out
 }
 
+// badReslice tells if the upper bound of se, a slice expression on a slice, is
+// not len of the slice, 0 or absent.
+func (t *translator) badReslice(se *ast.SliceExpr) bool {
+	if _, ok := t.typeOf(se.X).Underlying().(*types.Slice); !ok {
+		return false // a string or an array: the capacity is the length
+	}
+	bound := se.High
+	if se.Slice3 {
+		bound = se.Max
+	}
+	return bound != nil && !t.isLenOf(bound, se.X) && !t.isZeroConst(bound)
+}
+
 // capTainted computes, once, the functions of the package that reach a slice
-// expression that badReslices finds (see taintFrom).
+// expression that badReslices finds (capTaint), and those that reach one
+// where the model can lose its error (capHidden, see taintFrom).
 func (t *translator) capTainted() {
 	if t.capTaint != nil {
 		return
 	}
 	t.capTaint = t.taintFrom(func(n ast.Node) bool { return len(t.badReslices(n)) > 0 }, t.capDepTainted)
+	none := func(types.Object) bool { return false }
+	t.capHidden = t.taintFrom(func(n ast.Node) bool { return len(t.hiddenReslices(n, none)) > 0 }, t.capDepHidden)
 }
 
 // declGraph computes, once, the declarations of the package (functions,
@@ -299,20 +365,34 @@ func (t *translator) capReaches(u types.Object) bool {
 // capDepTainted tells whether u, a function of another package of the
 // program, reaches a slice expression that badReslices finds.
 func (t *translator) capDepTainted(u types.Object) bool {
-	f, ok := u.(*types.Func)
-	if !ok || !t.isDep(u.Pkg()) {
-		return false
-	}
-	m := t.depModelOf(f)
-	return m.err == nil && m.capTaint[funcKey(f)]
+	m := t.capDepModel(u)
+	return m != nil && m.capTaint[funcKey(u.(*types.Func))]
 }
 
-// capTaintNames gives the functions of the package that reach a slice
-// expression, by funcKey, for the packages that use it (see depModel).
-func (t *translator) capTaintNames() map[string]bool {
-	t.capTainted()
+// capDepHidden is capDepTainted for one where the model can lose the error.
+func (t *translator) capDepHidden(u types.Object) bool {
+	m := t.capDepModel(u)
+	return m != nil && m.capHidden[funcKey(u.(*types.Func))]
+}
+
+// capDepModel gives the model of the other package of the program that has the
+// function u, or nil.
+func (t *translator) capDepModel(u types.Object) *depModel {
+	f, ok := u.(*types.Func)
+	if !ok || !t.isDep(u.Pkg()) {
+		return nil
+	}
+	if m := t.depModelOf(f); m.err == nil {
+		return m
+	}
+	return nil
+}
+
+// taintNames gives the functions of a set of taintFrom by funcKey, for the
+// packages that use this one (see depModel).
+func taintNames(taint map[types.Object]bool) map[string]bool {
 	out := map[string]bool{}
-	for obj := range t.capTaint {
+	for obj := range taint {
 		if f, ok := obj.(*types.Func); ok {
 			out[funcKey(f)] = true
 		}

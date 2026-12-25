@@ -1,5 +1,3 @@
-app.go:9:13: unsupported: Wrap (or a function that it uses) slices a slice up to a bound that Go allows up to cap(s); the model has no capacity, so the call panics in the model where Go returns, and //lean:may_panic would let a contract prove a false postcondition (issue #407)
-    Do not use it in a function with //lean:may_panic, or change it to use len(s) as the upper bound
 app.go:19:28: unsupported: SortBy (or a function that it uses) sorts with a less or cmp function, or calls time.Unix; the model of a sort calls that function on each pair of elements and panics if one call panics, but Go calls it only on the pairs that it compares, and the model of time.Unix panics for an instant that is out of its range, so the model can panic where Go returns, and //lean:may_panic would let a contract prove a false postcondition (issue #668)
     Do not use it in a function with //lean:may_panic
 app.go:24:29: unsupported: a use of Deferred in a function with //lean:on_panic: it has a deferred call, or uses a function with one: Go runs the deferred call after a panic too, where it can end the program, and the model does not run it

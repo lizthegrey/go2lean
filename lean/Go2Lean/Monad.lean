@@ -33,7 +33,18 @@ inductive GoError where
   It runs no deferred call and nothing catches it: a contract permits it
   with `//lean:may_panic`, as it permits a panic. -/
   | exit (code : Int)
+  /-- A slice expression `a[lo:hi]` with `len(a) < hi`. Go returns a slice if
+  `hi <= cap(a)` and panics if not, and the model has no capacity, so it does
+  not know which. No contract permits it and nothing recovers it: a proof
+  shows that `hi` is at most `len(a)`. -/
+  | pastLen
   deriving Repr, DecidableEq, Inhabited
+
+/-- The error postcondition of `//lean:may_panic` for a function that reaches
+a slice expression with an upper bound that can be more than the length. -/
+@[reducible] def GoError.mayPanic : GoError → Prop
+  | .pastLen => False
+  | _ => True
 
 /-- The monad of a translated Go function. -/
 abbrev GoM := Except GoError
