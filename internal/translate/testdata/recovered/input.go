@@ -1,0 +1,190 @@
+// Package recovered has functions that recover from a panic, and conditions on a
+// panic (//lean:on_panic).
+package recovered
+
+import "errors"
+
+var ErrShort = errors.New("short")
+
+// recoverBlock sets the error of its caller after a panic.
+//
+//lean:requires e != nil
+//lean:ensures e != nil
+//lean:ensures old(*e) == nil && panicking() ==> errors.Is(*e, ErrShort)
+//lean:ensures (*e == nil) == (old(*e) == nil && !panicking())
+func recoverBlock(e *error) {
+	if r := recover(); r != nil && *e == nil {
+		*e = ErrShort
+	}
+}
+
+// Put writes v at dst[di], and panics if dst is too short.
+//
+//lean:requires 0 <= di
+//lean:on_panic len(dst) <= di
+//lean:ensures len(dst) == len(old(dst)) && di < len(dst) && dst[di] == v
+//lean:ensures result == di+1
+//lean:ensures forall k int :: 0 <= k && k < len(dst) && k != di ==> dst[k] == old(dst)[k]
+func Put(dst []byte, di int, v byte) int {
+	dst[di] = v
+	return di + 1
+}
+
+// Copy copies src to dst.
+//
+//lean:ensures len(dst) == len(old(dst))
+//lean:ensures len(src) <= len(dst) ==> err == nil && n == len(src)
+//lean:ensures len(src) > len(dst) ==> errors.Is(err, ErrShort) && n == 0
+//lean:ensures err == nil ==> forall k int :: 0 <= k && k < len(src) ==> dst[k] == src[k]
+func Copy(dst, src []byte) (n int, err error) {
+	defer recoverBlock(&err)
+	di := 0
+	//lean:invariant 0 <= di && di <= len(src) && di <= len(dst) && len(dst) == len(old(dst))
+	//lean:invariant forall k int :: 0 <= k && k < di ==> dst[k] == src[k]
+	//lean:decreases len(src) - di
+	for di < len(src) {
+		di = Put(dst, di, src[di])
+	}
+	return di, nil
+}
+
+// Direct has no contract for what it calls: it panics itself. It has a return in a loop,
+// and Go gives 0 for the first result after a panic.
+//
+//lean:ensures (i < 0 || i >= len(s)) ==> errors.Is(result1, ErrShort) && result0 == 0
+//lean:ensures 0 <= i && i < len(s) ==> result1 == nil && result0 == s[i]
+func Direct(s []int, i int) (int, error) {
+	return direct(s, i)
+}
+
+//lean:ensures (i < 0 || i >= len(s)) ==> errors.Is(err, ErrShort) && res == 0
+//lean:ensures 0 <= i && i < len(s) ==> err == nil && res == s[i]
+func direct(s []int, i int) (res int, err error) {
+	defer recoverBlock(&err)
+	return s[i], nil
+}
+
+// Written writes its named results before it panics: go2lean knows nothing
+// about them then, apart from what the deferred call does.
+//
+//lean:ensures err == nil ==> n == 9
+//lean:ensures len(s) == 0 ==> err != nil
+func Written(s []int) (n int, err error) {
+	defer recoverBlock(&err)
+	n = 7
+	n += s[0] - s[0]
+	n = 9
+	return
+}
+
+// Div recovers from a division by zero.
+//
+//lean:ensures (err != nil) == (b == 0)
+func Div(a, b int) (_ int, err error) {
+	defer recoverBlock(&err)
+	return a / b, nil
+}
+
+// Explicit panics itself.
+//
+//lean:ensures (err != nil) == (a < 0)
+func Explicit(a int) (_ int, err error) {
+	defer recoverBlock(&err)
+	if a < 0 {
+		panic("negative")
+	}
+	return a, nil
+}
+
+// Own gives an error itself, which the deferred call keeps.
+//
+//lean:ensures (err == nil) == (a >= 0)
+func Own(a int) (_ int, err error) {
+	defer recoverBlock(&err)
+	if a < 0 {
+		return 1, ErrShort
+	}
+	return a, nil
+}
+
+// Plain calls recoverBlock itself: recover gives nil.
+//
+//lean:ensures result == nil
+func Plain() error {
+	var err error
+	recoverBlock(&err)
+	return err
+}
+
+// quiet recovers and does nothing.
+func quiet() { recover() }
+
+// Quiet returns 0 after a panic, as its result has no name.
+//
+//lean:ensures len(s) > 0 ==> result == s[0]
+//lean:ensures len(s) == 0 ==> result == 0
+func Quiet(s []int) int {
+	defer quiet()
+	return s[0]
+}
+
+// Find has a return in a loop.
+//
+//lean:ensures err == nil ==> 0 <= at && at < len(s) && s[at] == x
+func Find(s []int, x int) (at int, err error) {
+	defer recoverBlock(&err)
+	i := 0
+	//lean:invariant 0 <= i && i <= len(s)
+	//lean:decreases len(s) - i
+	for {
+		if s[i] == x {
+			return i, nil
+		}
+		i++
+	}
+}
+
+// Labels has a goto after the defer.
+//
+//lean:ensures err == nil ==> 0 <= at && at < len(s) && s[at] == x
+func Labels(s []int, x int) (at int, err error) {
+	defer recoverBlock(&err)
+	i := 0
+	//lean:invariant 0 <= i && i <= len(s)
+	//lean:decreases len(s) - i
+again:
+	if s[i] != x {
+		i++
+		goto again
+	}
+	return i, nil
+}
+
+type tables struct {
+	hash  [4]uint16
+	n     int
+	extra []int
+}
+
+// Struct writes a struct: after a panic its arrays have their length.
+//
+//lean:requires t != nil && len(t.hash) == 4
+//lean:ensures t != nil && len(t.hash) == 4
+func Struct(t *tables, i int) (err error) {
+	defer recoverBlock(&err)
+	t.n = 1
+	t.hash[i&3] = 1
+	t.hash[i] = 2
+	return nil
+}
+
+// Outer uses Struct after a panic.
+//
+//lean:ensures true
+func Outer(i int) int {
+	var t tables
+	if err := Struct(&t, i); err != nil {
+		return int(t.hash[3])
+	}
+	return t.n
+}

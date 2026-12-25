@@ -475,7 +475,7 @@ func leanHeapAct(res *translate.Result, name string, c call) string {
 
 // leanFnCall gives the call of fn on the arguments.
 func leanFnCall(fn translate.Func, args []value) string {
-	call := fn.Name
+	call := fn.PlainCall()
 	for _, a := range args {
 		call += " " + a.leanLit
 	}

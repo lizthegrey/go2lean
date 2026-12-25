@@ -48,7 +48,7 @@ lock 1
 // proof is still checked.
 var lockedKinds = map[string]bool{
 	"requires": true, "ensures": true, "always": true,
-	"may_panic": true, "trusted": true, "weak": true,
+	"may_panic": true, "on_panic": true, "trusted": true, "weak": true,
 }
 
 type lockEntry struct {
@@ -287,8 +287,8 @@ func lockProblems(lock, code []*lockEntry, scanned func(pkg string) bool) (fails
 		}
 		// The lines that are compared by strength: requires and ensures.
 		// Any other line (always, trusted, may_panic, weak) must be the
-		// same, apart from the removal of may_panic and weak, which makes
-		// the contract stronger.
+		// same, apart from the removal of may_panic, of weak and of all
+		// on_panic lines, which makes the contract stronger.
 		var oldC, curC, oldO, curO []string
 		for _, l := range old.lines {
 			if comparedKind(l) {
@@ -306,7 +306,7 @@ func lockProblems(lock, code []*lockEntry, scanned func(pkg string) bool) (fails
 		}
 		removed, added := multisetDiff(oldO, curO)
 		for _, l := range removed {
-			if l == "may_panic" || strings.HasPrefix(l, "weak") {
+			if l == "may_panic" || strings.HasPrefix(l, "weak") || strings.HasPrefix(l, "on_panic ") && !cur.has("on_panic") {
 				continue
 			}
 			why = append(why, fmt.Sprintf("the line //lean:%s is gone or changed", l))

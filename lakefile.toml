@@ -96,6 +96,8 @@ roots = [
   "examples.progress.progress_proofs",
   "examples.readers.readers_gen",
   "examples.readers.readers_proofs",
+  "examples.recovers.recovers_gen",
+  "examples.recovers.recovers_proofs",
   "examples.recursion.recursion_gen",
   "examples.recursion.recursion_proofs",
   "examples.regexps.regexps_gen",

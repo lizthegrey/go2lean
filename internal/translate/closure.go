@@ -615,6 +615,8 @@ func (f *funcCtx) funcRef(id *ast.Ident, fn *types.Func) string {
 	switch {
 	case fn.Pkg() != t.pkg || sig.Recv() != nil:
 		return t.unsupported(id, "a method or a function of another package as a value")
+	case t.recovers(fn) && !t.trustedFunc(fn):
+		return t.unsupported(id, "the function "+fn.Name()+" as a value: it calls recover, and the model does not know which calls of a function value a defer makes")
 	case sig.TypeParams().Len() > 0:
 		return t.unsupported(id, "a generic function as a value")
 	case len(t.inout[fn]) > 0:

@@ -4,6 +4,7 @@ import (
 	"maps"
 	"slices"
 	"sort"
+	"time"
 )
 
 // Issue #668: the models of the sorts with a less or cmp function call it on
@@ -93,3 +94,22 @@ func Ints(a []int, s []string) {
 	sort.Ints(a)
 	slices.Sort(a)
 }
+
+// Instant calls time.Unix, whose model panics for a large sec: Go returns 1.
+//
+//lean:may_panic
+//lean:ensures sec < 1<<62
+func Instant(sec int64) int {
+	_ = time.Unix(sec, 0)
+	return 1
+}
+
+//lean:requires 0 < sec && sec < 1<<40
+//lean:ensures true
+func instant(sec int64) int64 { return time.Unix(sec, 0).Unix() }
+
+// InstantCall reaches it.
+//
+//lean:may_panic
+//lean:ensures sec < 1<<62
+func InstantCall(sec int64) int64 { return instant(sec) }

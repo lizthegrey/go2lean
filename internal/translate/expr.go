@@ -381,6 +381,9 @@ func (f *funcCtx) floatConstant(tv types.TypeAndValue, at ast.Expr) string {
 
 func (f *funcCtx) binary(e *ast.BinaryExpr) val {
 	t := f.t
+	if v, ok := f.recoverTest(e); ok {
+		return v
+	}
 	xt := t.info.Types[e.X].Type
 	switch e.Op {
 	case token.LAND, token.LOR:
@@ -921,6 +924,9 @@ func (f *funcCtx) callTerm(c *ast.CallExpr) string {
 		}
 	}
 	s = f.recCall(s, fn)
+	if t.anyRecovers(fn) && !t.trustedFunc(fn) {
+		s += " false" // recover() is nil in a function that a defer did not call
+	}
 	if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok && fn.Type().(*types.Signature).Recv() != nil && (fn.Pkg() == t.pkg || t.isDep(fn.Pkg())) {
 		recv := f.value(sel.X)
 		_, wantPtr := fn.Type().(*types.Signature).Recv().Type().(*types.Pointer)

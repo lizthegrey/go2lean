@@ -1,0 +1,72 @@
+input.go:19:25: unsupported: a use of the value of recover other than r == nil and r != nil (the model does not know the value of a panic)
+    Compare it with nil only.
+input.go:19:25: unsupported: an argument of fmt.Errorf of type interface{}
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:28:2: unsupported: recover that is not the first thing that the function does, or a second one (it can have a value only once, and a deferred function that does not get to it lets the panic go on)
+    Start the function with r := recover(), if r := recover(); r != nil or if recover() != nil.
+input.go:33:2: unsupported: recover that is not the first thing that the function does, or a second one (it can have a value only once, and a deferred function that does not get to it lets the panic go on)
+    Start the function with r := recover(), if r := recover(); r != nil or if recover() != nil.
+input.go:37:14: unsupported: recover that is not the first thing that the function does, or a second one (it can have a value only once, and a deferred function that does not get to it lets the panic go on)
+    Start the function with r := recover(), if r := recover(); r != nil or if recover() != nil.
+input.go:37:14: unsupported: builtin recover
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:44:24: unsupported: recover in a method, a generic function or a recursive function
+    Call recover in a function that has no receiver and no type parameters, and defer that function.
+input.go:46:28: unsupported: recover in a method, a generic function or a recursive function
+    Call recover in a function that has no receiver and no type parameters, and defer that function.
+input.go:51:1: a recursive function needs a //lean:decreases comment in its doc comment, so that the proof shows that it terminates
+input.go:52:2: unsupported: recover in a method, a generic function or a recursive function
+    Call recover in a function that has no receiver and no type parameters, and defer that function.
+input.go:67:2: unsupported: a deferred call of trusted, which calls recover: the function is //lean:trusted, a method, or in another package, so the model does not know what it does after a panic
+    Defer a function of the package, with no receiver, that go2lean translates.
+input.go:77:2: unsupported: a deferred call of quiet, which calls recover: the defer is not the first statement of the function
+    Make it the first statement, or put the code after it in a function of its own.
+input.go:84:3: unsupported: a deferred call of quiet, which calls recover: the defer is not the first statement of the function
+    Make it the first statement, or put the code after it in a function of its own.
+input.go:84:3: unsupported: defer in a loop, in a function with goto or in a function literal (the number of calls at the return is known only when the program runs: put the body of the loop in a function of its own)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:92:3: unsupported: a deferred call of quiet, which calls recover: the defer is not the first statement of the function
+    Make it the first statement, or put the code after it in a function of its own.
+input.go:92:3: unsupported: defer in a loop, in a function with goto or in a function literal (the number of calls at the return is known only when the program runs: put the body of the loop in a function of its own)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:99:2: unsupported: a deferred call of quiet, which calls recover: the function has another defer, which also runs after a panic
+    Put the code with the other defer in a function of its own.
+input.go:106:2: unsupported: defer of this call
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:113:3: unsupported: defer in a loop, in a function with goto or in a function literal (the number of calls at the return is known only when the program runs: put the body of the loop in a function of its own)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:121:7: unsupported: the function quiet as a value: it calls recover, and the model does not know which calls of a function value a defer makes
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:130:8: unsupported: Go allows an upper bound up to cap(s) and the model has no capacity, so the model panics where Go returns, and a deferred recover would let a contract prove a false postcondition (issue #400)
+    Move the slice expression into a function without a deferred recover, with a //lean:requires line that bounds it by len(s), or use len(s) as the upper bound
+input.go:139:9: unsupported: capIn (or a function that it uses) slices a slice up to a bound that Go allows up to cap(s); the model has no capacity, so the call panics in the model where Go returns, and a deferred recover would let a contract prove a false postcondition (issue #407)
+    Do not use it in a function with a deferred recover, or change it to use len(s) as the upper bound
+input.go:147:8: unsupported: Go allows an upper bound up to cap(s) and the model has no capacity, so the model panics where Go returns, and //lean:on_panic would let a contract prove a false postcondition (issue #400)
+    Move the slice expression into a function without //lean:on_panic, with a //lean:requires line that bounds it by len(s), or use len(s) as the upper bound
+input.go:151:1: a recursive function needs a //lean:decreases comment in its doc comment, so that the proof shows that it terminates
+input.go:161:9: unsupported: the proof of a function with a deferred recover need not show that the //lean:decreases measure of a recursive call gets smaller, so a contract could be proved of a call that does not end (issue #797)
+    Do not use it in a function with a deferred recover
+input.go:169:2: unsupported: a deferred call of quiet, which calls recover: the function uses sync, or calls a function of another package or one that does (the model does not know the state of a lock after a panic)
+    Call it in the caller.
+input.go:190:2: unsupported: a deferred call of quiet, which calls recover: the function (or one that it calls) reads an input, or uses the heap or a package-level variable that changes, and the model does not know their state after a panic
+    Use them in the caller.
+input.go:199:2: unsupported: a deferred call of quiet, which calls recover: the function (or one that it calls) reads an input, or uses the heap or a package-level variable that changes, and the model does not know their state after a panic
+    Use them in the caller.
+input.go:208:2: unsupported: a deferred call of quiet, which calls recover: the function assigns out, a result that can hold a slice, a map or a pointer: after a panic it can share memory with a parameter
+    Assign a local variable, and return it.
+input.go:209:8: unsupported: a copy of a slice or map shares its memory
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:218:8: unsupported: an argument of a deferred call of take, which calls recover, that is not the address of a named result (each at most once), a number or a string
+    Pass &err for a named result err, and values that hold no slice, map or pointer.
+input.go:224:8: unsupported: an argument of a deferred call of ok, which calls recover, that is not the address of a named result (each at most once), a number or a string
+    Pass &err for a named result err, and values that hold no slice, map or pointer.
+input.go:232:1: //lean:may_panic and //lean:on_panic on one function: //lean:on_panic permits a panic too, and says what is true then
+input.go:236:17: //lean:on_panic: a function that panics has no result result
+input.go:236:17: //lean:on_panic: == needs two values of the same kind
+input.go:236:17: //lean:on_panic needs a condition
+input.go:241:17: //lean:on_panic: the function writes xs, and the model does not know what it wrote before a panic: write old(xs) for the value at the call
+input.go:241:17: //lean:on_panic: unsupported index expression
+input.go:241:17: //lean:on_panic: == needs two values of the same kind
+input.go:241:17: //lean:on_panic needs a condition
+input.go:249:16: //lean:ensures: panicking() needs a function that calls recover
+input.go:249:16: //lean:ensures needs a condition

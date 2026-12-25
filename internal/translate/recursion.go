@@ -668,14 +668,15 @@ func (t *translator) recTaintNames() map[string]bool {
 // call that does not end, or that returns a value that the model does not
 // know. Without //lean:may_panic the proof must show it.
 func (f *funcCtx) checkRecursionPanic() {
-	if !docHas(f.fd.Doc, "//lean:may_panic") || f.fd.Body == nil {
+	t := f.t
+	with := t.toleratesPanic(f.fd)
+	if with == "" {
 		return
 	}
-	t := f.t
-	const what = "in a function with //lean:may_panic"
-	const why = "the proof of a function with //lean:may_panic need not show that the //lean:decreases measure of a recursive call gets smaller, so a contract could be proved of a call that does not end (issue #797)"
+	what := "in a function with " + with
+	why := "the proof of a function with " + with + " need not show that the //lean:decreases measure of a recursive call gets smaller, so a contract could be proved of a call that does not end (issue #797)"
 	if t.rec[t.funcObj(f.fd)] != nil {
-		t.unsupportedFix(f.fd, "recursion "+what, why, "Remove //lean:may_panic, and exclude the inputs that panic with //lean:requires")
+		t.unsupportedFix(f.fd, "recursion "+what, why, "Remove "+with+", and exclude the inputs that panic with //lean:requires")
 		return
 	}
 	t.recTainted()
@@ -683,7 +684,7 @@ func (f *funcCtx) checkRecursionPanic() {
 		for _, u := range t.capUsesIn(n) {
 			if t.recTaint[u] || t.recDepTainted(u) {
 				t.unsupportedFix(n, "a use of "+u.Name()+" "+what+", which reaches a recursive function", why,
-					"Do not use it in a function with //lean:may_panic")
+					"Do not use it in a function with "+with)
 				break
 			}
 		}

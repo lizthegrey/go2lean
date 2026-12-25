@@ -318,6 +318,9 @@ func (fl *pairFlow) checkLeave(s shareState, at ast.Node) {
 			if !ghost && !fl.inout[u] && !isGlobalVar(u) {
 				continue
 			}
+			if fl.t.sentinels[u] {
+				continue // the error of an errors.New, which nothing can write
+			}
 			if !isGlobalVar(u) && (fl.onlyParam(r) || fl.isFunc(r.a) || fl.isFunc(r.b)) {
 				continue // only for some types T, or the variables that a function value reads: the caller checks its writes (stores)
 			}

@@ -37,6 +37,8 @@ type depModel struct {
 	// recTaint gives the functions that can reach a recursive function
 	// (recursion.go).
 	recTaint map[string]bool
+	// recovers gives the functions that call recover (recover.go).
+	recovers map[string]bool
 	// heap gives the functions that run in the state of their package
 	// (HeapM Mem: package-level variables that change, or a marked type).
 	heap  map[string]bool
@@ -355,6 +357,7 @@ func (t *translator) depModelOfPkg(p *types.Package, at token.Pos) *depModel {
 		return m
 	}
 	m.kept, m.why, m.capTaint, m.sortTaint, m.recTaint = res.kept, res.why, res.capTaint, res.sortTaint, res.recTaint
+	m.recovers = res.recovers
 	m.consts, m.sentinels = map[string]bool{}, map[string]string{}
 	for obj, l := range dt.pkgVarNames {
 		if strings.Contains(res.Gen, "def "+l+" :") {

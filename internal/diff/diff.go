@@ -1309,7 +1309,7 @@ def diffResult' {α : Type} (fmt : α → String) (x : GoM α) : String :=
 `
 
 func leanCall(fn translate.Func, args []value) string {
-	call := fn.Name
+	call := fn.PlainCall()
 	for _, a := range args {
 		call += " " + a.leanLit
 	}
@@ -1355,7 +1355,7 @@ def diffRunPlain' {α : Type} (fmt : α → String) (x : GoM α) (m : Mem) : Str
 // leanStateCall is leanCall in a package with a state: a function that
 // uses it runs from the state mem, the others as leanCall runs them.
 func leanStateCall(fn translate.Func, args []value) string {
-	call := fn.Name
+	call := fn.PlainCall()
 	for _, a := range args {
 		call += " " + a.leanLit
 	}

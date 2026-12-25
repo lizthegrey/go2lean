@@ -30,7 +30,7 @@ var LeanReservedNames = []string{
 	"Repr", "Thunk", "True", "UInt16", "UInt32", "UInt64",
 	"UInt8", "Unit",
 	// Types of the library.
-	"Err", "ErrType", "GoIO", "GoM", "GoMap", "GoOrdered", "GoString", "HasStore",
+	"Err", "ErrType", "GoError", "GoIO", "GoM", "GoMap", "GoOrdered", "GoString", "HasStore",
 	"HasWorld", "HeapM", "Ptr", "Ref", "Slice", "Store", "World",
 	// Functions and constants of the prelude.
 	"default", "false", "get", "max", "min", "modify", "none", "pure", "rfl",

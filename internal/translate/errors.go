@@ -540,8 +540,8 @@ func (t *translator) errTypeProblem(tn *types.TypeName) string {
 		}
 	}
 	for _, m := range []string{"Error", "Unwrap"} {
-		if fd := t.methodDecl(tn, m); fd != nil && docHas(fd.Doc, "//lean:may_panic") {
-			return "an error type with a " + m + " method that can panic (//lean:may_panic)"
+		if fd := t.methodDecl(tn, m); fd != nil && t.toleratesPanic(fd) != "" {
+			return "an error type with a " + m + " method that can panic (" + t.toleratesPanic(fd) + ")"
 		}
 		if fd := t.methodDecl(tn, m); fd != nil {
 			if req := errMethodRequires(t, fd); req != "" {

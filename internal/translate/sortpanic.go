@@ -17,23 +17,33 @@ import (
 // contract is sound. With //lean:may_panic the postcondition is proved for
 // the returns only: the model panics where Go returns, and a contract could
 // prove false.
+//
+// time.Unix is the same: its model panics for an instant that is out of the
+// range of the model, and Go returns a time.
 func (f *funcCtx) checkSortLess() {
-	if !docHas(f.fd.Doc, "//lean:may_panic") || f.fd.Body == nil {
+	t := f.t
+	why := t.toleratesPanic(f.fd)
+	if why == "" {
 		return
 	}
-	t := f.t
 	for _, s := range t.lessSorts(f.fd.Body) {
-		t.unsupportedFix(s.node, "a call of "+s.name+" with a less or cmp function in a function with //lean:may_panic",
-			"the model of "+s.name+" calls the less or cmp function on each pair of elements and panics if one call panics, but Go calls it only on the pairs that it compares, so the model can panic where Go returns, and //lean:may_panic would let a contract prove a false postcondition (issue #668)",
-			"Move the sort into a function without //lean:may_panic: its proof shows that no call of the less or cmp function panics")
+		if s.name == "time.Unix" {
+			t.unsupportedFix(s.node, "a use of time.Unix in a function with "+why,
+				"the model of time.Unix panics for an instant that is out of its range, and Go returns a time, so "+why+" would let a contract prove a false postcondition",
+				"Call it in a function without "+why+", with a //lean:requires line that bounds the seconds, or use time.UnixMilli")
+			continue
+		}
+		t.unsupportedFix(s.node, "a call of "+s.name+" with a less or cmp function in a function with "+why,
+			"the model of "+s.name+" calls the less or cmp function on each pair of elements and panics if one call panics, but Go calls it only on the pairs that it compares, so the model can panic where Go returns, and "+why+" would let a contract prove a false postcondition (issue #668)",
+			"Move the sort into a function without "+why+": its proof shows that no call of the less or cmp function panics")
 	}
 	t.sortTainted()
 	ast.Inspect(f.fd.Body, func(n ast.Node) bool {
 		for _, u := range t.capUsesIn(n) {
 			if t.sortReaches(u) {
-				t.unsupportedFix(n, "a use of "+u.Name()+" in a function with //lean:may_panic, which reaches a sort with a less or cmp function",
-					u.Name()+" (or a function that it uses) sorts with a less or cmp function; the model calls that function on each pair of elements and panics if one call panics, but Go calls it only on the pairs that it compares, so the model can panic where Go returns, and //lean:may_panic would let a contract prove a false postcondition (issue #668)",
-					"Do not use it in a function with //lean:may_panic")
+				t.unsupportedFix(n, "a use of "+u.Name()+" in a function with "+why+", which reaches a sort with a less or cmp function, or time.Unix",
+					u.Name()+" (or a function that it uses) sorts with a less or cmp function, or calls time.Unix; the model of a sort calls that function on each pair of elements and panics if one call panics, but Go calls it only on the pairs that it compares, and the model of time.Unix panics for an instant that is out of its range, so the model can panic where Go returns, and "+why+" would let a contract prove a false postcondition (issue #668)",
+					"Do not use it in a function with "+why)
 				break
 			}
 		}
@@ -43,8 +53,10 @@ func (f *funcCtx) checkSortLess() {
 
 // lessSortFuncs are the sorts whose model calls the less or cmp function on
 // each pair of elements (checkPairs in lean/Go2Lean/Funcs.lean). sort.Sort
-// and sort.Stable call the Less method of their argument.
+// and sort.Stable call the Less method of their argument. time.Unix is not a
+// sort, but its model can panic where Go returns too.
 var lessSortFuncs = map[string]bool{
+	"time.Unix":  true,
 	"sort.Slice": true, "sort.SliceStable": true, "sort.Sort": true, "sort.Stable": true,
 	"slices.SortFunc": true, "slices.SortStableFunc": true,
 	"slices.SortedFunc": true, "slices.SortedStableFunc": true,

@@ -15,14 +15,15 @@ import (
 // 3. Without //lean:may_panic the proof must show that the model does not
 // panic, and then Go does not panic either, so the contract is sound.
 func (f *funcCtx) checkReslice() {
-	if !docHas(f.fd.Doc, "//lean:may_panic") || f.fd.Body == nil {
+	t := f.t
+	why := t.toleratesPanic(f.fd)
+	if why == "" {
 		return
 	}
-	t := f.t
 	for _, se := range t.badReslices(f.fd.Body) {
-		t.unsupportedFix(se, "a slice expression with an upper bound that can be more than the length, in a function with //lean:may_panic",
-			"Go allows an upper bound up to cap(s) and the model has no capacity, so the model panics where Go returns, and //lean:may_panic would let a contract prove a false postcondition (issue #400)",
-			"Move the slice expression into a function without //lean:may_panic, with a //lean:requires line that bounds it by len(s), or use len(s) as the upper bound")
+		t.unsupportedFix(se, "a slice expression with an upper bound that can be more than the length, in a function with "+why,
+			"Go allows an upper bound up to cap(s) and the model has no capacity, so the model panics where Go returns, and "+why+" would let a contract prove a false postcondition (issue #400)",
+			"Move the slice expression into a function without "+why+", with a //lean:requires line that bounds it by len(s), or use len(s) as the upper bound")
 	}
 	// A call of a function that reaches such an expression is the same
 	// (issue #407): the callee can have //lean:requires that bound it, and
@@ -31,9 +32,9 @@ func (f *funcCtx) checkReslice() {
 	ast.Inspect(f.fd.Body, func(n ast.Node) bool {
 		for _, u := range t.capUsesIn(n) {
 			if t.capReaches(u) {
-				t.unsupportedFix(n, "a use of "+u.Name()+" in a function with //lean:may_panic, which reaches a slice expression with an upper bound that can be more than the length",
-					u.Name()+" (or a function that it uses) slices a slice up to a bound that Go allows up to cap(s); the model has no capacity, so the call panics in the model where Go returns, and //lean:may_panic would let a contract prove a false postcondition (issue #407)",
-					"Do not use it in a function with //lean:may_panic, or change it to use len(s) as the upper bound")
+				t.unsupportedFix(n, "a use of "+u.Name()+" in a function with "+why+", which reaches a slice expression with an upper bound that can be more than the length",
+					u.Name()+" (or a function that it uses) slices a slice up to a bound that Go allows up to cap(s); the model has no capacity, so the call panics in the model where Go returns, and "+why+" would let a contract prove a false postcondition (issue #407)",
+					"Do not use it in a function with "+why+", or change it to use len(s) as the upper bound")
 				break
 			}
 		}

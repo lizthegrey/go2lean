@@ -59,3 +59,23 @@ func Total(counts map[string]int, keys ...string) int {
 func Last(xs []int) int {
 	return xs[len(xs)-1]
 }
+
+// Item is xs[i]. The condition of its panic forgets a negative i.
+//
+//lean:on_panic i >= len(xs)
+//lean:ensures result >= 0
+func Item(xs []int, i int) int {
+	return xs[i]
+}
+
+// rescue ends a panic.
+func rescue() { recover() }
+
+// Div is a / b, or 0 after a panic. The contract forgets b = 0.
+//
+//lean:requires a > b
+//lean:ensures result != 0
+func Div(a, b int) int {
+	defer rescue()
+	return a / b
+}
