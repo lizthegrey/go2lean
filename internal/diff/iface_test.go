@@ -44,25 +44,55 @@ type CodeErr struct{ C int }
 
 func (e CodeErr) Error() string { return "codeerr" }
 
+// The value of an assertion to Shape is used only where no error can be in
+// the any: after case error, or in a local variable that gets no error.
 func AreaOf(x any) int {
+	switch s := x.(type) {
+	case error:
+		return -2
+	case Shape:
+		return s.Area()
+	}
+	return -1
+}
+
+// MustArea panics if x is nil or a Pt.
+func MustArea(i uint8, n int8) int {
+	var x any
+	switch i % 5 {
+	case 0:
+		x = Sq{S: int(n)}
+	case 1:
+		x = Rect{W: int(n), H: 3}
+	case 2:
+		x = Pt{X: 1}
+	case 3:
+		x = int(n)
+	}
+	return x.(Shape).Area()
+}
+
+func OkArea(i uint8, n int8) int {
+	var x any = Pt{}
+	if i%2 == 0 {
+		x = Sq{S: int(n)}
+	}
 	if s, ok := x.(Shape); ok {
 		return s.Area()
 	}
 	return -1
 }
 
-func MustArea(x any) int { return x.(Shape).Area() }
-
 func Kind(x any) int {
 	switch v := x.(type) {
 	case nil:
 		return 0
+	case error:
+		return 3
 	case Shape:
 		return 10 + v.Area()
 	case fmt.Stringer:
 		return 2
-	case error:
-		return 3
 	}
 	return 4
 }
@@ -120,7 +150,7 @@ func StringerOf(i uint8) bool { return IsStringer(mk(int(i%8), nil)) }
 
 func ErrorLikeOf(i uint8) bool { return IsErrorLike(mk(int(i%8), nil)) }
 
-func MustAreaOf(i uint8) int { return MustArea(mk(int(i%8), nil)) }
+func AreaOfMk(i uint8) int { return AreaOf(mk(int(i%8), nil)) }
 
 type Op func(int) int
 
@@ -170,7 +200,7 @@ func TestIfaceAssertions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, fn := range []string{"AreaOf", "Kind", "IsStringer", "HasArea", "IsErrorLike", "Both", "MustArea", "KindOf", "StringerOf", "ErrorLikeOf", "MustAreaOf", "RunOp", "Apply"} {
+	for _, fn := range []string{"AreaOf", "Kind", "IsStringer", "HasArea", "IsErrorLike", "Both", "MustArea", "KindOf", "StringerOf", "ErrorLikeOf", "AreaOfMk", "OkArea", "RunOp", "Apply"} {
 		if slices.Contains(rep.Skipped, fn) {
 			t.Errorf("%s is skipped", fn)
 		}

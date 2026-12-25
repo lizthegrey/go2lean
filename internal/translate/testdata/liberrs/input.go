@@ -170,10 +170,20 @@ func Dyn(kind int) (bool, int) {
 type Lone interface{ Lonely() int }
 
 func Alone(x any) int {
-	if l, ok := x.(Lone); ok {
-		return l.Lonely()
+	if _, ok := x.(Lone); ok {
+		return 1
 	}
 	return 7
+}
+
+// *exec.ExitError implements the interface.
+type Coder interface{ ExitCode() int }
+
+func CodeOf(x any) int {
+	if _, ok := x.(Coder); ok {
+		return 1
+	}
+	return -2
 }
 
 // Exec has the name of the namespace of the model of *exec.ExitError, and

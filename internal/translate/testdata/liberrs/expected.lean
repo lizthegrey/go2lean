@@ -60,6 +60,14 @@ inductive Lone where
 @[simp, go_simp] def Lone.isNil : Lone → Bool
   | .nil => true
 
+/-- `type Coder interface`: the struct types of the package that implement it, or nil. -/
+inductive Coder where
+  | nil
+  deriving Inhabited
+
+@[simp, go_simp] def Coder.isNil : Coder → Bool
+  | .nil => true
+
 /-- `func (e CodeErr) Error() string` (input.go:68) -/
 def CodeErr.Error (e : CodeErr) : GoM GoString := do
   return GoString.ofList [99, 111, 100, 101]
@@ -241,7 +249,7 @@ abbrev Last.spec : Prop :=
 
 /-- `func Exited(x any) bool` (input.go:136) -/
 def Exited (x : GoAny) : GoM Bool := do
-  let r := match (match x with | .err e => if (Err.asType Exec.ExitError true e).isSome then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
+  let r := match (match x with | .err e => if (Err.asType Exec.ExitError true e).isSome || Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:liberrs.CodeErr", false), ("local:liberrs.CodeErr", true)] "ExitCode() int" e then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
   let ok : Bool := r.2
   return ok
 
@@ -253,13 +261,13 @@ abbrev Exited.spec : Prop :=
 /-- `func Method(x any) int` (input.go:141) -/
 def Method (x : GoAny) : GoM Int64 := do
   let x_1 := x
-  if (none : Option GoAny).isSome then
+  if (match x_1 with | .err e => if Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:liberrs.CodeErr", false), ("local:liberrs.CodeErr", true), ("os/exec.ExitError", true)] "String() int" e then some x_1 else none | _ => none).isSome then
     return 1
-  else if (none : Option GoAny).isSome then
+  else if (match x_1 with | .err e => if Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:liberrs.CodeErr", false), ("local:liberrs.CodeErr", true), ("os/exec.ExitError", true)] "Error() string; String() string; Unwrap() error" e then some x_1 else none | _ => none).isSome then
     return 2
-  else if (match x_1 with | .err e => if (Err.asType Exec.ExitError true e).isSome then some x_1 else none | _ => none).isSome then
+  else if (match x_1 with | .err e => if (Err.asType Exec.ExitError true e).isSome || Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:liberrs.CodeErr", false), ("local:liberrs.CodeErr", true)] "Sys() interface{}" e then some x_1 else none | _ => none).isSome then
     return 3
-  else if (match x_1 with | .err e => if (Err.asType Exec.ExitError true e).isSome then some x_1 else none | _ => none).isSome then
+  else if (match x_1 with | .err e => if (Err.asType Exec.ExitError true e).isSome || Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:liberrs.CodeErr", false), ("local:liberrs.CodeErr", true)] "Success() bool" e then some x_1 else none | _ => none).isSome then
     return 5
   else if let some v := (GoAny.toError x_1) then
     return 4
@@ -284,18 +292,12 @@ abbrev Dyn.spec : Prop :=
   ∀ (kind : Int64),
     ⦃ True ⦄ Dyn kind ⦃ fun _ => True ⦄
 
-/-- The dispatch of `Lone.Lonely` to the implementations. -/
-@[spec] def Lone.Lonely (x : Lone) : GoM Int64 :=
-  match x with
-  | .nil => throw (.panic "invalid memory address or nil pointer dereference")
-
 /-- `func Alone(x any) int` (input.go:172) -/
 def Alone (x : GoAny) : GoM Int64 := do
-  let r := match (none : Option Lone) with | some v => (v, true) | none => (Lone.nil, false)
-  let l : Lone := r.1
+  let r := match (match x with | .err e => if Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:liberrs.CodeErr", false), ("local:liberrs.CodeErr", true), ("os/exec.ExitError", true)] "Lonely() int" e then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
   let ok : Bool := r.2
   if ok then
-    return (← Lone.Lonely l)
+    return 1
   return 7
 
 /-- The contract of `Alone`. -/
@@ -303,7 +305,20 @@ abbrev Alone.spec : Prop :=
   ∀ (x : GoAny),
     ⦃ True ⦄ Alone x ⦃ fun _ => True ⦄
 
-/-- `func (e Exec) ExitError() int` (input.go:183) -/
+/-- `func CodeOf(x any) int` (input.go:182) -/
+def CodeOf (x : GoAny) : GoM Int64 := do
+  let r := match (match x with | .err e => if (Err.asType Exec.ExitError true e).isSome || Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:liberrs.CodeErr", false), ("local:liberrs.CodeErr", true)] "ExitCode() int" e then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
+  let ok : Bool := r.2
+  if ok then
+    return 1
+  return -2
+
+/-- The contract of `CodeOf`. -/
+abbrev CodeOf.spec : Prop :=
+  ∀ (x : GoAny),
+    ⦃ True ⦄ CodeOf x ⦃ fun _ => True ⦄
+
+/-- `func (e Exec) ExitError() int` (input.go:193) -/
 def Exec'.ExitError (e : Exec') : GoM Int64 := do
   return e.N
 
@@ -312,7 +327,7 @@ abbrev Exec'.ExitError.spec : Prop :=
   ∀ (e : Exec'),
     ⦃ True ⦄ Exec'.ExitError e ⦃ fun _ => True ⦄
 
-/-- `func Named(err error) int` (input.go:185) -/
+/-- `func Named(err error) int` (input.go:195) -/
 def Named (err : (Option Go2Lean.Err)) : GoM Int64 := do
   let mut e : (Option Exec.ExitError) := none
   let as ← Std.errorsAsPtr Exec.ExitError err e

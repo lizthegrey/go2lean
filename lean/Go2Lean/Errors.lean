@@ -368,6 +368,24 @@ def Err.asType (α : Type) [ErrType α] (p : Bool) : Err → Option α
       (ErrType.error x) (ErrType.unwrap x)) = some x := by
   simp [Err.asType, ErrType.ofFields_fields]
 
+/-- `x.(I)` for an error `e` of a type that the package does not know: a
+package that imports it, or an opaque writer, can give one (issue #1071). The
+model does not know if the type implements `I`, whose methods are the text
+`iface`. The compiled stand-in says that it does not. -/
+opaque Err.dynImplements : String → Err → Bool :=
+  fun iface e => placeholderOn "dynImplements" (iface, e) fun _ => false
+
+/-- The model knows that the dynamic type of the error does not implement the
+interface: the types of `errors.New`, `fmt.Errorf` and `errors.Join`, and the
+types in `no` (the name, and if it is a pointer). -/
+@[simp, go_simp] def Err.notIn (no : List (String × Bool)) : Err → Bool
+  | .val ty p _ _ _ _ => no.contains (ty, p)
+  | _ => true
+
+/-- An error in an `any` implements an interface that the model has no type for. -/
+@[simp, go_simp] def Err.implements (no : List (String × Bool)) (iface : String) (e : Err) : Bool :=
+  if e.notIn no then false else Err.dynImplements iface e
+
 /-- Go `errors.As(err, &target)` for a target of an error type `α` of a
 package (`ptr` false), or of the type `*α` (`ptr` true): the first error of
 that type in the walk, or `none` (Go then does not change the target). -/

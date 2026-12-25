@@ -27,7 +27,10 @@ func (d Dev) Close() int { return d.n + 1 }
 func asReader(b Both) Reader { return b }
 
 func viaAny(x any) int {
-	if b, ok := x.(Both); ok {
+	switch b := x.(type) {
+	case error:
+		return -2
+	case Both:
 		return b.Read() + b.Close()
 	}
 	return -1

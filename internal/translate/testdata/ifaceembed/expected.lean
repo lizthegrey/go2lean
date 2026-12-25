@@ -164,11 +164,15 @@ abbrev asReader.spec : Prop :=
 
 /-- `func viaAny(x any) int` (input.go:29) -/
 def viaAny (x : GoAny) : GoM Int64 := do
-  let r := match (match x with | .Dev v => some (Both.Dev v) | _ => none) with | some v => (v, true) | none => (Both.nil, false)
-  let b : Both := r.1
-  let ok : Bool := r.2
-  if ok then
-    return (← Both.Read b) + (← Both.Close b)
+  let x_1 := x
+  if let some v := (GoAny.toError x_1) then
+    let b := some v
+    return -2
+  else if let some v_1 := (match x_1 with | .Dev v => some (Both.Dev v) | _ => none) then
+    let b_1 := v_1
+    return (← Both.Read b_1) + (← Both.Close b_1)
+  else
+    pure ()
   return -1
 
 /-- The contract of `viaAny`. -/
@@ -200,7 +204,7 @@ abbrev viaAny.spec : Prop :=
   | .nil => throw (.panic "invalid memory address or nil pointer dereference")
   | .Dev v => Dev.Read v
 
-/-- `func F(n int) int` (input.go:36) -/
+/-- `func F(n int) int` (input.go:39) -/
 def F (n : Int64) : GoM Int64 := do
   let b : Both := Both.Dev ({ n := n } : Dev)
   let r : Reader := (← asReader b)

@@ -76,18 +76,21 @@ func Copy(e exec.ExitError) int { return e.ExitCode() }
 
 func AsError() error { return &exec.ExitError{} }
 
-// *exec.ExitError implements the interface, which has no case for it.
-type Coder interface{ ExitCode() int }
-
-func Exited(x any) bool {
-	_, ok := x.(Coder)
-	return ok
-}
-
 // Not sentinels of the model.
 func Hijacked(err error) bool { return errors.Is(err, http.ErrHijacked) }
 
 func Set() { context.Canceled = errors.New("x") }
+
+// An error type of the package implements the interface.
+type ownErr struct{ C int }
+
+func (e ownErr) Error() string { return "own" }
+func (e ownErr) Code() int     { return e.C }
+
+func Own(x any) bool {
+	_, ok := x.(interface{ Code() int })
+	return ok
+}
 
 // Writes to a field that the model does not have.
 func SetNil(e exec.ExitError) int {

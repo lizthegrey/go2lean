@@ -27,28 +27,44 @@ type Name string
 
 func (n Name) String() string { return string(n) }
 
-// An interface of the package: the value is a case of Shape.
-func AreaOf(x any) int {
+// An interface of the package: the value is a case of Shape, if no error can
+// be in the any (testdata/anyifacevalue).
+func AreaOf(big bool) int {
+	var x any = Sq{S: 2}
+	if big {
+		x = Rect{W: 2, H: 3}
+	}
 	if s, ok := x.(Shape); ok {
 		return s.Area()
 	}
 	return -1
 }
 
-func MustArea(x any) int { return x.(Shape).Area() }
+func MustArea(n int) int {
+	var x any
+	x = Sq{S: n}
+	return x.(Shape).Area()
+}
 
 func Kind(x any) int {
 	switch v := x.(type) {
 	case nil:
 		return 0
+	case error:
+		return 3
 	case Shape:
 		return v.Area()
 	case fmt.Stringer:
 		return 2
-	case error:
-		return 3
 	}
 	return 4
+}
+
+// The value is not used: an error of a type that the package does not know
+// can implement Shape.
+func IsShape(x any) bool {
+	_, ok := x.(Shape)
+	return ok
 }
 
 // An interface of another package, and an interface literal: the value is
@@ -91,4 +107,16 @@ func Mk(i int) any {
 		return Pt{}
 	}
 	return nil
+}
+
+func Converted(n int) int {
+	x := any(Sq{S: n})
+	return x.(Shape).Area()
+}
+
+// The := declares y and assigns to x, which this function declares.
+func Assigned(n int) int {
+	x := any(Sq{S: n})
+	x, y := Rect{W: n, H: 1}, 7
+	return x.(Shape).Area() + y
 }

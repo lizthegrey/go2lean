@@ -3,6 +3,7 @@ package translate
 import (
 	"fmt"
 	"go/ast"
+	"go/token"
 	"go/types"
 	"strings"
 )
@@ -161,12 +162,14 @@ type probe struct {
 	wrap bool
 	ok   bool
 	// opaque: the target is an interface that the model has no type for
-	// (fmt.Stringer): the probe is some x, and the value must not be used.
+	// (fmt.Stringer), or one that an error of an unknown type can implement:
+	// the probe is some x, and the value must not be used.
 	opaque bool
 }
 
-// probeOf gives the probe for x.(T), where x has type any or error.
-func (f *funcCtx) probeOf(at ast.Node, x string, subject, target types.Type) probe {
+// probeOf gives the probe for x.(T), where x has type any or error. noError
+// tells that x does not hold an error.
+func (f *funcCtx) probeOf(at ast.Node, x string, subject, target types.Type, noError bool) probe {
 	t := f.t
 	target = types.Unalias(target)
 	switch {
@@ -188,7 +191,7 @@ func (f *funcCtx) probeOf(at ast.Node, x string, subject, target types.Type) pro
 			return probe{s: fmt.Sprintf("(match %s with | .%s v => some v | _ => none)", x, c), ok: true}
 		}
 		if iface, ok := target.Underlying().(*types.Interface); ok {
-			return f.ifaceProbe(at, x, target, iface)
+			return f.ifaceProbe(at, x, target, iface, noError)
 		}
 		t.unsupported(at, "an assertion or a case of type "+types.TypeString(target, t.qualifier)+" on an any (go2lean has basic types, errors, structs of the package, named types of the package that are not functions and have no Error method, and interfaces)")
 	case isError(subject):
@@ -253,11 +256,13 @@ func unnamed(tup *types.Tuple) *types.Tuple {
 
 // errImplements tells if an error in an any (the case err of GoAny) can
 // implement the interface iface: "all" if each error does (iface has only
-// Error() string), "none" if no error does, "exit" if only an
-// *exec.ExitError does, and "" if the model cannot tell.
-func (t *translator) errImplements(iface *types.Interface) string {
+// Error() string), "some" if an error of a type that the package does not know
+// can (#1071), and "" if the model cannot tell. For "some", no is the Lean list
+// of the error types that do not implement it, and exit tells if
+// *exec.ExitError does.
+func (t *translator) errImplements(iface *types.Interface) (verdict, no string, exit bool) {
 	if types.Implements(types.Universe.Lookup("error").Type(), iface) {
-		return "all"
+		return "all", "", false
 	}
 	other := false
 	for i := 0; i < iface.NumMethods(); i++ {
@@ -266,8 +271,10 @@ func (t *translator) errImplements(iface *types.Interface) string {
 		}
 	}
 	if !other {
-		return ""
+		return "", "", false
 	}
+	// The error types of the models have no other method (errorMethods).
+	known := []string{`("strconv.NumError", true)`, `("encoding/hex.InvalidByteError", false)`, `("net.ParseError", true)`}
 	// The error types of the package and of the other packages of the
 	// program.
 	errI := errorIface()
@@ -284,9 +291,15 @@ func (t *translator) errImplements(iface *types.Interface) string {
 			if !ok {
 				continue
 			}
-			for _, ty := range []types.Type{tn.Type(), types.NewPointer(tn.Type())} {
-				if types.Implements(ty, errI) && types.Implements(ty, iface) {
+			for ptr, ty := range []types.Type{tn.Type(), types.NewPointer(tn.Type())} {
+				if !types.Implements(ty, errI) {
+					continue
+				}
+				if types.Implements(ty, iface) {
 					return true
+				}
+				if t.errTypeOf(ty) == tn {
+					known = append(known, fmt.Sprintf("(%q, %t)", t.sentinelID(tn), ptr == 1))
 				}
 			}
 		}
@@ -298,22 +311,49 @@ func (t *translator) errImplements(iface *types.Interface) string {
 		return false
 	}
 	if walk(t.pkg) {
-		return ""
+		return "", "", false
 	}
-	if exitErrorImplements(iface) {
-		return "exit"
+	exit = exitErrorImplements(iface)
+	if !exit {
+		known = append(known, `("os/exec.ExitError", true)`)
 	}
-	return "none"
+	return "some", "[" + strings.Join(known, ", ") + "]", exit
+}
+
+// ifaceKey is the name of an interface in the model: its methods, with the
+// paths of the packages and without the names of the parameters. Two packages
+// give the same name to the same methods.
+func ifaceKey(iface *types.Interface) string {
+	path := func(p *types.Package) string { return p.Path() }
+	var ms []string
+	for i := 0; i < iface.NumMethods(); i++ {
+		m := iface.Method(i)
+		sig := m.Type().(*types.Signature)
+		plain := types.NewSignatureType(nil, nil, nil, unnamed(sig.Params()), unnamed(sig.Results()), sig.Variadic())
+		ms = append(ms, m.Id()+strings.TrimPrefix(types.TypeString(plain, path), "func"))
+	}
+	return strings.Join(ms, "; ")
 }
 
 // ifaceProbe gives the probe of x.(I) on an any, for an interface I: the
-// cases of GoAny whose type implements I. For an interface of the package
-// the value is the case of I; for another interface (fmt.Stringer, an
-// interface literal) the model has no type, so the probe is opaque: some x.
-func (f *funcCtx) ifaceProbe(at ast.Node, x string, target types.Type, iface *types.Interface) probe {
+// cases of GoAny whose type implements I. If x holds no error and I is an
+// interface of the package, the value is the case of I. Else the model has no
+// value for it, so the probe is opaque, some x: it has no type for another
+// interface (fmt.Stringer, an interface literal), and an interface of the
+// package has no case for an error of a type that the package does not know.
+func (f *funcCtx) ifaceProbe(at ast.Node, x string, target types.Type, iface *types.Interface, noError bool) probe {
 	t := f.t
 	name := types.TypeString(target, t.qualifier)
+	if hasTypeParam(target, map[types.Type]bool{}) {
+		// The answer depends on the type argument, which the model of the
+		// function does not have.
+		t.unsupported(at, "an assertion or a case of type "+name+" on an any: the type depends on a type parameter")
+		return probe{}
+	}
 	it := t.ifaceOf(target)
+	if !noError {
+		it = nil
+	}
 	var arms []string
 	for _, c := range t.anyCases(t.anyStructs, t.anyNamed) {
 		if !types.Implements(c.Type, iface) {
@@ -330,19 +370,19 @@ func (f *funcCtx) ifaceProbe(at ast.Node, x string, target types.Type, iface *ty
 		}
 		arms = append(arms, fmt.Sprintf("| .%s v => some (%s.%s v)", c.Ctor, leanName(it.Name()), leanName(named.Obj().Name())))
 	}
-	switch t.errImplements(iface) {
+	verdict, no, exit := "none", "", false
+	if !noError {
+		verdict, no, exit = t.errImplements(iface)
+	}
+	switch verdict {
 	case "all":
-		if it != nil {
-			t.unsupported(at, "an assertion or a case of type "+name+" on an any: each error implements it, and the interface has a case only for each struct type")
-			return probe{}
-		}
 		arms = append(arms, fmt.Sprintf("| .err _ => some %s", x))
-	case "exit":
-		if it != nil {
-			t.unsupported(at, "an assertion or a case of type "+name+" on an any: *exec.ExitError implements it, and the interface has a case only for each struct type")
-			return probe{}
+	case "some":
+		cond := fmt.Sprintf("Err.implements %s %q e", no, ifaceKey(iface))
+		if exit {
+			cond = "(Err.asType Exec.ExitError true e).isSome || " + cond
 		}
-		arms = append(arms, fmt.Sprintf("| .err e => if (Err.asType Exec.ExitError true e).isSome then some %s else none", x))
+		arms = append(arms, fmt.Sprintf("| .err e => if %s then some %s else none", cond, x))
 	case "":
 		t.unsupported(at, "an assertion or a case of type "+name+" on an any: an error in the any can implement it, and the model does not know the dynamic type of an error")
 		return probe{}
@@ -359,9 +399,72 @@ func (f *funcCtx) ifaceProbe(at ast.Node, x string, target types.Type, iface *ty
 	return probe{s: fmt.Sprintf("(match %s with %s)", x, strings.Join(arms, " ")), ok: true, opaque: it == nil}
 }
 
+// holdsNoError tells if e, an any, is a local variable that never holds an
+// error: the function assigns only values of types that are known and are not
+// errors to it, and does not take its address.
+func (f *funcCtx) holdsNoError(e ast.Expr) bool {
+	t := f.t
+	id, ok := ast.Unparen(e).(*ast.Ident)
+	if !ok || f.fd == nil || f.fd.Body == nil {
+		return false
+	}
+	v, ok := t.info.Uses[id].(*types.Var)
+	if !ok {
+		return false
+	}
+	is := func(e ast.Expr) bool {
+		id, ok := ast.Unparen(e).(*ast.Ident)
+		return ok && (t.info.Uses[id] == v || t.info.Defs[id] == v)
+	}
+	var safe func(e ast.Expr) bool
+	safe = func(e ast.Expr) bool {
+		if isNil(t.info, e) {
+			return true
+		}
+		if c, ok := ast.Unparen(e).(*ast.CallExpr); ok && len(c.Args) == 1 {
+			if tv := t.info.Types[c.Fun]; tv.IsType() && isAny(tv.Type) {
+				return safe(c.Args[0]) // any(S{})
+			}
+		}
+		ty := t.info.Types[e].Type
+		return ty != nil && !types.IsInterface(ty) && !types.Implements(ty, errorIface())
+	}
+	declared, good := false, true
+	ast.Inspect(f.fd.Body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.ValueSpec:
+			for i, id := range n.Names {
+				if t.info.Defs[id] == v {
+					declared = true
+					good = good && (len(n.Values) == 0 || len(n.Values) == len(n.Names) && safe(n.Values[i]))
+				}
+			}
+		case *ast.AssignStmt:
+			for i, l := range n.Lhs {
+				if is(l) {
+					// x, y := 1, 2 only assigns to a parameter x.
+					id, _ := ast.Unparen(l).(*ast.Ident)
+					declared = declared || t.info.Defs[id] == v
+					good = good && len(n.Lhs) == len(n.Rhs) && safe(n.Rhs[i])
+				}
+			}
+		case *ast.RangeStmt:
+			good = good && !(n.Key != nil && is(n.Key)) && !(n.Value != nil && is(n.Value))
+		case *ast.UnaryExpr:
+			good = good && !(n.Op == token.AND && is(n.X))
+		}
+		return good
+	})
+	return declared && good
+}
+
 // opaqueUse reports a use of the value of an assertion to an interface that
-// the model has no type for.
+// the model has no value for.
 func (t *translator) opaqueUse(at ast.Node, target types.Type) {
+	if t.ifaceOf(target) != nil {
+		t.unsupported(at, "the value of an assertion to "+types.TypeString(target, t.qualifier)+" on an any that can hold an error (an error of a type that the package does not know can implement the interface, and the model has no value for it; use _, ok := x.(I), a case for each struct type, or a type switch with case error before this case)")
+		return
+	}
 	t.unsupported(at, "the value of an assertion to "+types.TypeString(target, t.qualifier)+" (the model has a type only for the interfaces of the package; use _, ok := x.(I), or a case of a type switch whose value is not used)")
 }
 
@@ -388,7 +491,7 @@ func (t *translator) dynSubject(ty types.Type) bool {
 func (f *funcCtx) assertExpr(e *ast.TypeAssertExpr) string {
 	t := f.t
 	subject := t.info.Types[e.X].Type
-	p := f.probeOf(e, atom(f.value(e.X)), subject, t.info.Types[e.Type].Type)
+	p := f.probeOf(e, atom(f.value(e.X)), subject, t.info.Types[e.Type].Type, f.holdsNoError(e.X))
 	if !p.ok {
 		return "sorry"
 	}
@@ -412,7 +515,7 @@ func (f *funcCtx) assertOk(e *ast.TypeAssertExpr, blankValue bool) (string, bool
 	t := f.t
 	subject := t.info.Types[e.X].Type
 	target := t.info.Types[e.Type].Type
-	p := f.probeOf(e, atom(f.value(e.X)), subject, target)
+	p := f.probeOf(e, atom(f.value(e.X)), subject, target, f.holdsNoError(e.X))
 	if !p.ok {
 		return "", false
 	}
@@ -443,6 +546,7 @@ func (f *funcCtx) dynTypeSwitch(s *ast.TypeSwitchStmt, x ast.Expr, subject types
 	}
 	var def *ast.CaseClause
 	first := true
+	noError := f.holdsNoError(x)
 	f.switches++
 	for _, c := range s.Body.List {
 		cc := c.(*ast.CaseClause)
@@ -461,13 +565,17 @@ func (f *funcCtx) dynTypeSwitch(s *ast.TypeSwitchStmt, x ast.Expr, subject types
 			head = "else if "
 		}
 		first = false
+		// The cases after a case error do not see an error.
+		for _, ce := range cc.List {
+			noError = noError || isError(t.info.Types[ce].Type)
+		}
 		if len(cc.List) == 1 {
 			switch {
 			case isNil(t.info, cc.List[0]):
 				f.line(ind, head+isNilTest+" then")
 				bind(xs)
 			default:
-				p := f.probeOf(cc, xs, subject, t.info.Types[cc.List[0]].Type)
+				p := f.probeOf(cc, xs, subject, t.info.Types[cc.List[0]].Type, noError)
 				if !p.ok {
 					continue
 				}
@@ -496,7 +604,7 @@ func (f *funcCtx) dynTypeSwitch(s *ast.TypeSwitchStmt, x ast.Expr, subject types
 					tests = append(tests, isNilTest)
 					continue
 				}
-				p := f.probeOf(cc, xs, subject, t.info.Types[ce].Type)
+				p := f.probeOf(cc, xs, subject, t.info.Types[ce].Type, noError)
 				if !p.ok {
 					continue
 				}
