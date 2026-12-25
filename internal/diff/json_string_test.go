@@ -8,11 +8,22 @@ import (
 	"testing"
 )
 
+// needJSONv1 skips a test that compares the model of encoding/json with Go, if
+// Go makes the package with encoding/json/v2 (issue #899): the default of Go
+// 1.27. The model is for the first version, and go2lean rejects such a build.
+func needJSONv1(t *testing.T) {
+	t.Helper()
+	if b, err := json.Marshal("\xff"); err != nil || string(b) != `"\ufffd"` {
+		t.Skip("encoding/json is made with encoding/json/v2: set GOEXPERIMENT=nojsonv2 to run this test")
+	}
+}
+
 // TestJSONString compares the exact bytes and error presence. The model
 // deliberately leaves error details opaque. A nonzero initial destination
 // distinguishes JSON null and invalid input from the empty JSON string.
 func TestJSONString(t *testing.T) {
 	t.Parallel()
+	needJSONv1(t)
 	lean := needLean(t)
 	inputs := []string{
 		"", "null", " \tnull\r\n", "null 1", "true", "42", "[]", "{}", "NaN",

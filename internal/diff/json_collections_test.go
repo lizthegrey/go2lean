@@ -17,6 +17,7 @@ import (
 // writes, while a type error in a valid array or object must retain them.
 func TestJSONCollections(t *testing.T) {
 	t.Parallel()
+	needJSONv1(t)
 	lean := needLean(t)
 	fixtureFile := filepath.Join("..", "translate", "testdata", "jsoncollections", "input.go")
 	input, err := os.ReadFile(fixtureFile)

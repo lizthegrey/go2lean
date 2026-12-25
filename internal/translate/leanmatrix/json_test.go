@@ -1,6 +1,7 @@
 package leanmatrix
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -18,6 +19,10 @@ func TestTranslatedJSONMarshalText(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("lake"); err != nil {
 		t.Skip("lake is not installed")
+	}
+	if b, err := json.Marshal("\xff"); err != nil || string(b) != `"\ufffd"` {
+		// The model is for the first version, and go2lean rejects this build (issue #899).
+		t.Skip("encoding/json is made with encoding/json/v2: set GOEXPERIMENT=nojsonv2 to run this test")
 	}
 	input, err := os.ReadFile(filepath.Join("..", "testdata", "jsonmarshaltext", "input.go"))
 	if err != nil {
