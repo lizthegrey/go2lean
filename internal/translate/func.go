@@ -94,6 +94,7 @@ type funcCtx struct {
 	// world is the world at the call, in a function that recovers and reads an
 	// input (recoverBody), or "".
 	world        string
+	kept         map[*types.Var]bool // the fields that a panic keeps (keptFields)
 	recoverCall  *ast.CallExpr
 	recoverCalls []*ast.CallExpr
 	recoverValue types.Object

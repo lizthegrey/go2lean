@@ -613,6 +613,7 @@ func (f *funcCtx) recoverBody(body func(ind int)) {
 	}
 	for _, p := range f.inout {
 		tn := f.tmp(p.Name())
+		f.kept = t.keptFields(f.fd, p.(*types.Var))
 		f.line(2, fmt.Sprintf("let %s : %s := %s", tn, t.leanType(p.Type(), f.fd), strip(f.lostMemory(p.Type(), f.paramNames[p], p.Name(), 3))))
 		vals = append(vals, tn)
 	}
@@ -647,8 +648,8 @@ func (f *funcCtx) lostPlace(place string) string {
 
 // lostMemory gives what the caller knows after a panic of the memory of a
 // parameter that the function writes. v is its value at the call. The length
-// of a slice parameter and of each array is the same; a pointer parameter that
-// is nil stays nil. The rest is unknown.
+// of a slice parameter and of each array is the same, and so is a field of
+// keptFields; a pointer parameter that is nil stays nil. The rest is unknown.
 func (f *funcCtx) lostMemory(ty types.Type, v, place string, depth int) string {
 	t := f.t
 	switch u := t.substType(ty).Underlying().(type) {
@@ -666,16 +667,20 @@ func (f *funcCtx) lostMemory(ty types.Type, v, place string, depth int) string {
 		return fmt.Sprintf("(%s.map fun %s => %s)", atom(v), x, strip(f.lostMemory(u.Elem(), x, place+".*", depth)))
 	case *types.Struct:
 		n, ok := types.Unalias(ty).(*types.Named)
-		if !ok || n.Obj().Pkg() != t.pkg || n.TypeParams().Len() > 0 || depth == 0 || u.NumFields() == 0 {
+		if !ok || n.Obj().Pkg() != t.pkg || depth == 0 || u.NumFields() == 0 {
 			break
 		}
-		// Only the arrays have something to keep.
 		var fields []string
 		keeps := false
 		for i := 0; i < u.NumFields(); i++ {
 			fld := u.Field(i)
 			if fld.Embedded() || fld.Name() == "_" {
 				return f.lost(place)
+			}
+			if f.kept[fld.Origin()] && strings.Count(place, ".") == 1 {
+				keeps = true
+				fields = append(fields, leanField(fld.Name())+" := "+v+"."+leanField(fld.Name()))
+				continue
 			}
 			if _, ok := fld.Type().Underlying().(*types.Array); ok {
 				keeps = true
@@ -687,6 +692,133 @@ func (f *funcCtx) lostMemory(ty types.Type, v, place string, depth int) string {
 		}
 	}
 	return f.lost(place)
+}
+
+// keptFields gives the fields of the struct behind the pointer parameter p of
+// fd that no code can write in a call of fd: a field of a basic type that fd,
+// and each function of the package that gets p from it, only reads. It is
+// empty if p goes anywhere else, as to another package, a function value or
+// another variable.
+func (t *translator) keptFields(fd *ast.FuncDecl, p *types.Var) map[*types.Var]bool {
+	ptr, ok := types.Unalias(p.Type()).(*types.Pointer)
+	if !ok {
+		return nil
+	}
+	st, ok := ptr.Elem().Underlying().(*types.Struct)
+	if !ok {
+		return nil
+	}
+	kept := map[*types.Var]bool{}
+	for i := 0; i < st.NumFields(); i++ {
+		if _, ok := st.Field(i).Type().Underlying().(*types.Basic); ok {
+			kept[st.Field(i).Origin()] = true
+		}
+	}
+	seen := map[*types.Var]bool{}
+	var visit func(fd *ast.FuncDecl, p *types.Var) bool
+	visit = func(fd *ast.FuncDecl, p *types.Var) bool {
+		if seen[p] {
+			return true
+		}
+		seen[p] = true
+		if fd == nil || fd.Body == nil {
+			return false
+		}
+		ok := true
+		var path []ast.Node // the nodes around n, without parentheses
+		ast.Inspect(fd.Body, func(n ast.Node) bool {
+			if n == nil {
+				path = path[:len(path)-1]
+				return true
+			}
+			if id, isID := n.(*ast.Ident); isID && t.info.Uses[id] == types.Object(p) {
+				ok = ok && t.keepsIn(id, path, kept, visit)
+			}
+			path = append(path, n)
+			return true
+		})
+		return ok
+	}
+	if !visit(fd, p) {
+		return nil
+	}
+	return kept
+}
+
+// keepsIn looks at one use of a pointer parameter, with the nodes around it. It
+// removes a field that the use can write from kept, and gives false if the use
+// can write any field. visit looks at a parameter of another function.
+func (t *translator) keepsIn(id *ast.Ident, path []ast.Node, kept map[*types.Var]bool, visit func(*ast.FuncDecl, *types.Var) bool) bool {
+	// up gives the nearest node around that is no parenthesis, and the
+	// expression in it.
+	i := len(path)
+	up := func(e ast.Expr) (ast.Node, ast.Expr) {
+		for i--; i >= 0; i-- {
+			p, ok := path[i].(*ast.ParenExpr)
+			if !ok {
+				return path[i], e
+			}
+			e = p
+		}
+		return nil, e
+	}
+	arg := func(call *ast.CallExpr, k int) bool {
+		fn := t.callee(call)
+		if fn == nil || fn.Pkg() != t.pkg {
+			return false
+		}
+		fn = fn.Origin()
+		sig := fn.Type().(*types.Signature)
+		ps := allParams(sig)
+		if sig.Recv() != nil {
+			k++
+		}
+		if k >= len(ps) || sig.Variadic() && k == len(ps)-1 {
+			return false
+		}
+		if _, ptr := types.Unalias(ps[k].Type()).(*types.Pointer); !ptr {
+			return k == 0 && sig.Recv() != nil && !types.IsInterface(ps[k].Type()) // *p is copied
+		}
+		return visit(t.declOf(fn), ps[k])
+	}
+	parent, e := up(id)
+	switch x := parent.(type) {
+	case *ast.BinaryExpr:
+		return true // p == nil
+	case *ast.CallExpr:
+		for k, a := range x.Args {
+			if a == e {
+				return arg(x, k)
+			}
+		}
+		return false
+	case *ast.SelectorExpr:
+		sel := t.info.Selections[x]
+		if sel == nil || len(sel.Index()) != 1 {
+			return false
+		}
+		outer, e := up(x)
+		if sel.Kind() != types.FieldVal {
+			call, ok := outer.(*ast.CallExpr)
+			return ok && call.Fun == e && arg(call, -1)
+		}
+		read := true
+		switch y := outer.(type) {
+		case *ast.AssignStmt:
+			read = !slices.Contains(y.Lhs, e)
+		case *ast.IncDecStmt, *ast.SelectorExpr:
+			read = false // a method of the type of the field can write it
+		case *ast.RangeStmt:
+			read = y.Key != e && y.Value != e
+		case *ast.UnaryExpr:
+			read = y.Op != token.AND
+		}
+		if !read {
+			delete(kept, sel.Obj().(*types.Var).Origin())
+		}
+		return true
+	}
+	return false
 }
 
 // trustedFunc tells if fn, a function of the package, is //lean:trusted.

@@ -233,3 +233,48 @@ outer:
 	}
 	return c, nil
 }
+
+// position is the type of an entry of a hash table.
+type position interface{ uint16 | int32 }
+
+// hashes is a generic struct: a panic keeps the length of slots, and the
+// fields that nothing in the call writes: start, but not used, base or limit.
+type hashes[T position] struct {
+	slots [4]T
+	start int
+	used  int
+	base  int
+	limit int
+}
+
+// first reads a field, and sets a slot.
+func (h *hashes[T]) first(i int) int {
+	h.slots[i&3] = 1
+	h.used++
+	return h.start
+}
+
+func setBase[T position](h *hashes[T]) { h.base = 7 }
+
+func set(p *int) { *p = 1 }
+
+// Hash writes fields itself, in a method and in a function.
+//
+//lean:requires h != nil
+//lean:ensures len(h.slots) == len(old(h.slots)) && h.start == old(h.start)
+func Hash[T position](h *hashes[T], i int) (n int, err error) {
+	defer recoverBlock(&err)
+	n = h.first(i)
+	setBase(h)
+	set(&h.limit)
+	h.slots[i] = 2
+	return n, nil
+}
+
+// All gives its pointer to an assignment, so it can write each field.
+func All(t *tables, i int) (err error) {
+	defer recoverBlock(&err)
+	*t = tables{n: 1}
+	t.hash[i] = 2
+	return nil
+}
