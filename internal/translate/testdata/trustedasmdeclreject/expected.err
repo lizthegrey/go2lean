@@ -1,0 +1,11 @@
+input.go:10:1: unsupported: the //lean:trusted function keep can keep the memory of its parameter dst in the package-level variable trustedasmdeclreject.last []byte: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
+    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+input.go:14:1: //lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable
+input.go:16:1: unsupported: functions without a body, other than in the body of a //lean:trusted function
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:22:1: //lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable
+input.go:24:1: unsupported: functions without a body, other than in the body of a //lean:trusted function
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:28:1: //lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable
+input.go:30:1: unsupported: functions without a body, other than in the body of a //lean:trusted function
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

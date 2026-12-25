@@ -912,7 +912,7 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 		if c.f.loopInd < 0 {
 			return c.errorf("entry(x) needs a loop, or a label that the code jumps back to")
 		}
-		saved := c.f.tmp(n + "_entry")
+		saved := c.f.tmp(strings.Trim(n, "«»") + "_entry")
 		c.f.line(c.f.loopInd, fmt.Sprintf("let %s := %s", saved, n))
 		return c.typed(saved, obj.Type())
 	case "lean_iterations":

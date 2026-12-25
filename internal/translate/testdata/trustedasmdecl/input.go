@@ -1,0 +1,38 @@
+// Package trustedasmdecl has contracts on functions with no body: the same as
+// a //lean:trusted function that calls the assembly.
+package trustedasmdecl
+
+import "sync"
+
+var pool sync.Pool
+
+type table struct {
+	table [16]uint16
+	n     int
+}
+
+// block writes dst and table, and keeps neither.
+//
+//lean:trusted
+//lean:requires table != nil
+//lean:ensures table != nil && len(dst) == len(old(dst))
+//lean:ensures 0 <= n && n <= len(dst)
+//
+//go:noescape
+func block(src, dst []byte, table *[16]uint16) (n int)
+
+//lean:trusted
+//lean:ensures len(dst) == len(old(dst))
+//
+//go:noescape
+func clean(dst []byte)
+
+// Compress calls both.
+//
+//lean:requires t != nil
+//lean:ensures t != nil && t.n == result && result <= len(dst)
+func (t *table) Compress(src, dst []byte) int {
+	clean(dst)
+	t.n = block(src, dst, &t.table)
+	return t.n
+}

@@ -41,6 +41,9 @@ var LeanReservedNames = []string{
 	"floatToUInt16", "floatToUInt32", "floatToUInt64", "floatToUInt8", "fmtArg",
 	"fmtErrArg", "fmtOpaque", "goDiv", "goMod", "placeholder", "placeholderOn", "toErr",
 	"toErrPtr",
+	// The binder of a loop invariant (`invariant done =>`): an invariant that
+	// names a Go variable or a //lean:def function done would mean the binder.
+	"done",
 }
 
 // LeanNamespaceNames are the names of namespaces that the generated code
