@@ -488,13 +488,19 @@ func (t *translator) paramUse(fn *types.Func, j int) memUse {
 		}
 	}
 	if j >= len(uses) {
-		// Not known: it has no body.
-		if opaque(sig.Results()) {
-			return usedLost
-		}
-		return usedLost | usedRetyped
+		return noBodyUse(sig)
 	}
 	return uses[j]
+}
+
+// noBodyUse gives the use of a parameter of a function with no body and the
+// signature sig: it is not known, and a result can have the memory with another
+// type.
+func noBodyUse(sig *types.Signature) memUse {
+	if opaque(sig.Results()) {
+		return usedLost
+	}
+	return usedLost | usedRetyped
 }
 
 // param gives what the body does with the memory of the parameter p: with p,
