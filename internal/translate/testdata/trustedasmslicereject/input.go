@@ -68,3 +68,10 @@ func Element(s []byte, t *[4]byte) {
 
 //lean:trusted
 func Wrap(s []byte) { one(&s[0], len(s)) }
+
+// Exported can have calls in other packages, which give a pointer to one byte.
+//
+//lean:trusted
+//lean:slice dst
+//go:noescape
+func Exported(dst *byte)

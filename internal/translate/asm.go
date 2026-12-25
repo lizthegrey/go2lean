@@ -218,6 +218,10 @@ func lowerElems(info *types.Info, files []*ast.File) (l *loweredElems, errs []*a
 				fail(fd.Pos(), "//lean:slice is permitted only on a function with no body that has //lean:trusted, and not on a method")
 				continue
 			}
+			if fd.Name.IsExported() {
+				fail(fd.Pos(), "//lean:slice is not permitted on an exported function: a call in another package still gives a pointer to one element. Export a function that calls it")
+				continue
+			}
 			names := map[string]token.Pos{}
 			for _, c := range fd.Doc.List {
 				if kind, rest, ok := cutDirective(c); ok && kind == "slice" {
