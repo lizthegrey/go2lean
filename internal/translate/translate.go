@@ -472,6 +472,9 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 			undo()
 		}
 	}
+	for _, f := range files {
+		dropEndBreaks(f)
+	}
 	// A trusted function with no body calls the assembly (asm.go).
 	if opts.source {
 	} else if undo := lowerAsm(files); undo != nil {

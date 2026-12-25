@@ -2712,6 +2712,49 @@ func (f *funcCtx) forStmt(s *ast.ForStmt, ind int) {
 	f.afterLoop(s.Body, ind)
 }
 
+// dropEndBreaks removes each break that a case of a switch ends with: it goes
+// where the end of the case goes. This is done before any analysis of the
+// package. A break before other code of the case is an error (stmt).
+func dropEndBreaks(f *ast.File) {
+	var drop func(list []ast.Stmt) []ast.Stmt
+	drop = func(list []ast.Stmt) []ast.Stmt {
+		if len(list) == 0 {
+			return list
+		}
+		last := len(list) - 1
+		switch s := list[last].(type) {
+		case *ast.BranchStmt:
+			if s.Tok == token.BREAK && s.Label == nil {
+				return drop(list[:last])
+			}
+		case *ast.BlockStmt:
+			s.List = drop(s.List)
+		case *ast.IfStmt:
+			s.Body.List = drop(s.Body.List)
+			if s.Else != nil {
+				drop([]ast.Stmt{s.Else})
+			}
+		}
+		return list
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		var body *ast.BlockStmt
+		switch n := n.(type) {
+		case *ast.SwitchStmt:
+			body = n.Body
+		case *ast.TypeSwitchStmt:
+			body = n.Body
+		default:
+			return true
+		}
+		for _, c := range body.List {
+			cc := c.(*ast.CaseClause)
+			cc.Body = drop(cc.Body)
+		}
+		return true
+	})
+}
+
 func (f *funcCtx) switchStmt(s *ast.SwitchStmt, ind int) {
 	if s.Init != nil {
 		f.stmt(s.Init, ind)
