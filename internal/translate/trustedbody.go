@@ -269,13 +269,6 @@ func (f *funcCtx) checkTrustedWrites() {
 				"Wait for the goroutine: go2lean sees it for a local sync.WaitGroup w, with w.Add(1) before the go statement, defer w.Done() first in the goroutine, and w.Wait() as a statement of the function body.")
 			return
 		}
-		if where := retypedIn(f.sig, use); where != "" {
-			what := "the //lean:trusted function " + f.fd.Name.Name + " can put the memory of its parameter " + p.Name() + ", with another type, in " + where
-			t.unsupportedFix(f.fd, what,
-				what+": the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe",
-				"Give a copy, or give the numbers that the caller needs.")
-			return
-		}
 		if where := t.carries(f.sig, p, use); where != "" {
 			what := "the //lean:trusted function " + f.fd.Name.Name + " can put the memory of its parameter " + p.Name() + " in " + where
 			t.unsupportedFix(f.fd, what,
@@ -290,7 +283,8 @@ func (f *funcCtx) checkTrustedWrites() {
 				"Append to a copy (append([]T(nil), "+p.Name()+"...)), or give the function a pointer to the slice.")
 			return
 		}
-		if slices.Contains(t.inout[fn], i) {
+		inout := slices.Contains(t.inout[fn], i)
+		if inout {
 			if where := t.keepsShared(f.sig, p); where != "" && use&usedKeep != 0 {
 				what := "the //lean:trusted function " + f.fd.Name.Name + " can keep the memory of its parameter " + p.Name() + " in " + where
 				t.unsupportedFix(f.fd, what,
@@ -298,9 +292,15 @@ func (f *funcCtx) checkTrustedWrites() {
 					"Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.")
 				return
 			}
-			continue
 		}
-		if use&usedWrite == 0 {
+		if where := retypedIn(f.sig, use); where != "" {
+			what := "the //lean:trusted function " + f.fd.Name.Name + " can put the memory of its parameter " + p.Name() + ", with another type, in " + where
+			t.unsupportedFix(f.fd, what,
+				what+": the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe",
+				"Give a copy, or give the numbers that the caller needs.")
+			return
+		}
+		if inout || use&usedWrite == 0 {
 			continue
 		}
 		what := "the //lean:trusted function " + f.fd.Name.Name + " can write the memory in its parameter " + p.Name() + " of type " + types.TypeString(p.Type(), t.qualifier)
