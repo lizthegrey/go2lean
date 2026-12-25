@@ -1424,6 +1424,9 @@ func (t *translator) modelsCall(c *ast.CallExpr) bool {
 		return true
 	}
 	fn := t.callee(c)
+	if fn == nil {
+		return false // a method expression: json.RawMessage.MarshalJSON(m)
+	}
 	m, ok := t.stdModel(fn)
 	return ok && !m.sortIface
 }
