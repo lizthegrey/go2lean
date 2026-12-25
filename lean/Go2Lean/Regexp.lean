@@ -1312,6 +1312,18 @@ def reOrPanic (re : Option Regexp) : GoM Regexp :=
   | some r => pure r
   | none => throw (.panic "invalid memory address or nil pointer dereference")
 
+/-- What a submatch form of `FindAll` does with a nil receiver and a zero limit
+depends on the version of Go: before Go 1.27 it returns no matches, and since
+then it reads the number of groups first, so it panics. A proof knows neither. -/
+opaque nilSubmatches (n : Int64) : GoM Regexp :=
+  placeholderOn "nilSubmatches" n fun _ => .error (.panic "invalid memory address or nil pointer dereference")
+
+/-- The `*Regexp` of a submatch form of `FindAll` with the limit `n`. -/
+def reForSubmatches (re : Option Regexp) (n : Int64) : GoM Regexp :=
+  match re with
+  | some r => pure r
+  | none => if n = 0 then nilSubmatches n else throw (.panic "invalid memory address or nil pointer dereference")
+
 /-- Go `re.Longest()` sets a flag on the existing receiver. Return the
 updated receiver for write-back. Status: exact for a single receiver
 without concurrent use. Longest searches use the supported syntax and
@@ -1605,22 +1617,17 @@ theorem submatchRow_size (r : Regexp) (s : GoString) (c : Re.Caps) :
 Status: assumption (sufficient matcher fuel and at most 2^62 results). -/
 def regexpFindAllStringSubmatch (re : Option Regexp) (s : GoString) (n : Int64) :
     GoM (Slice (Slice GoString)) := do
-  if n = 0 then return default
-  let r ← reOrPanic re
+  let r ← reForSubmatches re n
   pure (matchResults (stringMatches r s n) (submatchRow r s))
 
 @[spec] theorem regexpFindAllStringSubmatch_spec (re : Option Regexp) (s : GoString) (n : Int64) :
-    ⦃ re ≠ none ∨ n = 0 ⦄ regexpFindAllStringSubmatch re s n
+    ⦃ re ≠ none ⦄ regexpFindAllStringSubmatch re s n
     ⦃ fun xs => ∀ r, re = some r →
         xs.size = ((stringMatches r s n).take (2 ^ 62)).length ∧
         xs.data.toList = ((stringMatches r s n).take (2 ^ 62)).map (submatchRow r s) ⦄ := by
-  by_cases hz : n = 0
-  · subst n
-    refine triple_of fun _ => ⟨default, rfl, ?_⟩
-    intro r _
-    exact ⟨rfl, rfl⟩
-  vcgen [regexpFindAllStringSubmatch, reOrPanic]
-  all_goals simp_all [matchResults, Slice.ofList]
+  refine triple_of fun h => ?_
+  obtain ⟨r, rfl⟩ := Option.ne_none_iff_exists'.mp h
+  exact ⟨_, rfl, by simp [matchResults, Slice.size, Slice.ofList]⟩
 
 /-- A pair for the whole match, optionally followed by all the capture pairs. -/
 def offsetRow (r : Regexp) (groups : Bool) (c : Re.Caps) : Slice Int64 :=
@@ -1681,20 +1688,15 @@ def regexpFindAllIndex (re : Option Regexp) (b : Slice UInt8) (n : Int64) :
 Status: assumption (sufficient matcher fuel and at most 2^62 results). -/
 def regexpFindAllStringSubmatchIndex (re : Option Regexp) (s : GoString) (n : Int64) :
     GoM (Slice (Slice Int64)) := do
-  if n = 0 then return default
-  let r ← reOrPanic re
+  let r ← reForSubmatches re n
   pure (offsetRows r s n true)
 
 @[spec] theorem regexpFindAllStringSubmatchIndex_spec (re : Option Regexp) (s : GoString) (n : Int64) :
-    ⦃ re ≠ none ∨ n = 0 ⦄ regexpFindAllStringSubmatchIndex re s n
+    ⦃ re ≠ none ⦄ regexpFindAllStringSubmatchIndex re s n
     ⦃ fun xs => ∀ r, re = some r → xs = offsetRows r s n true ⦄ := by
-  by_cases hz : n = 0
-  · subst n
-    refine triple_of fun _ => ⟨default, rfl, ?_⟩
-    intro r _
-    rfl
-  vcgen [regexpFindAllStringSubmatchIndex, reOrPanic]
-  all_goals simp_all
+  refine triple_of fun h => ?_
+  obtain ⟨r, rfl⟩ := Option.ne_none_iff_exists'.mp h
+  exact ⟨_, rfl, by simp⟩
 
 /-- Go `re.FindAllSubmatchIndex(b, n)` searches the same bytes as the string method.
 [Go 1.24.11, src/regexp/regexp.go:1173–1185](https://github.com/golang/go/blob/go1.24.11/src/regexp/regexp.go#L1173-L1185).
@@ -1704,21 +1706,25 @@ def regexpFindAllSubmatchIndex (re : Option Regexp) (b : Slice UInt8) (n : Int64
   regexpFindAllStringSubmatchIndex re (GoString.ofSlice b) n
 
 @[spec] theorem regexpFindAllSubmatchIndex_spec (re : Option Regexp) (b : Slice UInt8) (n : Int64) :
-    ⦃ re ≠ none ∨ n = 0 ⦄ regexpFindAllSubmatchIndex re b n
+    ⦃ re ≠ none ⦄ regexpFindAllSubmatchIndex re b n
     ⦃ fun xs => ∀ r, re = some r → xs = offsetRows r (GoString.ofSlice b) n true ⦄ :=
   regexpFindAllStringSubmatchIndex_spec re (GoString.ofSlice b) n
 
 /-- The iteration guard in [Go 1.24.11, regexp.go:777](https://github.com/golang/go/blob/go1.24.11/src/regexp/regexp.go#L777)
-comes before the first receiver access. All six FindAll forms with a
-zero limit return the empty slice even when the receiver is nil. -/
+comes before the first receiver access. The FindAll forms with whole matches
+and a zero limit return the empty slice even when the receiver is nil. -/
 theorem regexpFindAll_zero (re : Option Regexp) (s : GoString) (b : Slice UInt8) :
     regexpFindAllString re s 0 = .ok default ∧
     regexpFindAllStringIndex re s 0 = .ok default ∧
-    regexpFindAllIndex re b 0 = .ok default ∧
-    regexpFindAllStringSubmatch re s 0 = .ok default ∧
-    regexpFindAllStringSubmatchIndex re s 0 = .ok default ∧
-    regexpFindAllSubmatchIndex re b 0 = .ok default :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    regexpFindAllIndex re b 0 = .ok default :=
+  ⟨rfl, rfl, rfl⟩
+
+/-- The submatch forms do too, when the receiver is not nil (`nilSubmatches`). -/
+theorem regexpFindAllSubmatch_zero (r : Regexp) (s : GoString) (b : Slice UInt8) :
+    regexpFindAllStringSubmatch (some r) s 0 = .ok default ∧
+    regexpFindAllStringSubmatchIndex (some r) s 0 = .ok default ∧
+    regexpFindAllSubmatchIndex (some r) b 0 = .ok default :=
+  ⟨rfl, rfl, rfl⟩
 
 /-- Go `re.Split(s, n)` checks the zero limit before inspecting the receiver.
 [Go 1.24.11, src/regexp/regexp.go:1246–1278](https://github.com/golang/go/blob/go1.24.11/src/regexp/regexp.go#L1246-L1278).

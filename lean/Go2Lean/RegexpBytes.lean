@@ -161,58 +161,62 @@ theorem byteMatchLimit_lt (b : Slice UInt8) (n : Int64) : byteMatchLimit b n < 2
   omega
 
 /-- Both byte FindAll methods consume the same matches, without truncating
-the result or decoding it as UTF-8. Zero iterations never dereference re. -/
-private def byteResults {α : Type} (re : Option Regexp) (b : Slice UInt8) (n : Int64)
-    (f : Regexp → Re.Caps → α) : GoM (Slice α) :=
+the result or decoding it as UTF-8. -/
+private def byteResults {α : Type} (r : Regexp) (b : Slice UInt8) (n : Int64)
+    (f : Re.Caps → α) : Slice α :=
+  Slice.ofList ((Re.allMatches r b.data (byteMatchLimit b n)).map f)
+    (by rw [List.length_map]; exact Nat.lt_of_le_of_lt (Re.allMatches_length_le ..) (byteMatchLimit_lt ..))
+
+private theorem byteResults_spec {α : Type} (r : Regexp) (b : Slice UInt8) (n : Int64)
+    (f : Re.Caps → α) :
+    (byteResults r b n f).size ≤ byteMatchLimit b n ∧
+      (byteResults r b n f).data.toList = (Re.allMatches r b.data (byteMatchLimit b n)).map f := by
+  simp [byteResults, Slice.ofList, Slice.size, Re.allMatches_length_le]
+
+/-- [Go 1.24.11 FindAll](https://github.com/golang/go/blob/go1.24.11/src/regexp/regexp.go#L1077-L1089).
+Whole matches, ordered by their byte offsets. Zero iterations never
+dereference re. -/
+def regexpFindAll (re : Option Regexp) (b : Slice UInt8) (n : Int64) :
+    GoM (Slice (Slice UInt8)) :=
   match re with
   | none =>
     if byteMatchLimit b n = 0 then pure default
     else throw (.panic "invalid memory address or nil pointer dereference")
-  | some r =>
-    pure (Slice.ofList ((Re.allMatches r b.data (byteMatchLimit b n)).map (f r))
-      (by rw [List.length_map]; exact Nat.lt_of_le_of_lt (Re.allMatches_length_le ..) (byteMatchLimit_lt ..)))
-
-private theorem byteResults_spec {α : Type} (re : Option Regexp) (b : Slice UInt8) (n : Int64)
-    (f : Regexp → Re.Caps → α) :
-    ⦃ re ≠ none ∨ byteMatchLimit b n = 0 ⦄ byteResults re b n f
-    ⦃ fun xs => xs.size ≤ byteMatchLimit b n ∧ ∀ r, re = some r →
-      xs.data.toList = (Re.allMatches r b.data (byteMatchLimit b n)).map (f r) ⦄ := by
-  apply triple_of
-  intro h
-  cases re with
-  | none =>
-    have hz := h.resolve_left (by simp)
-    simp only [byteResults, hz, ↓reduceIte]
-    exact ⟨_, rfl, Nat.zero_le _, by simp⟩
-  | some r =>
-    unfold byteResults
-    refine ⟨_, rfl, ?_⟩
-    simp [Slice.ofList, Slice.size, Re.allMatches_length_le]
-
-/-- [Go 1.24.11 FindAll](https://github.com/golang/go/blob/go1.24.11/src/regexp/regexp.go#L1077-L1089).
-Whole matches, ordered by their byte offsets. -/
-def regexpFindAll (re : Option Regexp) (b : Slice UInt8) (n : Int64) :
-    GoM (Slice (Slice UInt8)) :=
-  byteResults re b n (fun _ c => Re.byteGroup b c 0)
+  | some r => pure (byteResults r b n (Re.byteGroup b · 0))
 
 @[spec] theorem regexpFindAll_spec (re : Option Regexp) (b : Slice UInt8) (n : Int64) :
     ⦃ re ≠ none ∨ byteMatchLimit b n = 0 ⦄ regexpFindAll re b n
     ⦃ fun xs => xs.size ≤ byteMatchLimit b n ∧ ∀ r, re = some r →
       xs.data.toList = (Re.allMatches r b.data (byteMatchLimit b n)).map
-        (fun c => Re.byteGroup b c 0) ⦄ :=
-  byteResults_spec re b n _
+        (fun c => Re.byteGroup b c 0) ⦄ := by
+  apply triple_of
+  intro h
+  cases re with
+  | none =>
+    have hz := h.resolve_left (by simp)
+    simp only [regexpFindAll, hz, ↓reduceIte]
+    exact ⟨_, rfl, Nat.zero_le _, by simp⟩
+  | some r =>
+    refine ⟨_, rfl, (byteResults_spec r b n _).1, ?_⟩
+    simpa using (byteResults_spec r b n _).2
 
 /-- [Go 1.24.11 FindAllSubmatch](https://github.com/golang/go/blob/go1.24.11/src/regexp/regexp.go#L1149-L1167).
-Each row has group zero, then all captures in opening-parenthesis order. -/
+Each row has group zero, then all captures in opening-parenthesis order. For a
+nil receiver and a zero limit see `nilSubmatches`. -/
 def regexpFindAllSubmatch (re : Option Regexp) (b : Slice UInt8) (n : Int64) :
-    GoM (Slice (Slice (Slice UInt8))) :=
-  byteResults re b n (fun r => Re.byteRow r b)
+    GoM (Slice (Slice (Slice UInt8))) := do
+  let r ← reForSubmatches re n
+  return byteResults r b n (Re.byteRow r b)
 
 @[spec] theorem regexpFindAllSubmatch_spec (re : Option Regexp) (b : Slice UInt8) (n : Int64) :
-    ⦃ re ≠ none ∨ byteMatchLimit b n = 0 ⦄ regexpFindAllSubmatch re b n
+    ⦃ re ≠ none ⦄ regexpFindAllSubmatch re b n
     ⦃ fun xs => xs.size ≤ byteMatchLimit b n ∧ ∀ r, re = some r →
-      xs.data.toList = (Re.allMatches r b.data (byteMatchLimit b n)).map (Re.byteRow r b) ⦄ :=
-  byteResults_spec re b n _
+      xs.data.toList = (Re.allMatches r b.data (byteMatchLimit b n)).map (Re.byteRow r b) ⦄ := by
+  apply triple_of
+  intro h
+  obtain ⟨r, rfl⟩ := Option.ne_none_iff_exists'.mp h
+  refine ⟨_, rfl, (byteResults_spec r b n _).1, ?_⟩
+  simpa using (byteResults_spec r b n _).2
 
 theorem regexpFind_nil (b : Slice UInt8) :
     regexpFind none b = .error (.panic "invalid memory address or nil pointer dereference") := rfl
@@ -225,10 +229,11 @@ theorem regexpFindAll_nil (b : Slice UInt8) (n : Int64) :
       if byteMatchLimit b n = 0 then .ok default
       else .error (.panic "invalid memory address or nil pointer dereference") := rfl
 
-theorem regexpFindAllSubmatch_nil (b : Slice UInt8) (n : Int64) :
+theorem regexpFindAllSubmatch_nil (b : Slice UInt8) (n : Int64) (h : n ≠ 0) :
     regexpFindAllSubmatch none b n =
-      if byteMatchLimit b n = 0 then .ok default
-      else .error (.panic "invalid memory address or nil pointer dereference") := rfl
+      .error (.panic "invalid memory address or nil pointer dereference") := by
+  simp only [regexpFindAllSubmatch, reForSubmatches, h, ↓reduceIte]
+  rfl
 
 /-- Every matching row preserves all capture slots. Its first slot agrees
 with the corresponding whole match, including zero-width matches. -/
@@ -238,8 +243,8 @@ theorem regexpFindAllSubmatch_rows (r : Regexp) (b : Slice UInt8) (n : Int64)
     (hw : regexpFindAll (some r) b n = .ok whole) :
     (∀ row ∈ rows.data.toList, row.size = r.ncap + 1) ∧
     rows.data.toList.map (fun row => row.data[0]?) = whole.data.toList.map some := by
-  simp only [regexpFindAllSubmatch, regexpFindAll, byteResults, pure, Except.pure,
-    Except.ok.injEq] at hr hw
+  simp only [regexpFindAllSubmatch, regexpFindAll, reForSubmatches, byteResults, pure, Except.pure,
+    bind, Except.bind, Except.ok.injEq] at hr hw
   subst rows whole
   simp only [Slice.ofList, List.toList_toArray, List.map_map, Function.comp_def, Re.byteRow_get,
     Nat.zero_le, ↓reduceIte]
