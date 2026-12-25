@@ -2202,7 +2202,7 @@ func (f *funcCtx) checkAliasing() {
 				if len(n.Lhs) == len(n.Rhs) && isView(r) && isSliceType(r) {
 					if _, ok := ast.Unparen(n.Lhs[i]).(*ast.Ident); !ok {
 						rule := f.ruleOfKeptView(f.viewRoot(r), n)
-						if se, ok := ast.Unparen(r).(*ast.SliceExpr); ok && types.ExprString(se.X) == types.ExprString(n.Lhs[i]) && !hasCall(t.info, se.X) {
+						if se, ok := ast.Unparen(r).(*ast.SliceExpr); ok && types.ExprString(ast.Unparen(se.X)) == types.ExprString(ast.Unparen(n.Lhs[i])) && !hasCall(t.info, se.X) {
 							rule = RuleMove // s.items = s.items[1:]
 						}
 						if rule != RuleMove || !f.localView(r) {
@@ -2282,7 +2282,7 @@ func (f *funcCtx) checkAliasing() {
 				base = ptr.Elem().Underlying()
 			}
 			_, array := base.(*types.Array)
-			if !isString(base) && (writesSlice || writesArray && array) && !f.isInoutArg(n) && !f.consumedView(n) && !f.paramView(n) && !f.ownedArrayMove(n) {
+			if !isString(base) && (writesSlice || writesArray && array) && !f.isInoutArg(n) && !f.consumedView(n) && !f.returnedPart(n) && !f.paramView(n) && !f.ownedArrayMove(n) {
 				// A move such as a = a[1:] (issue #87): sharedCopies
 				// and checkStores follow it.
 				if rule := f.ruleOfView(n, n.X); rule != RuleMove || !f.localView(n) {
