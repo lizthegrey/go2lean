@@ -69,6 +69,52 @@ def Slice.lost {α β : Type} [Inhabited α] (place : String) (args : β) (a : S
     (a : Slice α) : (Slice.lost place args a).data.size = a.data.size := by
   simp [Slice.lost]
 
+/-- The world after a panic of a function that read inputs: the model does not
+know how many. The tick is larger than the one at the call, so no two calls in
+one run start from the same tick. -/
+def World.lost (place : String) (w : World) : World :=
+  { tick := w.tick + 1 + GoM.lost place w.tick }
+
+/-- `GoM.recovering` for a body that reads an input, or calls a function that
+can (`//lean:trusted`, assembly). -/
+def GoIO.recovering {α : Type} (place : String) (x : GoIO α) : GoIO (Option α) := fun w =>
+  match x.run w with
+  | .ok (a, w') => .ok (some a, w')
+  | .error (.panic _) => .ok (none, World.lost place w)
+  | .error (.exit c) => .error (.exit c)
+
+@[spec] theorem GoIO.recovering_spec {α : Type} (place : String) (x : GoIO α)
+    (Q : Option α → World → Prop) (E : GoError → Prop) :
+    ⦃ fun w => wp x (fun a w' => Q (some a) w')
+        (GoError.recovered (Q none (World.lost place w)) E) w ⦄
+    GoIO.recovering place x ⦃ Q; E ⦄ := by
+  constructor
+  intro w h
+  rw [StateT.wp_apply_eq] at h ⊢
+  have := Except.of_eq_wp (prog := x.run w) rfl
+    (fun r => match r with
+      | .ok a => Q (some a.1) a.2
+      | .error e => GoError.recovered (Q none (World.lost place w)) E e) h
+  change wp (match x.run w with
+    | .ok (a, w') => .ok (some a, w')
+    | .error (.panic _) => .ok (none, World.lost place w)
+    | .error (.exit c) => .error (.exit c) : GoM (Option α × World)) _ _
+  cases hx : x.run w with
+  | ok a =>
+    rw [hx] at this
+    exact (by vcgen; assumption : ⦃ Q (some a.1) a.2 ⦄ (pure (some a.1, a.2) : GoM (Option α × World))
+      ⦃ fun p => Q p.1 p.2; E ⦄).le_wp this
+  | error e =>
+    rw [hx] at this
+    cases e with
+    | panic s =>
+      exact (by vcgen; assumption : ⦃ Q none (World.lost place w) ⦄
+        (pure (none, World.lost place w) : GoM (Option α × World))
+        ⦃ fun p => Q p.1 p.2; E ⦄).le_wp this
+    | exit c =>
+      exact (by vcgen : ⦃ E (.exit c) ⦄ (throw (.exit c) : GoM (Option α × World))
+        ⦃ fun p => Q p.1 p.2; E ⦄).le_wp this
+
 /-! ## The operations that can panic
 
 The spec of `a[i]` in `Slice.lean` has the precondition that `i` is in range,
@@ -242,6 +288,30 @@ theorem GoM.triple_onPanic {α : Type} {x : GoM α} {P C : Prop} {R : α → Pro
     cases e with
     | panic s =>
       exact (by vcgen : ⦃ E (.panic s) ⦄ (throw (.panic s) : GoM α) ⦃ Q; E ⦄).le_wp (he s this)
+    | exit c => exact this.elim
+
+/-- `GoM.triple_onPanic` for a function that reads an input. -/
+theorem GoIO.triple_onPanic {α : Type} {x : GoIO α} {P C : Prop} {R : α → Prop}
+    (h : ⦃ fun _ => P ⦄ x ⦃ fun r _ => R r; GoError.onPanic C ⦄) (Q : α → World → Prop)
+    (E : GoError → Prop) :
+    ⦃ fun _ => P ∧ (∀ r w, R r → Q r w) ∧ (∀ msg, C → E (.panic msg)) ⦄ x ⦃ Q; E ⦄ := by
+  constructor
+  intro w ⟨hp, hq, he⟩
+  have h1 := h.le_wp w hp
+  rw [StateT.wp_apply_eq] at h1 ⊢
+  have := Except.of_eq_wp (prog := x.run w) rfl
+    (fun r => match r with | .ok a => R a.1 | .error e => GoError.onPanic C e) h1
+  cases hx : x.run w with
+  | ok a =>
+    rw [hx] at this
+    exact (by vcgen : ⦃ Q a.1 a.2 ⦄ (pure a : GoM (α × World)) ⦃ fun p => Q p.1 p.2; E ⦄).le_wp
+      (hq _ _ this)
+  | error e =>
+    rw [hx] at this
+    cases e with
+    | panic s =>
+      exact (by vcgen : ⦃ E (.panic s) ⦄ (throw (.panic s) : GoM (α × World))
+        ⦃ fun p => Q p.1 p.2; E ⦄).le_wp (he s this)
     | exit c => exact this.elim
 
 /-- `GoM.recovering` is right: with a proved triple of the body, a panic gives

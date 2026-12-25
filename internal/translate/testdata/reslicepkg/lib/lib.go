@@ -23,3 +23,12 @@ func Whole(s []int) int { return len(s[:len(s)]) }
 func SortBy(a []int) {
 	sort.Slice(a, func(i, j int) bool { return a[i] < a[j] })
 }
+
+func unlock() {}
+
+// Deferred has a deferred call: a function of another package with
+// //lean:on_panic that calls it is rejected.
+func Deferred(a []int) {
+	defer unlock()
+	a[0] = 1
+}

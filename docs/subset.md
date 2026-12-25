@@ -512,12 +512,14 @@ func Copy(dst, src []byte) (n int, err error) {
 - **`//lean:on_panic e`** on a function that the body calls says when it panics. The proof of the caller goes on with the result, and with the panic and `e`. A call of a function with `//lean:may_panic` can panic for no known reason.
 - **`go_verify_panic [F]`** is the tactic for a function that has `//lean:on_panic` or recovers. An index that is out of range, a division by zero or a nil pointer is a path of the proof there. `go2lean gen` writes it.
 - **After a panic**, a result that the function writes only in a `return` is zero, as in Go. Each other named result, and all memory of a parameter that the function writes, is unknown: the proof must hold for each value. A slice parameter and an array keep their length, and a pointer that is not nil stays not nil. So the invariants of a loop say nothing after a panic.
+- **An input or assembly** in the body is permitted. The model does not know how many inputs the body read before a panic. A call of a `//lean:trusted` function, also one in assembly, does not panic if its contract has no `//lean:on_panic` or `//lean:may_panic`: that is part of what you trust. What it could write is unknown after a panic, also a slice that it only reads.
 - **A plain call** of a function that calls `recover` is permitted: `recover()` is nil in it.
 
 These are errors:
 
 - in the function that calls `recover`: a `recover()` that is not the first thing that the function does (`r := recover()`, `if r := recover(); …`, or on the left of the first condition), a second one, a use of its value other than `r == nil` and `r != nil`, and `recover` in a method, a generic function, a recursive function or a function literal;
-- in the function with the `defer`: a `defer` that is not its first statement, a second `defer`, a deferred function of another package or with `//lean:trusted`, an argument that is not `&err` of a named result or a value with no memory, an assignment to a named result that can hold a slice, a map or a pointer, an input, the heap, a package-level variable that changes, `sync`, and a call of a function of another package;
+- in the function with the `defer`: a `defer` that is not its first statement, a second `defer`, a deferred function of another package or with `//lean:trusted`, an argument that is not `&err` of a named result or a value with no memory, an assignment to a named result that can hold a slice, a map or a pointer, the heap, a package-level variable that changes, `sync`, and a call of a function of another package;
+- in the function with the `defer`, in one with `//lean:on_panic`, and in a function that these use: another `defer`, except of a method of `sync` or of a function that calls `recover`. Go runs the deferred call after a panic too, where it can end the program (`os.Exit`), and the model does not run it;
 - in the function with the `defer`, and in one with `//lean:on_panic`: what `//lean:may_panic` does not permit, because the model can panic there where Go returns. That is a slice expression up to the capacity (#400), a sort with a less function (#668), a recursion (#797) and `time.Unix`.
 
 ## Loops

@@ -45,7 +45,7 @@ def heapCallSpec? (n : Name) (lvls : List Level) (ty : Expr) : MetaM (Option (Ex
     catch _ => return none
 
 /-- The form of the contract of a function with `//lean:on_panic C` at a call:
-`GoM.triple_onPanic` of it. The caller goes on with the result, or with the
+`GoM.triple_onPanic` of it, or `GoIO.triple_onPanic`. The caller goes on with the result, or with the
 panic and `C`. It gives the value and the type of the theorem, or none if the
 contract does not have an error postcondition of `//lean:on_panic`. -/
 def onPanicCallSpec? (n : Name) (lvls : List Level) (ty : Expr) : MetaM (Option (Expr × Expr)) :=
@@ -53,7 +53,9 @@ def onPanicCallSpec? (n : Name) (lvls : List Level) (ty : Expr) : MetaM (Option 
     let args := body.getAppArgs
     unless body.isAppOf `Std.WP.Triple && args.size > 0 &&
       args.back!.isAppOfArity `Go2Lean.GoError.onPanic 1 do return none
-    let v ← mkAppM `Go2Lean.GoM.triple_onPanic #[mkAppN (mkConst n lvls) xs]
+    let h := mkAppN (mkConst n lvls) xs
+    let v ← try mkAppM `Go2Lean.GoM.triple_onPanic #[h]
+      catch _ => mkAppM `Go2Lean.GoIO.triple_onPanic #[h]
     let v ← mkLambdaFVars xs (← instantiateMVars v)
     let t ← Core.betaReduce (← instantiateMVars (← inferType v))
     return some (v, t)

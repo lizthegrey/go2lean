@@ -31,6 +31,8 @@ input.go:92:3: unsupported: defer in a loop, in a function with goto or in a fun
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:99:2: unsupported: a deferred call of quiet, which calls recover: the function has another defer, which also runs after a panic
     Put the code with the other defer in a function of its own.
+input.go:100:2: unsupported: a deferred call in a function with a deferred recover: Go runs the deferred call after a panic too, where it can end the program, and the model does not run it
+    Make the call before each return, or put the code that can panic in a function of its own.
 input.go:106:2: unsupported: defer of this call
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:113:3: unsupported: defer in a loop, in a function with goto or in a function literal (the number of calls at the return is known only when the program runs: put the body of the loop in a function of its own)
@@ -48,29 +50,31 @@ input.go:161:9: unsupported: the proof of a function with a deferred recover nee
     Do not use it in a function with a deferred recover
 input.go:169:2: unsupported: a deferred call of quiet, which calls recover: the function uses sync, or calls a function of another package or one that does (the model does not know the state of a lock after a panic)
     Call it in the caller.
-input.go:190:2: unsupported: a deferred call of quiet, which calls recover: the function (or one that it calls) reads an input, or uses the heap or a package-level variable that changes, and the model does not know their state after a panic
+input.go:192:2: unsupported: a deferred call of quiet, which calls recover: the function (or one that it calls) uses the heap or a package-level variable that changes, and the model does not know their state after a panic
     Use them in the caller.
-input.go:199:2: unsupported: a deferred call of quiet, which calls recover: the function (or one that it calls) reads an input, or uses the heap or a package-level variable that changes, and the model does not know their state after a panic
-    Use them in the caller.
-input.go:208:2: unsupported: a deferred call of quiet, which calls recover: the function assigns out, a result that can hold a slice, a map or a pointer: after a panic it can share memory with a parameter
+input.go:201:2: unsupported: a deferred call of quiet, which calls recover: the function assigns out, a result that can hold a slice, a map or a pointer: after a panic it can share memory with a parameter
     Assign a local variable, and return it.
-input.go:209:8: unsupported: a copy of a slice or map shares its memory
+input.go:202:8: unsupported: a copy of a slice or map shares its memory
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:218:8: unsupported: an argument of a deferred call of take, which calls recover, that is not the address of a named result (each at most once), a number or a string
+input.go:211:8: unsupported: an argument of a deferred call of take, which calls recover, that is not the address of a named result (each at most once), a number or a string
     Pass &err for a named result err, and values that hold no slice, map or pointer.
-input.go:224:8: unsupported: an argument of a deferred call of ok, which calls recover, that is not the address of a named result (each at most once), a number or a string
+input.go:217:8: unsupported: an argument of a deferred call of ok, which calls recover, that is not the address of a named result (each at most once), a number or a string
     Pass &err for a named result err, and values that hold no slice, map or pointer.
-input.go:232:1: //lean:may_panic and //lean:on_panic on one function: //lean:on_panic permits a panic too, and says what is true then
-input.go:236:17: //lean:on_panic: a function that panics has no result result
-input.go:236:17: //lean:on_panic: == needs two values of the same kind
-input.go:236:17: //lean:on_panic needs a condition
-input.go:241:17: //lean:on_panic: the function writes xs, and the model does not know what it wrote before a panic: write old(xs) for the value at the call
-input.go:241:17: //lean:on_panic: unsupported index expression
-input.go:241:17: //lean:on_panic: == needs two values of the same kind
-input.go:241:17: //lean:on_panic needs a condition
-input.go:249:16: //lean:ensures: panicking() needs a function that calls recover
-input.go:249:16: //lean:ensures needs a condition
-input.go:270:13: unsupported: Go allows an upper bound up to cap(s) and the model has no capacity, so the model panics where Go returns, and //lean:on_panic would let a contract prove a false postcondition (issue #400)
+input.go:225:1: //lean:may_panic and //lean:on_panic on one function: //lean:on_panic permits a panic too, and says what is true then
+input.go:229:17: //lean:on_panic: a function that panics has no result result
+input.go:229:17: //lean:on_panic: == needs two values of the same kind
+input.go:229:17: //lean:on_panic needs a condition
+input.go:234:17: //lean:on_panic: the function writes xs, and the model does not know what it wrote before a panic: write old(xs) for the value at the call
+input.go:234:17: //lean:on_panic: unsupported index expression
+input.go:234:17: //lean:on_panic: == needs two values of the same kind
+input.go:234:17: //lean:on_panic needs a condition
+input.go:242:16: //lean:ensures: panicking() needs a function that calls recover
+input.go:242:16: //lean:ensures needs a condition
+input.go:263:13: unsupported: Go allows an upper bound up to cap(s) and the model has no capacity, so the model panics where Go returns, and //lean:on_panic would let a contract prove a false postcondition (issue #400)
     Move the slice expression into a function without //lean:on_panic, with a //lean:requires line that bounds it by len(s), or use len(s) as the upper bound
-input.go:276:62: unsupported: Go allows an upper bound up to cap(s) and the model has no capacity, so the model panics where Go returns, and //lean:on_panic would let a contract prove a false postcondition (issue #400)
+input.go:269:62: unsupported: Go allows an upper bound up to cap(s) and the model has no capacity, so the model panics where Go returns, and //lean:on_panic would let a contract prove a false postcondition (issue #400)
     Move the slice expression into a function without //lean:on_panic, with a //lean:requires line that bounds it by len(s), or use len(s) as the upper bound
+input.go:279:2: unsupported: a deferred call in a function with //lean:on_panic: Go runs the deferred call after a panic too, where it can end the program, and the model does not run it
+    Make the call before each return, or put the code that can panic in a function of its own.
+input.go:295:2: unsupported: a use of reaches in a function with a deferred recover: it has a deferred call, or uses a function with one: Go runs the deferred call after a panic too, where it can end the program, and the model does not run it
+    Make the deferred call before each return.

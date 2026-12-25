@@ -185,13 +185,6 @@ func LockIn(x int) int {
 	return locked(x)
 }
 
-//lean:ensures true
-func Input(xs []int) int {
-	defer quiet()
-	b, _ := os.ReadFile("x")
-	return xs[0] + len(b)
-}
-
 var count int
 
 //lean:ensures true
@@ -274,3 +267,31 @@ func Spread(xs []int, n int) int {
 //
 //lean:on_panic n > len(src)
 func CopyPart(dst, src []byte, n int) int { return copy(dst, src[:n]) }
+
+//lean:may_panic
+func stop() { os.Exit(3) }
+
+// Stops panics, and its deferred call ends the program.
+//
+//lean:on_panic true
+//lean:ensures false
+func Stops(xs []int) {
+	defer stop()
+	panic("x")
+}
+
+func stops(xs []int) {
+	defer stop()
+	panic("x")
+}
+
+func reaches(xs []int) { stops(xs) }
+
+// Exits recovers, but Go ends the program before that.
+//
+//lean:ensures result == 0
+func Exits(xs []int) int {
+	defer quiet()
+	reaches(xs)
+	return 1
+}

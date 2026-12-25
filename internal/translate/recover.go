@@ -26,7 +26,9 @@ import (
 //
 // GoM keeps no memory of a call that panics. So after a panic a result that
 // F writes only in a return is zero, as in Go, and all else that F could have
-// written is unknown (GoM.lost): a proof must hold for each value.
+// written is unknown (GoM.lost): a proof must hold for each value. In a
+// function that reads an input or calls assembly (GoIO), so is the number of
+// inputs read, and the unknown values depend on the world at the call.
 //
 // The model of a body can panic where Go does not (reslice.go, sortpanic.go,
 // recursion.go). A proof of F does not exclude the panics that F recovers, so
@@ -320,8 +322,8 @@ func (f *funcCtx) checkRecoverDefer() bool {
 		return reject(d, "the function has another defer, which also runs after a panic",
 			"Put the code with the other defer in a function of its own.")
 	}
-	if f.heap || f.io {
-		return reject(d, "the function (or one that it calls) reads an input, or uses the heap or a package-level variable that changes, and the model does not know their state after a panic",
+	if f.heap {
+		return reject(d, "the function (or one that it calls) uses the heap or a package-level variable that changes, and the model does not know their state after a panic",
 			"Use them in the caller.")
 	}
 	if own := t.funcObj(f.fd); t.appendRetHas(own) || t.rec[own] != nil {
@@ -358,6 +360,94 @@ func (f *funcCtx) checkRecoverDefer() bool {
 		return ok
 	})
 	return ok
+}
+
+// checkPanicDefers gives an error for a deferred call that Go runs after a
+// panic, in a function whose panic matters: one with //lean:on_panic, one that
+// recovers, or one that these use. The model ends the function at the panic,
+// and in Go the call can end the program (os.Exit) before a caller recovers.
+func (f *funcCtx) checkPanicDefers() {
+	t := f.t
+	why := "a deferred recover"
+	if docHas(f.fd.Doc, "//lean:on_panic") {
+		why = "//lean:on_panic"
+	} else if t.recoverDefer(f.fd) == nil {
+		return
+	}
+	const cause = "Go runs the deferred call after a panic too, where it can end the program, and the model does not run it"
+	for _, d := range t.panicDefers(f.fd.Body) {
+		t.unsupportedFix(d, "defer in a function with "+why, "a deferred call in a function with "+why+": "+cause,
+			"Make the call before each return, or put the code that can panic in a function of its own.")
+	}
+	t.panicDefersTainted()
+	ast.Inspect(f.fd.Body, func(n ast.Node) bool {
+		for _, u := range t.capUsesIn(n) {
+			if u != types.Object(t.funcObj(f.fd)) && t.panicDefersReaches(u) {
+				t.unsupportedFix(n, "a use of a function with a defer in a function with "+why,
+					"a use of "+u.Name()+" in a function with "+why+": it has a deferred call, or uses a function with one: "+cause,
+					"Make the deferred call before each return.")
+				break
+			}
+		}
+		return true
+	})
+}
+
+// panicDefers gives the defer statements in n that the model does not run after
+// a panic, and whose call can do more than change memory: not those of a
+// function that calls recover, which the model has, and not those of package
+// sync.
+func (t *translator) panicDefers(n ast.Node) []*ast.DeferStmt {
+	var out []*ast.DeferStmt
+	ast.Inspect(n, func(n ast.Node) bool {
+		if d, ok := n.(*ast.DeferStmt); ok && !t.usesSync(d.Call) && !t.anyRecovers(t.callee(d.Call)) {
+			out = append(out, d)
+		}
+		return true
+	})
+	return out
+}
+
+// panicDefersTainted computes, once, the functions of the package that reach a
+// defer statement that panicDefers finds (see taintFrom).
+func (t *translator) panicDefersTainted() {
+	if t.deferTaint == nil {
+		t.deferTaint = t.taintFrom(func(n ast.Node) bool { return len(t.panicDefers(n)) > 0 }, t.panicDefersDep)
+	}
+}
+
+// panicDefersReaches tells if u reaches a defer statement that panicDefers
+// finds.
+func (t *translator) panicDefersReaches(u types.Object) bool {
+	if u.Pkg() != nil && u.Pkg() != t.pkg {
+		return t.panicDefersDep(u)
+	}
+	return t.deferTaint[u]
+}
+
+// panicDefersDep is panicDefersReaches for a function of another package of the
+// program.
+func (t *translator) panicDefersDep(u types.Object) bool {
+	f, ok := u.(*types.Func)
+	if !ok || !t.isDep(u.Pkg()) {
+		return false
+	}
+	m := t.depModelOf(f)
+	return m.err == nil && m.deferTaint[funcKey(f)]
+}
+
+// panicDeferNames gives the functions of the package that reach a defer
+// statement that panicDefers finds, by funcKey, for the packages that use it
+// (see depModel).
+func (t *translator) panicDeferNames() map[string]bool {
+	t.panicDefersTainted()
+	out := map[string]bool{}
+	for obj := range t.deferTaint {
+		if f, ok := obj.(*types.Func); ok {
+			out[funcKey(f)] = true
+		}
+	}
+	return out
 }
 
 // appendRetHas tells if fn returns an append to its parameter.
@@ -453,7 +543,15 @@ func (f *funcCtx) recoverBody(body func(ind int)) {
 		return
 	}
 
-	f.line(1, "match (← GoM.recovering (α := "+f.resultTypeText+") (do")
+	recovering := "GoM.recovering"
+	if f.io {
+		// How many inputs the body read before a panic is unknown, and what it
+		// wrote can depend on them: so on the world at the call too.
+		f.world = f.tmp("world")
+		f.line(1, "let "+f.world+" ← get")
+		recovering = "GoIO.recovering " + strconv.Quote(f.lostPlace("world"))
+	}
+	f.line(1, "match (← "+recovering+" (α := "+f.resultTypeText+") (do")
 	start := f.b.Len()
 	body(4)
 	text := f.b.String()
@@ -532,11 +630,19 @@ func (f *funcCtx) lostArgs(place string) string {
 	for _, p := range allParams(f.sig) {
 		ps = append(ps, f.paramNames[p])
 	}
+	if f.world != "" {
+		ps = append(ps, f.world+".tick")
+	}
 	args := "()"
 	if len(ps) > 0 {
 		args = tuple(ps)
 	}
-	return strconv.Quote(f.t.pkg.Path()+"."+declName(f.fd)+"."+place) + " " + args
+	return strconv.Quote(f.lostPlace(place)) + " " + args
+}
+
+// lostPlace names a place of the function in the model, for GoM.lost.
+func (f *funcCtx) lostPlace(place string) string {
+	return f.t.pkg.Path() + "." + declName(f.fd) + "." + place
 }
 
 // lostMemory gives what the caller knows after a panic of the memory of a

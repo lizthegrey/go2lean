@@ -34,6 +34,9 @@ type depModel struct {
 	// sortTaint gives the functions that can reach a sort with a less or
 	// cmp function (sortpanic.go).
 	sortTaint map[string]bool
+	// deferTaint gives the functions that can reach a deferred call that Go
+	// runs after a panic, and the model does not (recover.go).
+	deferTaint map[string]bool
 	// recTaint gives the functions that can reach a recursive function
 	// (recursion.go).
 	recTaint map[string]bool
@@ -360,7 +363,7 @@ func (t *translator) depModelOfPkg(p *types.Package, at token.Pos) *depModel {
 		return m
 	}
 	m.kept, m.why, m.capTaint, m.sortTaint, m.recTaint = res.kept, res.why, res.capTaint, res.sortTaint, res.recTaint
-	m.recovers = res.recovers
+	m.recovers, m.deferTaint = res.recovers, res.deferTaint
 	m.consts, m.sentinels = map[string]bool{}, map[string]string{}
 	for obj, l := range dt.pkgVarNames {
 		if strings.Contains(res.Gen, "def "+l+" :") {

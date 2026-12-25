@@ -84,7 +84,10 @@ type funcCtx struct {
 	// calls recover, or "". recoverCall is that call, and recoverValue the
 	// variable that has its value, or nil. recoverCalls are all the calls,
 	// also in a function that findRecover rejects (recover.go).
-	panicking    string
+	panicking string
+	// world is the world at the call, in a function that recovers and reads an
+	// input (recoverBody), or "".
+	world        string
 	recoverCall  *ast.CallExpr
 	recoverCalls []*ast.CallExpr
 	recoverValue types.Object
@@ -273,6 +276,7 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 	f.checkRecursionPanic()
 	if !docHas(fd.Doc, "//lean:trusted") {
 		f.findRecover()
+		f.checkPanicDefers()
 	}
 	recoverDefer := f.checkRecoverDefer()
 	f.checkFlags()

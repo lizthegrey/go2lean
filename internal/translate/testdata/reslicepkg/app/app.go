@@ -19,3 +19,9 @@ func NoPanic(s []int, n int) int { return lib.Take(s, n) }
 func Sorted(a []int) { lib.SortBy(a) }
 
 func SortedNoPanic(a []int) { lib.SortBy(a) }
+
+//lean:on_panic len(a) == 0
+func OnPanic(a []int) { lib.Deferred(a) }
+
+//lean:requires len(a) > 0
+func DeferredNoPanic(a []int) { lib.Deferred(a) }

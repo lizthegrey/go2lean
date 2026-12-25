@@ -240,6 +240,9 @@ type Result struct {
 	// sortTaint gives the functions that can reach a sort with a less or
 	// cmp function (sortpanic.go).
 	sortTaint map[string]bool
+	// deferTaint gives the functions that can reach a deferred call that Go
+	// runs after a panic, and the model does not (recover.go).
+	deferTaint map[string]bool
 	// recTaint gives the functions that can reach a recursive function
 	// (recursion.go).
 	recTaint map[string]bool
@@ -607,6 +610,9 @@ type translator struct {
 	// sortTaint is the set of the functions of the package that reach a
 	// sort with a less or cmp function (sortpanic.go), once it is computed.
 	sortTaint map[types.Object]bool
+	// deferTaint is the set of the functions of the package that reach a
+	// defer that panicDefers finds (recover.go), once it is computed.
+	deferTaint map[types.Object]bool
 	// declNodes, declUsers and declDepUses are the declarations of the
 	// package and their uses (declGraph in reslice.go).
 	declNodes   map[types.Object]ast.Node
@@ -2215,7 +2221,7 @@ func (t *translator) run() (*Result, error) {
 	res.capTaint = t.capTaintNames()
 	res.sortTaint = t.sortTaintNames()
 	res.recTaint = t.recTaintNames()
-	res.recovers = t.recoverNames()
+	res.recovers, res.deferTaint = t.recoverNames(), t.panicDeferNames()
 	res.Gen = strings.Replace(b.String(), "@@DEPS@@\n", imports, 1)
 	res.Gen = strings.Replace(res.Gen, "@@ANY@@", t.anyDecl(res.Structs, namedOK), 1)
 	if !t.opts.Lib {
