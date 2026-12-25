@@ -77,6 +77,8 @@ def compare (ref : Environment) (defs : Array Name) : MetaM Unit := do
   let own (env : Environment) : Array (Name × ConstantInfo) :=
     env.constants.foldStage2 (fun a n c => a.push (n, c)) #[]
   let isDef (n : Name) : Bool := defs.any (·.isPrefixOf (privateToUserName n))
+  -- Lean makes these only when a tactic needs them: the equations and the splitter of a `match`.
+  let onDemand (n : Name) : Bool := n.isInternalDetail || n.getPrefix.isInternalDetail
   let differs (n : Name) : MetaM Unit :=
     throwError "{n} is not the same without the modules of //lean:import: a module can change only \
       what the //lean:def definitions mean, not the model of the Go code or a contract. An instance, \
@@ -84,16 +86,19 @@ def compare (ref : Environment) (defs : Array Name) : MetaM Unit := do
       make it `scoped` or `local`, or rename it."
   for (n, r) in own ref do
     if isDef n then continue
-    let some c := env.find? n | differs n
-    unless c.levelParams == r.levelParams do differs n
-    unless ← same c.type r.type do differs n
+    let some c := env.find? n
+      | if onDemand n then continue else differs n
+    unless c.levelParams.length == r.levelParams.length do differs n
+    -- The names of universes mean nothing, and those that Lean makes up have the name of the file.
+    let inC (e : Expr) : Expr := e.instantiateLevelParams r.levelParams (c.levelParams.map .param)
+    unless ← same c.type (inC r.type) do differs n
     match c, r with
     -- A theorem has the same meaning with each proof.
     | .thmInfo _, .thmInfo _ => pure ()
     | .inductInfo a, .inductInfo b =>
       unless a.ctors == b.ctors && a.numParams == b.numParams do differs n
-    | .defnInfo a, .defnInfo b => unless ← same a.value b.value do differs n
-    | .opaqueInfo a, .opaqueInfo b => unless ← same a.value b.value do differs n
+    | .defnInfo a, .defnInfo b => unless ← same a.value (inC b.value) do differs n
+    | .opaqueInfo a, .opaqueInfo b => unless ← same a.value (inC b.value) do differs n
     | .axiomInfo _, .axiomInfo _ | .ctorInfo _, .ctorInfo _ | .recInfo _, .recInfo _
     | .quotInfo _, .quotInfo _ => pure ()
     | _, _ => differs n
