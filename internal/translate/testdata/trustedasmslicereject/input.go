@@ -52,3 +52,19 @@ func Use(s []byte, a [4]byte, i int) int {
 	h := f
 	return n + t[0] + h(&s[0])
 }
+
+// one has no //lean:slice, so its contract is about one element. Wrap has none,
+// because go2lean takes the body to write all of s.
+//
+//lean:trusted
+//go:noescape
+func one(p *byte, n int)
+
+//lean:requires 0 < len(s)
+func Element(s []byte, t *[4]byte) {
+	one(&s[0], len(s))
+	one(&t[1], 3)
+}
+
+//lean:trusted
+func Wrap(s []byte) { one(&s[0], len(s)) }

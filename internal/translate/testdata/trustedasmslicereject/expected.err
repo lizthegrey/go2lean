@@ -31,3 +31,8 @@ input.go:51:11: unsupported: a use of f, which has //lean:slice, that is not a s
 input.go:52:7: unsupported: a use of f, which has //lean:slice, that is not a statement of its own with no other call, such as n = f(&x[0])
 input.go:53:22: unsupported: the address of a variable (two names for one value)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:59:1: //lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable
+input.go:61:1: unsupported: functions without a body, other than in the body of a //lean:trusted function
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:65:6: unsupported: a pointer to an element, given to a function with no body: the function can use the elements after it, and the model has only the one. Name the parameter in a //lean:slice line of one, or give a pointer to the array
+input.go:66:6: unsupported: a pointer to an element, given to a function with no body: the function can use the elements after it, and the model has only the one. Name the parameter in a //lean:slice line of one, or give a pointer to the array

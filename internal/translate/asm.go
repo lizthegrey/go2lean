@@ -195,15 +195,22 @@ func (l *loweredElems) undo() {
 //
 // The call must be all of its statement, or its only value on the right, and
 // the statement must have no other call, so that the order is the same.
+//
+// Without the line, a call with &x[0] is an error: in the model, the function
+// could change only the one element.
 func lowerElems(info *types.Info, files []*ast.File) (l *loweredElems, errs []*asmError) {
 	l = &loweredElems{star: map[*ast.Field]ast.Expr{}}
 	fail := func(pos token.Pos, format string, args ...any) {
 		errs = append(errs, &asmError{pos, fmt.Sprintf(format, args...)})
 	}
-	index := map[types.Object][]int{} // which arguments of a function
+	asm := map[types.Object]bool{}    // the functions with no body
+	index := map[types.Object][]int{} // which arguments of one are slices
 	for _, file := range files {
 		for _, d := range file.Decls {
 			fd, ok := d.(*ast.FuncDecl)
+			if ok && fd.Body == nil {
+				asm[info.Defs[fd.Name]] = true
+			}
 			if !ok || !docHas(fd.Doc, "//lean:slice") {
 				continue
 			}
@@ -254,7 +261,7 @@ func lowerElems(info *types.Info, files []*ast.File) (l *loweredElems, errs []*a
 			index[info.Defs[fd.Name]] = at
 		}
 	}
-	if len(index) == 0 {
+	if len(asm) == 0 {
 		return l, errs
 	}
 	done := map[*ast.Ident]bool{}
@@ -340,6 +347,35 @@ func lowerElems(info *types.Info, files []*ast.File) (l *loweredElems, errs []*a
 		})
 	}
 	for _, file := range files {
+		ast.Inspect(file, func(n ast.Node) bool {
+			if fd, ok := n.(*ast.FuncDecl); ok && docHas(fd.Doc, "//lean:trusted") {
+				return false // go2lean takes the assembly to write all of the slice
+			}
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			var id *ast.Ident
+			switch f := ast.Unparen(call.Fun).(type) {
+			case *ast.Ident:
+				id = f
+			case *ast.SelectorExpr:
+				id = f.Sel
+			}
+			if !asm[info.Uses[id]] {
+				return true
+			}
+			for i, arg := range call.Args {
+				u, ok := ast.Unparen(arg).(*ast.UnaryExpr)
+				if !ok || u.Op != token.AND || slices.Contains(index[info.Uses[id]], i) {
+					continue
+				}
+				if _, ok := ast.Unparen(u.X).(*ast.IndexExpr); ok {
+					fail(arg.Pos(), "unsupported: a pointer to an element, given to a function with no body: the function can use the elements after it, and the model has only the one. Name the parameter in a //lean:slice line of %s, or give a pointer to the array", id.Name)
+				}
+			}
+			return true
+		})
 		ast.Inspect(file, func(n ast.Node) bool {
 			if id, ok := n.(*ast.Ident); ok && index[info.Uses[id]] != nil && !done[id] {
 				fail(id.Pos(), "unsupported: a use of %s, which has //lean:slice, that is not a statement of its own with no other call, such as n = %s(&x[0])", id.Name, id.Name)
