@@ -1041,6 +1041,23 @@ func (f *funcCtx) block(list []ast.Stmt, ind int) {
 	}
 }
 
+// printBuiltin translates print(…) and println(…). They write to the standard
+// error, which the model does not have, give no result and do not panic. So the
+// model only evaluates the arguments, which can panic. The text of another type
+// than a basic one has an address, or Go rejects it.
+func (f *funcCtx) printBuiltin(call *ast.CallExpr, ind int) {
+	t := f.t
+	for _, a := range call.Args {
+		if _, ok := types.Default(t.info.Types[a].Type).Underlying().(*types.Basic); !ok || isNil(t.info, a) {
+			t.unsupported(a, "an argument of print or println that is not a number, a string or a bool")
+			continue
+		}
+		if v := f.value(a); containsBind(v) {
+			f.line(ind, "let _ ← pure "+atom(v))
+		}
+	}
+}
+
 func (f *funcCtx) stmt(s ast.Stmt, ind int) {
 	t := f.t
 	f.curInd = ind
@@ -1087,6 +1104,10 @@ func (f *funcCtx) stmt(s ast.Stmt, ind int) {
 			}
 			if b, ok := t.info.Uses[id].(*types.Builtin); ok && b.Name() == "delete" {
 				f.deleteStmt(call, ind)
+				return
+			}
+			if b, ok := t.info.Uses[id].(*types.Builtin); ok && (b.Name() == "print" || b.Name() == "println") {
+				f.printBuiltin(call, ind)
 				return
 			}
 		}
