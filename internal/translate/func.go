@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"go/types"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -159,6 +160,10 @@ type funcCtx struct {
 	// access, for a loop condition in an invariant. See forStmt.
 	pure bool
 
+	// switchDefs are the functions that the type switches on a type parameter
+	// use (unionswitch.go).
+	switchDefs []string
+
 	b strings.Builder
 }
 
@@ -182,6 +187,11 @@ type funcOut struct {
 	// tbinders and tparams are the binders of the type parameters of a
 	// recursive function, and their names ("_" for an instance).
 	tbinders, tparams []string
+	// switches are the indexes in params of the instances that the type switches
+	// of the body are on, and switchDefs the functions that they use
+	// (unionswitch.go).
+	switches   []int
+	switchDefs []string
 	// rec has the parts of the text of a recursive function, which text
 	// does not have (recursion.go).
 	rec recParts
@@ -222,8 +232,19 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 	// Type parameters: implicit, with instances for the zero value and ==.
 	// An instance of a function with union constraints has none.
 	var tbinders, tparams []string
+	var switches []int
 	if t.typeSubst == nil {
 		tbinders, tparams = t.typeBinders(sig, fd)
+		if !docHas(fd.Doc, "//lean:trusted") {
+			own := t.ownUnionNeeds(fd.Body)
+			for _, n := range t.unionNeedsOf(obj) {
+				if slices.Contains(own, n) {
+					switches = append(switches, len(tparams))
+				}
+				tbinders = append(tbinders, "["+leanName(n.con.Name())+" "+leanName(n.tp.Obj().Name())+"]")
+				tparams = append(tparams, "_")
+			}
+		}
 		for _, tp := range tparams {
 			if tp != "_" {
 				f.usedNames[tp] = true
@@ -379,7 +400,7 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 	}
 
 	b.WriteString(f.specText(name, tbinders, binders, tparams, params, requires, ensures))
-	return f.withContract(funcOut{name: name, params: append(tparams, params...), text: b.String()}, requires, ensures)
+	return f.withContract(funcOut{name: name, params: append(tparams, params...), switches: switches, switchDefs: f.switchDefs, text: b.String()}, requires, ensures)
 }
 
 // body writes the statements of the body of the function at an indent, with
@@ -2573,6 +2594,11 @@ func (f *funcCtx) ifStmt(s *ast.IfStmt, ind int) {
 	if s.Init != nil {
 		f.stmt(s.Init, ind)
 	}
+	if c := f.t.unions.cases[s]; c != nil {
+		f.unionIf(s, c, ind)
+		f.elseStmt(s, ind)
+		return
+	}
 	f.hoistAcquire(ind, nil, s.Cond)
 	cond, inout := f.ifInOutCond(s.Cond, ind)
 	if !inout {
@@ -2583,6 +2609,10 @@ func (f *funcCtx) ifStmt(s *ast.IfStmt, ind int) {
 	}
 	f.line(ind, "if "+cond+" then")
 	f.block(s.Body.List, ind+1)
+	f.elseStmt(s, ind)
+}
+
+func (f *funcCtx) elseStmt(s *ast.IfStmt, ind int) {
 	switch e := s.Else.(type) {
 	case nil:
 	case *ast.BlockStmt:
@@ -3484,6 +3514,10 @@ func loopHasExit(loop ast.Node, body *ast.BlockStmt) bool {
 // to a match on its cases.
 func (f *funcCtx) typeSwitch(s *ast.TypeSwitchStmt, ind int) {
 	t := f.t
+	if why := t.unions.why[s]; why != "" {
+		t.unsupportedIn(s, "a type switch on a type parameter "+why, 1136)
+		return
+	}
 	if s.Init != nil {
 		f.stmt(s.Init, ind)
 	}

@@ -3,6 +3,7 @@ package translate
 import (
 	"fmt"
 	"go/types"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -11,15 +12,25 @@ import (
 func ProofStub(fn Func) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "theorem %s.correct : %s.spec := by\n", fn.Name, fn.Name)
-	if len(fn.Params) > 0 {
-		fmt.Fprintf(&b, "  intro %s\n", strings.Join(fn.Params, " "))
+	params, cases, defs := slices.Clone(fn.Params), "", []string{fn.Name}
+	for _, i := range fn.Switches {
+		// A goal for each type, in which the type switch is gone.
+		params[i] = unusedName("ty", params)
+		cases += "cases " + params[i] + " <;> "
+	}
+	if cases != "" {
+		cases += "simp only [" + strings.Join(append(defs, fn.SwitchDefs...), ", ") + "] <;> "
+		defs = nil
+	}
+	if len(params) > 0 {
+		fmt.Fprintf(&b, "  intro %s\n", strings.Join(params, " "))
 	}
 	b.WriteString(funcParamHyps(fn))
 	if fn.Heap {
 		// The contract holds for each heap h0 at the call (issue #90). The
 		// proof unfolds the //lean:def functions that the contract calls.
 		b.WriteString("  intro h0\n")
-		fmt.Fprintf(&b, "  go_verify_heap [%s]\n", strings.Join(append([]string{fn.Name}, fn.Defs...), ", "))
+		fmt.Fprintf(&b, "  %sgo_verify_heap [%s]\n", cases, strings.Join(append(defs, fn.Defs...), ", "))
 		fmt.Fprintf(&b, "go_spec %s.correct\n", fn.Name)
 		return b.String()
 	}
@@ -27,7 +38,7 @@ func ProofStub(fn Func) string {
 	if fn.OnPanic != "" || fn.Recovers {
 		tactic = "go_verify_panic" // a panic is a path of the proof
 	}
-	fmt.Fprintf(&b, "  %s [%s]\n", tactic, fn.Name)
+	fmt.Fprintf(&b, "  %s%s [%s]\n", cases, tactic, strings.Join(defs, ", "))
 	fmt.Fprintf(&b, "go_spec %s.correct\n", fn.Name)
 	return b.String()
 }

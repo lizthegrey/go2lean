@@ -146,12 +146,17 @@ type Options struct {
 // Func is a translated function, for the proof stubs and the differential
 // test.
 type Func struct {
-	Name    string      // Lean name: F, or T.M for a method
-	Params  []string    // Lean parameter names, with the receiver first
-	Obj     *types.Func // the Go function
-	InOut   []int       // the slice parameters that it writes (see findInOut)
-	HasLoop bool        // the body has a loop
-	Trusted bool        // //lean:trusted: no Lean body, and the contract is an axiom
+	Name   string   // Lean name: F, or T.M for a method
+	Params []string // Lean parameter names, with the receiver first
+	// Switches are the indexes in Params of the instances ("_") that say which
+	// type a type parameter is, for the type switches of the body, and SwitchDefs
+	// the Lean functions that these use (unionswitch.go).
+	Switches   []int
+	SwitchDefs []string
+	Obj        *types.Func // the Go function
+	InOut      []int       // the slice parameters that it writes (see findInOut)
+	HasLoop    bool        // the body has a loop
+	Trusted    bool        // //lean:trusted: no Lean body, and the contract is an axiom
 	// Lifted is the name of the Go function that has the function literal that
 	// this function is made from, or "" (closurelift.go). The Go package has
 	// no function with this name.
@@ -509,6 +514,12 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 	for _, f := range files {
 		derefArrayIndexes(f, info)
 	}
+	// A type switch on a type parameter is an if on the same pointer, before
+	// any analysis (unionswitch.go).
+	unions := &unionSwitches{}
+	if !opts.source {
+		unions = lowerUnionSwitches(pkg, info, files)
+	}
 	if opts.depFuncs == nil {
 		opts.depFuncs = map[string]map[string][]int{}
 	}
@@ -548,6 +559,7 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 		used:    map[*ast.CommentGroup]bool{},
 		lifted:  lifted,
 		jumps:   jumps,
+		unions:  unions,
 
 		goVersion: opts.goVersion(),
 	}
@@ -580,12 +592,15 @@ type translator struct {
 	comp       map[*types.Func]int    // the strongly connected set of calls of each function (findCycles)
 	lifted     map[string]*liftedFunc // the functions made from function literals (closurelift.go)
 	jumps      *jumpInfo              // the loops made from labels and goto (jumps.go)
+	unions     *unionSwitches         // the type switches on a type parameter (unionswitch.go)
 	stdBuild   map[string]stdBuild    // the result of stdBuilds, once computed
 	urlLimit   *string                // the result of urlLimitIn, once computed
 	setGODEBUG *string                // the result of changesGODEBUG, once computed
 	json       *jsonInfo              // the calls of encoding/json that the model has (json.go)
 	flagMut    *flagMutInfo           // the registrations and Parse of local flag sets that the model has (flagset.go)
 	csv        *csvInfo               // the idioms of encoding/csv (csv.go)
+	// unionNeeds has the instances of unionNeedsOf, once computed.
+	unionNeeds map[*types.Func][]unionNeed
 	// flagSiteList and flagUseMap are the facts of flagcheck.go, once computed.
 	flagSiteList *[]flagSite
 	flagUseMap   map[types.Object][]flagUse
@@ -2322,7 +2337,7 @@ func (t *translator) madeFunc(fd *ast.FuncDecl, fn funcOut) Func {
 	if l := t.lifted[fobj.Name()]; l != nil && fd.Recv == nil {
 		outer = l.outer
 	}
-	return Func{TypeBinders: fn.tbinders, TypeParams: fn.tparams, Lifted: outer, Recurses: t.recTaint[fobj], Name: fn.name, Params: fn.params, Obj: fobj,
+	return Func{TypeBinders: fn.tbinders, TypeParams: fn.tparams, Lifted: outer, Recurses: t.recTaint[fobj], Name: fn.name, Params: fn.params, Switches: fn.switches, SwitchDefs: fn.switchDefs, Obj: fobj,
 		InOut: t.inout[fobj], HasLoop: hasLoop, Trusted: fn.trusted, Input: t.inputs[fobj], Heap: t.heapFuncs[fobj],
 		Pre: fn.pre, Post: fn.post, MayPanic: fn.mayPanic, OnPanic: fn.onPanic,
 		Panicking: !fn.trusted && t.recovers(fobj), Recovers: t.recoverDefer(fd) != nil, HeapContract: fn.heapContract, Defs: fn.defs, Binders: fn.binders, ResultType: fn.resultType}

@@ -36,7 +36,7 @@ go2lean translates the Go constructs in the first table. For any other construct
 | Functions, multiple and named results, methods with value and pointer receivers, recursion with `//lean:decreases` | A recursive function needs a measure in its doc comment, and some recursion is an error: see "Recursion". |
 | Variadic functions, methods, function literals and function types (`func f(xs ...T)`), and their calls: `f(a, b)`, `f()` and `f(s...)` | The `...` parameter is a slice. See "Variadic functions" below. |
 | Pointers to values of the package: `&T{…}`, `new(T)`, `nil`, `*p`, `p.f`, `p == nil`, `p != nil`, writes through pointers | See "Pointers" below. |
-| Generic functions, types and methods with the constraints `any`, `comparable` and `cmp.Ordered` | Lean implicit type parameters with `Inhabited` (and `DecidableEq`; for `cmp.Ordered` also `GoOrdered`, the order of Go). A contract can use `==` only where Go can, and `<` on a `cmp.Ordered` type parameter. A `cmp.Ordered` type argument must be an integer type or `string`; a type argument with a float is an error. A type argument that is a fixed array (`[2]byte`, a named array, or an array of arrays) is an error too: the generic code takes the zero value of `T` (`var z T`, `make([]T, n)`, a missing key of a map) from `Inhabited T`, whose `default` for a Lean slice has no element (issue #388). A struct with an array field is fine: its `Inhabited` instance is the zero value `{}`. A union of integer types, `[T uint16 \| int32]`, is a constraint of a generic struct too: the struct, its methods and the functions that have one in the signature are translated once, with `[DecidableEq T] [GoInteger T]`. In them, a value of `T` can be moved, compared with `==`, converted (`int(x)`, `T(i)`) and used as an index, and a constant can be a `T`. Arithmetic, `<`, `min` and a call of a function that is translated once for each type are errors. In a contract, a `T` is its integer, `GoInteger.toGoInt x`. A proof does not know its range: `Go2Lean.toInt_conv` gives the value of `int(x)` from a bound in the contract. |
+| Generic functions, types and methods with the constraints `any`, `comparable` and `cmp.Ordered` | Lean implicit type parameters with `Inhabited` (and `DecidableEq`; for `cmp.Ordered` also `GoOrdered`, the order of Go). A contract can use `==` only where Go can, and `<` on a `cmp.Ordered` type parameter. A `cmp.Ordered` type argument must be an integer type or `string`; a type argument with a float is an error. A type argument that is a fixed array (`[2]byte`, a named array, or an array of arrays) is an error too: the generic code takes the zero value of `T` (`var z T`, `make([]T, n)`, a missing key of a map) from `Inhabited T`, whose `default` for a Lean slice has no element (issue #388). A struct with an array field is fine: its `Inhabited` instance is the zero value `{}`. A union of integer types, `[T uint16 \| int32]`, is a constraint of a generic struct too: the struct, its methods and the functions that have one in the signature are translated once, with `[DecidableEq T] [GoInteger T]`. In them, a value of `T` can be moved, compared with `==`, converted (`int(x)`, `T(i)`) and used as an index, and a constant can be a `T`. Arithmetic, `<`, `min` and a call of a function that is translated once for each type are errors. In a contract, a `T` is its integer, `GoInteger.toGoInt x`. A proof does not know its range: `Go2Lean.toInt_conv` gives the value of `int(x)` from a bound in the contract. For code that depends on `T`, see "Type switches on a type parameter" below. |
 | Interfaces of the package, method calls on them, type switches, type assertions, `== nil` | A closed sum type: the struct types of the package that implement the interface (value receivers), or nil. An interface that embeds others (`interface { Reader; Closer }`) has the methods of all of them, a call dispatches on the interface of the value, and a value of such an interface is a `Reader` (`var r Reader = rc`) by a match on its cases (issue #342). An interface that no struct implements has the case `nil` only (issue #339). A value with no case (a pointer, a generic struct, a named type that is not a struct, a value of another package) is an error where the code converts it to the interface. go2lean does not see that conversion in the body of a `//lean:trusted` function, so such a function cannot give an interface of the package or an `any` to the translated code (issue #867): see `//lean:trusted` below. A value given as an interface of another package is an error too. |
 | `nil` for a pointer, a map, a slice, an error, a function value, an interface of the package and `any`; `== nil` and `!= nil` on a pointer, a map, an error, a function value, an interface of the package and `any`, and on a slice (exact where the code shows what an empty one is, else an input) | See "Nil" below. |
 | `struct{}` and `struct{}{}`, also in `map[K]struct{}`, `[]struct{}` and `chan struct{}` (in `//lean:system`) | `Unit`, which has one value. A `struct{}` as an `any` (and so an argument of `fmt`), and an array of them in `==`, are errors, as is each other struct type with no name (issue #928). |
@@ -487,6 +487,34 @@ A loop must end: a `range` over a slice, an array, a string, a map or an integer
 ## Switch
 
 The cases of a `switch` run from the top, and the first case that matches stops the switch, as in Go. A case can call functions (issue #68): `case f(x):`, `case x > g(y):`, and `case f(a), g(b):` in a `switch` with a tag. A case that Go does not reach does not run, so its calls and its indexes cannot panic in the model either. In a case with a list, Go checks the expressions from the left and stops at the first that matches; so does the model. The tag is evaluated one time, before the cases. A call in a case is an expression, so it has the rules of a call in an `if`: a call that writes a slice or pointer argument is an error there.
+
+## Type switches on a type parameter
+
+A method or function with a generic struct whose constraint is a union of integer types can choose code by its type:
+
+```go
+type position interface{ uint16 | int32 }
+
+func (t *table[T]) next(src []byte) int {
+	n := 0
+	switch t := any(t).(type) {
+	case *table[uint16]:
+		n = search16(src, &t.hash)
+	case *table[int32]:
+		n = search32(src, &t.hash)
+	}
+	return n
+}
+```
+
+The model of the function still covers all the types. It has one more instance, `[position T]`, which says which type of the union `T` is, and so has each function that calls it with a type parameter of its own. `position` is an inductive class with a constructor for each type. The default proof starts with `cases` on it, which gives a goal for each type, with no type switch in it.
+
+In a case, the variable of the switch is the same pointer as the one outside, so a write in a case is a write to `t`.
+
+- The switch is on `any(p)`, where `p` is a parameter or a local variable that is a pointer to a struct of the package with one type parameter. Each case has one type, that pointer for a type of the union. There can be a `default`, which cannot use the variable of the switch.
+- The constraint is a type of the package with a name, and its types are basic integer types that differ in size or sign: `int` and `int64` are one type in Lean.
+- A case that uses the variable of the switch cannot set it to another pointer, use the variable outside by another name, return, or have a loop or a function literal. Put such code in a function of its own.
+- No case can have a `break` (other than at its end), a `continue`, a label, a `goto`, a `defer`, a `go` statement or another type switch.
 
 ## Labels and goto
 
