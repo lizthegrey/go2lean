@@ -18,8 +18,8 @@ input.go:31:47: unsupported: conversion from T to float64
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:33:63: unsupported: conversion from T to string
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:36:13: unsupported: a value of type T as an any (go2lean has basic types, errors, structs of the package, and named types of the package that are not functions and have no Error method)
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:36:2: unsupported: a type switch on a type parameter on a variable that is not a pointer to a struct with one type parameter
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/1136
 input.go:46:57: unsupported: a call of Each, which is translated once for each type, with the type parameter T of code that is translated once for all of them
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:49:6: unsupported: the constraint string | int (any, comparable, cmp.Ordered and a union of integer types are supported)

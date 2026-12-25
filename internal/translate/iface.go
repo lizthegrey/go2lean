@@ -15,6 +15,9 @@ import (
 // interfaceDecl translates `type I interface { … }`.
 func (t *translator) interfaceDecl(s *ast.TypeSpec) string {
 	obj := t.info.Defs[s.Name].(*types.TypeName)
+	if t.unionClass(obj) {
+		return t.unionClassDecl(s)
+	}
 	impls := t.implsOf(obj)
 	if t.impls == nil {
 		t.impls = map[*types.TypeName][]*types.TypeName{}
