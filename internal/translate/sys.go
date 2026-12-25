@@ -372,7 +372,7 @@ func (f *funcCtx) sysOutArgs(args []ast.Expr) string {
 			continue
 		}
 		at := types.Default(t.info.Types[a].Type)
-		if !isError(at) && t.errTypeOf(at) != nil {
+		if !isError(at) && t.isErrType(at) {
 			at = types.Universe.Lookup("error").Type()
 		}
 		if isError(at) {
