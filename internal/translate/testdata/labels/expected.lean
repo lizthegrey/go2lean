@@ -234,4 +234,25 @@ abbrev Search.spec : Prop :=
   ∀ (a : (Slice Int64)),
     ⦃ True ⦄ Search a ⦃ fun result => (0 ≤ result.toInt) ∧ (result.toInt ≤ (a.size : Int)) ⦄
 
+/-- `func From(a []int, from int) bool` (input.go:141) -/
+def From (a : (Slice Int64)) («from» : Int64) : GoM Bool := do
+  let mut done' : Bool := false
+  let mut i : Int64 := «from»
+  let from_entry := «from»
+  while i < a.len
+    invariant done =>
+      (((«from».toInt = from_entry.toInt) ∧ (i.toInt ≥ «from».toInt)) ∧ ((done' = true) → ((a.size : Int) > «from».toInt)))
+    decreasing ((a.size : Int) - i.toInt).toNat
+  do
+    if (← a.get i) = 0 then
+      done' := true
+      break
+    i := i + 1
+  return done'
+
+/-- The contract of `From`. -/
+abbrev From.spec : Prop :=
+  ∀ (a : (Slice Int64)) («from» : Int64),
+    ⦃ («from».toInt ≥ 0) ∧ ((a.size : Int) < 1000) ⦄ From a «from» ⦃ fun result => (result = true) → ((a.size : Int) > «from».toInt) ⦄
+
 end p

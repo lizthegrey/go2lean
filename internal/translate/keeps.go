@@ -35,7 +35,8 @@ import (
 // findDeepOut and findResShares are. The functions of the other packages of
 // the program have it too (depInOut). It is conservative: a function value,
 // a method of an interface, a function with no body and a function of the
-// standard library with no model keep each argument. A modeled library
+// standard library with no model keep each argument, unless a function with
+// no body promises that it does not (noEscape). A modeled library
 // call keeps an argument if it is a method or writes an argument, unless
 // the model specifies otherwise. Its result has no address of an argument,
 // as sharedArgs says.
@@ -62,10 +63,23 @@ func (t *translator) findSummaries() {
 	var fds []*ast.FuncDecl
 	for _, file := range t.files {
 		for _, d := range file.Decls {
-			if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil {
+			if fd, ok := d.(*ast.FuncDecl); ok {
 				if fn, ok := t.info.Defs[fd.Name].(*types.Func); ok {
-					fds = append(fds, fd)
-					t.sums[fn] = newSummary(fn.Type().(*types.Signature))
+					sum := newSummary(fn.Type().(*types.Signature))
+					t.sums[fn] = sum
+					if fd.Body != nil {
+						fds = append(fds, fd)
+						continue
+					}
+					for i, p := range allParams(fn.Type().(*types.Signature)) {
+						if t.noEscape(fd, p) {
+							continue
+						}
+						sum.keep[i], sum.keepAddr[i] = true, true
+						for _, res := range sum.resAddr {
+							res[i] = true
+						}
+					}
 				}
 			}
 		}
@@ -107,8 +121,8 @@ func (t *translator) findSummaries() {
 }
 
 // summaryOf gives the summary of fn, or nil if it is not known: a function
-// value, a method of an interface, a function with no body, or a function
-// of the standard library (see stdKeeps).
+// value, a method of an interface, or a function of the standard library (see
+// stdKeeps).
 func (t *translator) summaryOf(fn *types.Func) *funcSummary {
 	if fn == nil {
 		return nil

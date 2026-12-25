@@ -442,6 +442,18 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 			undo()
 		}
 	}
+	// A trusted function with no body calls the assembly (asm.go).
+	if opts.source {
+	} else if undo := lowerAsm(files); undo != nil {
+		loweredInfo := newInfo()
+		loweredConf := conf
+		loweredConf.DisableUnusedImportCheck = true
+		if loweredPkg, err := checkTypes(&loweredConf, pkgPath, fset, files, loweredInfo, opts.Dir); err == nil {
+			pkg, info = loweredPkg, loweredInfo
+		} else {
+			undo()
+		}
+	}
 	// Labels and goto become loops (jumps.go), before any analysis: a second
 	// Go type check gives the types of the new bodies.
 	jumps := &jumpInfo{}

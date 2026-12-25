@@ -131,9 +131,17 @@ func (t *translator) findParamUses() {
 	t.paramUses = map[*types.Func][]memUse{}
 	var flows []*bodyFlow
 	t.eachFunc(func(fd *ast.FuncDecl, fn *types.Func) {
+		ps := allParams(fn.Type().(*types.Signature))
+		t.paramUses[fn] = make([]memUse, len(ps))
 		if fd.Body != nil {
 			flows = append(flows, t.newBodyFlow(fd))
-			t.paramUses[fn] = make([]memUse, len(allParams(fn.Type().(*types.Signature))))
+			return
+		}
+		for i, p := range ps {
+			t.paramUses[fn][i] = usedLost // not known
+			if t.noEscape(fd, p) {
+				t.paramUses[fn][i] = usedWrite
+			}
 		}
 	})
 	for changed := true; changed; {
@@ -162,7 +170,8 @@ func (t *translator) hasTrusted() (found bool) {
 // onlyTrustedUses tells if the package uses fn, a function with no body such
 // as one in assembly, and only in the bodies of //lean:trusted functions. They
 // are not translated, and a call of fn there counts as one that go2lean cannot
-// follow: it writes its arguments and reads inputs (paramUse, findStateUses).
+// follow: it writes its arguments and reads inputs (paramUse, findStateUses). It
+// can keep an argument too, if it has no //go:noescape line (noEscape).
 func (t *translator) onlyTrustedUses(fn types.Object) bool {
 	uses := 0
 	for _, o := range t.info.Uses {

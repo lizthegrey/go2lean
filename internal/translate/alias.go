@@ -379,8 +379,15 @@ func (f *funcCtx) consumedView(se *ast.SliceExpr) bool {
 			// (issue #94).
 			return true
 		}
-		if ast.Unparen(p.Fun) == se || p.Ellipsis.IsValid() {
+		if ast.Unparen(p.Fun) == se {
 			return false
+		}
+		if p.Ellipsis.IsValid() {
+			// f(a[i:j]...) gives the parameter the slice itself, as f(a[i:j])
+			// does without the dots. A model of the library has rules of its own.
+			if fn := t.calledFunc(p); fn == nil || fn.Pkg() != t.pkg && !t.isDep(fn.Pkg()) {
+				return false
+			}
 		}
 		if tv, ok := t.info.Types[p.Fun]; ok && tv.IsType() {
 			return isString(tv.Type) // string(a[i:j]) copies the bytes
@@ -388,11 +395,19 @@ func (f *funcCtx) consumedView(se *ast.SliceExpr) bool {
 		if id, ok := ast.Unparen(p.Fun).(*ast.Ident); ok {
 			if b, ok := t.info.Uses[id].(*types.Builtin); ok {
 				if b.Name() == "copy" && len(p.Args) == 2 && ast.Unparen(p.Args[1]) == se {
-					_, array := t.typeOf(se.X).Underlying().(*types.Array)
 					root := f.rootVar(se.X)
-					// The array check above excludes a destination rooted
-					// in the same array. Copy reads the source synchronously.
-					return array && root != nil && !isGlobalVar(root)
+					if root == nil || isGlobalVar(root) {
+						return false
+					}
+					// Copy reads the source synchronously, and the model reads
+					// it as a value before the write, as memmove does for a
+					// source that overlaps dst. The array check above excludes
+					// a destination rooted in the same array. The elements of a
+					// slice that hold memory would have a second name in dst.
+					if s, ok := t.typeOf(se.X).Underlying().(*types.Slice); ok {
+						return !mayHold(s.Elem())
+					}
+					return true
 				}
 				return b.Name() == "len"
 			}

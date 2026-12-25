@@ -132,3 +132,23 @@ func Search(a []int) int {
 	}
 	return n
 }
+
+// Names of Lean and of the model: a variable from in entry(x), and a
+// variable done, which is not the done of the model's invariants.
+//
+//lean:requires from >= 0 && len(a) < 1000
+//lean:ensures result ==> len(a) > from
+func From(a []int, from int) bool {
+	done := false
+	i := from
+	//lean:invariant from == entry(from) && i >= from && (done ==> len(a) > from)
+	//lean:decreases len(a) - i
+	for i < len(a) {
+		if a[i] == 0 {
+			done = true
+			break
+		}
+		i++
+	}
+	return done
+}

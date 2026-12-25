@@ -122,7 +122,18 @@ Each trusted contract shows up in the axiom check. Say which ones there are when
 
 ### Assembly
 
-A function in assembly has no body in Go. Call it from a small `//lean:trusted` function, and write what the assembly needs and promises as the contract of that function. go2lean proves that the callers that it translates meet the `requires` lines, and takes the `ensures` lines as true. It does not read the assembly.
+A function in assembly has no body in Go. Put `//lean:trusted` and the contract on its declaration, and write there what the assembly needs and promises. Each parameter needs a name, and a method needs a small `//lean:trusted` function that calls it. go2lean proves that the callers that it translates meet the `requires` lines, and takes the `ensures` lines as true. It does not read the assembly.
+
+```go
+//lean:trusted
+//lean:requires table != nil
+//lean:ensures table != nil && 0 <= n && n <= len(dst) && len(dst) == len(old(dst))
+//
+//go:noescape
+func block(src, dst []byte, table *[1024]uint16) (n int)
+```
+
+The model takes the assembly to write each argument, so the contract must also say what stays the same (`src`). Without `//go:noescape`, go2lean takes it to keep each argument too, and rejects it if a parameter or a package-level variable, such as a `sync.Pool`, can hold the argument. With it, a slice of numbers and a pointer to numbers are not kept. The line is a promise that Go trusts too: false, it breaks the program.
 
 The assembly can have a proof of its own, about its instructions. [Verified Garbage](https://github.com/pyca/verified-garbage) has Lean models of the instructions of x86-64, ARM64 and other architectures, and conventions for contracts, memory and the stack. For amd64 and arm64 it also [writes Go packages](https://github.com/pyca/verified-garbage/blob/main/go/README.md), with stubs for Go's calling convention. [The proofs of pierrec/lz4](https://github.com/pierrec/lz4/tree/v4/proofs) use its models for assembly that comes from another generator.
 
