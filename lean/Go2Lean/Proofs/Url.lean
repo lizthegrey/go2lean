@@ -151,28 +151,25 @@ theorem escapeString_bytes (s : GoString) (mode : encoding) (hm : mode = 32 ∨ 
   rw [escapeString_strengthen s mode]
   have hbyte := fun c => escapeByte_full_spec c mode hm
   vcgen [hbyte]
-  all_goals simp only [WhileInvariant.mk] at *
-  case vc1 => go_norm; simp [escape]
-  case vc2 h =>
+  all_goals (try simp only [WhileInvariant.mk] at *)
+  all_goals (try (go_norm; omega))
+  case vc2 => go_norm; simp [escape]
+  case vc3 h =>
     go_norm
     have hi : s.data.toList.length ≤ i.toInt.toNat := by rw [Array.length_toList]; omega
     simpa only [List.take_of_length_le hi] using h.2
-  case vc3 => go_norm; omega
-  case vc4 => go_norm; omega
-  case vc5 => go_norm; omega
-  case vc6 mb inv hi c hc chunk hchunk next hnext =>
+  case vc9 mb inv hi c chunk hchunk next hnext =>
     -- One step appends exactly the escape of the byte at the old index.
     go_norm
-    refine ⟨by omega, by omega, ?_⟩
     have idx : i.toInt.toNat < s.data.size := by omega
     have hin : i.toInt.toNat < s.data.toList.length := by simpa using idx
     have step : (i.toInt + 1).toNat = i.toInt.toNat + 1 := by omega
-    rw [hnext.1, Array.toList_append, inv.2.2, hchunk.1, hc, getElem!_pos s.data _ idx,
+    rw [hnext.1, Array.toList_append, inv.2.2, hchunk.1, getElem!_pos s.data _ idx,
       step, List.take_succ_eq_append_getElem hin, Array.getElem_toList]
     simp only [escape, List.flatMap_append]
-  case vc7 mb inv hi =>
+  case vc11 mb inv hi =>
     go_norm
-    exact ⟨by omega, inv.2.2⟩
+    exact inv.2.2
 
 private theorem ofBytes_data_toList (s : GoString) :
     GoString.ofBytes s.data.toList = s := by

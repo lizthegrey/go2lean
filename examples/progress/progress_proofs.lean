@@ -84,18 +84,20 @@ a✝⁴ :
       (Strings.indexGo name (GoString.ofList [58] RecoverIndexFromNodeName._proof_2)).toInt
 a✝³ a✝² : Int64
 a✝¹ :
-  a✝³.toInt = (Strings.indexGo name (GoString.ofList [40] RecoverIndexFromNodeName._proof_1)).toInt ∧
-    Strings.IsFirstIndex name.data.toList [40] a✝³.toInt
+  Strings.IsFirstIndex name.data.toList [40]
+    (Strings.indexGo name (GoString.ofList [40] RecoverIndexFromNodeName._proof_1)).toInt
 a✝ :
-  a✝².toInt = (Strings.indexGo name (GoString.ofList [58] RecoverIndexFromNodeName._proof_2)).toInt ∧
-    Strings.IsFirstIndex name.data.toList [58] a✝².toInt
+  Strings.IsFirstIndex name.data.toList [58]
+    (Strings.indexGo name (GoString.ofList [58] RecoverIndexFromNodeName._proof_2)).toInt
 hbound✝³ : name.data.size < 2 ^ 63
 hbound✝² : -2 ^ 63 ≤ a✝³.toInt
 hbound✝¹ : a✝³.toInt < 2 ^ 63
 hbound✝ : -2 ^ 63 ≤ a✝².toInt
 hbound : a✝².toInt < 2 ^ 63
-h✝ : ¬(a✝³.toInt < 0 ∨ a✝².toInt < 0)
-⊢ a✝².toInt ≤ ↑name.data.size
+h✝ :
+  ¬((Strings.indexGo name (GoString.ofList [40] RecoverIndexFromNodeName._proof_1)).toInt < 0 ∨
+      (Strings.indexGo name (GoString.ofList [58] RecoverIndexFromNodeName._proof_2)).toInt < 0)
+⊢ (Strings.indexGo name (GoString.ofList [58] RecoverIndexFromNodeName._proof_2)).toInt ≤ ↑name.data.size
 -/
 #guard_msgs (error) in
 example : RecoverIndexFromNodeName.spec := by
@@ -254,11 +256,10 @@ theorem index_colon (T name : GoString) (index : Int64) (rest : List UInt8)
   omega
 
 /-- The bytes between the "(" and the ":" are `strconv.Itoa(index)`. -/
-theorem eq_itoa_of_slice' (T r name : GoString) (i : Int64) (rest : List UInt8) (lo hi : Int64)
+theorem eq_itoa_of_slice' (T r name : GoString) (i : Int64) (rest : List UInt8)
     (hT : T.data.toList = name.data.toList ++ 40 :: ((Strconv.itoa i).data.toList ++ 58 :: rest))
-    (hs : (r.data.size : Int) = hi.toInt - (lo.toInt + 1) ∧
-      ∀ k, k < r.data.size → r.data[k]! = T.data[(lo.toInt + 1).toNat + k]!)
-    (hlo : lo.toInt = name.data.size) (hhi : hi.toInt = name.data.size + 1 + (Strconv.itoa i).data.size) :
+    (hs : (r.data.size : Int) = name.data.size + 1 + (Strconv.itoa i).data.size - (name.data.size + 1) ∧
+      ∀ k, k < r.data.size → r.data[k]! = T.data[((name.data.size : Int) + 1).toNat + k]!) :
     r = Strconv.itoa i := by
   apply eq_itoa_of_slice T r (name.data.toList ++ [40]) (58 :: rest) i (by rw [hT]; simp)
   · omega
@@ -267,6 +268,10 @@ theorem eq_itoa_of_slice' (T r name : GoString) (i : Int64) (rest : List UInt8) 
     congr 2
     simp only [List.length_append, Array.length_toList, List.length_cons, List.length_nil]
     omega
+
+/-- The start index plus 1 does not overflow. -/
+theorem bmod_succ {n : Nat} (h : (n : Int) < 1000000000000) : ((n : Int) + 1).bmod (2 ^ 64) = n + 1 :=
+  Go2Lean.bmod_of_range (by omega) (by omega)
 
 /-- The bound of the length of `r.Replace(s)`. -/
 theorem size_replacerText (x : Replacer) (s : GoString) :
@@ -298,18 +303,22 @@ theorem GenerateNodeName.correct : GenerateNodeName.spec := by
   all_goals (try omega)
   all_goals (try (refine Nat.lt_of_le_of_lt (Nat.add_le_add_left (Nat.add_le_add_left
     (Nat.add_le_add_left (Nat.add_le_add_right (hr _) 0) 21) _) 9) ?_; omega))
-  all_goals obtain ⟨hT, -⟩ := ‹_ = sprintfText _ _ ∧ _›
+  all_goals obtain ⟨T, hT⟩ : ∃ T, T = sprintfText
+              (GoString.ofList [37, 115, 40, 37, 100, 58, 37, 118, 41] (by decide))
+              [FmtArg.str "string" name, FmtArg.int "int" index, FmtArg.str "string" (Strings.replacerText
+                (some (Strings.replacerOf [GoString.ofList [40] (by decide), default,
+                  GoString.ofList [41] (by decide), default])) desc)] := ⟨_, rfl⟩
   all_goals have hTd := text_data name _ index _ _ hT (by simp only [GoString.size]; omega) (by refine Nat.lt_of_le_of_lt (hr _) ?_; omega)
+  all_goals simp only [← hT] at *
   all_goals have hi40 := index_open _ _ _ _ hTd h40 (by decide)
   all_goals have hi58 := index_colon _ _ _ _ hTd h58 (by decide)
   all_goals have hlen := Fmt.length_valueText (a := .int "" index) rfl
   all_goals simp only [Fmt.maxLen, Fmt.intBytes_eq_itoa, Array.length_toList] at hlen
-  all_goals (simp only [hi40, hi58, Array.length_toList, List.length_append, List.length_cons,
-    List.length_nil] at *)
-  all_goals go_norm
+  all_goals simp only [hi40, hi58] at *
+  all_goals (try simp only [bmod_succ hn] at *)
   all_goals (have hTs := congrArg List.length hTd; simp only [Array.length_toList, List.length_append, List.length_cons, List.length_nil] at hTs)
   all_goals (try omega)
-  all_goals have hreq := eq_itoa_of_slice' _ _ _ _ _ _ _ hTd ‹(_ : Int) = _ - _ ∧ ∀ k : Nat, _› ‹_› ‹_›
+  all_goals have hreq := eq_itoa_of_slice' _ _ _ _ _ hTd ‹(_ : Int) = _ - _ ∧ ∀ k : Nat, _›
   all_goals simp only [hreq, Strconv.atoi_itoa, Prod.mk.injEq] at *
   all_goals simp_all
 

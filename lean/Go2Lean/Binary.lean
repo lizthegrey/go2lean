@@ -262,8 +262,7 @@ theorem binaryBigUint16_short (b : Slice UInt8) (h : b.size < 2) :
     ⦃ 2 ≤ b.size ⦄ binaryBigUint16 b
     ⦃ fun r => r.toNat = valueOf true (b.data.toList.take 2) ⦄ := by
   vcgen [binaryBigUint16]
-  rename_i v h
-  obtain ⟨rfl, hlt⟩ := h
+  rename_i v hlt
   simp
   omega
 
@@ -301,8 +300,7 @@ theorem binaryBigUint32_short (b : Slice UInt8) (h : b.size < 4) :
     ⦃ 4 ≤ b.size ⦄ binaryBigUint32 b
     ⦃ fun r => r.toNat = valueOf true (b.data.toList.take 4) ⦄ := by
   vcgen [binaryBigUint32]
-  rename_i v h
-  obtain ⟨rfl, hlt⟩ := h
+  rename_i v hlt
   simp
   omega
 
@@ -340,8 +338,7 @@ theorem binaryBigUint64_short (b : Slice UInt8) (h : b.size < 8) :
     ⦃ 8 ≤ b.size ⦄ binaryBigUint64 b
     ⦃ fun r => r.toNat = valueOf true (b.data.toList.take 8) ⦄ := by
   vcgen [binaryBigUint64]
-  rename_i v h
-  obtain ⟨rfl, hlt⟩ := h
+  rename_i v hlt
   simp
   omega
 
@@ -379,8 +376,7 @@ theorem binaryLittleUint16_short (b : Slice UInt8) (h : b.size < 2) :
     ⦃ 2 ≤ b.size ⦄ binaryLittleUint16 b
     ⦃ fun r => r.toNat = valueOf false (b.data.toList.take 2) ⦄ := by
   vcgen [binaryLittleUint16]
-  rename_i v h
-  obtain ⟨rfl, hlt⟩ := h
+  rename_i v hlt
   simp
   omega
 
@@ -418,8 +414,7 @@ theorem binaryLittleUint32_short (b : Slice UInt8) (h : b.size < 4) :
     ⦃ 4 ≤ b.size ⦄ binaryLittleUint32 b
     ⦃ fun r => r.toNat = valueOf false (b.data.toList.take 4) ⦄ := by
   vcgen [binaryLittleUint32]
-  rename_i v h
-  obtain ⟨rfl, hlt⟩ := h
+  rename_i v hlt
   simp
   omega
 
@@ -457,8 +452,7 @@ theorem binaryLittleUint64_short (b : Slice UInt8) (h : b.size < 8) :
     ⦃ 8 ≤ b.size ⦄ binaryLittleUint64 b
     ⦃ fun r => r.toNat = valueOf false (b.data.toList.take 8) ⦄ := by
   vcgen [binaryLittleUint64]
-  rename_i v h
-  obtain ⟨rfl, hlt⟩ := h
+  rename_i v hlt
   simp
   omega
 

@@ -17,7 +17,7 @@ theorem IsPrime.correct : IsPrime.spec := by
   -- than i, and the invariant says that no such d divides n.
   case vc9 =>
     go_norm
-    rename_i d _ _ _ _ hd _ hinv
+    rename_i d _ _ _ hd _ hinv
     obtain ⟨⟨hi2, _⟩, hall, hlt⟩ := hinv
     apply hall d ⟨hd.1, ?_⟩
     have hdd : d * d ≤ n.toInt := (Int.le_ediv_iff_mul_le (by omega)).mp hd.2
@@ -25,25 +25,10 @@ theorem IsPrime.correct : IsPrime.spec := by
     false_or_by_contra
     have h1 : i.toInt * i.toInt ≤ d * d := Int.mul_le_mul (by omega) (by omega) (by omega) (by omega)
     omega
-  -- A step: i does not divide n, so no d < i + 1 does.
-  case vc15 =>
+  -- i divides n: it is the divisor.
+  case vc20 =>
     go_norm
-    rename_i mb q r _ hle _ _ _ _ _ _ _ hn hq hr hne hinv
-    obtain ⟨hmb, ⟨hi2, hin⟩, hall, hret⟩ := hinv
-    have hq2 : i.toInt * 2 ≤ n.toInt := by
-      have : i.toInt * i.toInt ≤ n.toInt := (Int.le_ediv_iff_mul_le (by omega)).mp (hq ▸ hle)
-      have : i.toInt * 2 ≤ i.toInt * i.toInt := Int.mul_le_mul_of_nonneg_left hi2 (by omega)
-      omega
-    have hb : (i.toInt + 1).bmod (2 ^ 64) = i.toInt + 1 := by
-      apply Int.bmod_eq_of_le <;> omega
-    rw [hb]
-    refine ⟨by omega, ⟨by omega, by omega⟩, ?_, hret⟩
-    intro d hd
-    by_cases h : d < i.toInt
-    · exact hall d ⟨hd.1, h⟩
-    · have : d = i.toInt := by omega
-      subst this
-      omega
+    exact ⟨i.toInt, ⟨by omega, ‹_›⟩, ‹_›⟩
 go_spec IsPrime.correct
 
 theorem Isqrt.correct : Isqrt.spec := by

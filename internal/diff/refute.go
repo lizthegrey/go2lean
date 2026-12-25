@@ -47,7 +47,7 @@ type Refutation struct {
 	// #print axioms gives them, if Proved. A proof by decide uses none or
 	// the axioms of Lean's logic (propext, Classical.choice, Quot.sound); a
 	// proof by native_decide also uses axioms that trust the compiled code
-	// (in Lean 4.36, one of its own for each use,
+	// (in Lean 4.37, one of its own for each use,
 	// F.refuted._native.native_decide.ax_…; earlier, Lean.ofReduceBool). A
 	// proof that uses any other axiom (a trusted contract, sorry) is not a
 	// refutation.
@@ -265,7 +265,7 @@ func Refute(dir, name string, args []string, leanDir string, cells ...string) (*
 		}
 		var other []string
 		for _, a := range axs {
-			// native_decide of Lean 4.36 states the result of the compiled
+			// native_decide of Lean 4.37 states the result of the compiled
 			// code as an axiom of its own for each use.
 			if !leanAxioms[a] && !strings.HasPrefix(a, fn.Name+".refuted._native.native_decide.") &&
 				!strings.HasPrefix(a, res.Namespace+"."+fn.Name+".refuted._native.native_decide.") {

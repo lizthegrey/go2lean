@@ -246,7 +246,7 @@ def reflectTypeElem (t : Option Ty) : GoM (Option Ty) :=
 @[spec] theorem reflectTypeElem_spec (t : Option Ty) :
     ⦃ t.bind Ty.element ≠ none ⦄ reflectTypeElem t
     ⦃ fun r => r = t.bind Ty.element ⦄ := by
-  vcgen [reflectTypeElem] <;> simp_all
+  vcgen [reflectTypeElem] <;> simp_all +zetaDelta
 
 def reflectTypeKey (t : Option Ty) : GoM (Option Ty) :=
   let r := t.bind Ty.mapKey
@@ -255,7 +255,7 @@ def reflectTypeKey (t : Option Ty) : GoM (Option Ty) :=
 @[spec] theorem reflectTypeKey_spec (t : Option Ty) :
     ⦃ t.bind Ty.mapKey ≠ none ⦄ reflectTypeKey t
     ⦃ fun r => r = t.bind Ty.mapKey ⦄ := by
-  vcgen [reflectTypeKey] <;> simp_all
+  vcgen [reflectTypeKey] <;> simp_all +zetaDelta
 
 def reflectTypeLen (t : Option Ty) : GoM Int64 :=
   match t.bind Ty.arrayLen with

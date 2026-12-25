@@ -100,6 +100,7 @@ proof also trusts the compiled SAT proof checker: it adds a native axiom, and
 counterexamples. -/
 macro "go_verify" "[" defs:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| (
   vcgen [$defs,*]
+  all_goals go_zeta
   all_goals (try go_nodeep go_fn_inst)
   go_vcs))
 
@@ -114,6 +115,7 @@ macro "go_verify_heap" "[" defs:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `
   apply Go2Lean.Heap.triple_at
   intro go_pre
   vcgen [$defs,*]
+  all_goals go_zeta
   all_goals (try go_nodeep go_fn_inst)
   all_goals go_mem
   all_goals (try (simp only [Go2Lean.Heap.Post.def, $defs,*] at *))

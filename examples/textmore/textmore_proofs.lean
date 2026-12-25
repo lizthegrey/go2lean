@@ -61,8 +61,8 @@ theorem ToUpper.correct : ToUpper.spec := by
   vcgen [ToUpper]
   all_goals first
     | (simp only [Go2Lean.natCast_eq_cast] at *; omega)
-    | (rename_i r h; exact h.1)
-    | (rename_i r h hs; subst hs; rw [h.1]; decide)
+    | (rename_i h; exact h.1)
+    | (subst_vars; decide)
 go_spec ToUpper.correct
 
 theorem EqualFold.correct : EqualFold.spec := by
@@ -88,9 +88,9 @@ go_spec TrimRight.correct
 theorem TrimSlashes.correct : TrimSlashes.spec := by
   intro s
   vcgen [TrimSlashes]
-  all_goals rename_i r h
-  · simp [h.2.2.2.2 (by decide) (by decide)]
-  · have := h.2.2.1
+  all_goals rename_i h
+  · simp [h.2.2.2 (by decide) (by decide)]
+  · have := h.2.1
     simp only [Go2Lean.natCast_eq_cast] at *
     omega
 go_spec TrimSlashes.correct
@@ -123,10 +123,10 @@ go_spec BinRoundTrip.correct
 theorem ParseBool.correct : ParseBool.spec := by
   intro s
   vcgen [ParseBool]
-  rename_i v e h
-  obtain ⟨-, h2, h3⟩ := h
-  simp only at h2 h3
-  refine ⟨fun hs => ?_, fun hs => ?_, fun hs => ?_⟩ <;> subst hs <;>
+  all_goals
+    obtain ⟨-, h2, h3⟩ := ‹_ ∧ _ ∧ _›
+    simp only at h2 h3
+    subst_vars
     simp [Strconv.trueStrs, Strconv.falseStrs] at h2 h3 <;> simp_all
 go_spec ParseBool.correct
 
@@ -148,8 +148,8 @@ go_spec Quote.correct
 theorem ParseUintAny.correct : ParseUintAny.spec := by
   intro s
   vcgen [ParseUintAny]
-  rename_i v e h
-  intro ⟨hp, hc⟩
+  rename (_, _) = Strconv.parseUint _ _ _ => h
+  obtain ⟨hp, hc⟩ := ‹¬ _ ∧ ¬ _›
   have h0 : s.data.toList.head? ≠ some 48 := by
     intro h0
     apply hp
@@ -178,19 +178,19 @@ go_spec ParseUintAny.correct
 theorem ParseIntAny.correct : ParseIntAny.spec := by
   intro s
   vcgen [ParseIntAny]
-  rename_i v e h
-  have := Strconv.parseIntWith_range "ParseInt" s 0 16 32768 (by decide) (by decide)
-  simp only [Strconv.parseInt] at h
-  rw [← h] at this
-  simp only at this
-  omega
+  all_goals rename (_, _) = Strconv.parseInt _ _ _ => h
+  all_goals have := Strconv.parseIntWith_range "ParseInt" s 0 16 32768 (by decide) (by decide)
+  all_goals
+    simp only [Strconv.parseInt] at h
+    rw [← h] at this
+    simp only at this
+    omega
 go_spec ParseIntAny.correct
 
 theorem ParseIntBase.correct : ParseIntBase.spec := by
   intro s base
   vcgen [ParseIntBase]
-  rename_i v e h
-  intro hb
+  rename (_, _) = Strconv.parseInt _ _ _ => h
   have := Strconv.parseInt_base_err s base 64 (by omega)
   rw [← h] at this
   exact this
@@ -319,11 +319,10 @@ theorem NextChar.correct : NextChar.spec := by
   intro s q
   vcgen [NextChar]
   all_goals (try go_auto)
-  case vc1 =>
+  all_goals
     go_norm
-    rename_i r mb tail err h _ _
-    rcases h with ⟨hb, hs⟩ | he
-    · exact ⟨fun _ => by omega, fun h => absurd hb h⟩
+    rcases ‹_ ∨ _› with ⟨hb, hs⟩ | he
+    · exact absurd hb ‹_›
     · simp only [Prod.mk.injEq] at he
       obtain ⟨rfl, rfl, rfl, rfl⟩ := he
       simp [GoString.ofBytes, errorsSentinel]
@@ -372,9 +371,9 @@ theorem QuoteASCII.correct : QuoteASCII.spec := by
       have := pre j ⟨by omega, by omega⟩
       simp only [Int.toNat_natCast, getElem!_pos s.data j hj] at this
       refine ⟨by omega, by omega, fun e => by simp [e] at this, fun e => by simp [e] at this⟩
+  all_goals have hspec := ‹_ = Strconv.quoteStr _ _ _ ∧ _›
   case vc1 | vc2 | vc3 =>
-    rename_i _ r hspec _
-    obtain ⟨h1, h2, h3, -⟩ := Go2Lean.Std.quoted_bytes s r 34 (hspec.2.2 (by omega) hasc)
+    obtain ⟨h1, h2, h3, -⟩ := Go2Lean.Std.quoted_bytes s _ 34 (hspec.2.2 (by omega) hasc)
     first
       | omega
       | (simp [h2]; done)
@@ -382,8 +381,8 @@ theorem QuoteASCII.correct : QuoteASCII.spec := by
       | (have e : (↑s.data.size + 1 : Int).toNat = s.data.size + 1 := by omega
          rw [e, h3]; rfl)
   case vc4 =>
-    rename_i _ r hspec i hi _
-    obtain ⟨-, -, -, h4⟩ := Go2Lean.Std.quoted_bytes s r 34 (hspec.2.2 (by omega) hasc)
+    rename Int => i
+    obtain ⟨-, -, -, h4⟩ := Go2Lean.Std.quoted_bytes s _ 34 (hspec.2.2 (by omega) hasc)
     have e : (i + 1).toNat = i.toNat + 1 := by omega
     rw [e, h4 i.toNat (by omega)]
 go_spec QuoteASCII.correct

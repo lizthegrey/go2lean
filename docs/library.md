@@ -9,7 +9,7 @@ even if its bytes are invalid UTF-8. It needs Lean and Lake only.
 In a new directory, create `lean-toolchain` with this single line.
 
 ```text
-leanprover/lean4:v4.36.0
+leanprover/lean4:v4.37.0
 ```
 
 Create `lakefile.toml` as follows. In an existing project, add just the

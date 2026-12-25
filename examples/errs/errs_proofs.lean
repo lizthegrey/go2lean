@@ -332,6 +332,7 @@ theorem Build.correct : Build.spec := by
   intro n s
   have hmod := Build.mod n
   vcgen [Build]
+  all_goals go_zeta
   all_goals (try go_nodeep go_fn_inst)
   -- The case of the switch that n selects: m is `uint(n) % 14`.
   all_goals (generalize (conv n : UInt64) % 14 = m at *)

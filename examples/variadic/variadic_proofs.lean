@@ -46,20 +46,6 @@ theorem Zero.correct : Zero.spec := by
   intro xs
   vcgen [Zero]
   all_goals (try go_fn_inst)
-  -- The loop step: element i is now zero, and the others did not change.
-  case vc6 =>
-    go_norm
-    rename_i mb ys hinv hlt hset _ _ _ _
-    obtain ⟨hmb, ⟨⟨h0, _⟩, hsize⟩, hk⟩ := hinv
-    obtain ⟨hys, hset⟩ := hset
-    refine ⟨by omega, ⟨⟨by omega, by omega⟩, by omega⟩, ?_⟩
-    intro k hk'
-    rw [hset]
-    by_cases hki : k.toNat = i.toInt.toNat
-    · simp [hki]
-    · have hlt' : k < i.toInt := by omega
-      simp only [hki, ite_false]
-      exact hk k ⟨hk'.1, hlt'⟩
   all_goals (go_norm <;> grind)
 go_spec Zero.correct
 

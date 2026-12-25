@@ -88,16 +88,15 @@ go_spec encodeRuneNonASCII.correct
 theorem EncodeRune.correct : EncodeRune.spec := by
   intro p r
   vcgen [EncodeRune]
+  all_goals go_auto
   -- ASCII: p[0] = byte(r), and byte(r) = r for 0 <= r < 128.
-  case vc3 =>
+  case vc7 =>
     go_norm
     obtain ⟨hsz, hk⟩ := ‹_ ∧ ∀ (k : Nat), _›
     have h0 := hk 0
     simp only [Int.toNat_zero, ite_true] at h0
-    refine ⟨⟨by omega, by omega⟩, fun hr => ⟨trivial, ?_⟩⟩
-    rw [Int.toNat_zero, h0, conv_int32_uint8]
+    rw [h0, conv_int32_uint8]
     omega
-  all_goals go_auto
 go_spec EncodeRune.correct
 
 theorem RuneCountInString.correct : RuneCountInString.spec := by

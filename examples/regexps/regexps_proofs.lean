@@ -243,6 +243,7 @@ theorem FoundSubmatchBytes.correct : FoundSubmatchBytes.spec := by
   go_verify [FoundSubmatchBytes]
 go_spec FoundSubmatchBytes.correct
 
+set_option maxHeartbeats 400000 in
 theorem FoundAllSubmatchBytes.correct : FoundAllSubmatchBytes.spec := by
   intro pattern_1 b n
   go_verify [FoundAllSubmatchBytes]

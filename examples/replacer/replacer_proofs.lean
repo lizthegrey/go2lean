@@ -47,6 +47,7 @@ go_spec NoPairs.correct
 theorem One.correct : One.spec := by
   intro old new s
   vcgen [One]
+  all_goals go_zeta
   all_goals first
     | (subst_vars; simp only [Strings.replacerOf_ofList]; apply Strings.replacerText_not_found; simp_all)
     | (subst_vars; simp only [Strings.replacerOf_ofList]; apply Strings.replacerText_single; intro h

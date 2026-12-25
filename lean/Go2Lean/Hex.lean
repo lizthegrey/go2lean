@@ -276,7 +276,7 @@ def hexEncode (dst src : Slice UInt8) : GoM (GoInt × Slice UInt8) :=
     vcgen
     all_goals first
       | exact hd.1 | exact hd.2 | rfl
-      | (dsimp only; rw [Int64.toInt_ofNat']; simp only [Int64.size]
+      | (rw [Int64.toInt_ofNat']; simp only [Int64.size]
          exact Int.bmod_eq_of_le (by omega) (by omega))
   · vcgen; exfalso; simp_all
 
@@ -304,7 +304,7 @@ def hexDecode (dst src : Slice UInt8) : GoM (GoInt × Option Err × Slice UInt8)
     vcgen
     all_goals first
       | exact hd.1 | exact hd.2 | rfl
-      | (dsimp only; rw [Int64.toInt_ofNat']; simp only [Int64.size] at h ⊢
+      | (rw [Int64.toInt_ofNat']; simp only [Int64.size] at h ⊢
          exact Int.bmod_eq_of_le (by omega) (by omega))
   · vcgen; exfalso; simp_all
 

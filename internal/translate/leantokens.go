@@ -1,7 +1,7 @@
 package translate
 
 // LeanTokenWords are the tokens of the Lean parser that read like an
-// identifier, for the environment of `import Go2Lean` (Lean 4.36): a Go name
+// identifier, for the environment of `import Go2Lean` (Lean 4.37): a Go name
 // that is one of them is not a Lean identifier (`matches`, `using`, `at`,
 // `exists`, `go_spec`, ...), and leanName writes it in «» (issue #364).
 //

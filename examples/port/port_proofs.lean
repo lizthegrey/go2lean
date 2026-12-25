@@ -64,12 +64,13 @@ theorem Port.Unstring.correct : Port.Unstring.spec := by
   intro p s
   have hsep : (GoString.ofList [58]).data.size ≠ 0 := by decide
   vcgen [Port.Unstring]
+  all_goals go_zeta
   all_goals (try simp only [Prod.ext_iff, Option.some.injEq] at *)
   all_goals split_ands_hyps
   all_goals (try subst_vars)
   all_goals (try simp only [toNat_toInt_zero, toNat_toInt_one, Int.toNat_zero, Int.toNat_one,
     conv_uint64_uint16, Option.getD_some, ne_eq, reduceCtorEq, not_false_eq_true, true_and,
-    errorf_ne_none, Option.isSome_iff_ne_none, len_eq_one, len_eq_two] at *)
+    errorf_ne_none, Option.isSome_iff_ne_none, len_eq_one, len_eq_two, @eq_comm _ none] at *)
   all_goals first
     | done
     | (have h0 := parse16 (Strings.splitSlice s (GoString.ofList [58])).data[0]!

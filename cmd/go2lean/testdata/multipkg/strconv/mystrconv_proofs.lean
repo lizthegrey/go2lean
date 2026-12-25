@@ -27,6 +27,7 @@ theorem stdNumErrorName : ErrType.name Strconv.NumError = "strconv.NumError" := 
 theorem As.correct : As.spec := by
   vcgen [As]
   all_goals (try go_nodeep go_fn_inst)
+  all_goals go_zeta
   all_goals
     rename_i h
     revert h

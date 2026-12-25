@@ -68,19 +68,17 @@ theorem Run.correct : Run.spec := by
   vcgen [Run]
   all_goals (try go_nodeep go_fn_inst)
   -- The loop step: the new state is the step of the old one.
-  case vc6 =>
+  case vc15 | vc16 =>
     go_norm
     have hcall := ‹GoFunc.call1 m.Step s = pure _›
     have hinv := ‹(_ : Nat) = _ ∧ _›
-    have hlt := ‹i.toInt < n.toInt›
-    obtain ⟨hmb, ⟨⟨hi0, hi1⟩, hi2⟩, e0, e1, e2⟩ := hinv
+    obtain ⟨-, -, e0, e1, -⟩ := hinv
     have hv := GoM.valueD_eq_of (d := (0 : Int64)) hcall
-    clear hcall
-    refine ⟨by omega, ⟨⟨by omega, by omega⟩, by omega⟩, fun h => by omega, fun h => ?_, fun h => ?_⟩
-    · have hs : s = m.State := Int64.toInt_inj.1 (e0 (by omega))
-      rw [← hv, hs]
-    · have hs : s = (GoFunc.call1 m.Step m.State).valueD 0 := Int64.toInt_inj.1 (e1 (by omega))
-      rw [← hv, hs]
+    first
+      | (have hs : s = m.State := Int64.toInt_inj.1 (e0 (by omega))
+         rw [← hv, hs])
+      | (have hs : s = (GoFunc.call1 m.Step m.State).valueD 0 := Int64.toInt_inj.1 (e1 (by omega))
+         rw [← hv, hs])
   go_vcs
 go_spec Run.correct
 

@@ -60,7 +60,7 @@ def fmtSprintfQuotedError (pre key sep : GoString) (e : Option Err) (post : GoSt
     ⦃ fun s => s.data.toList = pre.data.toList ++ Strconv.quote key.data 34 false false ++
       sep.data.toList ++ (Fmt.errorV e).data.toList ++ post.data.toList ⦄ := by
   vcgen [fmtSprintfQuotedError]
-  all_goals simp_all [GoString.ofList, Fmt.quotedErrorBytes]
+  all_goals simp_all +zetaDelta [GoString.ofList, Fmt.quotedErrorBytes]
 
 end Std
 end Go2Lean

@@ -55,6 +55,7 @@ theorem List.PushFront.correct : List.PushFront.spec := by
   | nil =>
     simp only [Store.dseg_nil] at hd
     vcgen [List.PushFront]
+    all_goals go_mem
     all_goals go_heap_simp
     all_goals try ((repeat' split) <;> simp_all; done)
     all_goals list_ok
@@ -62,6 +63,7 @@ theorem List.PushFront.correct : List.PushFront.spec := by
     simp only [Store.dseg_cons, List.mem_cons, not_or, List.nodup_cons] at hd hrn hnd
     obtain ⟨hhead, hprev, hd⟩ := hd
     vcgen [List.PushFront]
+    all_goals go_mem
     all_goals go_heap_simp
     all_goals try ((repeat' split) <;> simp_all; done)
     all_goals list_ok
@@ -89,12 +91,17 @@ theorem List.Remove.correct : List.Remove.spec := by
     | nil =>
       simp at hxs hys hprev
       vcgen [List.Remove]
+      all_goals go_mem
       all_goals go_heap_simp
       all_goals try ((repeat' split) <;> simp_all; done)
       all_goals list_ok
     | cons y ys =>
       simp at hxs hys hprev
       vcgen [List.Remove]
+      all_goals go_mem
+      -- The node that the code loads is y.
+      all_goals try
+        obtain rfl := Option.some.inj (hys.1.symm.trans ‹(h0.heapNode.read rn).next = some _›)
       all_goals go_heap_simp
       all_goals try ((repeat' split) <;> simp_all; done)
       all_goals list_ok
@@ -117,6 +124,7 @@ theorem List.Remove.correct : List.Remove.spec := by
     | nil =>
       simp at hys
       vcgen [List.Remove]
+      all_goals go_mem
       all_goals go_heap_simp
       all_goals try ((repeat' split) <;> simp_all; done)
       all_goals list_ok
@@ -141,6 +149,7 @@ theorem List.Remove.correct : List.Remove.spec := by
           rcases hq with h | h | h | h <;> simp [h])
       clear hmem hnd' hok hnd hv
       vcgen [List.Remove]
+      all_goals go_mem
       all_goals go_heap_simp
       all_goals try ((repeat' split) <;> simp_all; done)
       all_goals list_ok
@@ -181,9 +190,12 @@ theorem List.Keys.correct : List.Keys.spec := by
     simp only [Slice.size] at *
     omega
   case vc8 =>
+    obtain ⟨-, -, -, hlen⟩ := List.walk_step _ _ _ hd hnd hv _ _ (by assumption)
+    omega
+  case vc9 =>
     obtain ⟨hk, hr, hnext, hlen⟩ := List.walk_step _ _ _ hd hnd hv _ _ (by assumption)
     simp only [Slice.size] at *
-    refine ⟨by omega, by omega, hnext, fun i hi => ?_⟩
+    refine ⟨by omega, hnext, fun i hi => ?_⟩
     have e := ‹∀ (k : Nat), _ = if k = _ then _ else _› i
     rw [getElem!_pos _ i (by omega)] at e
     rw [e]
@@ -662,10 +674,10 @@ theorem LRU.Len.correct : LRU.Len.spec := by
     simp only [LRU.size, LRU.entries, Heap.at!_some, Mem.store_LRU, Mem.store_List, hsome,
       List.length_map] at hn ⊢
     exact hn
-  case vc6 =>
+  case vc2 =>
     obtain ⟨-, ⟨_, e, -⟩, -⟩ := hok
     simp [Heap.at!, ‹_ = none›] at e
-  case vc7 =>
+  case vc3 =>
     obtain ⟨⟨_, e, -⟩, -⟩ := hok
     cases e
 go_spec LRU.Len.correct
@@ -710,17 +722,17 @@ theorem LRU.Get.correct : LRU.Get.spec := by
     vcgen [LRU.Get]
     all_goals go_mem
     all_goals try simp only [hrl, hfind]
-    case vc13 => exact ⟨rl, rfl, hvl⟩
-    case vc14 => exact hok
-    case vc15 => exact ⟨rn, rfl, hmem⟩
+    case vc3 => exact ⟨rl, rfl, hvl⟩
+    case vc4 => exact hok
+    case vc5 => exact ⟨rn, rfl, hmem⟩
     all_goals
       obtain ⟨⟨hok1, hns1⟩, hw1, hNn1, hkv1, hLn1, hL1⟩ := hRemove
       simp only [hL1, hrl, hfind, without] at hok1 hns1 ⊢
-    case vc16 => exact ⟨rl, rfl, by simpa [Store.valid, hLn1] using hvl⟩
-    case vc17 => exact ⟨rn, rfl, by simpa [Store.valid, hNn1] using hv rn hmem⟩
-    case vc18 => exact hok1
-    case vc19 => simpa [List.contains, hns1] using hnd.not_mem_erase
-    case vc20 =>
+    case vc6 => exact ⟨rl, rfl, by simpa [Store.valid, hLn1] using hvl⟩
+    case vc7 => exact ⟨rn, rfl, by simpa [Store.valid, hNn1] using hv rn hmem⟩
+    case vc8 => exact hok1
+    case vc9 => simpa [List.contains, hns1] using hnd.not_mem_erase
+    case vc10 =>
       rw [hns1, List.length_erase_of_mem hmem]
       have : (List.nodes h0 (some rl)).length - 1 < 9223372036854775807 := by omega
       exact Int.ofNat_lt.mpr this
@@ -733,16 +745,16 @@ theorem LRU.Get.correct : LRU.Get.spec := by
         fun r => (hkv2 r).2.trans (hkv1 r).2
       obtain ⟨hokh, he, hl⟩ := LRU.ok_moveFront hok0 hrl hmem ⟨hok2, hns2⟩ (hL2.trans hL1)
         (hLn2.trans hLn1) hkey (fun r _ => hval r)
-    case vc21 => exact hokh
-    case vc22 => simp [Heap.at!, hL2, hL1]
-    case vc26 => simpa [hval] using hl
-    case vc27 => rw [he]; simp [kv, hkey, hval]
-    case vc28 => rw [hw2, hw1]
-    case vc29 => rw [hNn2, hNn1]
-    case vc30 => exact hkey _
-    case vc31 => exact hval _
-    case vc32 => rw [hLn2, hLn1]
-    case vc33 => rw [hL2, hL1]
+    case vc11 => exact hokh
+    case vc12 => simp [Heap.at!, hL2, hL1]
+    case vc13 => simpa [hval] using hl
+    case vc14 => rw [he]; simp [kv, hkey, hval]
+    case vc15 => rw [hw2, hw1]
+    case vc16 => rw [hNn2, hNn1]
+    case vc17 => exact hkey _
+    case vc18 => exact hval _
+    case vc19 => rw [hLn2, hLn1]
+    case vc20 => rw [hL2, hL1]
 go_spec LRU.Get.correct
 
 theorem LRU.Put.correct : LRU.Put.spec := by

@@ -114,7 +114,6 @@ theorem getElem!_push' [Inhabited α] (a : Array α) (v : α) (k : Nat) :
   vcgen [set]
   case vc1 => simp
   case vc2 k =>
-    dsimp only
     exact getElem!_setIfInBounds' a.data i.toInt.toNat k v
       (by simp only [natCast_eq_cast] at *; omega)
   case vc3 => contradiction
@@ -138,7 +137,7 @@ def swap [Inhabited α] (a : Slice α) (i j : GoInt) : GoM (Slice α) :=
     | contradiction
     | (simp; done)
     | exact (Array.swap_perm _ _).toList
-    | (rename_i k; dsimp only; rw [getElem!_swap'])
+    | (rename_i k; rw [getElem!_swap'])
 
 /-- Go `make([]T, n)`. It panics if `n` is negative. -/
 def make [Inhabited α] (n : GoInt) : GoM (Slice α) :=
@@ -153,8 +152,8 @@ def make [Inhabited α] (n : GoInt) : GoM (Slice α) :=
   vcgen [make]
   all_goals first
     | contradiction
-    | (dsimp only; rw [Array.size_replicate]; exact Int.toNat_of_nonneg ‹_›)
-    | (rename_i k; dsimp only; exact getElem!_replicate' (α := α) _ _)
+    | (rw [Array.size_replicate]; exact Int.toNat_of_nonneg ‹_›)
+    | (rename_i k; exact getElem!_replicate' (α := α) _ _)
 
 /-- Go `make([]T, n, c)`. The model has no capacity, so it checks the
 arguments, as Go does, and then ignores `c`: it panics if `n` is negative or
@@ -188,7 +187,7 @@ def push (a : Slice α) (v : α) : GoM (Slice α) :=
   all_goals first
     | contradiction
     | (simp; done)
-    | (rename_i k; dsimp only; exact getElem!_push' _ _ _)
+    | (rename_i k; exact getElem!_push' _ _ _)
 
 theorem getElem!_append' [Inhabited α] (a b : Array α) (k : Nat) :
     (a ++ b)[k]! = if k < a.size then a[k]! else b[k - a.size]! := by
@@ -211,7 +210,7 @@ def pushAll (a b : Slice α) : GoM (Slice α) :=
   all_goals first
     | contradiction
     | (simp; done)
-    | (rename_i k; dsimp only; exact getElem!_append' _ _ _)
+    | (rename_i k; exact getElem!_append' _ _ _)
 
 /-- `a.pushAll b` is the array of `a` and then the array of `b`, when it does
 not panic. -/

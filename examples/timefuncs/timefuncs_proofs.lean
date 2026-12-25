@@ -101,7 +101,9 @@ theorem Zones.correct : Zones.spec := by
 go_spec Zones.correct
 
 theorem EpochSeconds.correct : EpochSeconds.spec := by
-  go_verify [EpochSeconds]
+  vcgen [EpochSeconds]
+  -- The kernel computes the time of a date of literals.
+  all_goals decide +kernel
 go_spec EpochSeconds.correct
 
 theorem UnixMilliRoundTrip.correct : UnixMilliRoundTrip.spec := by

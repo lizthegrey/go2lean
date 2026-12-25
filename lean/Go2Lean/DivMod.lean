@@ -229,6 +229,6 @@ elab "go_inst" : tactic => do
         let hc := mkIdent `hcond
         evalTactic (← `(tactic| by_cases $hc:ident : $cs <;>
           first
-            | rw [if_pos $hc:ident] at $hi:ident
-            | rw [if_neg $hc:ident] at $hi:ident
+            | rw [ite_eq_left $hc:ident] at $hi:ident
+            | rw [ite_eq_right $hc:ident] at $hi:ident
             | skip))

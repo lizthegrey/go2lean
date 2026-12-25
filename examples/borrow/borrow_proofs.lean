@@ -14,20 +14,6 @@ theorem fill.correct : fill.spec := by
   intro a v
   vcgen [fill]
   all_goals (try go_fn_inst)
-  -- The loop step: element i is now v, and the others did not change.
-  case vc6 =>
-    go_norm
-    rename_i mb b hinv hlt hset _ _ _ _ _ _
-    obtain ⟨hmb, ⟨⟨h0, _⟩, hsize⟩, hk⟩ := hinv
-    obtain ⟨hb, hset⟩ := hset
-    refine ⟨by omega, ⟨⟨by omega, by omega⟩, by omega⟩, ?_⟩
-    intro k hk'
-    rw [hset]
-    by_cases hki : k.toNat = i.toInt.toNat
-    · simp [hki]
-    · have hlt' : k < i.toInt := by omega
-      simp only [hki, ite_false]
-      exact hk k ⟨hk'.1, hlt'⟩
   all_goals (go_norm <;> grind)
 go_spec fill.correct
 
@@ -35,17 +21,18 @@ theorem FillPart.correct : FillPart.spec := by
   intro a i j v
   vcgen [FillPart]
   all_goals (try go_fn_inst)
+  all_goals go_norm
+  all_goals try omega
+  all_goals
+    rename Int => x
+    rename _ ∧ ∀ k : Nat, _ => ha
+    rename _ ∧ ∀ i : Int, _ => hr
+    rw [ha.2]
   -- An element of the part: it is the element of r, which fill wrote.
-  case vc9 =>
-    go_norm
-    rename_i h b hr a' x hx hb ha' _ _ _ _ _ _ _ _ _
-    have hk := ha'.2 x.toNat
-    rw [hk]
-    split
-    · have := hr.2 ((x.toNat - i.toInt.toNat : Nat) : Int) ⟨by omega, by omega⟩
-      simpa using this
-    · omega
-  all_goals (go_norm <;> grind)
+  · rw [ite_eq_left (by omega)]
+    have := hr.2 ((x.toNat - i.toInt.toNat : Nat) : Int) ⟨by omega, by omega⟩
+    simpa using this
+  · rw [ite_eq_right (by omega)]
 go_spec FillPart.correct
 
 theorem ZeroPrefix.correct : ZeroPrefix.spec := by

@@ -834,7 +834,7 @@ syntax "go_heap_simp" (" [" Lean.Parser.Tactic.simpLemma,* "]")? : tactic
 macro_rules
   | `(tactic| go_heap_simp) => `(tactic| go_heap_simp [])
   | `(tactic| go_heap_simp [$ls,*]) => `(tactic| (
-    go_split_ands <;> (try subst_vars) <;>
+    go_zeta <;> go_split_ands <;> (try subst_vars) <;>
     (try simp only [Option.some.injEq] at *) <;> (try subst_vars) <;>
     (try simp only [ne_eq] at *) <;> go_ne_symm <;>
     simp_all [Go2Lean.Heap.at!, $ls,*] <;>
@@ -948,6 +948,9 @@ def nameHyps (g : MVarId) : MetaM MVarId := do
       else if d.userName != `h0 && !(← isProp t) && !t.isFVar then
         -- A heap after a step (a call, a loop): h1, h2, … in order.
         let some _ ← observing? (synthInstance (← mkAppM ``HasWorld #[t])) | return g
+        -- A heap that no fact and no goal uses takes no name.
+        if d.userName.hasMacroScopes then
+          if let some g' ← observing? (g.clear fv) then return g'
         let mut i := 1
         while ((← getLCtx).findFromUserName? (Name.mkSimple s!"h{i}")).isSome do
           i := i + 1
@@ -1012,6 +1015,8 @@ open Lean Elab Tactic Meta in
 /-- `go_mem` puts a verification condition of a function in `HeapM` in a
 form for a proof (issue #90):
 
+- it puts the value of each local definition of the program in its place
+  (`go_zeta`);
 - it substitutes the variables that are equal to a term (`subst_vars`: the
   heap at the call, a pointer that is `some r`), and the addresses that two
   loads of one pointer give (`Heap.substSomes`), and reads each store as
@@ -1022,6 +1027,7 @@ form for a proof (issue #90):
   (`hF_1` of the next call of `F`), and `hif`, `hif_1`, … are the branch
   conditions, in the order of the code. -/
 elab "go_mem" : tactic => do
+  evalTactic (← `(tactic| go_zeta))
   replaceMainGoal [← Go2Lean.Heap.substVarEqs (← getMainGoal)]
   evalTactic (← `(tactic| try subst_vars))
   evalTactic (← `(tactic| try simp only [heap_simp, Option.some.injEq, Bool.not_eq_true',

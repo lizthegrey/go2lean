@@ -51,7 +51,8 @@ end Go2Lean
 
 open Lean Elab Tactic Meta in
 /-- `go_bounds` adds `-2^63 ≤ x.toInt` and `x.toInt < 2^63` for each `x : Int64`
-in the context, `x.toNat < 2^n` for each unsigned `x`, and `a.data.size < 2^63` for each slice `a`. `omega` needs these facts to show that there is no overflow. -/
+in the context, `x.toNat < 2^n` for each unsigned `x`, and `a.data.size < 2^63` for each slice `a`.
+It adds the same bounds for each element `a[i]!` whose `toInt` or `toNat` the goal or a hypothesis has. `omega` needs these facts to show that there is no overflow. -/
 elab "go_bounds" : tactic => liftMetaTactic fun g => g.withContext do
   let mut g := g
   for d in ← getLCtx do
@@ -80,6 +81,28 @@ elab "go_bounds" : tactic => liftMetaTactic fun g => g.withContext do
       g := g'
     if ty.isAppOfArity `Go2Lean.GoMap 2 then
       let pf ← mkAppM `Go2Lean.GoMap.size_lt #[d.toExpr]
+      let (_, g') ← (← g.assert `hbound (← inferType pf) pf).intro1P
+      g := g'
+  -- `vcgen` puts an element `a[i]!` that the program reads in place of its
+  -- variable, so the bounds of a variable are for such a term too.
+  let reads ← IO.mkRef (#[] : Array Expr)
+  let isRead (e : Expr) : Bool :=
+    [``Int64.toInt, ``UInt8.toNat, ``UInt16.toNat, ``UInt32.toNat, ``UInt64.toNat].any (e.isAppOfArity · 1) &&
+      e.appArg!.isAppOf ``GetElem?.getElem! && !e.hasLooseBVars
+  let mut stack : Array Expr := #[← instantiateMVars (← g.getType)]
+  for d in ← getLCtx do
+    unless d.isImplementationDetail do stack := stack.push (← instantiateMVars d.type)
+  for t in stack do
+    t.forEachWhere isRead fun e => reads.modify fun es => if es.contains e then es else es.push e
+  for e in ← reads.get do
+    let lems := match e.appFn!.constName! with
+      | ``Int64.toInt => [``Int64.le_toInt, ``Int64.toInt_lt]
+      | ``UInt8.toNat => [``UInt8.toNat_lt]
+      | ``UInt16.toNat => [``UInt16.toNat_lt]
+      | ``UInt32.toNat => [``UInt32.toNat_lt]
+      | _ => [``UInt64.toNat_lt]
+    for lem in lems do
+      let pf ← mkAppM lem #[e.appArg!]
       let (_, g') ← (← g.assert `hbound (← inferType pf) pf).intro1P
       g := g'
   -- A string has no more runes than bytes (GoString.size_runeSlice_le).
@@ -136,15 +159,38 @@ elab "go_subst_some" : tactic => do
       catch _ => return (false, [g])
     unless ok do return
 
+open Lean Elab Tactic Meta in
+/-- `go_zeta` puts the value of each local definition `x : T := v` in its
+place, and removes the definition. `vcgen [f]` keeps the `let`s of the program
+`f` as local definitions, and `omega` and `simp only` do not read their
+values. -/
+elab "go_zeta" : tactic => liftMetaTactic1 fun g => do
+  let mut g := g
+  repeat
+    let some d ← g.withContext do
+        return (← getLCtx).findDecl? fun d =>
+          if d.isLet && !d.isImplementationDetail then some d else none
+      | break
+    let (fvars, g') ← g.revert #[d.fvarId] (preserveOrder := true)
+    let .letE _ _ v b _ ← instantiateMVars (← g'.getType)
+      | throwError "go_zeta: no definition of {d.userName}"
+    let t := b.instantiate1 v
+    let t ← if v.isLambda then Core.betaReduce t else pure t
+    let g' ← g'.replaceTargetDefEq t
+    g := (← g'.introNP (fvars.size - 1)).2
+  return some g
+
 /-- `go_norm` puts a verification condition from `vcgen` in a form for `omega`
 and `grind`.
 
-1. It removes the loop-measure and lattice terms that `vcgen` makes.
+1. It removes the local definitions, and the loop-measure and lattice terms,
+   that `vcgen` makes.
 2. It moves `Int64` facts in the goal and the hypotheses to `Int` with `toInt`.
    The arithmetic lemmas give `Int.bmod (2^64)` terms, that is, wrap-around.
 3. It removes each `bmod` where `omega` shows that the value is in range,
    that is, where there is no overflow. -/
 macro "go_norm" : tactic => `(tactic| (
+  go_zeta <;>
   (try simp only [Option.some.injEq, Option.not_isSome, Option.isNone_iff_eq_none,
     Option.isSome_iff_ne_none, Bool.not_eq_true, Option.isSome_eq_false_iff, ne_eq,
     Classical.not_not] at *) <;>

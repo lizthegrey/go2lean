@@ -35,11 +35,10 @@ def writerWriteResult (w : Writer) (p : Slice UInt8) : GoIO (Int64 × Option Err
 @[spec] theorem writerWriteResult_spec (w : Writer) (p : Slice UInt8) :
     ⦃ fun _ => True ⦄ writerWriteResult w p
     ⦃ fun (n, _) _ => 0 ≤ n.toInt ∧ n.toInt ≤ p.size; fun _ => True ⦄ := by
+  have hc (c : Nat) := toInt_ofNat_lt _ (Nat.lt_of_le_of_lt (Nat.min_le_right c p.data.size) p.size_lt)
   vcgen [writerWriteResult, World.fresh, writeAt]
-  rename_i world _
-  have hm := Nat.min_le_right (writerCount world.tick w p.data.size) p.data.size
-  rw [toInt_ofNat_lt _ (Nat.lt_of_le_of_lt hm p.size_lt)]
-  exact ⟨Int.natCast_nonneg _, Int.ofNat_le.mpr hm⟩
+  all_goals go_zeta
+  all_goals (rw [hc]; first | exact Int.natCast_nonneg _ | exact Int.ofNat_le.mpr (Nat.min_le_right _ _))
 
 /-- Formatting can call user code, so its byte length is a fresh input.
 Use a slice to bound the size only on a normal return. -/
@@ -57,12 +56,11 @@ def fmtFprintfResult (w : Writer) (format : GoString) (args : List FmtArg) :
 @[spec] theorem fmtFprintfResult_spec (w : Writer) (format : GoString) (args : List FmtArg) :
     ⦃ fun _ => True ⦄ fmtFprintfResult w format args
     ⦃ fun (n, _) _ => 0 ≤ n.toInt; fun _ => True ⦄ := by
+  have hc (c : Nat) (p : Slice UInt8) :=
+    toInt_ofNat_lt _ (Nat.lt_of_le_of_lt (Nat.min_le_right c p.data.size) p.size_lt)
   vcgen [fmtFprintfResult, World.fresh, writeAt]
-  rename_i world _
-  let p := formattedBytes world.tick format args
-  have hm := Nat.min_le_right (writerCount world.tick w p.data.size) p.data.size
-  rw [toInt_ofNat_lt _ (Nat.lt_of_le_of_lt hm p.size_lt)]
-  omega
+  all_goals go_zeta
+  all_goals (rw [hc]; exact Int.natCast_nonneg _)
 
 /-- Nonempty argument lists can invoke user formatting methods. Keep the
 two spacing rules distinct, and give each call a fresh formatting result.
@@ -111,17 +109,18 @@ private theorem printedCount (k : Nat) (w : Writer) (newline : Bool) (args : Lis
 @[spec] theorem fmtFprintResult_spec (w : Writer) (args : List FmtArg) :
     ⦃ fun _ => True ⦄ fmtFprintResult w args
     ⦃ fun (n, _) _ => 0 ≤ n.toInt ∧ (args = [] → n.toInt = 0); fun _ => True ⦄ := by
+  have hc (k : Nat) := printedCount k w false args
   vcgen [fmtFprintResult, World.fresh, writeAt]
-  rename_i world _
-  have ⟨lo, hi⟩ := printedCount world.tick w false args
-  exact ⟨lo, fun h => Int.le_antisymm (hi h) lo⟩
+  · exact (hc _).1
+  · exact Int.le_antisymm ((hc _).2 ‹_›) (hc _).1
 
 @[spec] theorem fmtFprintlnResult_spec (w : Writer) (args : List FmtArg) :
     ⦃ fun _ => True ⦄ fmtFprintlnResult w args
     ⦃ fun (n, _) _ => 0 ≤ n.toInt ∧ (args = [] → n.toInt ≤ 1); fun _ => True ⦄ := by
+  have hc (k : Nat) := printedCount k w true args
   vcgen [fmtFprintlnResult, World.fresh, writeAt]
-  rename_i world _
-  exact printedCount world.tick w true args
+  · exact (hc _).1
+  · exact (hc _).2 ‹_›
 
 /-- Go io.Copy may delegate to WriterTo or ReaderFrom. Even in the
 fallback loop, written += int64(nw) can wrap. Keep the full signed range,
