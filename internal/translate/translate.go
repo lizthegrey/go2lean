@@ -2448,6 +2448,9 @@ func (t *translator) structDecl(s *ast.TypeSpec) string {
 	} else if containsFunc(obj.Type(), map[types.Type]bool{}) {
 		// A Lean function has no Repr and no DecidableEq, and Go cannot
 		// compare such a struct either.
+	} else if containsGeneric(obj.Type(), map[types.Type]bool{}) {
+		// A generic structure derives neither (above), so a structure that
+		// holds one cannot. A comparison of two is an error (expr.go).
 	} else if len(selfPtr) > 0 || containsRecursive(obj.Type(), map[types.Type]bool{}) || containsMap(obj.Type(), map[types.Type]bool{}) ||
 		containsError(obj.Type(), map[types.Type]bool{}) || containsFloat(obj.Type(), map[types.Type]bool{}) ||
 		containsBigInt(obj.Type(), map[types.Type]bool{}) {
@@ -2577,6 +2580,37 @@ func containsFunc(ty types.Type, seen map[types.Type]bool) bool {
 	case *types.Struct:
 		for i := 0; i < u.NumFields(); i++ {
 			if containsFunc(u.Field(i).Type(), seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// containsGeneric tells if a type contains an instance of a generic struct,
+// also behind a pointer.
+func containsGeneric(ty types.Type, seen map[types.Type]bool) bool {
+	switch u := types.Unalias(ty).(type) {
+	case *types.Pointer:
+		return containsGeneric(u.Elem(), seen)
+	case *types.Slice:
+		return containsGeneric(u.Elem(), seen)
+	case *types.Array:
+		return containsGeneric(u.Elem(), seen)
+	case *types.Map:
+		return containsGeneric(u.Key(), seen) || containsGeneric(u.Elem(), seen)
+	case *types.Named:
+		if _, ok := u.Underlying().(*types.Struct); ok && u.TypeArgs().Len() > 0 {
+			return true
+		}
+		if seen[u] {
+			return false
+		}
+		seen[u] = true
+		return containsGeneric(u.Underlying(), seen)
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if containsGeneric(u.Field(i).Type(), seen) {
 				return true
 			}
 		}

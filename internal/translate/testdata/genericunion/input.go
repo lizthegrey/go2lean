@@ -106,3 +106,27 @@ func (t *table[T]) constants(x T) (T, bool) {
 func (t *table[T]) places(b string, x T) (byte, string, []int) {
 	return b[x], b[:x], make([]int, x)
 }
+
+// holder has a generic struct, and outer one behind a pointer: neither has a
+// Repr or an equality, as table has none.
+type holder struct {
+	t table[int32]
+	n int
+}
+
+type outer struct{ h *holder }
+
+//lean:requires o.h != nil && o.h.t.start == 3
+//lean:ensures result == 3
+func startOf(o outer) int { return o.h.t.start }
+
+// small is a definition with an int parameter.
+//
+//lean:def k.toInt < xs.size → (xs.at! k.toInt.toNat).toInt < 10
+func small(xs []int32, k int) bool { return false }
+
+// firstSmall gives the variable of a quantifier to a definition.
+//
+//lean:requires len(xs) > 0 && forall k int :: k >= 0 && k < len(xs) ==> small(xs, k)
+//lean:ensures result < 10
+func firstSmall(xs []int32) int32 { return xs[0] }

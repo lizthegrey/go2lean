@@ -555,6 +555,9 @@ func (f *funcCtx) binary(e *ast.BinaryExpr) val {
 			op := map[token.Token]string{token.LSS: " < ", token.LEQ: " ≤ ", token.GTR: " > ", token.GEQ: " ≥ "}[e.Op]
 			return val{s: "(" + x + op + y + ")", prop: true}
 		}
+		if containsGeneric(xt, map[types.Type]bool{}) {
+			return val{s: t.unsupported(e, "comparison of "+types.TypeString(xt, t.qualifier)+" (it has a generic struct, and the model has no equality for one: compare the fields)")}
+		}
 		_, isTP := xt.(*types.TypeParam)
 		if !isInteger(xt) && !isBool(xt) && !isString(xt) && !(isTP && (e.Op == token.EQL || e.Op == token.NEQ || isOrdered(xt))) {
 			if _, ok := xt.Underlying().(*types.Struct); !ok || (e.Op != token.EQL && e.Op != token.NEQ) {

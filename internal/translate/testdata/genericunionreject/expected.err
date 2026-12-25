@@ -26,3 +26,7 @@ input.go:49:6: unsupported: the constraint string | int (any, comparable, cmp.Or
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:51:1: unsupported: the constraint string | int (any, comparable, cmp.Ordered and a union of integer types are supported)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:58:45: unsupported: comparison of Key[int32] (it has a generic struct, and the model has no equality for one: compare the fields)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:60:44: unsupported: comparison of Holder (it has a generic struct, and the model has no equality for one: compare the fields)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

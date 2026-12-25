@@ -356,6 +356,11 @@ func (c *specCtx) defCall(e *ast.CallExpr, d *leanDef) specVal {
 		if t.defList(ps[i].Type()) != "" && v.kind != kList {
 			return c.errorf("the argument %d of %s is a list of addresses: give a call of a //lean:def function that gives one", i+1, d.obj.Name())
 		}
+		if v.kind == kInt {
+			// The variable of a quantifier is a mathematical integer (see
+			// funcApp and mapKey for the same conversion).
+			v.s = "(" + t.leanType(ps[i].Type().Underlying(), a) + ".ofInt " + atom(v.s) + ")"
+		}
 		call += " " + atom(v.s)
 	}
 	rt, k := t.defType(sig.Results().At(0).Type())

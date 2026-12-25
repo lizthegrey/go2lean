@@ -49,3 +49,12 @@ func (t Table[T]) Instance(b []byte, x T) byte { return Each(b, x) }
 type Mixed[T string | int] struct{ x T }
 
 func (m Mixed[T]) Get() T { return m.x }
+
+// Key can be compared in Go, but a generic struct has no equality in the model.
+type Key[T position] struct{ x T }
+
+type Holder struct{ k Key[int32] }
+
+func SameKey(a, b Key[int32]) bool { return a == b }
+
+func SameHolder(a, b Holder) bool { return a != b }

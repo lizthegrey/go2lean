@@ -16,6 +16,17 @@ structure table (T : Type) [Inhabited T] [DecidableEq T] [GoInteger T] where
 /-- The zero value of `table`: its fields have the zero values of Go, which `default` of a fixed array does not give (issue #388). -/
 instance (T : Type) [Inhabited T] [DecidableEq T] [GoInteger T] : Inhabited (table T) := ⟨{}⟩
 
+/-- `type holder struct` -/
+structure holder where
+  t : (table Int32) := {}
+  n : Int64 := 0
+  deriving Inhabited
+
+/-- `type outer struct` -/
+structure outer where
+  h : (Option holder) := none
+  deriving Inhabited
+
 /-- `type position interface`: the struct types of the package that implement it, or nil. -/
 inductive position where
   | nil
@@ -31,6 +42,10 @@ def filled {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] (t : (table T)
 /-- `func (t *table[T]) at(i int) int` (input.go:21), a definition for contracts (`//lean:def`). -/
 def table.«at» {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] (t : (Option (table T))) (i : Int64) : Int :=
   GoInteger.toGoInt (((t.getD default).last).at! i.toInt.toNat)
+
+/-- `func small(xs []int32, k int) bool` (input.go:126), a definition for contracts (`//lean:def`). -/
+def small (xs : (Slice Int32)) (k : Int64) : Prop :=
+  k.toInt < xs.size → (xs.at! k.toInt.toNat).toInt < 10
 
 /-- `func next(i int) int` (input.go:28), trusted: go2lean did not translate its body. -/
 opaque table.next {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] (t : (Option (table T))) (i : Int64) : GoM Int64 :=
@@ -169,5 +184,23 @@ def table.places {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] (t : (Op
 abbrev table.places.spec : Prop :=
   ∀ {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] (t : (Option (table T))) (b : GoString) (x : T),
     ⦃ (0 ≤ (GoInteger.toGoInt x)) ∧ ((GoInteger.toGoInt x) < (b.size : Int)) ⦄ table.places (T := T) t b x ⦃ fun _ => True ⦄
+
+/-- `func startOf(o outer) int` (input.go:121) -/
+def startOf (o : outer) : GoM Int64 := do
+  return ((← Ptr.get o.h).t).start
+
+/-- The contract of `startOf`. -/
+abbrev startOf.spec : Prop :=
+  ∀ (o : outer),
+    ⦃ (o.h ≠ none) ∧ ((((o.h.getD default).t).start.toInt) = 3) ⦄ startOf o ⦃ fun result => result.toInt = 3 ⦄
+
+/-- `func firstSmall(xs []int32) int32` (input.go:132) -/
+def firstSmall (xs : (Slice Int32)) : GoM Int32 := do
+  return (← xs.get 0)
+
+/-- The contract of `firstSmall`. -/
+abbrev firstSmall.spec : Prop :=
+  ∀ (xs : (Slice Int32)),
+    ⦃ ((xs.size : Int) > 0) ∧ (∀ (k : Int), ((k ≥ 0) ∧ (k < (xs.size : Int))) → (small xs (Int64.ofInt k))) ⦄ firstSmall xs ⦃ fun result => result.toInt < 10 ⦄
 
 end input
