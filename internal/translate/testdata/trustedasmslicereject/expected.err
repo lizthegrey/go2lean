@@ -36,3 +36,8 @@ input.go:61:1: unsupported: functions without a body, other than in the body of 
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:65:6: unsupported: a pointer to an element, given to a function with no body: the function can use the elements after it, and the model has only the one. Name the parameter in a //lean:slice line of one, or give a pointer to the array
 input.go:66:6: unsupported: a pointer to an element, given to a function with no body: the function can use the elements after it, and the model has only the one. Name the parameter in a //lean:slice line of one, or give a pointer to the array
+input.go:74:1: //lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable
+input.go:75:1: //lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable
+input.go:77:1: //lean:slice is not permitted on an exported function: a call in another package still gives a pointer to one element. Export a function that calls it
+input.go:77:1: unsupported: functions without a body, other than in the body of a //lean:trusted function
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
