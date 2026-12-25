@@ -167,9 +167,10 @@ func TestRefute(t *testing.T) {
 			"Cannot decide: the model reaches parseDurationError, parseDurationValue",
 		}, undecided},
 		// Issue #145: int32(f) out of range is a value that the model does
-		// not know (amd64 gives MinInt32, and the model gave -694967296).
+		// not know (amd64 gives MinInt32, arm64 gives MaxInt32, and the model
+		// gave -694967296).
 		{"float out of range", []string{"./opaques.F32b", "3.6e9"}, 1, []string{
-			"Lean: -2147483648 (model only: the compiled model reaches floatOutInt32)\n",
+			" (model only: the compiled model reaches floatOutInt32)\n",
 			"Cannot decide: the model reaches floatOutInt32,",
 		}, undecided},
 		{"float out of range, 1e19", []string{"./opaques.F32b", "1e19"}, 1, []string{
