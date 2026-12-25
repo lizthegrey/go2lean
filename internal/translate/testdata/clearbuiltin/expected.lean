@@ -106,4 +106,16 @@ abbrev Rows.spec : Prop :=
   ∀ (rows : (Slice (Slice Int64))),
     ⦃ True ⦄ Rows rows ⦃ fun _ => True ⦄
 
+/-- `func Alias(p *[8]byte) byte` (input.go:61) -/
+def Alias (p : (Option (Slice UInt8))) : GoM (UInt8 × (Option (Slice UInt8))) := do
+  let mut p_1 := p
+  let r ← Go2Lean.Slice.zeroed (← Ptr.get p_1) 0
+  p_1 ← Ptr.modify p_1 (fun s0 => pure r)
+  return ((← (← Ptr.get p_1).get 0), p_1)
+
+/-- The contract of `Alias`. -/
+abbrev Alias.spec : Prop :=
+  ∀ (p : (Option (Slice UInt8))),
+    ⦃ p ≠ none ⦄ Alias p ⦃ fun (result, p') => (result.toNat : Int) = 0 ⦄
+
 end clearbuiltin

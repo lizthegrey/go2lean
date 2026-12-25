@@ -5,6 +5,6 @@ input.go:6:1: //lean:import needs the name of one Lean module, such as //lean:im
 input.go:7:1: //lean:import needs the name of one Lean module, such as //lean:import Bridge.Asm
 input.go:8:1: //lean:import examples.abs.abs_gen: a model cannot import a file that go2lean makes: import the Go package, and go2lean imports its model
 input.go:9:1: //lean:import examples.abs.abs_proofs: a model cannot import a file that go2lean makes: import the Go package, and go2lean imports its model
-input.go:10:1: //lean: comment is not in the doc comment of a function or directly before a for loop, or before a function literal that the code only calls by the one name of its variable
+input.go:10:1: //lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable
 input.go:13:1: //lean:import is permitted only before the package clause
 input.go:17:15: //lean:import is not permitted on a function; use requires, ensures, decreases, trusted, may_panic or weak

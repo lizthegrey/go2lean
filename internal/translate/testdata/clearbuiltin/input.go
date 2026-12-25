@@ -53,3 +53,13 @@ func Field(t *T) { clear(t.arr[:]) }
 
 // Rows has elements whose zero value is not the default of Lean.
 func Rows(rows [][2]int) { clear(rows) }
+
+// Alias reads the cleared array through a second name of the pointer.
+//
+//lean:requires p != nil
+//lean:ensures result == 0
+func Alias(p *[8]byte) byte {
+	q := p
+	clear(p[:])
+	return q[0]
+}
