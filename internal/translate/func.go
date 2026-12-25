@@ -3,6 +3,7 @@ package translate
 import (
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/token"
 	"go/types"
 	"path/filepath"
@@ -3176,6 +3177,10 @@ func (f *funcCtx) rangeStmt(s *ast.RangeStmt, ind int) {
 	invs = f.jumpInvariants(s, invs, s.Body, fmt.Sprintf("%s < %s", counter, n))
 	invs = f.untilReturn(invs, s.Body)
 	auto := []string{fmt.Sprintf("(0 ≤ %s.toInt ∧ %s.toInt ≤ %s.toInt)", counter, counter, n)}
+	if v := t.info.Types[s.X].Value; src == "" && (v == nil || constant.Sign(v) < 0) {
+		// A range over a negative number has no turns.
+		auto[0] = fmt.Sprintf("(0 ≤ %s.toInt ∧ (%s.toInt ≤ %s.toInt ∨ %s.toInt = 0))", counter, counter, n, counter)
+	}
 	if src != "" {
 		auto = append(auto, fmt.Sprintf("((%s.size : Int) = %s.toInt)", src, n))
 	}
