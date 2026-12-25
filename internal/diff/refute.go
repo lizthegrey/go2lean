@@ -242,6 +242,15 @@ func Refute(dir, name string, args []string, leanDir string, cells ...string) (*
 		r.Go = goOut[0]
 	}
 
+	if has(lines, "PASTLEN") && (!r.GoPanic || fn.MayPanic || fn.OnPanic != "") {
+		// No contract permits the stop of the model, so its theorem would say
+		// nothing about Go: Go returns, or it panics and the contract can
+		// permit that.
+		r.Holds, r.Undecided = false, true
+		r.Placeholders = append(r.Placeholders, "the capacity of a slice")
+		return r, nil
+	}
+
 	tactics := []string{"decide", "native_decide"}
 	if r.Placeholders != nil {
 		// The compiled result is that of a stand-in, not Go's (issue #144):
@@ -369,6 +378,11 @@ func leanHeader(res *translate.Result) string {
 	return fmt.Sprintf("import %s\nopen Go2Lean Std.WP\n\nnamespace %s\n", res.GenModule, res.Namespace)
 }
 
+// leanPastLen is the case of a slice expression with an end over the length.
+// Go panics there only if the end is over the capacity too, which the model
+// does not have.
+const leanPastLen = "  | .error .pastLen => do\n    IO.println \"PASTLEN true\"\n    IO.println \"PANIC slice bounds out of range\"\n"
+
 // printable tells if the Lean side can print the results of fn.
 func printable(fn translate.Func) bool {
 	sig := fn.Obj.Type().(*types.Signature)
@@ -425,6 +439,7 @@ func leanEvalFile(res *translate.Result, fn translate.Func, vals []value, scn *h
 		fmt.Fprintf(&b, "    IO.println (\"ONPANIC \" ++ toString (decide (%s)))\n", fn.OnPanic)
 	}
 	b.WriteString("  | .error (.exit go2leanC) => IO.println (\"EXIT \" ++ toString go2leanC)\n")
+	b.WriteString(leanPastLen)
 	fmt.Fprintf(&b, "\nend %s\n\ndef main : IO Unit := %s.go2leanRefute\n", res.Namespace, res.Namespace)
 	return b.String()
 }
@@ -533,6 +548,7 @@ func leanEvalFileHeap(res *translate.Result, fn translate.Func, vals []value, sc
 	fmt.Fprintf(&b, "    IO.println (\"POST \" ++ toString (decide ((%s) go2leanR)))\n", fn.Post)
 	b.WriteString("  | .error (.panic go2leanM) => IO.println (\"PANIC \" ++ go2leanM)\n")
 	b.WriteString("  | .error (.exit go2leanC) => IO.println (\"EXIT \" ++ toString go2leanC)\n")
+	b.WriteString(leanPastLen)
 	fmt.Fprintf(&b, "\nend %s\n\ndef main : IO Unit := %s.go2leanRefute\n", res.Namespace, res.Namespace)
 	return b.String()
 }

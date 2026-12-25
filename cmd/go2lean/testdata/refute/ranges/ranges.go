@@ -68,6 +68,22 @@ func Item(xs []int, i int) int {
 	return xs[i]
 }
 
+// Head is the length of xs[:n]. The model has no capacity.
+//
+//lean:may_panic
+//lean:ensures result == 1
+func Head(xs []int, n int) int { return len(xs[:n]) }
+
+// Front is Head, and its contract does not permit a panic.
+//
+//lean:ensures result == n
+func Front(xs []int, n int) int { return len(xs[:n]) }
+
+// Wide is Front for a slice with a larger capacity.
+//
+//lean:ensures result == n
+func Wide(n int) int { return len(make([]int, 1, 4)[:n]) }
+
 // rescue ends a panic.
 func rescue() { recover() }
 
