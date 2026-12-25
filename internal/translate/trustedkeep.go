@@ -63,7 +63,7 @@ func (b *bodyFlow) store(place ast.Expr, depth int, st flowState, flow flowTo) m
 			place = x.X
 		case *ast.Ident:
 			if v, ok := t.info.ObjectOf(x).(*types.Var); ok && depth >= 0 && b.isFresh(v) {
-				flow(v, flowState{opaque: st.opaque, whole: st.whole, from: st.from, other: st.other})
+				flow(v, flowState{opaque: st.opaque, whole: st.whole, from: st.from, other: st.other, elem: st.elem})
 				return 0
 			}
 			return usedLost
@@ -421,7 +421,7 @@ func (b *bodyFlow) funcUse(fun ast.Expr, j, n int, st flowState, flow flowTo) me
 		for _, f := range x.Type.Params.List {
 			for _, id := range f.Names {
 				if v, ok := t.info.Defs[id].(*types.Var); ok && (j < 0 || k == j) && holdsVisible(v.Type()) {
-					flow(v, flowState{opaque: st.opaque, whole: st.whole && j >= 0, from: st.from, other: st.other})
+					flow(v, flowState{opaque: st.opaque, whole: st.whole && j >= 0, from: st.from, other: st.other, elem: st.elem})
 				}
 				k++
 			}

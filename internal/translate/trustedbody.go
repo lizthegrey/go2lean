@@ -84,6 +84,11 @@ type flowState struct {
 	// the memory: (*byte)(unsafe.Pointer(&s.n)).
 	from  types.Type
 	other bool
+	// elem: the value is the address of an element of a slice, so a slice that
+	// unsafe.Slice makes from it has the elements of that slice. Else it can have a
+	// field or a variable as its element, which no slice has without unsafe: that is
+	// other too.
+	elem bool
 }
 
 // convert gives the state of a value of type from after a conversion to the
@@ -694,6 +699,8 @@ func (b *bodyFlow) use(e ast.Expr, st flowState, flow flowTo) (use memUse) {
 			continue
 		case *ast.UnaryExpr:
 			if p.Op == token.AND {
+				ix, ok := ast.Unparen(p.X).(*ast.IndexExpr)
+				st.elem = ok && isSliceType(t.typeOf(ix.X))
 				st.shared = true
 				e = p
 				continue
@@ -762,7 +769,7 @@ func (b *bodyFlow) use(e ast.Expr, st flowState, flow flowTo) (use memUse) {
 			}
 			for _, cc := range sw.Body.List {
 				if v, ok := t.info.Implicits[cc].(*types.Var); ok {
-					flow(v, flowState{opaque: st.opaque, whole: st.whole, from: st.from, other: st.other})
+					flow(v, flowState{opaque: st.opaque, whole: st.whole, from: st.from, other: st.other, elem: st.elem})
 				}
 			}
 			return use
@@ -777,6 +784,7 @@ func (b *bodyFlow) use(e ast.Expr, st flowState, flow flowTo) (use memUse) {
 				if lost |= usedLost; st.opaque {
 					lost = opaqueUse(lost)
 				}
+				st.other = st.other || !st.elem && t.isUnsafeCall(p, "Slice")
 				e = p
 				break
 			}
@@ -798,7 +806,7 @@ func (b *bodyFlow) use(e ast.Expr, st flowState, flow flowTo) (use memUse) {
 			}
 			// A deferred function literal can use a named result after this.
 			res := t.funcObj(b.fd).Type().(*types.Signature).Results()
-			to := flowState{opaque: st.opaque, whole: st.whole, from: st.from, other: st.other}
+			to := flowState{opaque: st.opaque, whole: st.whole, from: st.from, other: st.other, elem: st.elem}
 			if i := slices.Index(p.Results, e); len(p.Results) == res.Len() {
 				flow(res.At(i), to)
 				return use | resultKinds(res.At(i).Type())
@@ -824,7 +832,7 @@ func (b *bodyFlow) use(e ast.Expr, st flowState, flow flowTo) (use memUse) {
 			for _, x := range []ast.Expr{p.Key, p.Value} {
 				if x != nil && holdsVisible(t.typeOf(x)) {
 					// x has the type of the element, or the assignment converts it.
-					use |= b.into([]ast.Expr{x}, 0, 1, flowState{direct: st.direct && p.Tok == token.DEFINE, opaque: st.opaque, whole: st.whole && !st.direct, from: st.from, other: st.other}, flow)
+					use |= b.into([]ast.Expr{x}, 0, 1, flowState{direct: st.direct && p.Tok == token.DEFINE, opaque: st.opaque, whole: st.whole && !st.direct, from: st.from, other: st.other, elem: st.elem}, flow)
 				}
 			}
 			return use
@@ -931,7 +939,7 @@ func (b *bodyFlow) method(sel *ast.SelectorExpr, e ast.Expr, st flowState, flow 
 	}
 	use, result := b.callUse(c, e, 0, st, flow)
 	if result != 0 && use&usedKeep == 0 {
-		to := flowState{shared: true, opaque: st.opaque, whole: st.whole, from: st.from, other: st.other}
+		to := flowState{shared: true, opaque: st.opaque, whole: st.whole, from: st.from, other: st.other, elem: st.elem}
 		if resultCount(b.t.typeOf(c)) > 1 {
 			to.kinds = result
 		}

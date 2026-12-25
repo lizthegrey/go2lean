@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 	"strings"
 )
 
@@ -84,6 +85,53 @@ type writeAt struct {
 	call bool
 }
 
+// readParam tells whether v is a slice or a map parameter of the function, whose
+// memory the function does not write: a new value of v is a value of the
+// function alone, as that of a local is.
+func (f *funcCtx) readParam(v *types.Var) bool {
+	if f.lit != nil || f.fd == nil {
+		return false
+	}
+	switch v.Type().Underlying().(type) {
+	case *types.Slice, *types.Map:
+	default:
+		return false
+	}
+	fn := f.t.funcObj(f.fd)
+	i := slices.Index(allParams(fn.Type().(*types.Signature)), v)
+	return i >= 0 && !slices.Contains(f.t.inoutOf(fn), i) && f.appendParam() != v
+}
+
+// writesFields tells whether the call writes only fields of the struct that its
+// in-out argument a gives: no element of a slice or a map, and no array, whose
+// memory a slice can share.
+func (t *translator) writesFields(call *ast.CallExpr, a ast.Expr) bool {
+	if t.argLevel(call, a) >= deepLevels {
+		return false
+	}
+	ty := t.typeOf(a)
+	if p, ok := ty.Underlying().(*types.Pointer); ok {
+		ty = p.Elem()
+	}
+	st, ok := ty.Underlying().(*types.Struct)
+	return ok && !hasArray(st)
+}
+
+// hasArray tells whether a value of the type has an array in its own memory.
+func hasArray(ty types.Type) bool {
+	switch u := ty.Underlying().(type) {
+	case *types.Array:
+		return true
+	case *types.Struct:
+		for f := range u.Fields() {
+			if hasArray(f.Type()) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // shareType: a type whose copies share memory past the value, and that this
 // check follows: a slice, a map, or a struct or an array value with a
 // slice, a map or a pointer in it.
@@ -133,7 +181,7 @@ func (f *funcCtx) checkSharedCopies(lc *localCopies) {
 		if !ok {
 			v, _ = t.info.Uses[id].(*types.Var)
 		}
-		if v == nil || lits > 0 || !lc.declared(v) || !shareType(v.Type()) {
+		if v == nil || lits > 0 || !lc.declared(v) && !f.readParam(v) || !shareType(v.Type()) {
 			return nil
 		}
 		return v
@@ -216,7 +264,7 @@ func (f *funcCtx) checkSharedCopies(lc *localCopies) {
 				return true
 			}
 			for _, a := range t.inoutArgs(n) {
-				addWrite(a, a, stmt(), t.argLevel(n, a), true)
+				addWrite(a, a, stmt(), t.argLevel(n, a), !t.writesFields(n, a))
 			}
 			for _, a := range t.callGrowth(n) {
 				if e := t.inoutArg(a.e); a.appends {
@@ -352,10 +400,11 @@ func (sc *sharedCopies) checkStores(writes []writeAt, seen map[token.Position]bo
 		}
 		if id, ok := ast.Unparen(l).(*ast.Ident); ok {
 			v, _ := t.info.Uses[id].(*types.Var)
-			if v == nil || sc.lc.declared(v) || f.isNamedResult(v) {
+			if v == nil || sc.lc.declared(v) || f.isNamedResult(v) || f.readParam(v) {
 				// A new or a local variable, or a named result, which
 				// the function returns: its callers know what it
-				// shares (findResShares).
+				// shares (findResShares). A parameter that the function
+				// only reads is a variable of its own too.
 				return false, false
 			}
 			return true, isGlobalVar(v)
