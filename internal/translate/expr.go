@@ -478,16 +478,11 @@ func (f *funcCtx) binary(e *ast.BinaryExpr) val {
 				if isNil(t.info, e.X) {
 					x = e.Y
 				}
-				if e.Op == token.EQL || e.Op == token.NEQ {
-					if s, ok := t.sliceNil(x, atom(f.value(x)), e.Op == token.NEQ); ok {
-						return val{s: s}
-					}
-				}
-				return val{s: t.unsupportedIn(e, sliceNilReason, issueLanguage)}
+				return val{s: f.sliceNil(e, x, e.Op == token.NEQ)}
 			}
 		}
-		if isSysPtr(xt) || isSysPtr(t.info.Types[e.Y].Type) {
-			return val{s: t.unsupported(e, "comparison of an *os.File (the model has no nil *os.File)")}
+		if why := t.sysCompare(e); why != "" {
+			return val{s: t.unsupported(e, why)}
 		}
 		if isHeapPtr(xt) && !isNil(t.info, e.X) && !isNil(t.info, e.Y) {
 			// Two addresses of the heap (issue #90).
@@ -836,7 +831,17 @@ func (f *funcCtx) call(c *ast.CallExpr) val {
 		return val{s: "(← Err.error " + atom(f.value(sel.X)) + ")"}
 	}
 	if len(t.inoutArgs(c)) > 0 {
-		return val{s: t.unsupported(c, "a call of a function that writes a slice argument, in an expression")}
+		if r, ok := f.hoisted[c]; ok {
+			return val{s: r}
+		}
+		why := f.inoutWhy[c]
+		if why == "" {
+			why = "the call is in a place where the model cannot make the call before the statement, as the condition of a loop or a case"
+		}
+		what := "a call of a function that writes an argument, in an expression"
+		return val{s: t.unsupportedFix(c, what,
+			"a call of "+t.callName(c)+", which writes an argument or locks a mutex of it, in an expression: "+why,
+			"Give the result to a variable in a statement of its own.")}
 	}
 	return val{s: "(← " + f.callTerm(c) + ")"}
 }
@@ -1433,7 +1438,6 @@ func containsTime(ty types.Type, seen map[types.Type]bool) bool {
 			return false
 		}
 		seen[u] = true
-		defer delete(seen, u)
 		return containsTime(u.Underlying(), seen)
 	case *types.Struct:
 		for i := 0; i < u.NumFields(); i++ {
