@@ -8,6 +8,7 @@ import (
 	"go/token"
 	"go/types"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -148,6 +149,9 @@ func TestTextImpurity(t *testing.T) {
 // TestReflectWrite checks that a function or a method of package reflect that
 // reflectReads does not have counts as a write, also one that this Go does not
 // have, and so does a method of an interface that a reflect.Value can have.
+// Value.Methods came in Go 1.26: built with an older Go, go2lean counts a
+// method Methods of each signature, and with a newer one only that of
+// reflect, iter.Seq2[Method, Value].
 func TestReflectWrite(t *testing.T) {
 	src := `package p
 
@@ -164,6 +168,9 @@ type T[E any] interface {
 	SetBytes([]byte)
 	SetZero()
 	UnsafePointer() unsafe.Pointer
+}
+
+type M interface {
 	Methods() iter.Seq2[int, int]
 }
 
@@ -185,7 +192,8 @@ type F[E any] interface {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string]bool{"T": true, "F": false} {
+	_, methods := reflect.TypeFor[reflect.Value]().MethodByName("Methods")
+	for name, want := range map[string]bool{"T": true, "F": false, "M": !methods} {
 		u := pkg.Scope().Lookup(name).Type().Underlying().(*types.Interface)
 		for i := 0; i < u.NumMethods(); i++ {
 			if m := u.Method(i); reflectIface(m) != want {

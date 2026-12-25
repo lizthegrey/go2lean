@@ -151,7 +151,7 @@ func (f *funcCtx) checkTrustedResult() {
 }
 
 func (t *translator) closedReject(at ast.Node, h types.Type, who string) {
-	what := who + " can give a value of the interface " + types.TypeString(h, t.qualifier) + " to the translated code"
+	what := who + " can give a value of the interface " + typeString(h, t.qualifier) + " to the translated code"
 	t.unsupportedFix(at, what,
 		what+", and the model of the interface has no case for a value such as a pointer, a generic struct or a type of another package, which the body can put in it (issue #867)",
 		"Give the struct itself, and convert it to the interface in code that go2lean translates.")

@@ -68,7 +68,7 @@ func reflectNamed(ty types.Type) string {
 func reflectTag(ty types.Type) (string, string) {
 	ty = types.Unalias(ty)
 	if _, ok := ty.Underlying().(*types.Interface); ok {
-		return "", "an operand of interface type " + ty.String() + " (its dynamic type is not known to the translator)"
+		return "", "an operand of interface type " + typeString(ty, nil) + " (its dynamic type is not known to the translator)"
 	}
 	if n, ok := ty.(*types.Named); ok {
 		return "", "the defined type " + n.String() + " (the model of reflect supports predeclared types and their unnamed composites, and a direct pointer to a package-scope non-generic named struct or interface of a library package)"
@@ -108,7 +108,7 @@ func reflectTag(ty types.Type) (string, string) {
 		}
 		return "(.map " + k + " " + e + ")", ""
 	case *types.Interface:
-		return "", "an operand of interface type " + ty.String() + " (its dynamic type is not known to the translator)"
+		return "", "an operand of interface type " + typeString(ty, nil) + " (its dynamic type is not known to the translator)"
 	case *types.TypeParam:
 		return "", "an operand of type parameter type " + ty.String() + " (its dynamic type is not known to the translator)"
 	case *types.Chan:

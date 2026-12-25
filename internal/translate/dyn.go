@@ -20,6 +20,16 @@ import (
 // A type assertion, and each case of a type switch, is a probe: an Option
 // that has the value if the dynamic type is the type of the case.
 
+// typeString is types.TypeString, but writes any for the interface that
+// types.Unalias gives for any, as go/types did before Go 1.27 (CL 736441), so
+// a message reads the same with each Go.
+func typeString(ty types.Type, q types.Qualifier) string {
+	if ty == types.Universe.Lookup("any").Type().Underlying() {
+		return "any"
+	}
+	return types.TypeString(ty, q)
+}
+
 // isAny tells if a type uses GoAny. driver.Value is a defined empty
 // interface, with the same assignments and dynamic values as any.
 func isAny(ty types.Type) bool {
