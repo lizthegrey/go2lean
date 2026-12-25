@@ -442,6 +442,22 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 			undo()
 		}
 	}
+	// Labels and goto become loops (jumps.go), before any analysis: a second
+	// Go type check gives the types of the new bodies.
+	jumps := &jumpInfo{}
+	if !opts.source {
+		var undo func(error)
+		if jumps, undo = lowerJumps(pkg, info, files); undo != nil {
+			loweredInfo := newInfo()
+			loweredConf := conf
+			loweredConf.DisableUnusedImportCheck = true
+			if loweredPkg, err := checkTypes(&loweredConf, pkgPath, fset, files, loweredInfo, opts.Dir); err == nil {
+				pkg, info = loweredPkg, loweredInfo
+			} else {
+				undo(err)
+			}
+		}
+	}
 	for _, f := range files {
 		derefArrayIndexes(f, info)
 	}
@@ -477,6 +493,7 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 		opts:    opts,
 		used:    map[*ast.CommentGroup]bool{},
 		lifted:  lifted,
+		jumps:   jumps,
 
 		goVersion: opts.goVersion(),
 	}
@@ -508,6 +525,7 @@ type translator struct {
 	nilFacts   *nilFacts              // the slices that s == nil has a model for (slicenil.go)
 	comp       map[*types.Func]int    // the strongly connected set of calls of each function (findCycles)
 	lifted     map[string]*liftedFunc // the functions made from function literals (closurelift.go)
+	jumps      *jumpInfo              // the loops made from labels and goto (jumps.go)
 	stdBuild   map[string]stdBuild    // the result of stdBuilds, once computed
 	urlLimit   *string                // the result of urlLimitIn, once computed
 	setGODEBUG *string                // the result of changesGODEBUG, once computed
@@ -2575,7 +2593,7 @@ func (t *translator) checkUnusedDirectives() {
 				if strings.HasPrefix(c.Text, "//lean:import") {
 					t.errorf(c.Pos(), "//lean:import is permitted only before the package clause")
 				} else if strings.HasPrefix(c.Text, "//lean:") {
-					t.errorf(c.Pos(), "//lean: comment is not in the doc comment of a function or directly before a for loop, or before a function literal that the code only calls by the one name of its variable")
+					t.errorf(c.Pos(), "//lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable")
 				}
 			}
 		}

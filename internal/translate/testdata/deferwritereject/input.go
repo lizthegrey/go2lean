@@ -141,17 +141,19 @@ func Loop(s []int) int {
 	return 1
 }
 
+// The goto makes a loop, and the write is before the defer in its text.
+
 func Goto(s []int) int {
 	i := 0
+	//lean:decreases 1 - i
 again:
 	if i > 0 {
 		s[0] = 9
 		return 1
 	}
+	defer see(s)
 	i++
 	goto again
-	defer see(s)
-	return 2
 }
 
 func InReturn(s []int) int {

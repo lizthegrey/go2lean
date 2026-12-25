@@ -132,7 +132,7 @@ func (Text) MarshalText() ([]byte, error) { return helper(), nil }
 func (Text) MarshalText() ([]byte, error)
 ` + entry, "selected MarshalText method has no translated body"},
 		{"unsupported body", `type Text string
-func (Text) MarshalText() ([]byte, error) { goto done; done: return nil, nil }
+func (Text) MarshalText() ([]byte, error) { switch { case true: fallthrough; default: }; return nil, nil }
 ` + entry, "MarshalText did not translate"},
 		{"reslice in helper", `type Text string
 func helper() []byte { b := make([]byte, 1, 2); return b[:2] }
@@ -174,7 +174,7 @@ func TestJSONMarshalTextDroppedCallback(t *testing.T) {
 	const code = `package p
 import "encoding/json"
 type Text string
-func (Text) MarshalText() ([]byte, error) { goto done; done: return nil, nil }
+func (Text) MarshalText() ([]byte, error) { switch { case true: fallthrough; default: }; return nil, nil }
 func Encode(v Text) { json.Marshal(v) }`
 	res, err := Sources(map[string][]byte{"input.go": []byte(code)}, Options{Imported: true})
 	if err != nil {
