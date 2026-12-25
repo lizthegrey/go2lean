@@ -53,7 +53,7 @@ Library code with no model: 13, at 23 places
        no issue: search https://github.com/kitproj/go2lean/issues?q=time.Timer or open https://github.com/kitproj/go2lean/issues/new?title=Model+for+time.Timer
        at: inside.go:20:2
 
-Unsupported constructs: 34, at 60 places
+Unsupported constructs: 33, at 58 places
 
    12  channels
        at: inside.go:19:1, inside.go:21:2, inside.go:29:14, inside.go:31:7, inside.go:58:1 and 7 more
@@ -72,9 +72,6 @@ Unsupported constructs: 34, at 60 places
 
     2  a call of time.AfterFunc in a concurrent program
        at: inside.go:97:2, inside.go:132:8
-
-    2  labels
-       at: inside.go:82:1, inside.go:85:3
 
     2  the statement *ast.SwitchStmt in a concurrent program
        at: inside.go:112:2, inside.go:125:3
