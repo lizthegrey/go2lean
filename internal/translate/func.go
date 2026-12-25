@@ -297,22 +297,14 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 		f.line(1, fmt.Sprintf("let mut %s : %s := %s", f.resultNames[i], t.leanType(r.Type(), fd), t.zero(r.Type(), fd)))
 	}
 	f.declareDefers(fd.Body)
-	if returnInLoop(fd.Body) && len(f.inout) == 0 && !hasDefer(fd.Body) {
+	if returnInLoop(fd.Body) && !hasDefer(fd.Body) {
 		f.retVar = f.tmp("ret")
 		f.line(1, fmt.Sprintf("let mut %s : Option %s := none", f.retVar, atom(resultType)))
 		if post := conj(ensures); post != "True" {
 			if f.heapContract {
 				t.heapNeeds(fd, "a return in a loop of a function whose contract reads the heap (the invariant of the loop would need the contract at each heap; return after the loop)")
 			}
-			pats := append([]string{}, f.resultNames...)
-			pat := "()"
-			switch len(pats) {
-			case 0:
-			case 1:
-				pat = pats[0]
-			default:
-				pat = "(" + strings.Join(pats, ", ") + ")"
-			}
+			pat := f.resultPattern(post)
 			f.retPost = fmt.Sprintf("(match %s with | none => True | some %s => %s)", f.retVar, pat, post)
 		}
 	}
@@ -2339,6 +2331,7 @@ func (f *funcCtx) forStmt(s *ast.ForStmt, ind int) {
 		// When the loop ends, the condition is false.
 		invs = append(invs, fmt.Sprintf("(done → ¬ %s)", atom(exitCond)))
 	}
+	invs = f.untilReturn(invs, s.Body)
 	invs = append(invs, f.retInvariants(s, s.Body, exitCond)...)
 	invs = append(f.heapLoopFrame(ind, s.Cond, s.Post, s.Body), invs...)
 	inv := "True"
@@ -2779,6 +2772,7 @@ func (f *funcCtx) rangeStmt(s *ast.RangeStmt, ind int) {
 	f.loopInd = ind
 	invs, dec := f.loopContracts(s, s.Body.Lbrace, true)
 	f.rangeCounter = ""
+	invs = f.untilReturn(invs, s.Body)
 	auto := []string{fmt.Sprintf("(0 ≤ %s.toInt ∧ %s.toInt ≤ %s.toInt)", counter, counter, n)}
 	if src != "" {
 		auto = append(auto, fmt.Sprintf("((%s.size : Int) = %s.toInt)", src, n))
@@ -2920,6 +2914,19 @@ func rangeCallOf(t *translator, e ast.Expr) *ast.CallExpr {
 			return nil
 		}
 	}
+}
+
+// untilReturn makes the invariants invs of a loop hold only until a return in
+// its body, if the function writes a parameter: the code can write it just
+// before the return, and after that only the contract matters (retPost).
+func (f *funcCtx) untilReturn(invs []string, body *ast.BlockStmt) []string {
+	if f.retVar == "" || len(f.inout) == 0 || !hasReturn(body) {
+		return invs
+	}
+	if len(invs) > 0 {
+		invs = []string{fmt.Sprintf("(%s = none → %s)", f.retVar, atom(conj(invs)))}
+	}
+	return append(invs, fmt.Sprintf("(¬ done → %s = none)", f.retVar))
 }
 
 // retInvariants gives the invariants of a loop about the return variable:
