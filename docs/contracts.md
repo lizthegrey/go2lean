@@ -7,6 +7,7 @@ A contract is a set of `//lean:` comments. The Go file stays valid Go.
 | `//lean:requires e` | the doc comment of a function | The caller must make `e` true. |
 | `//lean:ensures e` | the doc comment of a function | The function makes `e` true when it returns. |
 | `//lean:invariant e` | directly before a `for` or `range` loop | `e` is true before each iteration and when the loop ends. More than one line means "all of them". |
+| `//lean:invariant e` | the doc comment of a function | `e` is an invariant of each loop of the function, as if the line were before each of them. The names in `e` mean what they mean in the loop. |
 | `//lean:decreases e` | directly before a `for` loop | An integer that is not negative and gets smaller in each iteration. Required on each `for` loop, except in a function with `//lean:may_block`; not necessary on a `range` loop. |
 | `//lean:decreases e` | the doc comment of a function that calls itself | The same for a recursion: `e` is an integer expression of the parameters that gets smaller in each recursive call. Required on each function of the recursion. See [subset.md](subset.md#recursion). |
 | `//lean:trusted` | the doc comment of a function | go2lean does not translate the body. The contract is an axiom: the proofs of callers use it, and the axiom check lists it. Use it for code that go2lean cannot translate yet. |

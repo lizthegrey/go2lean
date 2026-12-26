@@ -116,6 +116,19 @@ func (f *funcCtx) contracts() (requires, ensures []string) {
 			}
 		case "decreases":
 			f.measure(d)
+		case "invariant":
+			// loopContracts reads it.
+			loop := false
+			ast.Inspect(f.fd.Body, func(n ast.Node) bool {
+				switch n.(type) {
+				case *ast.ForStmt, *ast.RangeStmt:
+					loop = true
+				}
+				return !loop
+			})
+			if !loop {
+				t.errorf(d.pos, "//lean:invariant on a function is for each of its loops, and %s has none", f.fd.Name.Name)
+			}
 		case "trusted":
 			f.trusted = true
 		case "may_panic":
@@ -133,7 +146,7 @@ func (f *funcCtx) contracts() (requires, ensures []string) {
 		case "always":
 			t.errorf(d.pos, "//lean:always is permitted only on a //lean:system function")
 		default:
-			t.errorf(d.pos, "//lean:%s is not permitted on a function; use requires, ensures, decreases, trusted, may_panic, may_block or weak", d.kind)
+			t.errorf(d.pos, "//lean:%s is not permitted on a function; use requires, ensures, invariant, decreases, trusted, may_panic, may_block or weak", d.kind)
 		}
 	} // A captured variable that a lifted function literal gets by its address
 	// (closurelift.go) is never nil: each call shows it.
@@ -181,12 +194,21 @@ func (c *specCtx) sliceNil(e ast.Expr, not bool) specVal {
 }
 
 // loopContracts reads the //lean:invariant and //lean:decreases lines
-// directly before a for loop. dec is "" for a loop with no measure, if
-// optionalDec is true or the loop can have an unknown bound (mayblock.go).
+// directly before a for loop, after the //lean:invariant lines of the
+// function's doc comment, which are for each of its loops. dec is "" for a
+// loop with no measure, if optionalDec is true or the loop can have an unknown
+// bound (mayblock.go).
 func (f *funcCtx) loopContracts(s ast.Node, pos token.Pos, optionalDec bool) (invs []string, dec string) {
 	t := f.t
 	f.curLoop = s
 	defer func() { f.curLoop = nil }()
+	if f.fd.Recv != nil || f.fd.Name.Name != "init" { // init has no contract: checkUnusedDirectives reports its lines
+		for _, d := range t.directives(f.fd.Doc) {
+			if d.kind == "invariant" {
+				invs = append(invs, f.specExpr(d, pos, nil, false))
+			}
+		}
+	}
 	g := t.commentBefore(s)
 	for _, d := range t.directives(g) {
 		switch d.kind {
