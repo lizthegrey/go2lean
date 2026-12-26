@@ -170,9 +170,11 @@ type Func struct {
 
 	// The contract (F.spec), as Lean terms of the parameters: Pre is the
 	// precondition, Post the postcondition as a function of the result
-	// (fun result => …), and MayPanic is //lean:may_panic.
+	// (fun result => …), MayPanic is //lean:may_panic, and MayBlock is
+	// //lean:may_block.
 	Pre, Post string
 	MayPanic  bool
+	MayBlock  bool
 	// OnPanic is the condition of the //lean:on_panic lines, or "": the
 	// function can panic, and the condition is true if it does.
 	OnPanic string
@@ -180,6 +182,8 @@ type Func struct {
 	// model, which Go does not have, tells if a defer runs it after a panic
 	// (recover.go). Recovers: it goes on after a panic of its body.
 	Panicking, Recovers bool
+	// Pos is the place of the declaration.
+	Pos token.Position
 	// Binders are the Lean binders of the parameters (type parameters
 	// first), and ResultType the type that the function returns, so that a
 	// statement can quantify over the parameters and the result.
@@ -2371,7 +2375,7 @@ func (t *translator) madeFunc(fd *ast.FuncDecl, fn funcOut) Func {
 	}
 	return Func{TypeBinders: fn.tbinders, TypeParams: fn.tparams, Lifted: outer, Recurses: t.recTaint[fobj], Name: fn.name, Params: fn.params, Switches: fn.switches, SwitchDefs: fn.switchDefs, Obj: fobj,
 		InOut: t.inout[fobj], HasLoop: hasLoop, Trusted: fn.trusted, Input: t.inputs[fobj], Heap: t.heapFuncs[fobj],
-		Pre: fn.pre, Post: fn.post, MayPanic: fn.mayPanic, OnPanic: fn.onPanic,
+		Pre: fn.pre, Post: fn.post, MayPanic: fn.mayPanic, MayBlock: fn.mayBlock, OnPanic: fn.onPanic, Pos: t.fset.Position(fd.Pos()),
 		Panicking: !fn.trusted && t.recovers(fobj), Recovers: t.recoverDefer(fd) != nil, HeapContract: fn.heapContract, Defs: fn.defs, Binders: fn.binders, ResultType: fn.resultType}
 }
 

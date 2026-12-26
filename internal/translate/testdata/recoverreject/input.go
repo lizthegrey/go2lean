@@ -264,3 +264,32 @@ func SetsNil(p *int) (err error) {
 	p = nil
 	return nil
 }
+
+// at panics before it loops, and the model can stop in the loop.
+//
+//lean:may_block
+//lean:may_panic
+func at(xs []int, i int) int {
+	for xs[i] != 0 {
+		i -= 2
+	}
+	return i
+}
+
+// Blocks recovers, and the model would say nothing about its result.
+//
+//lean:may_block
+//lean:ensures err == nil
+func Blocks(xs []int) (n int, err error) {
+	defer ok(&err)
+	return at(xs, 0), nil
+}
+
+//lean:may_block
+//lean:on_panic len(xs) == 0
+func Waits(xs []int) int {
+	for xs[0] != 0 {
+		xs = xs[2:]
+	}
+	return 0
+}

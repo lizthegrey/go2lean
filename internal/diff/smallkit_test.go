@@ -61,3 +61,21 @@ func TestSliceNilInput(t *testing.T) {
 		}
 	}
 }
+
+// TestWriterNil runs the comparison of an io.Writer with nil. run-diff has no
+// value for a parameter of type io.Writer, so it calls only the functions with
+// a writer of the package, which is not nil. (That writer is os.Stderr: the
+// results of the harness go to os.Stdout.)
+func TestWriterNil(t *testing.T) {
+	t.Parallel()
+	r, err := Run(filepath.Join("..", "translate", "testdata", "writernil"), Options{LeanDir: needLean(t), Cases: 40, Seed: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Failed)+len(r.Mismatches) != 0 {
+		t.Fatalf("unexpected results: %+v", r)
+	}
+	if r.Calls == 0 || slices.Contains(r.Skipped, "Package") {
+		t.Errorf("Package did not run: %+v", r)
+	}
+}

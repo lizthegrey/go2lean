@@ -70,3 +70,6 @@ input.go:254:2: unsupported: a use of reaches in a function with a deferred reco
     Make the deferred call before each return.
 input.go:264:2: unsupported: an assignment to a pointer, slice or map parameter that the function writes: in Go the caller keeps its own value, and the model gives the caller the value of the new one (use a new variable)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:283:1: unsupported: the model can wait at a call where Go panics first, and then says nothing about the values that the function gives back after it recovers (issue #1140)
+    Recover the panic in another function, around code that does not block
+input.go:290:1: //lean:may_block and //lean:on_panic on Waits: the model can wait at a call where Go panics first, so it does not show that the condition is true at each panic. Use //lean:may_panic

@@ -127,3 +127,14 @@ func Lit() int {
 		return n
 	})
 }
+
+//lean:may_block
+//lean:ensures true
+func Blocks(n int) int {
+again:
+	if n != 0 {
+		n -= 2
+		goto again
+	}
+	return n
+}

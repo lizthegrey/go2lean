@@ -24,3 +24,5 @@ input.go:107:3: unsupported: a jump out of an inner loop to a loop whose post st
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:122:2: unsupported: labels (in a function literal)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:133:1: //lean:may_block on Blocks, which has no loop of its own without a //lean:decreases, and calls no function with the directive. Remove it: it only makes the contract weaker
+input.go:134:1: a label that the code jumps back to, and each label after it in its block, needs a //lean:decreases comment, so that the proof shows that it terminates

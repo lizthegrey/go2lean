@@ -152,3 +152,21 @@ func From(a []int, from int) bool {
 	}
 	return done
 }
+
+// The inner loop goes on with a loop that has no measure.
+//
+//lean:may_block
+//lean:ensures result == 0
+func Poll(n int, a []int) int {
+outer:
+	for n != 0 {
+		for _, v := range a {
+			if v == n {
+				n /= 2
+				continue outer
+			}
+		}
+		n -= 2
+	}
+	return n
+}

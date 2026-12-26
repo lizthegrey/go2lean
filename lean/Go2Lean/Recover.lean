@@ -19,19 +19,22 @@ open Std.WP
 namespace Go2Lean
 
 /-- The error postcondition of `//lean:on_panic C`: `C` is true if the function
-panics, and it does not end the program (`os.Exit`), which nothing recovers. -/
+panics, and it does not end the program (`os.Exit`), which nothing recovers.
+A function with it has no loop that can stop at its bound (`//lean:may_block`). -/
 @[reducible] def GoError.onPanic (C : Prop) : GoError → Prop
   | .panic _ => C
   | _ => False
 
 /-- The error postcondition of a body whose panics are recovered: `C` for a
-panic, and `E` for an exit or a slice past its length. -/
+panic, and `E` for an exit, a slice past its length, or a stop at the bound of a
+loop. -/
 @[reducible] def GoError.recovered (C : Prop) (E : GoError → Prop) : GoError → Prop
   | .panic _ => C
   | e => E e
 
 /-- Run the body of a Go function that has a deferred call of `recover()`: its
-result, or `none` if it panicked. An exit is not a panic: it ends the program. -/
+result, or `none` if it panicked. An exit is not a panic: it ends the program.
+Nor is a stop at the bound of a loop: Go is still in the loop. -/
 def GoM.recovering {α : Type} (x : GoM α) : GoM (Option α) :=
   match x with
   | .ok a => .ok (some a)
@@ -56,6 +59,8 @@ def GoM.recovering {α : Type} (x : GoM α) : GoM (Option α) :=
       exact (by vcgen : ⦃ E (.exit c) ⦄ (throw (.exit c) : GoM (Option α)) ⦃ Q; E ⦄).le_wp this
     | pastLen =>
       exact (by vcgen : ⦃ E .pastLen ⦄ (throw .pastLen : GoM (Option α)) ⦃ Q; E ⦄).le_wp this
+    | blocked =>
+      exact (by vcgen : ⦃ E .blocked ⦄ (throw .blocked : GoM (Option α)) ⦃ Q; E ⦄).le_wp this
 
 /-- The value of a place that a function wrote before it panicked: unknown. It
 depends on the place and on the arguments of the call, so two reads of one
@@ -119,6 +124,9 @@ def GoIO.recovering {α : Type} (place : String) (x : GoIO α) : GoIO (Option α
         ⦃ fun p => Q p.1 p.2; E ⦄).le_wp this
     | pastLen =>
       exact (by vcgen : ⦃ E .pastLen ⦄ (throw .pastLen : GoM (Option α × World))
+        ⦃ fun p => Q p.1 p.2; E ⦄).le_wp this
+    | blocked =>
+      exact (by vcgen : ⦃ E .blocked ⦄ (throw .blocked : GoM (Option α × World))
         ⦃ fun p => Q p.1 p.2; E ⦄).le_wp this
 
 /-! ## The operations that can panic
@@ -350,6 +358,7 @@ theorem GoM.triple_onPanic {α : Type} {x : GoM α} {P C : Prop} {R : α → Pro
       exact (by vcgen : ⦃ E (.panic s) ⦄ (throw (.panic s) : GoM α) ⦃ Q; E ⦄).le_wp (he s this)
     | exit c => exact this.elim
     | pastLen => exact this.elim
+    | blocked => exact this.elim
 
 /-- `GoM.triple_onPanic` for a function that reads an input. -/
 theorem GoIO.triple_onPanic {α : Type} {x : GoIO α} {P C : Prop} {R : α → Prop}
@@ -375,6 +384,7 @@ theorem GoIO.triple_onPanic {α : Type} {x : GoIO α} {P C : Prop} {R : α → P
         ⦃ fun p => Q p.1 p.2; E ⦄).le_wp (he s this)
     | exit c => exact this.elim
     | pastLen => exact this.elim
+    | blocked => exact this.elim
 
 /-- `GoM.recovering` is right: with a proved triple of the body, a panic gives
 `none`, and only a panic. -/
@@ -385,14 +395,15 @@ theorem GoM.recovering_eq_none {α : Type} (x : GoM α) :
   | error e => cases e <;> simp [GoM.recovering]
 
 /-- `x` returns a value for which `Q` is false, panics with `C` false, or
-exits. A slice past its length decides nothing. -/
+exits. A slice past its length decides nothing, and nor does a stop at the bound
+of a loop. -/
 def GoM.refutesOnPanic {α : Type} (x : GoM α) (Q : α → Prop) (C : Prop) [DecidablePred Q]
     [Decidable C] : Bool :=
   match x with
   | .ok r => !decide (Q r)
   | .error (.panic _) => !decide C
   | .error (.exit _) => true
-  | .error .pastLen => false
+  | .error .pastLen | .error .blocked => false
 
 /-- A contract with `//lean:on_panic C` is false if its precondition is true
 and `GoM.refutesOnPanic` is (`go2lean refute`). -/
@@ -410,6 +421,7 @@ theorem GoM.not_triple_onPanic {α : Type} {x : GoM α} {P C : Prop} {Q : α →
       simp [GoM.refutesOnPanic, hc] at hx
     | exit c => exact this.elim
     | pastLen => exact this.elim
+    | blocked => exact this.elim
 
 end Go2Lean
 

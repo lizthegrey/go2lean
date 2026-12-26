@@ -147,6 +147,8 @@ func (f *funcCtx) contracts() (requires, ensures []string) {
 			f.mayPanic = true
 		case "on_panic":
 			f.onPanic = append(f.onPanic, f.specExpr(d, f.fd.Body.Lbrace, resObjs, false))
+		case "may_block":
+			f.mayBlock = true
 		case "weak":
 			// The contract says little on purpose (issue #186): go2lean
 			// mutate does not test it. The model does not change.
@@ -158,7 +160,7 @@ func (f *funcCtx) contracts() (requires, ensures []string) {
 		case "always":
 			t.errorf(d.pos, "//lean:always is permitted only on a //lean:system function")
 		default:
-			t.errorf(d.pos, "//lean:%s is not permitted on a function; use requires, ensures, invariant, decreases, trusted, may_panic, on_panic or weak", d.kind)
+			t.errorf(d.pos, "//lean:%s is not permitted on a function; use requires, ensures, invariant, decreases, trusted, may_panic, on_panic, may_block or weak", d.kind)
 		}
 	}
 	if f.mayPanic && len(f.onPanic) > 0 {
@@ -211,14 +213,18 @@ func (c *specCtx) sliceNil(e ast.Expr, not bool) specVal {
 
 // loopContracts reads the //lean:invariant and //lean:decreases lines
 // directly before a for loop, after the //lean:invariant lines of the
-// function's doc comment, which are for each of its loops.
+// function's doc comment, which are for each of its loops. dec is "" for a loop
+// with no measure, if optionalDec is true or the loop can have an unknown bound
+// (mayblock.go).
 func (f *funcCtx) loopContracts(s ast.Node, pos token.Pos, optionalDec bool) (invs []string, dec string) {
 	t := f.t
 	f.curLoop = s
 	defer func() { f.curLoop = nil }()
-	for _, d := range t.directives(f.fd.Doc) {
-		if d.kind == "invariant" {
-			invs = append(invs, f.specExpr(d, pos, nil, false))
+	if f.fd.Recv != nil || f.fd.Name.Name != "init" { // init has no contract: checkUnusedDirectives reports its lines
+		for _, d := range t.directives(f.fd.Doc) {
+			if d.kind == "invariant" {
+				invs = append(invs, f.specExpr(d, pos, nil, false))
+			}
 		}
 	}
 	g := t.commentBefore(t.loopLabel(s))
@@ -235,9 +241,11 @@ func (f *funcCtx) loopContracts(s ast.Node, pos token.Pos, optionalDec bool) (in
 			t.errorf(d.pos, "//lean:%s is not permitted on a loop; use invariant or decreases", d.kind)
 		}
 	}
-	if dec == "" && !optionalDec {
+	_, label := s.(*ast.LabeledStmt)
+	// A function literal has a context of its own, with no directive.
+	if dec == "" && !optionalDec && (label || !f.mayBlock) {
 		what := "a for loop"
-		if _, ok := s.(*ast.LabeledStmt); ok {
+		if label {
 			what = "a label that the code jumps back to, and each label after it in its block,"
 		}
 		t.errorf(s.Pos(), "%s needs a //lean:decreases comment, so that the proof shows that it terminates", what)
@@ -657,6 +665,9 @@ func (c *specCtx) expr(e ast.Expr) specVal {
 			}
 			return specVal{s: "(" + atom(x.s) + op + atom(y.s) + ")", kind: kProp}
 		case token.EQL, token.NEQ:
+			if why := c.f.t.sysCompare(c.info, e); why != "" {
+				return c.errorf("%s", why)
+			}
 			// x == nil on an interface: the nil case of its sum type.
 			for _, pair := range [][2]ast.Expr{{e.X, e.Y}, {e.Y, e.X}} {
 				if id, ok := ast.Unparen(pair[1]).(*ast.Ident); ok {

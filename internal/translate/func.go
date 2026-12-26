@@ -100,6 +100,9 @@ type funcCtx struct {
 	recoverCall  *ast.CallExpr
 	recoverCalls []*ast.CallExpr
 	recoverValue types.Object
+	// mayBlock: //lean:may_block, the contract says nothing if the function
+	// does not return. canBlock: something in it can block (mayblock.go).
+	mayBlock, canBlock bool
 	// io: the function reads an input and runs in GoIO (see inputs.go).
 	io bool
 	// heap: the function uses the heap of the marked types and runs in
@@ -179,6 +182,7 @@ type funcOut struct {
 	pre, post    string
 	mayPanic     bool
 	onPanic      string
+	mayBlock     bool
 	heapContract bool
 	defs         []string
 	// The binders of the parameters and the type of the result, so that
@@ -307,6 +311,7 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 		f.checkPanicDefers()
 	}
 	recoverDefer := f.checkRecoverDefer()
+	f.checkMayBlock(recoverDefer)
 	f.checkFlags()
 	if !f.trusted {
 		// (f.trusted comes later, from the contract, so a trusted body gets here.)
@@ -375,6 +380,7 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 	} else {
 		body(fd.Body.List, 1)
 	}
+	f.checkBlocks()
 
 	var b strings.Builder
 	recv := ""
@@ -449,7 +455,7 @@ func (f *funcCtx) body(stmts []ast.Stmt, ind int, ensures []string) {
 func (f *funcCtx) withContract(out funcOut, requires, ensures []string) funcOut {
 	out.pre = conj(requires)
 	out.post = fmt.Sprintf("fun %s => %s", f.resultPattern(conj(ensures)), conj(ensures))
-	out.mayPanic = f.mayPanic
+	out.mayPanic, out.mayBlock = f.mayPanic, f.mayBlock
 	if len(f.onPanic) > 0 {
 		out.onPanic = conj(f.onPanic)
 	}
@@ -830,7 +836,11 @@ func (f *funcCtx) specText(name string, tbinders, binders, tparams, params []str
 	// The contract.
 	pre := conj(requires)
 	post := conj(ensures)
-	fmt.Fprintf(&b, "\n/-- The contract of `%s`. -/\n", fd.Name.Name)
+	if f.mayBlock {
+		fmt.Fprintf(&b, "\n/-- The contract of `%s`, if it returns (`//lean:may_block`). -/\n", fd.Name.Name)
+	} else {
+		fmt.Fprintf(&b, "\n/-- The contract of `%s`. -/\n", fd.Name.Name)
+	}
 	fmt.Fprintf(&b, "abbrev %s.spec : Prop :=\n", name)
 	call := name
 	// Name the type arguments: Lean cannot infer a type that only the
@@ -869,7 +879,8 @@ func (f *funcCtx) specText(name string, tbinders, binders, tparams, params []str
 // the postcondition is true if it returns. If it reaches a slice expression
 // that can go past the length, a proof must exclude that (reslice.go). With
 // //lean:on_panic it is the
-// condition, for a panic. Without them there is none: the function returns.
+// condition, for a panic. With only //lean:may_block it permits the stop at the
+// bound of a loop, and no panic. Without them there is none: the function returns.
 func (f *funcCtx) errorPost() string {
 	switch {
 	case f.mayPanic && f.t.capTaint[f.t.funcObj(f.fd)]:
@@ -878,6 +889,8 @@ func (f *funcCtx) errorPost() string {
 		return "; fun _ => True"
 	case len(f.onPanic) > 0:
 		return "; GoError.onPanic (" + conj(f.onPanic) + ")"
+	case f.mayBlock:
+		return "; fun e => e = .blocked"
 	}
 	return ""
 }
@@ -909,8 +922,7 @@ func (f *funcCtx) heapSpecText(call string, tbinders, binders []string, pre, pos
 	for _, fr := range frame {
 		fmt.Fprintf(&b, " ∧\n        %s", atom(fr))
 	}
-	b.WriteString(f.errorPost())
-	b.WriteString(" ⦄\n")
+	b.WriteString(f.errorPost() + " ⦄\n")
 	return b.String()
 }
 
@@ -2765,6 +2777,14 @@ func (f *funcCtx) forStmt(s *ast.ForStmt, ind int) {
 	if len(invs) > 0 {
 		inv = strings.Join(invs, " ∧\n"+strings.Repeat("  ", ind+3))
 	}
+	turns := ""
+	if dec == "" {
+		// //lean:may_block: an unknown bound (mayblock.go).
+		f.canBlock = true
+		turns = f.tmp("turns")
+		dec = turns
+		f.line(ind, fmt.Sprintf("let mut %s := loopBound", turns))
+	}
 	if checkInBody {
 		f.line(ind, "while true")
 	} else {
@@ -2778,6 +2798,9 @@ func (f *funcCtx) forStmt(s *ast.ForStmt, ind int) {
 	saved, savedPost := f.switches, f.post
 	f.switches, f.post = 0, s.Post
 	f.saveMeasure(facts, ind+1)
+	if turns != "" {
+		f.line(ind+1, fmt.Sprintf("%s ← loopTurn %s", turns, turns))
+	}
 	if checkInBody {
 		f.line(ind+1, "if ¬ "+atom(cond)+" then")
 		f.line(ind+2, "break")
