@@ -1364,7 +1364,7 @@ func (t *translator) funcDecls() []*ast.FuncDecl {
 		}
 		for _, d := range f.Decls {
 			d, ok := d.(*ast.FuncDecl)
-			if !ok || d.Body == nil || d.Name.Name == "init" || d.Name.Name == "_" {
+			if !ok || d.Body == nil || d.Recv == nil && d.Name.Name == "init" || d.Name.Name == "_" {
 				continue
 			}
 			if d.Recv != nil && !t.valueReceiver(d) {
@@ -1961,7 +1961,7 @@ func (t *translator) run() (*Result, error) {
 					continue
 				}
 
-				if d.Name.Name == "init" {
+				if d.Recv == nil && d.Name.Name == "init" {
 					inits = append(inits, d)
 					continue
 				}

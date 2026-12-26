@@ -45,7 +45,7 @@ def init_2 (kindOrder : (GoMap GoString Int64)) (squares : (Slice Int64)) (total
   let mut i : Int64 := 0
   while i < n
     invariant done =>
-      (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
+      (0 ≤ i.toInt ∧ (i.toInt ≤ n.toInt ∨ i.toInt = 0)) ∧
         (done → ¬ i < n)
     decreasing (n.toInt - i.toInt).toNat
   do
