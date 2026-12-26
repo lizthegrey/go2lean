@@ -161,10 +161,13 @@ func (t *translator) newScope() *scope {
 							}
 							continue
 						}
+						// The text of //lean:def is Lean, where s.size is a field of
+						// the library, and T.size the method. In the other lines
+						// s.size is a field, and s.size() calls the method.
+						isDef := strings.HasPrefix(c.Text, "//lean:def ")
+						isCall := strings.HasPrefix(strings.TrimLeft(c.Text[at[1]:], " "), "(")
 						for _, m := range methods[name] {
-							// The text of //lean:def is Lean, where s.size is a
-							// field of the library, and T.size the method.
-							if !strings.HasPrefix(c.Text, "//lean:def ") || strings.HasSuffix(c.Text[:at[0]], recvTypeName(m)+".") {
+							if isDef && strings.HasSuffix(c.Text[:at[0]], recvTypeName(m)+".") || !isDef && isCall {
 								mark(m)
 							}
 						}
