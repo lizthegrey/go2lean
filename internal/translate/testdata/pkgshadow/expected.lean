@@ -51,6 +51,18 @@ def s1 : Int64 :=
 def retv : Int64 :=
   6
 
+/-- `var n_1` (no function changes it) -/
+def n_1 : Int64 :=
+  42
+
+/-- `var xs_1` (no function changes it) -/
+def xs_1 : Int64 :=
+  43
+
+/-- `var Loop_1` (no function changes it) -/
+def Loop_1 : Int64 :=
+  45
+
 /-- `func F(t *T) int` (input.go:15) -/
 def F (t : (Option T)) : GoM (Int64 × (Option T)) := do
   let mut t_1 := t
@@ -245,5 +257,40 @@ def Lit : GoM Int64 := do
 /-- The contract of `Lit`. -/
 abbrev Lit.spec : Prop :=
   ⦃ True ⦄ Lit ⦃ fun _ => True ⦄
+
+/-- `func Param(n int, xs []int) int` (input.go:123) -/
+def Param (n : Int64) (xs : (Slice Int64)) : GoM (Int64 × (Slice Int64)) := do
+  let mut n_2 := n
+  let mut xs_2 := xs
+  n_2 := n_2 + 1
+  xs_2 ← xs_2.set 0 n_2
+  return ((n_1 + xs_1), xs_2)
+
+/-- The contract of `Param`. -/
+abbrev Param.spec : Prop :=
+  ∀ (n : Int64) (xs : (Slice Int64)),
+    ⦃ True ⦄ Param n xs ⦃ fun _ => True ⦄
+
+/-- `func Rename(a int) int` (input.go:130) -/
+def Rename (a : Int64) : GoM Int64 := do
+  let mut Loop_2 : Int64 := a
+  Loop_2 := Loop_2 + 1
+  return Loop_1 + Loop_2
+
+/-- The contract of `Rename`. -/
+abbrev Rename.spec : Prop :=
+  ∀ (a : Int64),
+    ⦃ True ⦄ Rename a ⦃ fun _ => True ⦄
+
+/-- `func RunParam() int` (input.go:138) -/
+def RunParam : GoM Int64 := do
+  let mut xs : (Slice Int64) := (Slice.ofList [0] : (Slice Int64))
+  let r ← Param 1 xs
+  xs := r.2
+  return (r.1 * (1000 : Int64)) + (← Rename 1)
+
+/-- The contract of `RunParam`. -/
+abbrev RunParam.spec : Prop :=
+  ⦃ True ⦄ RunParam ⦃ fun _ => True ⦄
 
 end pkgshadow

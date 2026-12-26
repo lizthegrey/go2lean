@@ -44,6 +44,11 @@ var LeanReservedNames = []string{
 	// The binder of a loop invariant (`invariant done =>`): an invariant that
 	// names a Go variable or a //lean:def function done would mean the binder.
 	"done",
+	// The binders of the heap and of the world: in a loop invariant (`invariant
+	// done _h =>`), and at the start of a function that an invariant looks back
+	// to (`let old_h ← get`). The binders of a call of math/big (bigint.go).
+	"_h", "_w", "old_h",
+	"_z", "_zv", "_a0", "_a1", "_a2", "_a0v", "_a1v", "_a2v", "_v", "_q", "_r",
 }
 
 // LeanNamespaceNames are the names of namespaces that the generated code

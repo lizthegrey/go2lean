@@ -115,3 +115,27 @@ func Lit() int {
 	_ = g(1)
 	return v
 }
+
+var n_1 = 42
+var xs_1 = 43
+
+// Param changes its parameters, so the model renames them.
+func Param(n int, xs []int) int {
+	n++
+	xs[0] = n
+	return n_1 + xs_1
+}
+
+// Rename has a local with the name of a function.
+func Rename(a int) int {
+	Loop := a
+	Loop++
+	return Loop_1 + Loop
+}
+
+var Loop_1 = 45
+
+func RunParam() int {
+	xs := []int{0}
+	return Param(1, xs)*1000 + Rename(1)
+}

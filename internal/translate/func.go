@@ -507,11 +507,12 @@ func (f *funcCtx) declare(obj types.Object, goName string, index int) string {
 	// The model's own variables, and a Go variable of an inner block, can
 	// still be in scope in Lean where Go reads a package-level name, so none
 	// of them takes a name that the function reads (issue #1202). A parameter
-	// and a variable of the outermost block hide the name in Go too. init
-	// takes a package variable that it writes as itself.
+	// and a variable of the outermost block hide their own name in Go too, but
+	// not the name that they get here instead. init takes a package variable
+	// that it writes as itself.
 	body, typ := f.outermost()
-	inner := obj == nil || obj.Parent() != f.t.info.Scopes[typ] && obj.Parent() != f.t.pkg.Scope()
-	for i := 1; f.usedNames[n] || f.pkgNames[n] || inner && f.readsPackageName(body, n) || binderName.MatchString(base) && i == 1; i++ {
+	hides := obj != nil && (obj.Parent() == f.t.info.Scopes[typ] || obj.Parent() == f.t.pkg.Scope())
+	for i := 1; f.usedNames[n] || f.pkgNames[n] || !(hides && n == leanName(obj.Name())) && f.readsPackageName(body, n) || binderName.MatchString(base) && i == 1; i++ {
 		n = leanName(fmt.Sprintf("%s_%d", base, i))
 	}
 	f.usedNames[n] = true
