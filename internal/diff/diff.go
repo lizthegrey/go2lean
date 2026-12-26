@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"go/types"
 	"io"
+	"maps"
 	"math"
 	"math/rand"
 	"os"
@@ -164,11 +165,21 @@ func Run(dir string, opts Options) (*Report, error) {
 	var goErr error
 	var wg sync.WaitGroup
 	wg.Add(1)
-	go func() {
+	run := func() {
 		defer wg.Done()
 		goOut, goFails, goErr = runGoFails(dir, goSrc, nil)
-	}()
+	}
+	mayBlock := slices.ContainsFunc(calls, func(c call) bool { return c.fn.MayBlock })
+	if !mayBlock {
+		go run()
+	}
 	leanOut, leanStderr, leanErr := runLean(opts.LeanDir, lean.String())
+	if mayBlock {
+		// Go can loop without end where the model stops at its bound, so
+		// it does not run those calls.
+		goSrc += goSkip(leanOut)
+		run()
+	}
 	wg.Wait()
 	if goErr != nil {
 		return nil, goErr
@@ -312,7 +323,32 @@ func goTestBody(res *translate.Result, calls []call, holds map[string][]string) 
 		fmt.Fprintf(&goTest, "\t\t// %d\n\t\tfunc() string {\n%s\t\t},\n", i, goCall(c.fn, c.args, holds[c.fn.Name], c.scn))
 	}
 	goTest.WriteString("\t})\n}\n")
+	for i, c := range calls {
+		if c.fn.MayBlock {
+			fmt.Fprintf(&goTest, "\nfunc init() { go2leanName[%d] = %q }\n", i, c.fn.Name)
+		}
+	}
 	return goTest.String()
+}
+
+// notRun is the Go result of a call that did not run (goChildHelpers), and
+// blocked is that of the model for a loop that reached its bound.
+const notRun, blocked = "not run", "blocked"
+
+// goShortHang is for GoResults, which has no model to say which calls loop
+// without end: each call runs, for a second at most, so that a mutant that
+// returns where the function does not is another function, and the reverse.
+const goShortHang = "\nfunc init() { go2leanHang, go2leanHangs = time.Second, 1<<30 }\n"
+
+// goSkip is the Go code that skips the calls that the model stopped.
+func goSkip(leanOut map[int]string) string {
+	var b strings.Builder
+	for _, i := range slices.Sorted(maps.Keys(leanOut)) {
+		if leanOut[i] == blocked {
+			fmt.Fprintf(&b, "\nfunc init() { go2leanSkip[%d] = true }\n", i)
+		}
+	}
+	return b.String()
 }
 
 // GoResults runs the function fn of the package in dir in Go, on the inputs
@@ -330,6 +366,9 @@ func GoResults(dir string, res *translate.Result, fn string, opts Options, repla
 	src := ""
 	if len(calls) > 0 {
 		src = goTestSource(res, calls, nil)
+		if calls[0].fn.MayBlock {
+			src += goShortHang
+		}
 	}
 	testPkgMu.Unlock()
 	if len(calls) == 0 {
@@ -1048,13 +1087,29 @@ func go2leanEsc(s string) string {
 // status of the process), "fatal" or "hang" for that call, and starts a new
 // child at the next call. The Lean side prints "exit N" for GoError.exit,
 // and never "fatal" or "hang".
-const goChildHelpers = `const go2leanHang = 20 * time.Second
+//
+// A call in go2leanSkip does not run: the model stopped it at the bound of a
+// loop (//lean:may_block), and Go can loop there without end. go2leanName has
+// the function of each call that can block: after go2leanHangs calls of one
+// that hang, the others do not run either.
+const goChildHelpers = `var go2leanHang, go2leanHangs = 20 * time.Second, 2
+
+var go2leanSkip = map[int]bool{}
+var go2leanName = map[int]string{}
 
 func go2leanMain(t *testing.T, calls []func() string) {
 	if s := os.Getenv("GO2LEAN_DIFF_FROM"); s != "" {
 		from, _ := strconv.Atoi(s)
 		for i := from; i < len(calls); i++ {
 			fmt.Printf("CALL %d\n", i)
+			if go2leanSkip[i] {
+				fmt.Printf("RESULT %d not run\n", i)
+				if go2leanReset {
+					fmt.Println("RESTART")
+					return
+				}
+				continue
+			}
 			if go2leanRun(i, calls[i]) && go2leanReset {
 				// A panic ends the program in the model: the next call
 				// runs in a new process (issue #134).
@@ -1065,28 +1120,37 @@ func go2leanMain(t *testing.T, calls []func() string) {
 		fmt.Println("DONE")
 		return
 	}
+	hangs := map[string]int{}
 	for from := 0; from < len(calls); {
-		next, err := go2leanChild(from)
+		if hangs[go2leanName[from]] >= go2leanHangs {
+			fmt.Printf("RESULT %d not run\n", from)
+			from++
+			continue
+		}
+		next, hung, err := go2leanChild(from)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if hung && go2leanName[next-1] != "" {
+			hangs[go2leanName[next-1]]++
 		}
 		from = next
 	}
 }
 
 // go2leanChild runs the calls from the index from in a child process, and
-// gives the index of the next call to run.
-func go2leanChild(from int) (int, error) {
+// gives the index of the next call to run, and if the last call hung.
+func go2leanChild(from int) (int, bool, error) {
 	cmd := exec.Command(os.Args[0], "-test.run=^TestGo2LeanDiff$")
 	cmd.Env = append(os.Environ(), "GO2LEAN_DIFF_FROM="+strconv.Itoa(from))
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.StdoutPipe()
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	if err := cmd.Start(); err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	lines := make(chan string)
 	go func() {
@@ -1106,7 +1170,7 @@ func go2leanChild(from int) (int, error) {
 			if !ok {
 				werr := cmd.Wait()
 				if cur < 0 {
-					return 0, fmt.Errorf("the child process ended before a call: %v\n%s", werr, stderr.String())
+					return 0, false, fmt.Errorf("the child process ended before a call: %v\n%s", werr, stderr.String())
 				}
 				var ee *exec.ExitError
 				switch {
@@ -1117,20 +1181,20 @@ func go2leanChild(from int) (int, error) {
 				case errors.As(werr, &ee) && ee.ExitCode() >= 0:
 					fmt.Printf("RESULT %d exit %d\n", cur, ee.ExitCode())
 				default:
-					return 0, fmt.Errorf("call %d: %v\n%s", cur, werr, stderr.String())
+					return 0, false, fmt.Errorf("call %d: %v\n%s", cur, werr, stderr.String())
 				}
-				return cur + 1, nil
+				return cur + 1, false, nil
 			}
 			if line == "RESTART" {
 				for range lines {
 				}
 				_ = cmd.Wait()
-				return cur + 1, nil
+				return cur + 1, false, nil
 			}
 			if line == "DONE" {
 				for range lines {
 				}
-				return 1 << 62, cmd.Wait()
+				return 1 << 62, false, cmd.Wait()
 			}
 			if rest, ok := strings.CutPrefix(line, "CALL "); ok {
 				cur, _ = strconv.Atoi(rest)
@@ -1144,10 +1208,10 @@ func go2leanChild(from int) (int, error) {
 			}
 			_ = cmd.Wait()
 			if cur < 0 {
-				return 0, fmt.Errorf("the child process did not start a call")
+				return 0, false, fmt.Errorf("the child process did not start a call")
 			}
 			fmt.Printf("RESULT %d hang\n", cur)
-			return cur + 1, nil
+			return cur + 1, true, nil
 		}
 	}
 }

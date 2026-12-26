@@ -48,3 +48,29 @@ type S struct{ xs []int }
 func Field(s *S, src []int) int {
 	return copy(s.xs, src)
 }
+
+// Parts copies a part of a slice, and counts.
+//
+//lean:requires 0 <= di && di <= len(dst) && 0 <= an && an <= len(src)
+//lean:ensures di <= result && result <= len(dst) && len(dst) == len(old(dst))
+func Parts(dst, src []byte, di, an int) int {
+	n := copy(dst[di:], src[an:])
+	return di + n
+}
+
+// Add adds the count to a variable.
+func Add(dst, src []byte, di int) int {
+	di += copy(dst[di:], src)
+	di += copy(dst[di:], src[1:3])
+	return di
+}
+
+// Ret returns the count.
+func Ret(dst, src []byte, di, an int) int {
+	return copy(dst[di:], src[an:])
+}
+
+// Overlap copies a part of a slice onto another part, as memmove does.
+func Overlap(xs []byte, i, j, k int) int {
+	return copy(xs[i:], xs[j:k])
+}

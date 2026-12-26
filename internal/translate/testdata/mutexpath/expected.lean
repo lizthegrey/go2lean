@@ -99,7 +99,7 @@ def Fresh (n : Int64) : GoM Int64 := do
   let mut i : Int64 := 0
   while i < n_1
     invariant done =>
-      (0 ≤ i.toInt ∧ i.toInt ≤ n_1.toInt) ∧
+      (0 ≤ i.toInt ∧ (i.toInt ≤ n_1.toInt ∨ i.toInt = 0)) ∧
         (done → ¬ i < n_1)
     decreasing (n_1.toInt - i.toInt).toNat
   do

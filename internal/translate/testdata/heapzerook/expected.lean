@@ -33,8 +33,8 @@ functions. -/
 structure Mem where
   world : World := {}
   heapNode : Store Node := default
-  a : (Option (Ref Node)) := (GoM.valueD initVars (none, none)).1
-  b : (Option (Ref Node)) := (GoM.valueD initVars (none, none)).2
+  a : (Option (Ref Node)) := (GoM.valueD initVars (GoM.initFailed "heapzerook")).1
+  b : (Option (Ref Node)) := (GoM.valueD initVars (GoM.initFailed "heapzerook")).2
   deriving Inhabited
 
 instance : HasWorld Mem := ⟨Mem.world, fun h w => { h with world := w }, fun _ _ => rfl⟩

@@ -188,4 +188,39 @@ def O : GoM (Int64 × (Option Go2Lean.Err)) := do
 abbrev O.spec : Prop :=
   ⦃ True ⦄ O ⦃ fun _ => True ⦄
 
+/-- `func set(a *[2]int, s []int) int` (input.go:44) -/
+def set' (a : (Option (Slice Int64))) (s : (Slice Int64)) : GoM (Int64 × (Option (Slice Int64)) × (Slice Int64)) := do
+  let mut a_1 := a
+  let mut s_1 := s
+  if a_1.isNone then
+    return (s_1.len, a_1, s_1)
+  a_1 ← Ptr.modify a_1 (fun s0 => s0.set 0 1)
+  if s_1.len > 0 then
+    s_1 ← s_1.set 0 2
+  return (9, a_1, s_1)
+
+/-- The contract of `set`. -/
+abbrev set'.spec : Prop :=
+  ∀ (a : (Option (Slice Int64))) (s : (Slice Int64)),
+    ⦃ True ⦄ set' a s ⦃ fun _ => True ⦄
+
+/-- `func NilArgs() int` (input.go:58) -/
+def NilArgs : GoM Int64 := do
+  let r ← set' (none : (Option (Slice Int64))) (default : (Slice Int64))
+  let n : Int64 := r.1
+  return n
+
+/-- The contract of `NilArgs`. -/
+abbrev NilArgs.spec : Prop :=
+  ⦃ True ⦄ NilArgs ⦃ fun _ => True ⦄
+
+/-- `func NilArg() int` (input.go:63) -/
+def NilArg : GoM Int64 := do
+  let r ← set' (none : (Option (Slice Int64))) (default : (Slice Int64))
+  return r.1
+
+/-- The contract of `NilArg`. -/
+abbrev NilArg.spec : Prop :=
+  ⦃ True ⦄ NilArg ⦃ fun _ => True ⦄
+
 end nilvalues

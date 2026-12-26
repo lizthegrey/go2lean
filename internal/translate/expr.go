@@ -455,6 +455,25 @@ func (f *funcCtx) binary(e *ast.BinaryExpr) val {
 			}
 			return val{s: "(" + atom(f.value(other)) + ".live = true)", prop: true}
 		}
+		if e.Op == token.EQL || e.Op == token.NEQ {
+			// err == X, for a value X of a string error type: Go compares the
+			// type and the text.
+			for i, pair := range [][2]ast.Expr{{e.X, e.Y}, {e.Y, e.X}} {
+				ref, ok := t.stringError(t.info, pair[1])
+				if !ok || !isError(t.info.Types[pair[0]].Type) || isNil(t.info, pair[0]) {
+					continue
+				}
+				x, y := f.value(e.X), f.value(e.Y)
+				if i == 1 {
+					x, y = y, x
+				}
+				s := ref.isStringError("Err.isStr", x, y)
+				if e.Op == token.NEQ {
+					s = "(!" + s + ")"
+				}
+				return val{s: s}
+			}
+		}
 		if isError(xt) && !isNil(t.info, e.X) && !isNil(t.info, e.Y) && (e.Op == token.EQL || e.Op == token.NEQ) {
 			// err == ErrX: err is the sentinel ErrX.
 			for _, pair := range [][2]ast.Expr{{e.X, e.Y}, {e.Y, e.X}} {
@@ -466,7 +485,7 @@ func (f *funcCtx) binary(e *ast.BinaryExpr) val {
 					return val{s: s}
 				}
 			}
-			return val{s: t.unsupportedIn(e, "comparison of two error values, other than with nil or a package-level variable with an errors.New value (each errors.New makes a new error)", issueErrors)}
+			return val{s: t.unsupportedIn(e, "comparison of two error values, other than with nil, a package-level variable with an errors.New value or a value of a string error type (each errors.New makes a new error)", issueErrors)}
 		}
 		if isNil(t.info, e.X) || isNil(t.info, e.Y) {
 			other := t.info.Types[e.X].Type
@@ -497,7 +516,10 @@ func (f *funcCtx) binary(e *ast.BinaryExpr) val {
 				return val{s: f.sliceNil(e, x, e.Op == token.NEQ)}
 			}
 		}
-		if why := t.sysCompare(e); why != "" {
+		if w := t.writerWithNil(e); w != nil {
+			return val{s: f.writerNil(e, w)}
+		}
+		if why := t.sysCompare(t.info, e); why != "" {
 			return val{s: t.unsupported(e, why)}
 		}
 		if isHeapPtr(xt) && !isNil(t.info, e.X) && !isNil(t.info, e.Y) {
@@ -700,10 +722,21 @@ func (f *funcCtx) varShift(op token.Token, xs string, y ast.Expr, ty types.Type,
 		// A named type is an abbreviation of its underlying type, which has the ofNat.
 		lt = t.leanType(t.substType(ty).Underlying(), at)
 	}
-	n := atom(f.value(y)) + ".toNat"
+	ys := f.value(y)
+	if strings.Contains(xs+ys, "←") {
+		// Lean does not lift an action out of the branches of a pure if.
+		// Go evaluates x and y also for a count that is not less than the
+		// width, so they are the arguments of a function.
+		return fmt.Sprintf("((fun x n => %s) %s %s)", shiftIf(op, "x", "n.toNat", lt, w, isSigned(ty)), atom(xs), atom(ys))
+	}
+	return shiftIf(op, xs, atom(ys)+".toNat", lt, w, isSigned(ty))
+}
+
+// shiftIf gives xs shifted by n, a natural number, for a type lt of w bits.
+func shiftIf(op token.Token, xs, n, lt string, w int, signed bool) string {
 	shifted := fmt.Sprintf("(%s %s %s.ofNat %s)", xs, map[token.Token]string{token.SHL: "<<<", token.SHR: ">>>"}[op], lt, n)
 	over := "0"
-	if op == token.SHR && isSigned(ty) {
+	if op == token.SHR && signed {
 		over = fmt.Sprintf("(if %s < 0 then -1 else 0)", xs)
 	}
 	return fmt.Sprintf("(if %s < %d then %s else %s)", n, w, shifted, over)
@@ -808,6 +841,10 @@ func (f *funcCtx) call(c *ast.CallExpr) val {
 					cur = fmt.Sprintf("(← %s.push %s)", atom(cur), atom(f.value(x)))
 				}
 				return val{s: cur}
+			case "copy":
+				if r, ok := f.hoisted[c]; ok {
+					return val{s: r} // n += copy(dst, src)
+				}
 			case "delete":
 				return val{s: t.unsupported(c, "delete other than as a statement on a map variable")}
 			}

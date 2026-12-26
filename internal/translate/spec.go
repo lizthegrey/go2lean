@@ -120,6 +120,8 @@ func (f *funcCtx) contracts() (requires, ensures []string) {
 			f.trusted = true
 		case "may_panic":
 			f.mayPanic = true
+		case "may_block":
+			f.mayBlock = true
 		case "weak":
 			// The contract says little on purpose (issue #186): go2lean
 			// mutate does not test it. The model does not change.
@@ -131,7 +133,7 @@ func (f *funcCtx) contracts() (requires, ensures []string) {
 		case "always":
 			t.errorf(d.pos, "//lean:always is permitted only on a //lean:system function")
 		default:
-			t.errorf(d.pos, "//lean:%s is not permitted on a function; use requires, ensures, decreases, trusted, may_panic or weak", d.kind)
+			t.errorf(d.pos, "//lean:%s is not permitted on a function; use requires, ensures, decreases, trusted, may_panic, may_block or weak", d.kind)
 		}
 	} // A captured variable that a lifted function literal gets by its address
 	// (closurelift.go) is never nil: each call shows it.
@@ -179,7 +181,8 @@ func (c *specCtx) sliceNil(e ast.Expr, not bool) specVal {
 }
 
 // loopContracts reads the //lean:invariant and //lean:decreases lines
-// directly before a for loop.
+// directly before a for loop. dec is "" for a loop with no measure, if
+// optionalDec is true or the loop can have an unknown bound (mayblock.go).
 func (f *funcCtx) loopContracts(s ast.Node, pos token.Pos, optionalDec bool) (invs []string, dec string) {
 	t := f.t
 	f.curLoop = s
@@ -198,7 +201,8 @@ func (f *funcCtx) loopContracts(s ast.Node, pos token.Pos, optionalDec bool) (in
 			t.errorf(d.pos, "//lean:%s is not permitted on a loop; use invariant or decreases", d.kind)
 		}
 	}
-	if dec == "" && !optionalDec {
+	// A function literal has a context of its own, with no directive.
+	if dec == "" && !optionalDec && !f.mayBlock {
 		t.errorf(s.Pos(), "a for loop needs a //lean:decreases comment, so that the proof shows that it terminates")
 		dec = "0"
 	}
@@ -252,6 +256,7 @@ func (f *funcCtx) specExpr(d directive, scopePos token.Pos, resObjs map[types.Ob
 		}
 		return t.errorf(d.pos, "//lean:%s: %s", d.kind, msg)
 	}
+	derefArrayIndexes(e, info)
 	if !t.checkStdUses(info.Uses, d.pos) {
 		return "sorry"
 	}
@@ -593,6 +598,9 @@ func (c *specCtx) expr(e ast.Expr) specVal {
 			}
 			return specVal{s: "(" + atom(x.s) + op + atom(y.s) + ")", kind: kProp}
 		case token.EQL, token.NEQ:
+			if why := c.f.t.sysCompare(c.info, e); why != "" {
+				return c.errorf("%s", why)
+			}
 			// x == nil on an interface: the nil case of its sum type.
 			for _, pair := range [][2]ast.Expr{{e.X, e.Y}, {e.Y, e.X}} {
 				if id, ok := ast.Unparen(pair[1]).(*ast.Ident); ok {
@@ -614,6 +622,18 @@ func (c *specCtx) expr(e ast.Expr) specVal {
 					}
 				}
 			}
+			// err == X, for a value X of a string error type.
+			for _, pair := range [][2]ast.Expr{{e.X, e.Y}, {e.Y, e.X}} {
+				ref, ok := c.f.t.stringError(c.info, pair[1])
+				if !ok || !isError(c.info.Types[pair[0]].Type) || isNil(c.info, pair[0]) {
+					continue
+				}
+				s := "(" + ref.isStringError("Err.isStr", c.expr(pair[0]).s, c.expr(pair[1]).s) + " = true)"
+				if e.Op == token.NEQ {
+					s = "(¬ " + s + ")"
+				}
+				return specVal{s: s, kind: kProp}
+			}
 			// err == ErrX: err is the sentinel ErrX.
 			if isError(c.info.Types[e.X].Type) && isError(c.info.Types[e.Y].Type) {
 				for _, pair := range [][2]ast.Expr{{e.X, e.Y}, {e.Y, e.X}} {
@@ -626,7 +646,7 @@ func (c *specCtx) expr(e ast.Expr) specVal {
 					}
 				}
 				if !isNil(c.info, e.X) && !isNil(c.info, e.Y) {
-					return c.errorf("== on two errors needs nil or a package-level variable with an errors.New value")
+					return c.errorf("== on two errors needs nil, a package-level variable with an errors.New value or a value of a string error type")
 				}
 			}
 			// m == nil on a map: the map is nil.
@@ -738,6 +758,9 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 		return c.defCall(e, fn)
 	}
 	if isPkgFunc(c.info, e, "errors", "Is") {
+		if ref, ok := c.f.t.stringError(c.info, e.Args[1]); ok {
+			return specVal{s: "(" + ref.isStringError("Err.hasStr", c.expr(e.Args[0]).s, c.expr(e.Args[1]).s) + " = true)", kind: kProp}
+		}
 		var target string
 		switch {
 		case isNil(c.info, e.Args[1]):
@@ -745,7 +768,7 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 		default:
 			l, _, ok := c.f.t.sentinelIn(c.info, e.Args[1])
 			if !ok {
-				return c.errorf("the target of errors.Is must be nil or a package-level variable with an errors.New value")
+				return c.errorf("the target of errors.Is must be nil, a package-level variable with an errors.New value or a value of a string error type")
 			}
 			target = l
 		}
@@ -915,7 +938,7 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 		if !ok {
 			return c.errorf("entry(x) needs a variable of the function")
 		}
-		saved := c.f.tmp(n + "_entry")
+		saved := c.f.tmp(strings.Trim(n, "«»") + "_entry")
 		c.f.line(c.f.loopInd, fmt.Sprintf("let %s := %s", saved, n))
 		return c.typed(saved, obj.Type())
 	case "lean_iterations":

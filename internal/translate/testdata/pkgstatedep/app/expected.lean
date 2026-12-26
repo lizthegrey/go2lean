@@ -23,7 +23,7 @@ variables that a function changes, with their values after the init
 functions. -/
 structure Mem where
   world : World := {}
-  «local» : Int64 := (GoM.valueD initVars 0)
+  «local» : Int64 := (GoM.valueD initVars (GoM.initFailed "example.com/pkgstatedep/app"))
   imported1 := (default : _root_.left.Mem).imported1
   imported2 := (default : _root_.left.Mem).imported2
   imported3 := (default : _root_.left.Mem).imported3
