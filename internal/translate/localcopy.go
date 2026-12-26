@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 )
 
 // localCopies are the local variables of a body that are struct or array
@@ -618,6 +619,79 @@ func funcKey(fn *types.Func) string {
 	return fn.Name()
 }
 
+// onlyFields tells whether the body of a trusted function uses the pointer
+// parameter p only to write fields of its struct (s.n = 1, s.a[i] = v with an
+// array a), and to read fields that are numbers, booleans or strings. So it
+// writes no memory past the struct.
+func (t *translator) onlyFields(body *ast.BlockStmt, p *types.Var) bool {
+	if !isPointerType(p.Type()) || isHeapPtr(p.Type()) {
+		return false
+	}
+	only := true
+	var stack []ast.Node
+	ast.Inspect(body, func(n ast.Node) bool {
+		if n == nil {
+			stack = stack[:len(stack)-1]
+			return true
+		}
+		stack = append(stack, n)
+		if id, ok := n.(*ast.Ident); ok && t.info.Uses[id] == p {
+			only = only && t.fieldUse(stack)
+		}
+		return true
+	})
+	return only
+}
+
+// fieldUse tells whether the use of a pointer at the end of the stack of nodes
+// is one that onlyFields allows.
+func (t *translator) fieldUse(stack []ast.Node) bool {
+	for _, n := range stack {
+		if _, ok := n.(*ast.FuncLit); ok {
+			return false // it can run later
+		}
+	}
+	i := len(stack) - 1
+	e := stack[i].(ast.Expr)
+	field := false
+	for i--; i >= 0; i-- {
+		switch x := stack[i].(type) {
+		case *ast.ParenExpr:
+		case *ast.SelectorExpr:
+			sel := t.info.Selections[x]
+			if sel == nil || sel.Kind() != types.FieldVal || len(sel.Index()) != 1 || field && isPointerType(t.typeOf(e)) {
+				return false
+			}
+			field = true
+		case *ast.IndexExpr:
+			if _, ok := t.typeOf(e).Underlying().(*types.Array); !ok || !field || x.X != stack[i+1] {
+				goto end
+			}
+		default:
+			goto end
+		}
+		e = stack[i].(ast.Expr)
+	}
+end:
+	if !field {
+		return false
+	}
+	switch x := stack[i].(type) {
+	case *ast.AssignStmt:
+		if slices.Contains(x.Lhs, e) {
+			return true
+		}
+	case *ast.IncDecStmt:
+		return true
+	case *ast.UnaryExpr:
+		if x.Op == token.AND {
+			return false
+		}
+	}
+	b, ok := t.typeOf(e).Underlying().(*types.Basic)
+	return ok && b.Kind() != types.UnsafePointer
+}
+
 // findDeepOut computes deepOut for the functions of the package: the least
 // set of parameters that a write reaches, to a fixed point over the calls.
 func (t *translator) findDeepOut() {
@@ -630,8 +704,9 @@ func (t *translator) findDeepOut() {
 					fds = append(fds, fd)
 					t.deepOut[fn] = map[int]bool{}
 					if docHas(fd.Doc, "//lean:trusted") {
+						params := allParams(fn.Type().(*types.Signature))
 						for i, use := range t.paramUses[fn] {
-							if use&usedWrite != 0 {
+							if use&usedWrite != 0 && !(i >= 0 && i < len(params) && t.onlyFields(fd.Body, params[i])) {
 								t.deepOut[fn][i] = true
 							}
 						}
