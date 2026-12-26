@@ -165,6 +165,9 @@ func (t *translator) leanType(ty types.Type, at ast.Node) string {
 		}
 		return "(GoMap " + atom(t.leanType(ty.Key(), at)) + " " + atom(t.leanType(ty.Elem(), at)) + ")"
 	case *types.Pointer:
+		if isNetipValue(ty.Elem()) {
+			return t.unsupported(at, "a pointer to netip.Addr or netip.Prefix (use the immutable value)")
+		}
 		if l, ok := sysType(ty); ok {
 			return l // *os.File
 		}
@@ -300,6 +303,9 @@ func (t *translator) zero(ty types.Type, at ast.Node) string {
 	}
 	if isError(ty) || reflectNamed(ty) == "Type" {
 		return "none"
+	}
+	if isNetipValue(ty) {
+		return "(default : " + t.leanType(ty, at) + ")"
 	}
 	if _, isStruct := ty.Underlying().(*types.Struct); isStruct && !isBytesReader(ty) && holdsBytesReader(ty) {
 		return t.unsupported(at, "the zero value of "+types.TypeString(ty, t.qualifier)+" (it has a bytes.Reader value inside, whose zero value words its errors as bytes.Reader and the model of a struct does not keep that: use a *bytes.Reader from bytes.NewReader)")

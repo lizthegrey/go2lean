@@ -212,6 +212,33 @@ func TestExitCodeRestricted(t *testing.T) {
 	}
 }
 
+func TestNetipReceiverRestrictions(t *testing.T) {
+	dir := t.TempDir()
+	for name, source := range map[string]string{
+		"go.mod": "module p\n\ngo 1.24\n",
+		"netip.go": `package p
+import "net/netip"
+type Wrapper struct { netip.Addr }
+func Check(a netip.Addr, p *netip.Addr, w Wrapper) {
+	a.IsValid()
+	p.IsValid()
+	w.IsValid()
+	netip.Addr.IsValid(a)
+}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := &row{Package: "net/netip", Status: "modelled", Fidelity: "exact"}
+	if err := calls(dir, map[string]*row{"net/netip.Addr.IsValid": r}, true); err != nil {
+		t.Fatal(err)
+	}
+	if r.Survey != 4 || r.SurveyRestricted != 3 {
+		t.Fatalf("unexpected counts %+v", r)
+	}
+}
+
 func TestStatusValidation(t *testing.T) {
 	const good = "a.F\tmodelled\texact\tA.lean:f\twithin preconditions\n"
 	for _, data := range []string{good + good, strings.Replace(good, "a.F", "b.G", 1), strings.Replace(good, "exact", "maybe", 1), "a.F\trejected\trejected\t\t\n"} {

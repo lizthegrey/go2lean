@@ -246,50 +246,38 @@ axiom locked.trusted : locked.spec
 go_spec locked.trusted
 
 /-- `func each(p *P, f func(*P))` (input.go:107) -/
-def each (p : (Option (Ref P))) (f : (Option ((Option (Ref P)) → GoM Unit))) : (HeapM Mem) Unit := do
-  let mut p_1 := p
+def each (p : (Option (Ref P))) (f : (Option ((Option (Ref P)) → GoM Unit))) : GoM Unit := do
   let n : Int64 := 3
   let mut i : Int64 := 0
-  let loop_h ← get
   while i < n
-    invariant done _h =>
-      (_h = loop_h) ∧
-        (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
+    invariant done =>
+      (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
         (done → ¬ i < n)
     decreasing (n.toInt - i.toInt).toNat
   do
     i := i + 1
-    let _ ← GoFunc.call1 f p_1
-    p_1 := (← Heap.load p_1).next
+    let _ ← GoFunc.call1 f p
   pure ()
 
 /-- The contract of `each`. -/
 abbrev each.spec : Prop :=
-  ∀ (p : (Option (Ref P))) (f : (Option ((Option (Ref P)) → GoM Unit))) (h0 : Mem),
-    ⦃ fun h => h = h0 ∧ True ⦄ each p f
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ∧
-        (h.heapP = h0.heapP) ∧
-        (h.heapN = h0.heapN) ⦄
+  ∀ (p : (Option (Ref P))) (f : (Option ((Option (Ref P)) → GoM Unit))),
+    ⦃ True ⦄ each p f ⦃ fun _ => True ⦄
 
 /-- `func list(p *P) (r []*P)` (input.go:102), trusted: go2lean did not translate its body. -/
-opaque list (p : (Option (Ref P))) : (HeapM Mem) (Slice (Option (Ref P))) :=
+opaque list (p : (Option (Ref P))) : GoM (Slice (Option (Ref P))) :=
   placeholder "list" fun _ => default
 
 /-- The contract of `list`. -/
 abbrev list.spec : Prop :=
-  ∀ (p : (Option (Ref P))) (h0 : Mem),
-    ⦃ fun h => h = h0 ∧ True ⦄ list p
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ∧
-        (h.heapP = h0.heapP) ∧
-        (h.heapN = h0.heapN) ⦄
+  ∀ (p : (Option (Ref P))),
+    ⦃ True ⦄ list p ⦃ fun _ => True ⦄
 
 /-- The contract of `list` is trusted (//lean:trusted). -/
 axiom list.trusted : list.spec
 go_spec list.trusted
 
-/-- `func text(p *N) []byte` (input.go:116), trusted: go2lean did not translate its body. -/
+/-- `func text(p *N) []byte` (input.go:115), trusted: go2lean did not translate its body. -/
 opaque text (p : (Option (Ref N))) : (HeapM Mem) (Slice UInt8) :=
   placeholder "text" fun _ => default
 
@@ -306,7 +294,7 @@ abbrev text.spec : Prop :=
 axiom text.trusted : text.spec
 go_spec text.trusted
 
-/-- `func encode(p *N) ([]byte, error)` (input.go:126), trusted: go2lean did not translate its body. -/
+/-- `func encode(p *N) ([]byte, error)` (input.go:125), trusted: go2lean did not translate its body. -/
 opaque encode (p : (Option (Ref N))) : (HeapM Mem) ((Slice UInt8) × (Option Go2Lean.Err)) :=
   placeholder "encode" fun _ => default
 
@@ -322,7 +310,7 @@ abbrev encode.spec : Prop :=
 axiom encode.trusted : encode.spec
 go_spec encode.trusted
 
-/-- `func clone(p *P) []int` (input.go:130), trusted: go2lean did not translate its body. -/
+/-- `func clone(p *P) []int` (input.go:129), trusted: go2lean did not translate its body. -/
 opaque clone (p : (Option (Ref P))) : (HeapM Mem) (Slice Int64) :=
   placeholder "clone" fun _ => default
 
@@ -339,7 +327,7 @@ abbrev clone.spec : Prop :=
 axiom clone.trusted : clone.spec
 go_spec clone.trusted
 
-/-- `func sorted(p *P) []int` (input.go:134), trusted: go2lean did not translate its body. -/
+/-- `func sorted(p *P) []int` (input.go:133), trusted: go2lean did not translate its body. -/
 opaque sorted (p : (Option (Ref P))) : (HeapM Mem) (Slice Int64) :=
   placeholder "sorted" fun _ => default
 
@@ -357,7 +345,7 @@ abbrev sorted.spec : Prop :=
 axiom sorted.trusted : sorted.spec
 go_spec sorted.trusted
 
-/-- `func ranged(p *P) []int` (input.go:138), trusted: go2lean did not translate its body. -/
+/-- `func ranged(p *P) []int` (input.go:137), trusted: go2lean did not translate its body. -/
 opaque ranged (p : (Option (Ref P))) : (HeapM Mem) (Slice Int64) :=
   placeholder "ranged" fun _ => default
 
@@ -374,7 +362,7 @@ abbrev ranged.spec : Prop :=
 axiom ranged.trusted : ranged.spec
 go_spec ranged.trusted
 
-/-- `func print(p *P) []byte` (input.go:147), trusted: go2lean did not translate its body. -/
+/-- `func print(p *P) []byte` (input.go:146), trusted: go2lean did not translate its body. -/
 opaque print (p : (Option (Ref P))) : (HeapM Mem) (Slice UInt8) :=
   placeholder "print" fun _ => default
 
@@ -390,7 +378,7 @@ abbrev print.spec : Prop :=
 axiom print.trusted : print.spec
 go_spec print.trusted
 
-/-- `func receiver(p *P) []int` (input.go:151), trusted: go2lean did not translate its body. -/
+/-- `func receiver(p *P) []int` (input.go:150), trusted: go2lean did not translate its body. -/
 opaque receiver (p : (Option (Ref P))) : (HeapM Mem) (Slice Int64) :=
   placeholder "receiver" fun _ => default
 
@@ -408,7 +396,7 @@ abbrev receiver.spec : Prop :=
 axiom receiver.trusted : receiver.spec
 go_spec receiver.trusted
 
-/-- `func index(p *P) map[int]*P` (input.go:155), trusted: go2lean did not translate its body. -/
+/-- `func index(p *P) map[int]*P` (input.go:154), trusted: go2lean did not translate its body. -/
 opaque index (p : (Option (Ref P))) : (HeapM Mem) (GoMap Int64 (Option (Ref P))) :=
   placeholder "index" fun _ => default
 
@@ -425,7 +413,7 @@ abbrev index.spec : Prop :=
 axiom index.trusted : index.spec
 go_spec index.trusted
 
-/-- `func sizeOfList(p *N) []int` (input.go:165), trusted: go2lean did not translate its body. -/
+/-- `func sizeOfList(p *N) []int` (input.go:164), trusted: go2lean did not translate its body. -/
 opaque sizeOfList (p : (Option (Ref N))) : (HeapM Mem) (Slice Int64) :=
   placeholder "sizeOfList" fun _ => default
 
@@ -442,7 +430,7 @@ abbrev sizeOfList.spec : Prop :=
 axiom sizeOfList.trusted : sizeOfList.spec
 go_spec sizeOfList.trusted
 
-/-- `func equalList(p *P, q *P) []int` (input.go:169), trusted: go2lean did not translate its body. -/
+/-- `func equalList(p *P, q *P) []int` (input.go:168), trusted: go2lean did not translate its body. -/
 opaque equalList (p : (Option (Ref P))) (q : (Option (Ref P))) : (HeapM Mem) (Slice Int64) :=
   placeholder "equalList" fun _ => default
 
@@ -459,7 +447,7 @@ abbrev equalList.spec : Prop :=
 axiom equalList.trusted : equalList.spec
 go_spec equalList.trusted
 
-/-- `func decodeArray(p *P) *int` (input.go:178), trusted: go2lean did not translate its body. -/
+/-- `func decodeArray(p *P) *int` (input.go:177), trusted: go2lean did not translate its body. -/
 opaque decodeArray (p : (Option (Ref P))) : (HeapM Mem) (Option Int64) :=
   placeholder "decodeArray" fun _ => default
 
@@ -477,7 +465,7 @@ abbrev decodeArray.spec : Prop :=
 axiom decodeArray.trusted : decodeArray.spec
 go_spec decodeArray.trusted
 
-/-- `func same(p *P) *P` (input.go:182), trusted: go2lean did not translate its body. -/
+/-- `func same(p *P) *P` (input.go:181), trusted: go2lean did not translate its body. -/
 opaque same (p : (Option (Ref P))) : (HeapM Mem) (Option (Ref P)) :=
   placeholder "same" fun _ => default
 
