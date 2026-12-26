@@ -257,12 +257,12 @@ srcvar.go:937:25: unsupported: an argument of fmt.Sprintf of type error can be p
     Make the method pure (reads of its receiver and arguments, locals, and calls of strings, strconv, fmt.Sprintf and the like; no variable of the package, no write through a pointer), or format the value yourself
 srcvar.go:946:5: unsupported: package storage of tabVPointer may escape through setVPointer at srcvar.go:953:27, even if left out of the model (issue #723)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
-srcvar.go:950:44: unsupported: index of *[1]string
+srcvar.go:953:27: unsupported: a copy of a pointer in a function that writes through a pointer
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 srcvar.go:955:17: //lean:requires: a contract that reads the package-level variable N needs a function that reads or writes the variables that change (this function runs in GoM, with no state)
 srcvar.go:955:17: //lean:requires: == needs two values of the same kind
 srcvar.go:955:17: //lean:requires needs a condition
-srcvar.go:960:25: unsupported: an argument of fmt.Sprintf of type error can be printed by the Error method of EVPointer: Error method that is not pure: it reads the variable tabVPointer of a package, which can change: its type has a pointer, an interface, a function or a channel (srcvar.go:950), and the model of the call does not run it, so an effect of the method (a write of a variable, a panic) is lost (issues #642, #643)
+srcvar.go:960:25: unsupported: an argument of fmt.Sprintf of type error can be printed by the Error method of EVPointer: Error method that is not pure: it reads memory behind a pointer that is not the receiver (srcvar.go:950), and the model of the call does not run it, so an effect of the method (a write of a variable, a panic) is lost (issues #642, #643)
     Make the method pure (reads of its receiver and arguments, locals, and calls of strings, strconv, fmt.Sprintf and the like; no variable of the package, no write through a pointer), or format the value yourself
 srcvar.go:969:5: unsupported: package storage of tabVClosure may escape through setVClosure at srcvar.go:976:31, even if left out of the model (issue #723)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
