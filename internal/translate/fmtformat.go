@@ -559,7 +559,7 @@ func (t *translator) fmtReachFields(u *types.Struct, w *fmtWalk) bool {
 			if t.fmtReach(v.Type(), w) {
 				return true
 			}
-		} else if st, ok := v.Type().Underlying().(*types.Struct); ok && v.Embedded() {
+		} else if st, ok := v.Type().Underlying().(*types.Struct); ok && t.isEmbedded(v) {
 			if t.fmtReachFields(st, w) {
 				return true
 			}

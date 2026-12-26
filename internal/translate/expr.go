@@ -186,6 +186,9 @@ func (f *funcCtx) expr(e ast.Expr) val {
 			return val{s: t.unsupported(e, "the Usage callback of flag.FlagSet")}
 		}
 		if sel, ok := t.info.Selections[e]; ok && sel.Kind() == types.FieldVal {
+			if why := hiddenPromotion(sel, t.pkg); why != "" {
+				return val{s: t.unsupported(e, why)}
+			}
 			if name := noModelField(sel.Recv(), e.Sel.Name); name != "" {
 				return val{s: t.missingModel(e.Sel, "field "+name, name, 0, noModelFieldFix)}
 			}
@@ -293,7 +296,7 @@ func (f *funcCtx) expr(e ast.Expr) val {
 					return val{s: f.deref(f.value(e.X))}
 				}
 			}
-			if f.fd != nil && f.consumedView(e) {
+			if f.fd != nil && (f.isBorrowArg(e) || f.consumedView(e)) {
 				return val{s: f.deref(f.value(e.X))}
 			}
 			return val{s: t.unsupported(e, "a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)")}

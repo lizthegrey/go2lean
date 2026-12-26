@@ -73,7 +73,10 @@ func (f *funcCtx) borrowOf(call *ast.CallExpr, a ast.Expr) (borrow, string, bool
 				return b, why, false
 			}
 		case *types.Pointer:
-			return b, "a part of an array behind a pointer (another name can reach the array)", false
+			if !f.pointerArrayArg(call, x) {
+				return b, "a part of an array behind a pointer (another name can reach the array)", false
+			}
+			b.indirect = true
 		default:
 			return b, "a part of a string", false
 		}
@@ -197,6 +200,21 @@ func (f *funcCtx) ownedPointerArrayCopy(call *ast.CallExpr, se *ast.SliceExpr) (
 			return borrow{}, false
 		}
 	}
+}
+
+// pointerArrayArg tells if se is all of an array behind a pointer that owns it,
+// p[:], and an argument of a call that does not keep it: the call has the only
+// other name of the array, and only while it runs.
+func (f *funcCtx) pointerArrayArg(call *ast.CallExpr, se *ast.SliceExpr) bool {
+	if se.Low != nil || se.High != nil || se.Slice3 || !isIdent(se.X) || f.litOf(se) != nil {
+		return false
+	}
+	switch f.parentOf(call).(type) {
+	case *ast.GoStmt, *ast.DeferStmt:
+		return false
+	}
+	v := f.rootVar(se.X)
+	return v != nil && f.ownedArrayPointer(v) && f.t.calledFunc(call) != nil && !f.t.callKeeps(call, se)
 }
 
 // ownedArrayPointer uses the in-out ownership rule for parameters and
@@ -534,6 +552,10 @@ func (f *funcCtx) writeBack(b borrow, r string, ind int) {
 		}
 	case b.part != nil:
 		x := atom(f.value(b.place))
+		if b.indirect {
+			x = f.deref(x)
+			b.place = &ast.StarExpr{Star: b.place.Pos(), X: b.place}
+		}
 		lo, hi := "0", x+".len"
 		if b.part.Low != nil {
 			lo = atom(f.intIndex(b.part.Low))

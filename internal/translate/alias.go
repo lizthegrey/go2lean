@@ -382,6 +382,10 @@ func (f *funcCtx) consumedView(se *ast.SliceExpr) bool {
 		// All of an array behind a pointer that owns it, as the one argument of a
 		// function: the call writes nothing else.
 		call, ok := f.parentOf(se).(*ast.CallExpr)
+		if ok && f.pointerArrayArg(call, se) {
+			// With other arguments, if the call writes no part of the array.
+			return !f.arrayReadClash(call, se)
+		}
 		if !ok || len(call.Args) != 1 || ast.Unparen(call.Args[0]) != se || se.Low != nil || se.High != nil || !isIdent(se.X) {
 			return false
 		}

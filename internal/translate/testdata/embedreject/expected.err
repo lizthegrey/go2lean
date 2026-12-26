@@ -1,0 +1,12 @@
+input.go:21:51: unsupported: two arguments of a call can share memory, and the function writes one of them
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:30:2: unsupported: a write through a slice, a map or a pointer in a copy of a struct or an array value: in Go the value that it was copied from sees the write, and the model writes only the copy (use a pointer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:49:53: unsupported: an argument of fmt.Sprint of type embedsLoud can be printed by the String method of loud: String method that is not pure: it writes the variable calls, which is not local (input.go:38), and the model of the call does not run it, so an effect of the method (a write of a variable, a panic) is lost (issues #642, #643)
+    Make the method pure (reads of its receiver and arguments, locals, and calls of strings, strconv, fmt.Sprintf and the like; no variable of the package, no write through a pointer), or format the value yourself
+input.go:49:53: unsupported: an argument of fmt.Sprint of type embedsLoud
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:56:6: unsupported: embedded field method of type method in struct embedsMethod
+    give the field a name, for example `method method`, and go through it where the code uses its promoted methods or fields (`e.method.Get()` for `e.Get()`)
+input.go:60:6: unsupported: embedded field plain of type *plain in struct embedsPointer
+    give the field a name, for example `plain *plain`, and go through it where the code uses its promoted methods or fields
