@@ -26,7 +26,7 @@ functions. -/
 structure Mem where
   world : World := {}
   heapP : Store P := default
-  last : Int64 := (GoM.valueD initVars 0)
+  last : Int64 := (GoM.valueD initVars (GoM.initFailed "unseenlibopen"))
   deriving Inhabited
 
 instance : HasWorld Mem := ⟨Mem.world, fun h w => { h with world := w }, fun _ _ => rfl⟩
