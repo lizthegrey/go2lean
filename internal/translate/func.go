@@ -34,7 +34,7 @@ type funcCtx struct {
 	usedNames map[string]bool
 	mut       map[types.Object]bool // variables that are assigned after their declaration
 
-	// hoisted gives the result of each call of errors.As that the statement
+	// hoisted gives the result of each call of errors.As or copy that the statement
 	// translated before it (hoistAs).
 	hoisted map[*ast.CallExpr]string
 	// inoutWhy says why hoistInout did not make a call before its statement.
@@ -1348,6 +1348,15 @@ func (f *funcCtx) assignStmt(s *ast.AssignStmt, ind int) {
 			token.OR_ASSIGN: token.OR, token.XOR_ASSIGN: token.XOR, token.SHL_ASSIGN: token.SHL,
 			token.SHR_ASSIGN: token.SHR, token.AND_NOT_ASSIGN: token.AND_NOT,
 		}[s.Tok]
+		if call, ok := ast.Unparen(s.Rhs[0]).(*ast.CallExpr); ok && isBuiltinCall(t.info, call, "copy") && isIdent(s.Lhs[0]) {
+			// n += copy(dst, src): copy writes no variable n, so the order of
+			// the two does not matter.
+			f.callWithWriteBack(call, nil, ind)
+			if f.hoisted == nil {
+				f.hoisted = map[*ast.CallExpr]string{}
+			}
+			f.hoisted[call] = f.lastCallResult + ".1"
+		}
 		f.bindIndexes(s.Lhs[0], ind)
 		f.assign(s.Lhs[0], f.binop(op, s.Lhs[0], s.Rhs[0], t.info.Types[s.Lhs[0]].Type, s), ind)
 		return
@@ -2047,6 +2056,9 @@ func (f *funcCtx) callWithWriteBack(call *ast.CallExpr, as *ast.AssignStmt, ind 
 	f.lastCallResult = r
 	f.line(ind, fmt.Sprintf("let %s ← %s", r, f.callTerm(call)))
 	for k, a := range args {
+		if isNil(t.info, a) {
+			continue // nil has no memory, so the function wrote nothing to it
+		}
 		if _, isPart := ast.Unparen(a).(*ast.SliceExpr); t.stateWrite(call) != nil && !isPart {
 			// A variable, or a field of a struct: b.buf.WriteString(s).
 			f.assign(a, r+proj(nres+k, total), ind)
