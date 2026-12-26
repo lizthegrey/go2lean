@@ -2,7 +2,7 @@ input.go:12:12: unsupported: the variable a of the type any in a concurrent prog
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:12:26: unsupported: the variable f of the type float64 in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:12:38: unsupported: the variable r of the type error in a concurrent program
+input.go:12:38: unsupported: the variable r of the type any in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:15:15: unsupported: the variable _ of the type any in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
@@ -22,19 +22,19 @@ input.go:31:6: unsupported: the variable fn of the type func(int) in a concurren
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:32:6: unsupported: the variable once of the type sync.Once in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:33:10: unsupported: the variable e of the type error in a concurrent program
+input.go:33:10: unsupported: the variable e of the type any in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:33:29: unsupported: this nil (only a nil channel, slice or map, and a nil pointer to an integer or a boolean, in an assignment or a comparison) in a concurrent program
+input.go:33:27: unsupported: this nil (only a nil channel, slice, map, context, CancelFunc or error, and a nil pointer to an integer or a boolean, in an assignment or a comparison) in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:34:2: unsupported: an assignment of more than one variable with a struct in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:36:2: unsupported: the variable err of the type error in a concurrent program
+input.go:36:2: unsupported: the variable err of the type any in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:36:15: unsupported: this nil (only a nil channel, slice or map, and a nil pointer to an integer or a boolean, in an assignment or a comparison) in a concurrent program
+input.go:36:15: unsupported: this nil (only a nil channel, slice, map, context, CancelFunc or error, and a nil pointer to an integer or a boolean, in an assignment or a comparison) in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:36:20: unsupported: this nil (only a nil channel, slice or map, and a nil pointer to an integer or a boolean, in an assignment or a comparison) in a concurrent program
+input.go:36:20: unsupported: this nil (only a nil channel, slice, map, context, CancelFunc or error, and a nil pointer to an integer or a boolean, in an assignment or a comparison) in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:36:25: unsupported: this expression in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:37:12: unsupported: this nil (only a nil channel, slice or map, and a nil pointer to an integer or a boolean, in an assignment or a comparison) in a concurrent program
+input.go:37:12: unsupported: this nil (only a nil channel, slice, map, context, CancelFunc or error, and a nil pointer to an integer or a boolean, in an assignment or a comparison) in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

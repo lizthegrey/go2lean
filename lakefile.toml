@@ -116,6 +116,8 @@ roots = [
   "examples.shapes.shapes_proofs",
   "examples.shared.shared_gen",
   "examples.shared.shared_proofs",
+  "examples.shutdown.shutdown_gen",
+  "examples.shutdown.shutdown_proofs",
   "examples.sort.sort_gen",
   "examples.sort.sort_proofs",
   "examples.stack.stack_gen",

@@ -31,3 +31,15 @@ func TestDepGenericWrite(t *testing.T) {
 	}
 	golden.Check(t, dir, gen, err)
 }
+
+// A call of a generic function with a union constraint in another package uses
+// the name of the instance, as a call in its own package does.
+func TestDepUnionInstance(t *testing.T) {
+	dir := filepath.Join("testdata", "unioncross", "use")
+	var gen string
+	res, err := Dir(dir, Options{})
+	if err == nil {
+		gen = res.Gen
+	}
+	golden.Check(t, dir, gen, err)
+}
