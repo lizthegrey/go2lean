@@ -216,14 +216,22 @@ func (fl *pairFlow) viaReads(r sharePair, p sharePlace) bool {
 		path = p.path
 	}
 	ty := t.substType(r.a.v.Type())
+	own, slot := ty, false // the struct that has the place itself, or the type of the place
 	for i, s := range path {
 		if st, ok := ty.Underlying().(*types.Struct); ok {
+			own = ty
 			for v := range st.Fields() {
 				if "."+v.Name() == s && t.isReadField(v) {
-					// With cell and no step after it, the pair is two names for
-					// the variable that has the slice.
-					return i < len(path)-1 || !r.cell
+					if i < len(r.a.path) {
+						// With cell and no step after it, the pair is two names for
+						// the variable that has the slice.
+						return i < len(path)-1 || !r.cell
+					}
+					slot = true // a write of the field itself: b.in = nil
 				}
+			}
+			if slot {
+				break
 			}
 		}
 		ty = fl.typeAt(sharePlace{v: r.a.v, path: path[:i+1]})
@@ -231,23 +239,72 @@ func (fl *pairFlow) viaReads(r sharePair, p sharePlace) bool {
 			return false
 		}
 	}
-	if r.cell {
+	if _, basic := ty.Underlying().(*types.Basic); !basic && !slot || len(path) == 0 || path[len(path)-1][0] != '.' {
+		own = ty
+	}
+	other := fl.typeAt(r.b)
+	if r.cell || other == nil || !t.hasReadField(own) || t.reaches(other, own, 8) {
 		return false
 	}
 	// The flow lost the field, as after a call that writes the struct.
-	if len(path) == len(r.a.path) && t.allReadFields(ty) {
+	if slot || len(path) == len(r.a.path) && t.allReadFields(ty) {
 		return true
 	}
 	// The other place has only elements of slices of numbers.
-	other := fl.typeAt(r.b)
-	if other == nil {
-		return false
-	}
-	if _, basic := ty.Underlying().(*types.Basic); basic && (len(path) == 0 || path[len(path)-1][0] != '.') {
-		return false // p is an element, or what a pointer points to, and not a field
-	}
 	st, ok := other.Underlying().(*types.Slice)
 	return ok && noPointer(st.Elem()) && t.onlyReadFields(ty, 8)
+}
+
+// reaches tells if the memory that a value of type ty holds can have a place of the
+// type own, be in one, or be in what a pointer of the type own points to.
+func (t *translator) reaches(ty, own types.Type, depth int) bool {
+	if depth == 0 {
+		return true
+	}
+	if p, ok := own.Underlying().(*types.Pointer); ok {
+		return t.reaches(ty, p.Elem(), depth-1)
+	}
+	var elem types.Type
+	switch u := ty.Underlying().(type) {
+	case *types.Basic:
+		return u.Kind() == types.UnsafePointer
+	case *types.Slice:
+		elem = u.Elem()
+	case *types.Pointer:
+		elem = u.Elem()
+	case *types.Array:
+		return t.reaches(u.Elem(), own, depth-1)
+	case *types.Struct:
+		for v := range u.Fields() {
+			if t.reaches(v.Type(), own, depth-1) {
+				return true
+			}
+		}
+		return false
+	default:
+		return true
+	}
+	return holdsPart(elem, own, false) || holdsPart(own, elem, true) || t.reaches(elem, own, depth-1)
+}
+
+// holdsPart tells if a value of type ty has a value of type part in it, with no pointer
+// between them. With number, a field that is only a number does not count: no slice has
+// it as an element without unsafe.
+func holdsPart(ty, part types.Type, number bool) bool {
+	if types.Identical(ty.Underlying(), part.Underlying()) {
+		return true
+	}
+	switch u := ty.Underlying().(type) {
+	case *types.Array:
+		return holdsPart(u.Elem(), part, false)
+	case *types.Struct:
+		for v := range u.Fields() {
+			if _, basic := v.Type().Underlying().(*types.Basic); !(basic && number) && holdsPart(v.Type(), part, number) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // onlyReadFields tells if a value of type ty has a //lean:reads field, or no
