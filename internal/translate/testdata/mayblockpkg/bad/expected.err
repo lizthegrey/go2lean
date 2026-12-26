@@ -1,0 +1,6 @@
+bad.go:7:42: Wait has //lean:may_block, so its contract does not say that it returns, and neither can that of NoDirective: put //lean:may_block in the doc comment of NoDirective (its contract then says: if it returns, then …), or do not call Wait
+bad.go:10:45: Run has //lean:may_block, so its contract does not say that it returns, and neither can that of PanicCaller: put //lean:may_block in the doc comment of PanicCaller (its contract then says: if it returns, then …), or do not call Run
+bad.go:14:6: unsupported: embedded field Loop of type lib.Loop in struct own
+    give the field a name, for example `loop lib.Loop`, and go through it where the code uses its promoted methods or fields (`o.loop.Run()` for `o.Run()`)
+bad.go:20:43: unsupported: a call through an interface does not show that it can block (issue #1140): lib.Loop.Run has the directive
+    Call the method on a value of its own type

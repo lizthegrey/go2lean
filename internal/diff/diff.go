@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"go/types"
 	"io"
+	"maps"
 	"math"
 	"math/rand"
 	"os"
@@ -146,72 +147,14 @@ func Run(dir string, opts Options) (*Report, error) {
 	}
 	// The calls with pointers to marked types are actions of HeapM: they make
 	// the nodes, call the function and print the nodes it reaches (#327).
+	lean.WriteString(leanLits)
 	lean.WriteString(leanHeapHelpers(res))
 	for i, c := range calls {
 		if c.scn != nil {
-			lean.WriteString(leanHeapAct(res, fmt.Sprintf("diffAct%d'", i), c))
+			lean.WriteString(runLit(leanHeapAct(res, fmt.Sprintf("diffAct%d'", i), c)))
 		}
 	}
-	// A do block with hundreds of lines nests too deep for the elaborator,
-	// so main calls parts of 50 calls.
-	const partSize = 50
-	var parts []string
-	if res.State {
-		// The calls run one after the other from one state (issue #134),
-		// as in the Go process; an error starts again from {}.
-		lean.WriteString(strings.ReplaceAll(leanStateRun, "Mem", res.MemName))
-	}
-	// Each call is a definition that the compiler does not inline: in one
-	// body it would compute two equal calls once, also of a function and of a
-	// wrapper that only calls it, and the placeholders of the second would be
-	// lost (issue #797).
-	for i, c := range calls {
-		def := fmt.Sprintf("\n@[noinline] def diffCall%d' ", i)
-		switch {
-		case c.scn != nil && res.State:
-			fmt.Fprintf(&lean, "%s(mem : %s) := diffRunState' (fun (s : String) => s) diffAct%d' mem\n", def, res.MemName, i)
-		case c.scn != nil:
-			fmt.Fprintf(&lean, "%s(_ : Unit) := diffResult' (fun (s : String) => s) ((diffAct%d').run' {})\n", def, i)
-		case res.State:
-			fmt.Fprintf(&lean, "%s(mem : %s) := %s\n", def, res.MemName, leanStateCall(c.fn, c.args))
-		default:
-			fmt.Fprintf(&lean, "%s(_ : Unit) := %s\n", def, leanCall(c.fn, c.args))
-		}
-	}
-	for i := range calls {
-		if i%partSize == 0 {
-			name := fmt.Sprintf("diffPart%d'", i/partSize)
-			parts = append(parts, name)
-			if res.State {
-				fmt.Fprintf(&lean, "\ndef %s (mem0 : %s) : IO %s := do\n  let mut mem := mem0\n", name, res.MemName, res.MemName)
-			} else {
-				fmt.Fprintf(&lean, "\ndef %s : IO Unit := do\n", name)
-			}
-		}
-		fmt.Fprintf(&lean, "  IO.eprintln \"%s%d\"\n", callMarker, i)
-		if res.State {
-			fmt.Fprintf(&lean, "  let (out, mem') := diffCall%d' mem\n  mem := mem'\n  IO.println (\"RESULT %d \" ++ out)\n", i, i)
-		} else {
-			fmt.Fprintf(&lean, "  IO.println (\"RESULT %d \" ++ diffCall%d' ())\n", i, i)
-		}
-		if res.State && (i%partSize == partSize-1 || i == len(calls)-1) {
-			lean.WriteString("  return mem\n")
-		}
-	}
-	lean.WriteString("\ndef main : IO Unit := do\n")
-	if res.State {
-		fmt.Fprintf(&lean, "  let mem : %s := {}\n", res.MemName)
-	}
-	for _, p := range parts {
-		if res.State {
-			fmt.Fprintf(&lean, "  let mem ← %s mem\n", p)
-		} else {
-			fmt.Fprintf(&lean, "  %s\n", p)
-		}
-	}
-	if res.State {
-		lean.WriteString("  let _ := mem\n")
-	}
+	writeLeanCalls(&lean, res, calls)
 	fmt.Fprintf(&lean, "\n%s\n\ndef main : IO Unit := %s.main\n", end, res.Namespace)
 	if os.Getenv("GO2LEAN_DIFF_KEEP") != "" {
 		_ = os.WriteFile(os.Getenv("GO2LEAN_DIFF_KEEP"), []byte(lean.String()), 0o644)
@@ -222,11 +165,21 @@ func Run(dir string, opts Options) (*Report, error) {
 	var goErr error
 	var wg sync.WaitGroup
 	wg.Add(1)
-	go func() {
+	run := func() {
 		defer wg.Done()
 		goOut, goFails, goErr = runGoFails(dir, goSrc, nil)
-	}()
+	}
+	mayBlock := slices.ContainsFunc(calls, func(c call) bool { return c.fn.MayBlock })
+	if !mayBlock {
+		go run()
+	}
 	leanOut, leanStderr, leanErr := runLean(opts.LeanDir, lean.String())
+	if mayBlock {
+		// Go can loop without end where the model stops at its bound, so
+		// it does not run those calls.
+		goSrc += goSkip(leanOut)
+		run()
+	}
 	wg.Wait()
 	if goErr != nil {
 		return nil, goErr
@@ -370,7 +323,32 @@ func goTestBody(res *translate.Result, calls []call, holds map[string][]string) 
 		fmt.Fprintf(&goTest, "\t\t// %d\n\t\tfunc() string {\n%s\t\t},\n", i, goCall(c.fn, c.args, holds[c.fn.Name], c.scn))
 	}
 	goTest.WriteString("\t})\n}\n")
+	for i, c := range calls {
+		if c.fn.MayBlock {
+			fmt.Fprintf(&goTest, "\nfunc init() { go2leanName[%d] = %q }\n", i, c.fn.Name)
+		}
+	}
 	return goTest.String()
+}
+
+// notRun is the Go result of a call that did not run (goChildHelpers), and
+// blocked is that of the model for a loop that reached its bound.
+const notRun, blocked = "not run", "blocked"
+
+// goShortHang is for GoResults, which has no model to say which calls loop
+// without end: each call runs, for a second at most, so that a mutant that
+// returns where the function does not is another function, and the reverse.
+const goShortHang = "\nfunc init() { go2leanHang, go2leanHangs = time.Second, 1<<30 }\n"
+
+// goSkip is the Go code that skips the calls that the model stopped.
+func goSkip(leanOut map[int]string) string {
+	var b strings.Builder
+	for _, i := range slices.Sorted(maps.Keys(leanOut)) {
+		if leanOut[i] == blocked {
+			fmt.Fprintf(&b, "\nfunc init() { go2leanSkip[%d] = true }\n", i)
+		}
+	}
+	return b.String()
 }
 
 // GoResults runs the function fn of the package in dir in Go, on the inputs
@@ -388,6 +366,9 @@ func GoResults(dir string, res *translate.Result, fn string, opts Options, repla
 	src := ""
 	if len(calls) > 0 {
 		src = goTestSource(res, calls, nil)
+		if calls[0].fn.MayBlock {
+			src += goShortHang
+		}
 	}
 	testPkgMu.Unlock()
 	if len(calls) == 0 {
@@ -1106,13 +1087,29 @@ func go2leanEsc(s string) string {
 // status of the process), "fatal" or "hang" for that call, and starts a new
 // child at the next call. The Lean side prints "exit N" for GoError.exit,
 // and never "fatal" or "hang".
-const goChildHelpers = `const go2leanHang = 20 * time.Second
+//
+// A call in go2leanSkip does not run: the model stopped it at the bound of a
+// loop (//lean:may_block), and Go can loop there without end. go2leanName has
+// the function of each call that can block: after go2leanHangs calls of one
+// that hang, the others do not run either.
+const goChildHelpers = `var go2leanHang, go2leanHangs = 20 * time.Second, 2
+
+var go2leanSkip = map[int]bool{}
+var go2leanName = map[int]string{}
 
 func go2leanMain(t *testing.T, calls []func() string) {
 	if s := os.Getenv("GO2LEAN_DIFF_FROM"); s != "" {
 		from, _ := strconv.Atoi(s)
 		for i := from; i < len(calls); i++ {
 			fmt.Printf("CALL %d\n", i)
+			if go2leanSkip[i] {
+				fmt.Printf("RESULT %d not run\n", i)
+				if go2leanReset {
+					fmt.Println("RESTART")
+					return
+				}
+				continue
+			}
 			if go2leanRun(i, calls[i]) && go2leanReset {
 				// A panic ends the program in the model: the next call
 				// runs in a new process (issue #134).
@@ -1123,28 +1120,37 @@ func go2leanMain(t *testing.T, calls []func() string) {
 		fmt.Println("DONE")
 		return
 	}
+	hangs := map[string]int{}
 	for from := 0; from < len(calls); {
-		next, err := go2leanChild(from)
+		if hangs[go2leanName[from]] >= go2leanHangs {
+			fmt.Printf("RESULT %d not run\n", from)
+			from++
+			continue
+		}
+		next, hung, err := go2leanChild(from)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if hung && go2leanName[next-1] != "" {
+			hangs[go2leanName[next-1]]++
 		}
 		from = next
 	}
 }
 
 // go2leanChild runs the calls from the index from in a child process, and
-// gives the index of the next call to run.
-func go2leanChild(from int) (int, error) {
+// gives the index of the next call to run, and if the last call hung.
+func go2leanChild(from int) (int, bool, error) {
 	cmd := exec.Command(os.Args[0], "-test.run=^TestGo2LeanDiff$")
 	cmd.Env = append(os.Environ(), "GO2LEAN_DIFF_FROM="+strconv.Itoa(from))
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.StdoutPipe()
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	if err := cmd.Start(); err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	lines := make(chan string)
 	go func() {
@@ -1164,7 +1170,7 @@ func go2leanChild(from int) (int, error) {
 			if !ok {
 				werr := cmd.Wait()
 				if cur < 0 {
-					return 0, fmt.Errorf("the child process ended before a call: %v\n%s", werr, stderr.String())
+					return 0, false, fmt.Errorf("the child process ended before a call: %v\n%s", werr, stderr.String())
 				}
 				var ee *exec.ExitError
 				switch {
@@ -1175,20 +1181,20 @@ func go2leanChild(from int) (int, error) {
 				case errors.As(werr, &ee) && ee.ExitCode() >= 0:
 					fmt.Printf("RESULT %d exit %d\n", cur, ee.ExitCode())
 				default:
-					return 0, fmt.Errorf("call %d: %v\n%s", cur, werr, stderr.String())
+					return 0, false, fmt.Errorf("call %d: %v\n%s", cur, werr, stderr.String())
 				}
-				return cur + 1, nil
+				return cur + 1, false, nil
 			}
 			if line == "RESTART" {
 				for range lines {
 				}
 				_ = cmd.Wait()
-				return cur + 1, nil
+				return cur + 1, false, nil
 			}
 			if line == "DONE" {
 				for range lines {
 				}
-				return 1 << 62, cmd.Wait()
+				return 1 << 62, false, cmd.Wait()
 			}
 			if rest, ok := strings.CutPrefix(line, "CALL "); ok {
 				cur, _ = strconv.Atoi(rest)
@@ -1202,10 +1208,10 @@ func go2leanChild(from int) (int, error) {
 			}
 			_ = cmd.Wait()
 			if cur < 0 {
-				return 0, fmt.Errorf("the child process did not start a call")
+				return 0, false, fmt.Errorf("the child process did not start a call")
 			}
 			fmt.Printf("RESULT %d hang\n", cur)
-			return cur + 1, nil
+			return cur + 1, true, nil
 		}
 	}
 }
@@ -1313,6 +1319,154 @@ def diffResult' {α : Type} (fmt : α → String) (x : GoM α) : String :=
   | .error (.panic m) => if m.startsWith ` + strconv.Quote(translate.StopPrefix) + ` then "panic " ++ m else "panic"
   | x => showResult fmt x
 `
+
+// leanLits has the literals that runLit writes. Slice.ofList and
+// GoString.ofList prove the length of each literal when Lean elaborates it;
+// these check it when they run. The names of Lean have _root_, here and in
+// writeLeanCalls: a Go package can have its own List, Array or Nat.
+const leanLits = `
+@[noinline] def diffSlice' {α : Type} (l : _root_.List α) : Slice α :=
+  if h : l.length < 2 ^ 63 then Slice.ofList l h else panic! "a literal is too long"
+
+@[noinline] def diffString' (l : _root_.List _root_.Nat) : GoString :=
+  if h : (l.map UInt8.ofNat).length < 2 ^ 63 then GoString.ofList (l.map UInt8.ofNat) h else panic! "a literal is too long"
+`
+
+var (
+	natLit = regexp.MustCompile(`\((\d+) : (U?Int(?:8|16|32|64))\)`)
+	negLit = regexp.MustCompile(`\((U?Int(?:8|16|32|64))\.ofInt \(-(\d+)\)\)`)
+	strLit = regexp.MustCompile(`GoString\.ofList (\[[\d, ]*\])`)
+)
+
+// runLit writes the literals of a Lean term that the harness only runs in a
+// form with the same value that Lean elaborates in much less time: no search
+// for the instance of each number, and no proof of the length of each slice
+// and string. It is for the inputs of the calls, which value.leanLit writes: a
+// literal in another form stays as it is.
+func runLit(lit string) string {
+	lit = natLit.ReplaceAllString(lit, "($2.ofNat $1)")
+	lit = negLit.ReplaceAllStringFunc(lit, func(s string) string {
+		m := negLit.FindStringSubmatch(s)
+		n, err := strconv.ParseUint(m[2], 10, 64)
+		if err != nil || n == 0 {
+			return s
+		}
+		return fmt.Sprintf("(%s.ofInt (.negSucc %d))", m[1], n-1)
+	})
+	lit = strLit.ReplaceAllString(lit, "diffString' $1")
+	return strings.ReplaceAll(lit, "(Slice.ofList [", "(diffSlice' [")
+}
+
+// writeLeanCalls writes the part of the Lean file that runs the calls and
+// prints their results: main, in the namespace of the model.
+//
+// Lean takes much longer to elaborate and compile a call than to run it, and
+// most of that is the text of the result (the instances of GoShow). So each
+// function has one definition that calls it and prints its results
+// (diffFn0'), and a call is only a closure that gives it the arguments. The
+// types of the parameters are those that the function gives them.
+//
+// A call is a closure, and the definition is not inlined, so that each call
+// is computed when the loop comes to it, after its marker: in one body the
+// compiler would compute two equal calls once, and the placeholders of the
+// second would be lost (issue #797).
+func writeLeanCalls(lean *strings.Builder, res *translate.Result, calls []call) {
+	// The type of a call, and its parameter.
+	typ, param := "Unit → String", "_"
+	if res.State {
+		// The calls run one after the other from one state (issue #134),
+		// as in the Go process; an error starts again from {}.
+		lean.WriteString(strings.ReplaceAll(leanStateRun, "Mem", res.MemName))
+		typ, param = res.MemName+" → String × "+res.MemName, "mem"
+	}
+	shows := map[string]string{} // the definition of each function
+	terms := make([]string, len(calls))
+	for i, c := range calls {
+		switch {
+		case c.scn != nil && res.State:
+			terms[i] = fmt.Sprintf("diffRunState' (fun (s : String) => s) diffAct%d' mem", i)
+			continue
+		case c.scn != nil:
+			terms[i] = fmt.Sprintf("diffResult' (fun (s : String) => s) ((diffAct%d').run' {})", i)
+			continue
+		}
+		show, ok := shows[c.fn.Name]
+		if !ok {
+			show = fmt.Sprintf("diffFn%d'", len(shows))
+			shows[c.fn.Name] = show
+			var names string
+			var params []value
+			for j := range c.args {
+				a := fmt.Sprintf("a%d'", j)
+				names += a + " "
+				params = append(params, value{leanLit: a})
+			}
+			if res.State {
+				fmt.Fprintf(lean, "\n@[noinline] def %s := fun %s(mem : %s) => %s\n", show, names, res.MemName, leanStateCall(c.fn, params))
+			} else {
+				fmt.Fprintf(lean, "\n@[noinline] def %s := fun %s(_ : Unit) => %s\n", show, names, leanCall(c.fn, params))
+			}
+		}
+		terms[i] = show
+		for _, a := range c.args {
+			terms[i] += " " + runLit(a.leanLit)
+		}
+		if res.State {
+			terms[i] += " mem"
+		} else {
+			terms[i] += " ()"
+		}
+	}
+	// A term with thousands of calls is slow to elaborate, so main runs
+	// parts of 50 calls.
+	const partSize = 50
+	var main strings.Builder
+	for i := 0; i < len(calls); i += partSize {
+		part := fmt.Sprintf("diffPart%d'", i/partSize)
+		fmt.Fprintf(lean, "\ndef %s : _root_.Array (%s) := #[\n", part, typ)
+		for j, t := range terms[i:min(i+partSize, len(terms))] {
+			if j > 0 {
+				lean.WriteString(",\n")
+			}
+			fmt.Fprintf(lean, "  fun %s => %s", param, t)
+		}
+		lean.WriteString("]\n")
+		if res.State {
+			fmt.Fprintf(&main, "  let mem ← diffRunPart' %d %s mem\n", i, part)
+		} else {
+			fmt.Fprintf(&main, "  diffRunPart' %d %s\n", i, part)
+		}
+	}
+	if res.State {
+		fmt.Fprintf(lean, `
+def diffRunPart' (first : _root_.Nat) (part : _root_.Array (%[1]s)) (mem0 : %[2]s) : IO %[2]s := do
+  let mut mem := mem0
+  let mut i := first
+  for c in part do
+    IO.eprintln s!"%[3]s{i}"
+    let (out, mem') := c mem
+    mem := mem'
+    IO.println s!"RESULT {i} {out}"
+    i := i + 1
+  return mem
+
+def main : IO Unit := do
+  let mem : %[2]s := {}
+%[4]s  let _ := mem
+`, typ, res.MemName, callMarker, main.String())
+		return
+	}
+	fmt.Fprintf(lean, `
+def diffRunPart' (first : _root_.Nat) (part : _root_.Array (%s)) : IO Unit := do
+  let mut i := first
+  for c in part do
+    IO.eprintln s!"%s{i}"
+    IO.println s!"RESULT {i} {c ()}"
+    i := i + 1
+
+def main : IO Unit := do
+%s`, typ, callMarker, main.String())
+}
 
 func leanCall(fn translate.Func, args []value) string {
 	call := fn.PlainCall()

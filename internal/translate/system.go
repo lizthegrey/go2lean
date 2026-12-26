@@ -209,6 +209,9 @@ func (t *translator) systemDecl(entry *ast.FuncDecl, funcs []*ast.FuncDecl) stri
 	var invs []sysInvariant
 	var main *sysFunc
 	for _, fd := range order {
+		if docHas(fd.Doc, mayBlockDirective) {
+			t.errorf(fd.Pos(), "%s is not permitted on %s, a function of a //lean:system program: its proofs are about each run of the program, also one that does not end", mayBlockDirective, fd.Name.Name)
+		}
 		sf := &sysFunc{fd: fd, lit: t.sysLitOf[fd], fid: index[fd], index: index, locals: map[types.Object]int{}, params: map[types.Object]bool{}, t: t, labelAt: map[int]int{}}
 		if fd == entry {
 			invs = sf.invariants()

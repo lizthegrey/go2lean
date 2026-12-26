@@ -12,10 +12,11 @@ import (
 // another module (replaced by testdata/othermodule/lib). go2lean does not
 // translate code from other modules, so each use in package uses is an
 // error that gives the options (#80), and package trusted, which uses it
-// only in a function with //lean:trusted, translates. Run with -update to
+// only in a function with //lean:trusted, translates. In package node such functions
+// give it a //lean:heap node (#1095). Run with -update to
 // write the expected files.
 func TestOtherModule(t *testing.T) {
-	for _, pkg := range []string{"uses", "trusted"} {
+	for _, pkg := range []string{"uses", "trusted", "node"} {
 		t.Run(pkg, func(t *testing.T) {
 			dir := filepath.Join("testdata", "othermodule", "app", pkg)
 			var gen string

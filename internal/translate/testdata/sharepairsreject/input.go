@@ -807,3 +807,32 @@ func ReuseTwice() int {
 	p.a = append(p.a[:2][1:], 5)
 	return b[2]
 }
+
+type Buf struct {
+	b []int
+	n int
+}
+
+func shift(src, dst []int) int {
+	dst[0] = 1
+	dst[1] = src[0]
+	return 0
+}
+
+// The writes of a call in an assignment are not those of the assignment.
+
+func (x *Buf) Define() int {
+	t := x.b
+	n := shift(t, x.b)
+	return n
+}
+
+func (x *Buf) Assign() {
+	t := x.b
+	x.n = shift(t, x.b) + 1
+}
+
+func (x *Buf) Blank() {
+	t := x.b
+	_ = shift(t, x.b)
+}
