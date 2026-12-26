@@ -78,6 +78,8 @@ input.go:200:1: unsupported: the //lean:trusted function arithmetic can give bac
     Return the value or the node.
 input.go:204:1: unsupported: the //lean:trusted function typeSwitch can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
     Return the value or the node.
+input.go:214:1: unsupported: a result that is a slice of an array in the memory of a parameter (return a copy)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:214:1: unsupported: the //lean:trusted function appended can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
     Return the value or the node.
 input.go:214:42: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
