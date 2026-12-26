@@ -254,3 +254,49 @@ func ReusePairRead() int {
 var Quiet = func(v []int) {}
 
 var Steps = map[string]func(int) int{"a": func(n int) int { return n + 1 }}
+
+func newRows() [][]int { return [][]int{{0}, {0}} }
+
+// The write is to the row of this pass only.
+//
+//lean:ensures true
+func RangeNewRows() int {
+	n := 0
+	for _, p := range newRows() {
+		p[0] += 5
+		n += p[0]
+	}
+	return n
+}
+
+func oneRow() [][]int {
+	s := make([]int, 1)
+	return [][]int{s, s}
+}
+
+//lean:ensures true
+func RangeRead() int {
+	n := 0
+	for _, p := range oneRow() {
+		n += p[0]
+	}
+	return n
+}
+
+//lean:ensures true
+func CopyInts() int {
+	a, b := []int{1}, []int{0}
+	n := copy(b, a)
+	b[0] = 5
+	return a[0] * n
+}
+
+type twoRows struct{ a, b []int }
+
+//lean:ensures true
+func PointerTwo() int {
+	t := twoRows{make([]int, 1), make([]int, 1)}
+	u := &t
+	u.a[0] = 5
+	return t.b[0] + u.a[0]
+}

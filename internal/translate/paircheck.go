@@ -6,6 +6,7 @@ import (
 	"go/types"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -262,7 +263,9 @@ func (fl *pairFlow) writeTo(p sharePlace, w writeAt, s shareState, later bool) {
 			case isCall && in(w.at, call) && usesVar(t, w.at, u):
 				// The call can read it.
 			case u.Pos() == token.NoPos:
-				continue // the value of a range: checkRangeValue
+				if !fl.laterPass(r.b) {
+					continue
+				}
 			case !f.liveAfter(u, w.at):
 				continue
 			}
@@ -275,6 +278,24 @@ func (fl *pairFlow) writeTo(p sharePlace, w writeAt, s shareState, later bool) {
 			return
 		}
 	}
+}
+
+// laterPass tells whether a later pass of a range loop over a value with no
+// name, such as the result of a call, can read p, a place in that value (issue
+// #966). It does not read the element of this pass or of an earlier one again.
+// checkRanges and checkRangeValue have the loops over a place.
+func (fl *pairFlow) laterPass(p sharePlace) bool {
+	n, ok := fl.noName[p.v]
+	if !ok {
+		return false
+	}
+	for _, s := range p.path {
+		if isIndexStep(s) {
+			k := s[2 : len(s)-1]
+			return k != "@"+strconv.Itoa(n) && k != "<"+strconv.Itoa(n)
+		}
+	}
+	return true
 }
 
 // isPlaceWrite: the write is that of the assignment, and not of a call in it, as

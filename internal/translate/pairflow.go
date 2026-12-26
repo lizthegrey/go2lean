@@ -49,6 +49,7 @@ type pairFlow struct {
 	gotos   bool                  // labels changed
 	nloop   map[ast.Stmt]int
 	overs   map[ast.Stmt]*types.Var // the value of X of each range statement
+	noName  map[*types.Var]int      // the loop of each value of overs whose X is not a place
 	sumIDs  *shareIDs
 	pass    map[*types.Var]int // the index of the running loop that each loop variable gives
 	addr    map[*types.Var]bool
@@ -76,7 +77,7 @@ const (
 )
 
 func (t *translator) newPairFlow(body *ast.BlockStmt, sig *types.Signature, ft *ast.FuncType, inout []int) *pairFlow {
-	fl := &pairFlow{t: t, ids: newShareIDs(), sumIDs: newShareIDs(), overs: map[ast.Stmt]*types.Var{}, body: body, ghostOf: map[*types.Var]int{}, inout: map[*types.Var]bool{},
+	fl := &pairFlow{t: t, ids: newShareIDs(), sumIDs: newShareIDs(), overs: map[ast.Stmt]*types.Var{}, noName: map[*types.Var]int{}, body: body, ghostOf: map[*types.Var]int{}, inout: map[*types.Var]bool{},
 		labels: map[string]shareState{}, nloop: map[ast.Stmt]int{}, pass: map[*types.Var]int{}, addr: map[*types.Var]bool{},
 		sum: newShareState(), used: map[*types.Func]bool{}}
 	fl.params = allParams(sig)
@@ -255,7 +256,9 @@ func (fl *pairFlow) fieldSteps(x *ast.SelectorExpr) ([]string, bool) {
 	if !ok || sel.Kind() != types.FieldVal {
 		return nil, false
 	}
-	out, _, ok := stepsOf(sel.Recv(), sel.Index())
+	// Not sel.Recv(): after u := &t, u.f is now t.f, with the selection of u.f
+	// (rewriteAlias, issue #967).
+	out, _, ok := stepsOf(fl.t.typeOf(x.X), sel.Index())
 	return out, ok
 }
 
@@ -1519,9 +1522,6 @@ func (fl *pairFlow) stmt(st ast.Stmt, s shareState, label string) shareState {
 			if isBuiltinCall(fl.t.info, c, "panic") {
 				return nil
 			}
-			if isBuiltinCall(fl.t.info, c, "copy") && len(c.Args) == 2 {
-				return fl.copyElems(s, c)
-			}
 		}
 		return s
 	}
@@ -1607,6 +1607,9 @@ func (fl *pairFlow) rangeStmt(st *ast.RangeStmt, s shareState, label string) sha
 	s = fl.assign(s, map[int]pairDest{0: {at: sharePlace{v: over}, strong: true}}, fl.value(st.X).under(sumRes+"0"))
 	if _, ok := fl.nloop[st]; !ok {
 		fl.nloop[st] = len(fl.nloop) + 1
+	}
+	if _, ok := fl.place(st.X); !ok {
+		fl.noName[over] = fl.nloop[st]
 	}
 	this := "@" + strconv.Itoa(fl.nloop[st])
 	key, val := shareVal{}, shareVal{}
@@ -1782,6 +1785,18 @@ func (fl *pairFlow) calls(n ast.Node, s shareState) shareState {
 			count++
 		}
 		s = fl.stores(c, s)
+		return true
+	})
+	// After the calls in the arguments of copy.
+	ast.Inspect(n, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit, *ast.BlockStmt:
+			return false
+		case *ast.CallExpr:
+			if isBuiltinCall(fl.t.info, n, "copy") && len(n.Args) == 2 {
+				s = fl.copyElems(s, n)
+			}
+		}
 		return true
 	})
 	if st, ok := n.(ast.Stmt); ok && count > 1 {
