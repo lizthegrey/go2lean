@@ -9,7 +9,7 @@ import (
 
 type box struct{ v any }
 
-func named(a any, _ any, f float64) (r error) { return }
+func named(a any, _ any, f float64) (r any) { return }
 
 // A return with no values gives a result that is _ too.
 func blank() (_ any, ok bool) { return }
@@ -30,7 +30,7 @@ func Types() {
 	var x box
 	var fn func(int)
 	var once sync.Once
-	go func(e error) { _ = e }(nil)
+	go func(e any) { _ = e }(nil)
 	_, _, _, _, _, _ = p, v, s, x, fn, &once
 	_, _ = blank()
 	err := named(nil, nil, 1)
