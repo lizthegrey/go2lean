@@ -212,7 +212,7 @@ func (t *translator) sysAnalyze(order []*ast.FuncDecl) {
 				}
 				// c.M() for a method of *T: the same as (&c).M().
 				if sel, ok := ast.Unparen(n.Fun).(*ast.SelectorExpr); ok {
-					if s, ok := t.info.Selections[sel]; ok && s.Kind() == types.MethodVal {
+					if s, ok := t.info.Selections[sel]; ok && s.Kind() == types.MethodVal && !types.IsInterface(s.Recv()) {
 						if obj := root(sel.X); obj != nil {
 							t.sysFlat[obj] = true
 						}
@@ -455,7 +455,7 @@ func (sf *sysFunc) addr(e ast.Expr) (string, bool) {
 				return fmt.Sprintf("(.var %d)", slot), true
 			}
 			if kind == "bad" {
-				sf.errorf(e, "the field "+e.Sel.Name+" (a field is an integer, a boolean, a string, a channel, an array, a slice, a map, a pointer to an integer, a sync.Mutex, a sync.RWMutex, a sync.WaitGroup, an atomic type or a struct of these)")
+				sf.errorf(e, "the field "+e.Sel.Name+" (a field is an integer, a boolean, a string, a channel, an array, a slice, a map, a context, a CancelFunc, an error, a pointer to an integer, a sync.Mutex, a sync.RWMutex, a sync.WaitGroup, an atomic type or a struct of these)")
 				return "(.lit 0)", true
 			}
 		}
@@ -748,7 +748,7 @@ func (sf *sysFunc) captureArgs(lit *ast.FuncLit, at ast.Node) []string {
 			continue
 		}
 		if sf.t.sysAssigned[obj] && !sf.isCell(obj) {
-			sf.errorf(at, "the variable "+obj.Name()+" in a function literal, which the program assigns after its declaration (only an integer, a boolean, a string, an array, a slice or a map can be shared this way)")
+			sf.errorf(at, "the variable "+obj.Name()+" in a function literal, which the program assigns after its declaration (only an integer, a boolean, a string, an array, a slice, a map, a context, a CancelFunc or an error can be shared this way)")
 		}
 		if sysHasRef(obj.Type()) && sf.t.sysParamObj[obj] && !sf.flat(obj) {
 			// The caller of the function has the elements too.
