@@ -120,6 +120,8 @@ func (f *funcCtx) contracts() (requires, ensures []string) {
 			f.trusted = true
 		case "slice":
 			// lowerElems reads it (asm.go).
+		case "reads":
+			// lowerAsm reads it (asm.go).
 		case "may_panic":
 			f.mayPanic = true
 		case "on_panic":
