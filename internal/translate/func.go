@@ -1619,9 +1619,12 @@ func (f *funcCtx) assignStmt(s *ast.AssignStmt, ind int) {
 	vals := make([]string, len(s.Rhs))
 	for i, r := range s.Rhs {
 		tn := f.tmp("t")
-		var lt types.Type
-		if l := s.Lhs[i]; !isBlank(l) && isNew(l) == nil {
+		var lt, ty types.Type
+		if l := s.Lhs[i]; isNew(l) != nil {
+			ty = isNew(l).Type()
+		} else if !isBlank(l) {
 			lt = t.lhsType(l)
+			ty = lt
 		}
 		var v string
 		if lt != nil {
@@ -1629,7 +1632,12 @@ func (f *funcCtx) assignStmt(s *ast.AssignStmt, ind int) {
 		} else {
 			v = f.value(r)
 		}
-		f.line(ind, fmt.Sprintf("let %s := %s", tn, v))
+		as := ""
+		if t.info.Types[r].Value != nil && ty != nil && (isInteger(ty) || isIntegerParam(ty)) {
+			// Lean can take a number with no type for a Nat.
+			as = " : " + t.leanType(ty, r)
+		}
+		f.line(ind, fmt.Sprintf("let %s%s := %s", tn, as, v))
 		vals[i] = tn
 	}
 	for i, l := range s.Lhs {

@@ -44,9 +44,9 @@ abbrev Caller.spec : Prop :=
 /-- `func Part(s []int) int` (input.go:22) -/
 def Part (s : (Slice Int64)) : GoM (Int64 × (Slice Int64)) := do
   let mut s_1 := s
-  let t := 2
-  let t_1 := 9
-  let t_2 := 3
+  let t : Int64 := 2
+  let t_1 : Int64 := 9
+  let t_2 : Int64 := 3
   s_1 ← s_1.set 0 t
   s_1 ← s_1.set 1 t_1
   s_1 ← s_1.set 3 t_2

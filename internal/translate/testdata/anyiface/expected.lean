@@ -261,7 +261,7 @@ abbrev Converted.spec : Prop :=
 def Assigned (n : Int64) : GoM Int64 := do
   let mut x : GoAny := GoAny.Sq ({ S := n } : Sq)
   let t := (GoAny.Rect ({ W := n, H := 1 } : Rect))
-  let t_1 := 7
+  let t_1 : Int64 := 7
   x := t
   let y : Int64 := t_1
   return (← Shape.Area (← match (match x with | .Sq v => some (Shape.Sq v) | .Rect v => some (Shape.Rect v) | _ => none) with | some asv => pure asv | none => throw (.panic "interface conversion"))) + y

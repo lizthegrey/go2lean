@@ -23,7 +23,7 @@ def Stop (p : (Option (Slice Int64))) (n : Int64) : GoM (Int64 × (Option (Slice
   let mut i : Int64 := n
   p_1 ← Ptr.modify p_1 (fun s0 => s0.set 0 1)
   if n > 3 then
-    let t := 0
+    let t : Int64 := 0
     let t_1 := (none : (Option (Slice Int64)))
     i := t
     p_kept := some (p_kept.getD p_1)

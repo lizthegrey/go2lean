@@ -93,3 +93,9 @@ func ElemField(a []S, i int) {
 func Ptr(p, q *int) {
 	*p, *q = *q, *p
 }
+
+// Header has the first number of a tuple before a conversion, where Lean would
+// take a number with no type for a Nat.
+func Header(dst []uint8, n int) {
+	dst[0], dst[1] = 21<<3|4, uint8(n+3)<<3|4
+}

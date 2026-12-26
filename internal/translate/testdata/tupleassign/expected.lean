@@ -18,8 +18,8 @@ def IndexAfter : GoM Int64 := do
   let mut a : (Slice Int64) := (Slice.ofList [0, 0, 0] : (Slice Int64))
   let mut i : Int64 := 0
   let i_1 := i
-  let t := 1
-  let t_1 := 2
+  let t : Int64 := 1
+  let t_1 : Int64 := 2
   i := t
   a ← a.set i_1 t_1
   return (((i * (1000 : Int64)) + ((← a.get 0) * (100 : Int64))) + ((← a.get 1) * (10 : Int64))) + (← a.get 2)
@@ -33,8 +33,8 @@ def IndexBefore : GoM Int64 := do
   let mut a : (Slice Int64) := (Slice.ofList [0, 0, 0] : (Slice Int64))
   let mut i : Int64 := 0
   let i_1 := i
-  let t := 2
-  let t_1 := 1
+  let t : Int64 := 2
+  let t_1 : Int64 := 1
   a ← a.set i_1 t
   i := t_1
   return (((i * (1000 : Int64)) + ((← a.get 0) * (100 : Int64))) + ((← a.get 1) * (10 : Int64))) + (← a.get 2)
@@ -48,8 +48,8 @@ def MapKey : GoM Int64 := do
   let mut m : (GoMap Int64 Int64) := (GoMap.ofList [(0, 0), (1, 0)] : (GoMap Int64 Int64))
   let mut i : Int64 := 0
   let i_1 := i
-  let t := 1
-  let t_1 := 7
+  let t : Int64 := 1
+  let t_1 : Int64 := 7
   i := t
   m ← m.insert i_1 t_1
   return ((i * (100 : Int64)) + ((m.find 0) * (10 : Int64))) + (m.find 1)
@@ -62,7 +62,7 @@ abbrev MapKey.spec : Prop :=
 def MapKeyFromTarget : GoM Int64 := do
   let mut m : (GoMap Int64 Int64) := (GoMap.ofList [(0, 1), (1, 2)] : (GoMap Int64 Int64))
   let i := m.find 0
-  let t := 7
+  let t : Int64 := 7
   let t_1 := ((m.find 0) + (m.find 1))
   m ← m.insert 0 t
   m ← m.insert i t_1
@@ -200,8 +200,8 @@ def ElemField (a : (Slice S)) (i : Int64) : GoM (Slice S) := do
   let mut a_1 := a
   let mut i_1 := i
   let i_2 := i_1
-  let t := 1
-  let t_1 := 5
+  let t : Int64 := 1
+  let t_1 : Int64 := 5
   i_1 := t
   a_1 ← Slice.modify a_1 i_2 (fun s0 => pure { s0 with A := t_1 })
   return a_1
@@ -225,5 +225,19 @@ def Ptr' (p : (Option Int64)) (q : (Option Int64)) : GoM ((Option Int64) × (Opt
 abbrev Ptr'.spec : Prop :=
   ∀ (p : (Option Int64)) (q : (Option Int64)),
     ⦃ True ⦄ Ptr' p q ⦃ fun _ => True ⦄
+
+/-- `func Header(dst []uint8, n int)` (input.go:99) -/
+def Header (dst : (Slice UInt8)) (n : Int64) : GoM (Slice UInt8) := do
+  let mut dst_1 := dst
+  let t : UInt8 := 172
+  let t_1 := (((conv (n + (3 : Int64)) : UInt8) <<< 3) ||| (4 : UInt8))
+  dst_1 ← dst_1.set 0 t
+  dst_1 ← dst_1.set 1 t_1
+  return dst_1
+
+/-- The contract of `Header`. -/
+abbrev Header.spec : Prop :=
+  ∀ (dst : (Slice UInt8)) (n : Int64),
+    ⦃ True ⦄ Header dst n ⦃ fun _ => True ⦄
 
 end tupleassign

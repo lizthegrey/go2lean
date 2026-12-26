@@ -61,7 +61,7 @@ def Reset (n : Int64) (p : (Option Int64)) (s : (Slice Int64)) (m : (GoMap GoStr
   let mut f_1 := f
   let mut e_1 := e
   let mut a_1 := a
-  let t := 0
+  let t : Int64 := 0
   let t_1 := (none : (Option Int64))
   let t_2 := (default : (Slice Int64))
   n_1 := t
@@ -88,7 +88,7 @@ abbrev Reset.spec : Prop :=
 def Fields (t : (Option T)) : GoM (Option T) := do
   let mut t_1 := t
   let t_2 := (none : (Option Int64))
-  let t_3 := 1
+  let t_3 : Int64 := 1
   t_1 ← Ptr.modify t_1 (fun s0 => pure { s0 with p := t_2 })
   t_1 ← Ptr.modify t_1 (fun s0 => pure { s0 with n := t_3 })
   let t_4 := (default : (Slice Int64))
@@ -106,7 +106,7 @@ abbrev Fields.spec : Prop :=
 def Declare (p : (Option Int64)) : GoM Int64 := do
   let mut p_1 := p
   let t := (none : (Option Int64))
-  let t_1 := 2
+  let t_1 : Int64 := 2
   p_1 := t
   let n : Int64 := t_1
   if p_1.isSome then
@@ -139,7 +139,7 @@ abbrev Drop.spec : Prop :=
 def Panics (p : (Option Int64)) : GoM Int64 := do
   let mut p_1 := p
   let mut n : Int64 := 0
-  let t := 1
+  let t : Int64 := 1
   let t_1 := (none : (Option Int64))
   n := t
   p_1 := t_1
@@ -155,7 +155,7 @@ def Facts : GoM Int64 := do
   let mut n : Int64 := 0
   let mut s : (Slice Int64) := default
   let mut u : (Slice Int64) := default
-  let t := 1
+  let t : Int64 := 1
   let t_1 := (default : (Slice Int64))
   n := t
   s := t_1

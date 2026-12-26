@@ -216,7 +216,7 @@ abbrev C24.spec : Prop :=
 def C26 (a : (Slice Int64)) : GoM Bool := do
   let mut x : (Slice Int64) := (← pos a)
   let t := (← first a)
-  let t_1 := 1
+  let t_1 : Int64 := 1
   x := t
   let y : Int64 := t_1
   return (x.size == 0) && (decide (y = 1))

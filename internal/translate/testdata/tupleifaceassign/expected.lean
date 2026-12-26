@@ -74,7 +74,7 @@ abbrev S.Get.spec : Prop :=
 def Define (n : Int64) : GoM Int64 := do
   let mut i : I := I.nil
   let t := (I.S ({ n := n } : S))
-  let t_1 := 1
+  let t_1 : Int64 := 1
   i := t
   let z : Int64 := t_1
   return (← I.Get i) + z
@@ -89,7 +89,7 @@ def Assign (n : Int64) : GoM Int64 := do
   let mut i : I := I.nil
   let mut z : Int64 := 0
   let t := (I.S ({ n := n } : S))
-  let t_1 := 1
+  let t_1 : Int64 := 1
   i := t
   z := t_1
   return (← I.Get i) + z

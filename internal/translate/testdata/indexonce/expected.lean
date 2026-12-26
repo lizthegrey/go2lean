@@ -291,7 +291,7 @@ def Two : (HeapM Mem) (Int64 × Int64 × Int64) := do
   let mut s : (Slice Int64) := (Slice.ofList [7, 8, 9] : (Slice Int64))
   let i := (← next)
   let i_1 := (← next)
-  let t := 5
+  let t : Int64 := 5
   let t_1 := (← next)
   s ← s.set i t
   s ← s.set i_1 t_1
@@ -322,7 +322,7 @@ abbrev Same.spec : Prop :=
 /-- `func Through() (int, int, int)` (input.go:133) -/
 def Through : GoM (Int64 × Int64 × Int64) := do
   let mut s : (Slice (Slice Int64)) := (Slice.ofList [(Slice.ofList [1, 2] : (Slice Int64)), (Slice.ofList [3] : (Slice Int64))] : (Slice (Slice Int64)))
-  let t := 5
+  let t : Int64 := 5
   let t_1 := (Slice.ofList [8, 9] : (Slice Int64))
   s ← Slice.modify s 0 (fun s0 => s0.set 0 t)
   s ← s.set 0 t_1
@@ -332,7 +332,7 @@ def Through : GoM (Int64 × Int64 × Int64) := do
   s ← Slice.modify s 1 (fun s0 => s0.set 0 t_3)
   let mut a : (Slice (Slice Int64)) := (Slice.ofList [(Slice.ofList [1, 2] : (Slice Int64)), (Slice.ofList [3, 4] : (Slice Int64))] : (Slice (Slice Int64)))
   let t_4 := (Slice.ofList [5, 6] : (Slice Int64))
-  let t_5 := 7
+  let t_5 : Int64 := 7
   a ← a.set 0 t_4
   a ← Slice.modify a 0 (fun s0 => s0.set 1 t_5)
   return ((((← (← s.get 0).get 0) * (10 : Int64)) + (← (← s.get 0).get 1)), (← (← s.get 1).get 0), (((← (← a.get 0).get 0) * (10 : Int64)) + (← (← a.get 0).get 1)))
