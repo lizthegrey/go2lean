@@ -622,6 +622,18 @@ func (c *specCtx) expr(e ast.Expr) specVal {
 					}
 				}
 			}
+			// err == X, for a value X of a string error type.
+			for _, pair := range [][2]ast.Expr{{e.X, e.Y}, {e.Y, e.X}} {
+				ref, ok := c.f.t.stringError(c.info, pair[1])
+				if !ok || !isError(c.info.Types[pair[0]].Type) || isNil(c.info, pair[0]) {
+					continue
+				}
+				s := "(" + ref.isStringError("Err.isStr", c.expr(pair[0]).s, c.expr(pair[1]).s) + " = true)"
+				if e.Op == token.NEQ {
+					s = "(¬ " + s + ")"
+				}
+				return specVal{s: s, kind: kProp}
+			}
 			// err == ErrX: err is the sentinel ErrX.
 			if isError(c.info.Types[e.X].Type) && isError(c.info.Types[e.Y].Type) {
 				for _, pair := range [][2]ast.Expr{{e.X, e.Y}, {e.Y, e.X}} {
@@ -634,7 +646,7 @@ func (c *specCtx) expr(e ast.Expr) specVal {
 					}
 				}
 				if !isNil(c.info, e.X) && !isNil(c.info, e.Y) {
-					return c.errorf("== on two errors needs nil or a package-level variable with an errors.New value")
+					return c.errorf("== on two errors needs nil, a package-level variable with an errors.New value or a value of a string error type")
 				}
 			}
 			// m == nil on a map: the map is nil.
@@ -740,6 +752,9 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 		return c.defCall(e, fn)
 	}
 	if isPkgFunc(c.info, e, "errors", "Is") {
+		if ref, ok := c.f.t.stringError(c.info, e.Args[1]); ok {
+			return specVal{s: "(" + ref.isStringError("Err.hasStr", c.expr(e.Args[0]).s, c.expr(e.Args[1]).s) + " = true)", kind: kProp}
+		}
 		var target string
 		switch {
 		case isNil(c.info, e.Args[1]):
@@ -747,7 +762,7 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 		default:
 			l, _, ok := c.f.t.sentinelIn(c.info, e.Args[1])
 			if !ok {
-				return c.errorf("the target of errors.Is must be nil or a package-level variable with an errors.New value")
+				return c.errorf("the target of errors.Is must be nil, a package-level variable with an errors.New value or a value of a string error type")
 			}
 			target = l
 		}
@@ -922,7 +937,7 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 		if !ok {
 			return c.errorf("entry(x) needs a variable of the function")
 		}
-		saved := c.f.tmp(n + "_entry")
+		saved := c.f.tmp(strings.Trim(n, "«»") + "_entry")
 		c.f.line(c.f.loopInd, fmt.Sprintf("let %s := %s", saved, n))
 		return c.typed(saved, obj.Type())
 	case "lean_iterations":
