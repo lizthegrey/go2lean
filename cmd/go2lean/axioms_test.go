@@ -36,10 +36,17 @@ func TestCheckAxioms(t *testing.T) {
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
-	if out, err := lean("-R", filepath.Dir(src), "-o", filepath.Join(dir, "Axioms.olean"), src); err != nil {
-		t.Fatalf("lean Axioms.lean: %v\n%s", err, out)
+	// Axioms_gen has the name of a file that go2lean makes, and Axioms has not.
+	for _, m := range []string{"Axioms_gen", "Axioms"} {
+		if out, err := lean("-R", filepath.Dir(src), "-o", filepath.Join(dir, m+".olean"), src); err != nil {
+			t.Fatalf("lean Axioms.lean: %v\n%s", err, out)
+		}
 	}
-	out, err := lean("--run", script, "Axioms")
+	// In a file that a person wrote, F.trusted is an axiom like any other.
+	if out, err := lean("--run", script, "Axioms"); err == nil || !strings.Contains(out, "Axioms.ok_trusted uses [Axioms.F.trusted]\n") {
+		t.Errorf("the check permits a trusted contract that go2lean did not make: %v\n%s", err, out)
+	}
+	out, err := lean("--run", script, "Axioms_gen")
 	if err == nil {
 		t.Errorf("the check passed:\n%s", out)
 	}
