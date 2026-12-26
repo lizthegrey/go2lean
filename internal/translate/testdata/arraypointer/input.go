@@ -4,7 +4,7 @@ package arraypointer
 
 // Read reads an element.
 //
-//lean:requires p != nil && len(p) == 4
+//lean:requires p != nil && len(*p) == 4
 //lean:ensures result == int(p[2])
 func Read(p *[4]uint16) int { return int(p[2]) }
 

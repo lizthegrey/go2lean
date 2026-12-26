@@ -1,0 +1,4 @@
+input.go:8:17: //lean:requires: len(p) of a pointer to an array is a constant in Go, so it does not give the proof the size of the array: write len(*p)
+input.go:9:16: //lean:ensures: len(p) of a pointer to an array is a constant in Go, so it does not give the proof the size of the array: write len(*p)
+input.go:12:19: //lean:invariant: len(p) of a pointer to an array is a constant in Go, so it does not give the proof the size of the array: write len(*p)
+input.go:13:19: //lean:decreases: len(p) of a pointer to an array is a constant in Go, so it does not give the proof the size of the array: write len(*p)
