@@ -448,6 +448,25 @@ func (f *funcCtx) binary(e *ast.BinaryExpr) val {
 			}
 			return val{s: "(" + atom(f.value(other)) + ".live = true)", prop: true}
 		}
+		if e.Op == token.EQL || e.Op == token.NEQ {
+			// err == X, for a value X of a string error type: Go compares the
+			// type and the text.
+			for i, pair := range [][2]ast.Expr{{e.X, e.Y}, {e.Y, e.X}} {
+				ref, ok := t.stringError(t.info, pair[1])
+				if !ok || !isError(t.info.Types[pair[0]].Type) || isNil(t.info, pair[0]) {
+					continue
+				}
+				x, y := f.value(e.X), f.value(e.Y)
+				if i == 1 {
+					x, y = y, x
+				}
+				s := ref.isStringError("Err.isStr", x, y)
+				if e.Op == token.NEQ {
+					s = "(!" + s + ")"
+				}
+				return val{s: s}
+			}
+		}
 		if isError(xt) && !isNil(t.info, e.X) && !isNil(t.info, e.Y) && (e.Op == token.EQL || e.Op == token.NEQ) {
 			// err == ErrX: err is the sentinel ErrX.
 			for _, pair := range [][2]ast.Expr{{e.X, e.Y}, {e.Y, e.X}} {
@@ -459,7 +478,7 @@ func (f *funcCtx) binary(e *ast.BinaryExpr) val {
 					return val{s: s}
 				}
 			}
-			return val{s: t.unsupportedIn(e, "comparison of two error values, other than with nil or a package-level variable with an errors.New value (each errors.New makes a new error)", issueErrors)}
+			return val{s: t.unsupportedIn(e, "comparison of two error values, other than with nil, a package-level variable with an errors.New value or a value of a string error type (each errors.New makes a new error)", issueErrors)}
 		}
 		if isNil(t.info, e.X) || isNil(t.info, e.Y) {
 			other := t.info.Types[e.X].Type

@@ -1,4 +1,4 @@
-input.go:25:56: unsupported: a target of errors.Is that is not nil or a package-level variable with an errors.New value (each errors.New makes a new error, which the model cannot compare)
+input.go:25:56: unsupported: a target of errors.Is that is not nil, a package-level variable with an errors.New value or a value of a string error type (each errors.New makes a new error, which the model cannot compare)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
 input.go:29:24: unsupported: errors.As with a target of type error (only local structs and named strings with an Error() string method, pointers to those structs, *strconv.NumError and *exec.ExitError)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
@@ -14,5 +14,5 @@ input.go:41:29: unsupported: an error type with a field of type []int (only inte
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
 input.go:43:41: unsupported: comparison of structs with an error field (each errors.New makes a new error)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
-input.go:45:36: unsupported: comparison of two error values, other than with nil or a package-level variable with an errors.New value (each errors.New makes a new error)
+input.go:45:36: unsupported: comparison of two error values, other than with nil, a package-level variable with an errors.New value or a value of a string error type (each errors.New makes a new error)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
