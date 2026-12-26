@@ -51,8 +51,6 @@ input.go:220:17: unsupported: a call of inoutexprreject.bump, which writes an ar
     Give the result to a variable in a statement of its own.
 input.go:227:18: unsupported: a call of inoutexprreject.bump, which writes an argument or locks a mutex of it, in an expression: the call is after another call in the statement
     Give the result to a variable in a statement of its own.
-input.go:227:18: unsupported: a call of inoutexprreject.bump, which writes an argument or locks a mutex of it, in an expression: the call is after another call in the statement
-    Give the result to a variable in a statement of its own.
 input.go:236:29: unsupported: a call of inoutexprreject.bump, which writes an argument or locks a mutex of it, in an expression: the statement also uses s, which can have the memory that the call writes: Go does not say which is first
     Give the result to a variable in a statement of its own.
 input.go:250:15: unsupported: a call of inoutexprreject.inc, which writes an argument or locks a mutex of it, in an expression: the statement also uses c, which can have the memory that the call writes: Go does not say which is first
