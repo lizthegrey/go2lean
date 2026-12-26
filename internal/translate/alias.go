@@ -5,6 +5,7 @@ import (
 	"go/token"
 	"go/types"
 	"reflect"
+	"slices"
 )
 
 // Aliases to a known place (issue #86, docs/design/shared-memory.md 3.2).
@@ -331,6 +332,89 @@ func holdsInlineArray(ty types.Type) bool {
 		}
 	}
 	return false
+}
+
+// advancedParam tells whether se is the part in a = a[i:j], where a is a
+// parameter that the function only reads, of elements that hold no memory. The
+// caller keeps its own slice, so the new a is a local. Each other use of a must
+// read it at once: its length or its elements, a range, the source of a copy, or
+// an argument of a call that gives back no memory. The rules for a parameter
+// apply to those as they do without the assignment.
+func (f *funcCtx) advancedParam(se *ast.SliceExpr) bool {
+	t := f.t
+	v, _ := t.info.Uses[identOf(ast.Unparen(se.X))].(*types.Var)
+	fn := t.funcObj(f.fd)
+	if v == nil || fn == nil || se.Slice3 || docHas(f.fd.Doc, "//lean:trusted") {
+		return false
+	}
+	i := slices.Index(allParams(fn.Type().(*types.Signature)), v)
+	s, ok := v.Type().Underlying().(*types.Slice)
+	if !ok || i < 0 || slices.Contains(t.inout[fn], i) || mayShare(s.Elem()) {
+		return false
+	}
+	advances := func(e ast.Expr) bool {
+		as, ok := f.parentOf(e).(*ast.AssignStmt)
+		if !ok || as.Tok != token.ASSIGN || len(as.Lhs) != len(as.Rhs) {
+			return false
+		}
+		k := slices.IndexFunc(as.Rhs, func(r ast.Expr) bool { return ast.Unparen(r) == e })
+		return k >= 0 && t.info.Uses[identOf(ast.Unparen(as.Lhs[k]))] == v
+	}
+	// reads tells if the value e, which is a or a part of it, is read at once.
+	reads := func(e ast.Expr) bool {
+		switch p := f.parentOf(e).(type) {
+		case *ast.IndexExpr:
+			u, addr := f.parentOf(p).(*ast.UnaryExpr)
+			return ast.Unparen(p.X) == e && !(addr && u.Op == token.AND)
+		case *ast.RangeStmt:
+			return ast.Unparen(p.X) == e
+		case *ast.CallExpr:
+			switch f.parentOf(p).(type) {
+			case *ast.GoStmt, *ast.DeferStmt:
+				return false
+			}
+			if b, ok := t.info.Uses[identOf(p.Fun)].(*types.Builtin); ok {
+				return b.Name() == "len" || (b.Name() == "copy" || b.Name() == "append") && len(p.Args) == 2 && ast.Unparen(p.Args[1]) == e
+			}
+			results, ok := t.typeOf(p).(*types.Tuple)
+			if !ok {
+				results = types.NewTuple(types.NewVar(token.NoPos, nil, "", t.typeOf(p)))
+			}
+			for r := range results.Variables() {
+				if _, ok := r.Type().Underlying().(*types.Basic); !ok {
+					return false
+				}
+			}
+			return true
+		}
+		return false
+	}
+	good := advances(se)
+	ast.Inspect(f.fd.Body, func(n ast.Node) bool {
+		id, ok := n.(*ast.Ident)
+		if !ok || t.info.Uses[id] != v {
+			return true
+		}
+		if f.litOf(id) != nil {
+			good = false
+		}
+		switch p := f.parentOf(id).(type) {
+		case *ast.AssignStmt:
+			k := slices.IndexFunc(p.Lhs, func(l ast.Expr) bool { return ast.Unparen(l) == id })
+			if k < 0 || len(p.Lhs) != len(p.Rhs) {
+				good = false
+				break
+			}
+			r, ok := ast.Unparen(p.Rhs[k]).(*ast.SliceExpr)
+			good = good && ok && advances(r) && t.info.Uses[identOf(ast.Unparen(r.X))] == v
+		case *ast.SliceExpr:
+			good = good && ast.Unparen(p.X) == id && (advances(p) || reads(p))
+		default:
+			good = good && reads(id)
+		}
+		return true
+	})
+	return good
 }
 
 // consumedView tells whether the slice expression se, in a function that
