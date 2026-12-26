@@ -710,6 +710,8 @@ sync.Mutex.Lock	modelled	assumption	Sys.lean:mutexLock	Sequential lock disciplin
 sync.Mutex.Unlock	modelled	assumption	Sys.lean:mutexUnlock	Sequential lock discipline, shared state can change
 sync.Once	modelled	assumption	Os.lean:Once	Sequential done flag, no recovered panic or competing calls
 sync.Once.Do	modelled	assumption	Os.lean:onceDo	Sequential done flag, no recovered panic or competing calls
+sync.Pool.Get	havoc	havoc	Sync.lean:poolGet	Arrays of numbers, unknown contents, and only if no Put of the package gives memory with another name
+sync.Pool.Put	havoc	havoc	Sync.lean:poolGet	No effect, because the table has no other name
 sync.RWMutex	modelled	assumption	Sys.lean:RWMutex	Sequential model omits lock scheduling and cross-call misuse checks
 sync.RWMutex.Lock	modelled	assumption	Sys.lean:rwLock	Sequential lock discipline, shared state can change
 sync.RWMutex.RLock	modelled	assumption	Sys.lean:rwRLock	Sequential lock discipline, shared state can change

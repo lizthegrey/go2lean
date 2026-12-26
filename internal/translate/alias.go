@@ -378,6 +378,19 @@ func (f *funcCtx) consumedView(se *ast.SliceExpr) bool {
 		if call, ok := f.parentOf(se).(*ast.CallExpr); ok && f.arrayReadClash(call, se) {
 			return false
 		}
+	case *types.Pointer:
+		// All of an array behind a pointer that owns it, as the one argument of a
+		// function: the call writes nothing else.
+		call, ok := f.parentOf(se).(*ast.CallExpr)
+		if !ok || len(call.Args) != 1 || ast.Unparen(call.Args[0]) != se || se.Low != nil || se.High != nil || !isIdent(se.X) {
+			return false
+		}
+		if fn := t.calledFunc(call); fn == nil || fn.Type().(*types.Signature).Recv() != nil {
+			return false
+		}
+		if v := f.rootVar(se.X); v == nil || !f.ownedArrayPointer(v) {
+			return false
+		}
 	default:
 		return false
 	}

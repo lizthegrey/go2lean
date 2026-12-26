@@ -171,7 +171,11 @@ func (f *funcCtx) facts() *sharedFacts {
 				}
 				if len(n.Lhs) != len(n.Rhs) {
 					if o := obj(id); o != nil {
-						s.odd[o] = true // x, ok := m[k]
+						if i == 0 && t.isPoolCall(n.Rhs[0]) {
+							s.sources[o] = append(s.sources[o], n.Rhs[0]) // new memory
+						} else {
+							s.odd[o] = true // x, ok := m[k]
+						}
 					}
 				}
 				if len(n.Lhs) == len(n.Rhs) {

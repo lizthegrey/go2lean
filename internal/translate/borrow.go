@@ -216,7 +216,7 @@ func (f *funcCtx) ownedArrayPointer(v *types.Var) bool {
 	for _, src := range f.facts().sources[v] {
 		switch x := ast.Unparen(src).(type) {
 		case *ast.CallExpr:
-			if isBuiltinCall(f.t.info, x, "new") {
+			if isBuiltinCall(f.t.info, x, "new") || f.t.isPoolCall(x) {
 				continue
 			}
 		case *ast.UnaryExpr:

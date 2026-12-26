@@ -59,7 +59,7 @@ func (t *translator) inputCall(c *ast.CallExpr) bool {
 	sig := fn.Type().(*types.Signature)
 	if sig.Recv() == nil {
 		switch fn.Pkg().Path() + "." + fn.Name() {
-		case "time.Now", "time.Since", "time.Until",
+		case "sync.poolGet", "sync.poolTable", "time.Now", "time.Since", "time.Until",
 			"os.Open", "os.Create", "os.OpenFile", "os.ReadFile", "os.WriteFile", "os.Stat",
 			"os.Remove", "os.Mkdir", "os.MkdirAll", "os.Getwd", "path/filepath.Abs", "os.Getuid", "os.Getgid", "net.Interfaces":
 			return true

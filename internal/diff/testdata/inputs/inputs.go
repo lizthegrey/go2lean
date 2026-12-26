@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"sync"
 	"time"
 )
 
@@ -92,3 +93,23 @@ func SameWriteTo(w io.Writer) bool {
 //
 //lean:ensures result
 func SameNil(a []int) bool { return (a == nil) == (a == nil) }
+
+var tables sync.Pool
+
+// SamePool gets two tables from a pool, and puts both back. The contract is that
+// the pool has two tables or none.
+//
+//lean:ensures result
+func SamePool() bool {
+	a, hasA := tables.Get().(*[8]int)
+	if !hasA {
+		a = new([8]int)
+	}
+	defer tables.Put(a)
+	b, hasB := tables.Get().(*[8]int)
+	if !hasB {
+		b = new([8]int)
+	}
+	defer tables.Put(b)
+	return hasA == hasB
+}

@@ -576,6 +576,8 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 	// The types marked //lean:heap (issue #90): a pointer to one is an
 	// address, which no rule of the value model follows.
 	t.markHeapTypes()
+	// The tables from a sync.Pool (pool.go), before any analysis of the package.
+	t.rewritePools()
 	// Aliases to a known place become the place (issue #86), before any
 	// analysis of the package.
 	t.rewriteAliases()
@@ -599,6 +601,7 @@ type translator struct {
 	comp       map[*types.Func]int    // the strongly connected set of calls of each function (findCycles)
 	lifted     map[string]*liftedFunc // the functions made from function literals (closurelift.go)
 	jumps      *jumpInfo              // the loops made from labels and goto (jumps.go)
+	pools      *poolInfo              // the tables from a sync.Pool (pool.go)
 	unions     *unionSwitches         // the type switches on a type parameter (unionswitch.go)
 	stdBuild   map[string]stdBuild    // the result of stdBuilds, once computed
 	urlLimit   *string                // the result of urlLimitIn, once computed

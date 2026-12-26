@@ -301,6 +301,7 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 	f.checkSortLess()
 	f.checkRecursionPanic()
 	if !docHas(fd.Doc, "//lean:trusted") {
+		f.checkPools()
 		f.findRecover()
 		f.checkPanicDefers()
 	}

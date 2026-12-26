@@ -576,6 +576,8 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 			return s, sysValue, true
 		case "time.Now":
 			return "Std.timeNow", sysValue, true
+		case "sync.poolGet", "sync.poolTable":
+			return f.poolTerm(c, name), sysValue, true
 		case "time.Date":
 			s := "Std.timeDateNew"
 			for i, a := range c.Args {

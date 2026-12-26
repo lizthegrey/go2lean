@@ -293,6 +293,9 @@ func (f *funcCtx) expr(e ast.Expr) val {
 					return val{s: f.deref(f.value(e.X))}
 				}
 			}
+			if f.fd != nil && f.consumedView(e) {
+				return val{s: f.deref(f.value(e.X))}
+			}
 			return val{s: t.unsupported(e, "a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)")}
 		}
 		base := atom(f.value(e.X))

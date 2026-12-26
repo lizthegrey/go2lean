@@ -175,6 +175,35 @@ def lockSharedPtr {μ α : Type} [Inhabited α] (_m : μ) (p : Option α) : GoIO
     ⦃ fun _ => True ⦄ lockSharedPtr m p ⦃ fun r _ => (r ≠ none ↔ p ≠ none) ⦄ := by
   vcgen [lockSharedPtr]
 
+/-- The contents of a table of `n` numbers from a `sync.Pool`, at the tick `k` of the world. -/
+def poolContents {α : Type} [Inhabited α] (n k : Nat) (h : n < 9223372036854775808) : Slice α :=
+  Slice.ofList (List.ofFn fun i : Fin n => shared k (fun _ : Nat => (default : α)) i.val) (by simpa using h)
+
+/-- Go `t, ok := p.Get().(*[n]T)` on a `sync.Pool` that only gets tables that nothing else
+uses (`internal/translate/pool.go`): a table with contents that the proofs do not know, or
+nil and false. A `Put` has no model, because the memory has no other name. -/
+def poolGet {α : Type} [Inhabited α] (n : Nat) (h : n < 9223372036854775808 := by omega) :
+    GoIO (Option (Slice α) × Bool) := do
+  let k ← World.fresh
+  return if shared k false then (some (poolContents n k h), true) else (none, false)
+
+@[spec] theorem poolGet_spec {α : Type} [Inhabited α] (n : Nat) (h : n < 9223372036854775808) :
+    ⦃ fun _ => True ⦄ poolGet (α := α) n h
+    ⦃ fun r _ => (r.2 = true → r.1 ≠ none ∧ (r.1.getD default).size = n) ∧ (r.2 = false → r.1 = none) ⦄ := by
+  vcgen [poolGet, World.fresh]
+  all_goals split at * <;> simp_all [poolContents, Slice.ofList]
+
+/-- A call of a Go function that gives a table from a `sync.Pool`, or a new one. -/
+def poolTable {α : Type} [Inhabited α] (n : Nat) (h : n < 9223372036854775808 := by omega) :
+    GoIO (Option (Slice α)) := do
+  return some (poolContents n (← World.fresh) h)
+
+@[spec] theorem poolTable_spec {α : Type} [Inhabited α] (n : Nat) (h : n < 9223372036854775808) :
+    ⦃ fun _ => True ⦄ poolTable (α := α) n h
+    ⦃ fun r _ => r ≠ none ∧ (r.getD default).size = n ⦄ := by
+  vcgen [poolTable, World.fresh]
+  all_goals simp [poolContents, Slice.ofList]
+
 /-! ## sync/atomic -/
 
 /-- Go `c.Load()` and `atomic.LoadT(&x)`. -/
