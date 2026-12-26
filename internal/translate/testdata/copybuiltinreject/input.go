@@ -42,7 +42,17 @@ func Val(s S, src []int) int {
 	return copy(s.xs, src)
 }
 
-// Part reads a part of a slice as the source, in a function that writes one.
-func Part(dst, src []int) int {
+// Rows gives each row of src[1:] a second name in dst.
+func Rows(dst, src [][]int) int {
 	return copy(dst, src[1:])
 }
+
+// Pool3 reads a part of a package-level slice that a function changes.
+func Pool3(dst []byte) int {
+	return copy(dst, table[1:])
+}
+
+var table = []byte{1, 2, 3}
+
+// SetTable changes it.
+func SetTable() { table[0] = 9 }

@@ -812,6 +812,10 @@ func (f *funcCtx) call(c *ast.CallExpr) val {
 					cur = fmt.Sprintf("(← %s.push %s)", atom(cur), atom(f.value(x)))
 				}
 				return val{s: cur}
+			case "copy":
+				if r, ok := f.hoisted[c]; ok {
+					return val{s: r} // n += copy(dst, src)
+				}
 			case "delete":
 				return val{s: t.unsupported(c, "delete other than as a statement on a map variable")}
 			}

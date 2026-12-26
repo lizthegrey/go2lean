@@ -52,6 +52,10 @@ def short (h : Mem) (p : (Option (Ref Node))) (k : Int64) : Prop :=
 def Box.grew (h : Mem) (h0 : Mem) (b : (Option (Ref Box))) : Prop :=
   (Heap.at! h b).n = (Heap.at! h0 b).n + 1
 
+/-- `func done(p *Node) bool` (input.go:82), a definition for contracts (`//lean:def`). -/
+def done' (h : Mem) (p : (Option (Ref Node))) : Prop :=
+  (Heap.at! h p).V = 0
+
 /-- `func Set(p *Node, v int)` (input.go:35) -/
 def Set (p : (Option (Ref Node))) (v : Int64) : (HeapM Mem) Unit := do
   Heap.modify p (fun s0 => pure { s0 with V := v })
@@ -134,6 +138,33 @@ abbrev Sum.spec : Prop :=
     ⦃ fun result h => (short h p (10 : Int64)) ∧
         (h.world = h0.world) ∧
         (h.heapNode = h0.heapNode) ∧
+        (h.heapBox = h0.heapBox) ⦄
+
+/-- `func Zero(p *Node)` (input.go:88) -/
+def Zero (p : (Option (Ref Node))) : (HeapM Mem) Unit := do
+  let loop_h ← get
+  while true
+    invariant done _h =>
+      (_h.world = loop_h.world) ∧
+        (_h.heapBox = loop_h.heapBox) ∧
+        ((((Heap.at! _h p).V.toInt) ≥ 0) ∧ ((((Heap.at! _h p).V.toInt) = 0) → (done' _h p))) ∧
+        (done → ¬ (((Heap.at! _h p).V) > 0))
+    decreasing _h => ((Heap.at! _h p).V.toInt).toNat
+  do
+    if ¬ (((← Heap.load p).V) > 0) then
+      break
+    let v := ((← Heap.load p).V) - 1
+    Heap.modify p (fun s0 => pure { s0 with V := v })
+  pure ()
+
+/-- The contract of `Zero`. -/
+abbrev Zero.spec : Prop :=
+  ∀ (p : (Option (Ref Node))) (h0 : Mem),
+    ⦃ fun h => h = h0 ∧ ((p ≠ none) ∧ (((Heap.at! h p).V.toInt) ≥ 0)) ⦄ Zero p
+    ⦃ fun _ h => (done' h p) ∧
+        (h.world = h0.world) ∧
+        (h.heapNode.next = h0.heapNode.next) ∧
+        (∀ r, (h.heapNode.read r).next = (h0.heapNode.read r).next) ∧
         (h.heapBox = h0.heapBox) ⦄
 
 end heapdefs

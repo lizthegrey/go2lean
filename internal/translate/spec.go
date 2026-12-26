@@ -915,7 +915,7 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 		if !ok {
 			return c.errorf("entry(x) needs a variable of the function")
 		}
-		saved := c.f.tmp(n + "_entry")
+		saved := c.f.tmp(strings.Trim(n, "«»") + "_entry")
 		c.f.line(c.f.loopInd, fmt.Sprintf("let %s := %s", saved, n))
 		return c.typed(saved, obj.Type())
 	case "lean_iterations":
