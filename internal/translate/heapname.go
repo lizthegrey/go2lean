@@ -64,10 +64,11 @@ func (t *translator) nodeFieldsIn(n ast.Node) []nodeField {
 }
 
 // writesPath tells if the write of the place l can change one of the fields. A write
-// of an element that holds no memory and no node leaves the slice where it is.
-func (t *translator) writesPath(l ast.Expr, fields []nodeField) bool {
+// of an element that holds no memory and no node leaves the slice where it is: it
+// counts only with elems.
+func (t *translator) writesPath(l ast.Expr, fields []nodeField, elems bool) bool {
 	l = ast.Unparen(l)
-	if x, ok := l.(*ast.IndexExpr); ok {
+	if x, ok := l.(*ast.IndexExpr); ok && !elems {
 		if ty := t.typeOf(x); ty != nil && !mayShare(ty) && len(heapReach(ty, map[types.Type]bool{})) == 0 {
 			return false
 		}
@@ -83,7 +84,7 @@ func (t *translator) writesPath(l ast.Expr, fields []nodeField) bool {
 
 // callWritesPath tells if a call of fn can change one of the fields. It runs before
 // findHeapEffects, so it looks at the code of fn and of the functions that fn names.
-func (t *translator) callWritesPath(fn *types.Func, fields []nodeField) bool {
+func (t *translator) callWritesPath(fn *types.Func, fields []nodeField, elems bool) bool {
 	if len(fields) == 0 {
 		return false
 	}
@@ -147,7 +148,7 @@ func (t *translator) callWritesPath(fn *types.Func, fields []nodeField) bool {
 				}
 			}
 			for _, l := range ls {
-				found = found || l != nil && t.writesPath(l, fields)
+				found = found || l != nil && t.writesPath(l, fields, elems)
 			}
 			return !found
 		})

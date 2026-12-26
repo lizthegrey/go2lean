@@ -984,6 +984,8 @@ func (t *translator) heapWriteTarget(l ast.Expr) (*types.TypeName, string) {
 			e = ast.Unparen(x.X)
 		case *ast.IndexExpr:
 			e = ast.Unparen(x.X)
+		case *ast.SliceExpr:
+			e = ast.Unparen(x.X)
 		case *ast.StarExpr:
 			if tn := heapPtrElem(t.typeOf(x.X)); tn != nil {
 				return tn.Obj(), "*"

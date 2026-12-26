@@ -3,6 +3,7 @@
 - Build and test with `make test`. `lake build` alone passes with a `sorry`; the axiom check in `make test` catches it. [CONTRIBUTING.md](CONTRIBUTING.md) describes the layout.
 - An unsound translation comes first: file an issue and fix it before other work.
 - Keep the README progress table ("What it supports, and what is left") honest, in the same PR: when you add support, when you open or close an issue it links, or when a percentage no longer matches the code. Don't round up. Review the whole table at each release.
+- To review a PR, or to land a contributor's, follow [the pr-review skill](.claude/skills/pr-review/SKILL.md). A change to a path in [.github/CODEOWNERS](.github/CODEOWNERS) needs the maintainer's approval.
 - [docs/agents.md](docs/agents.md) is for agents that *use* go2lean, not for work on it.
 
 ## Claude and Codex
