@@ -834,8 +834,8 @@ func (f *funcCtx) aliasRejected(a *alias, cands []*alias) string {
 	for _, w := range f.writesOf(a.def) {
 		breaks := w.root == nil || other[w.root]
 		if w.calls != nil {
-			breaks = f.t.callWritesPath(w.calls, fields)
-		} else if f.t.writesPath(w.place, fields) {
+			breaks = f.t.callWritesPath(w.calls, fields, false)
+		} else if f.t.writesPath(w.place, fields, false) {
 			breaks = true
 		}
 		if !breaks && w.root == root {

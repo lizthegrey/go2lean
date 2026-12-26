@@ -368,6 +368,7 @@ func (t *translator) heapDirect(n ast.Node) bool {
 // findInputs).
 func (t *translator) findHeap(funcs []*ast.FuncDecl) {
 	t.heapFuncs = map[*types.Func]bool{}
+	t.findCodeRuns()
 	if t.opts.Imported || t.hasTrusted() {
 		t.findStateUses()
 	} else {
@@ -376,6 +377,7 @@ func (t *translator) findHeap(funcs []*ast.FuncDecl) {
 	t.findInputs(funcs, t.unseenInputs(funcs))
 	for _, fd := range funcs {
 		if u := t.trustedState(fd); u != nil && u.uses {
+			t.openState(t.funcObj(fd), u)
 			t.heapFuncs[t.funcObj(fd)] = true // also by a call that the loop below misses
 		}
 	}
@@ -507,6 +509,7 @@ func (t *translator) checkHeapUses(fd *ast.FuncDecl) {
 	}
 	walk(fd.Body, false)
 	t.checkNodeContainers(fd.Body)
+	t.checkUnseenCode(fd)
 }
 
 // nodeContainer tells if e is a slice or a map in a node of the heap: a
@@ -528,6 +531,11 @@ func (t *translator) nodeContainer(e ast.Expr) bool {
 // range, or `p.s = append(p.s, …)`. A copy of it would share the memory of
 // the node, and the model would copy it.
 func (t *translator) checkNodeContainers(body ast.Node) {
+	t.nodeContainerUses(body, func(at ast.Expr, what string) { t.heapNeeds(at, what) })
+}
+
+// nodeContainerUses calls report for each use that checkNodeContainers rejects.
+func (t *translator) nodeContainerUses(body ast.Node, report func(at ast.Expr, what string)) {
 	ok := map[ast.Expr]bool{}
 	ast.Inspect(body, func(n ast.Node) bool {
 		switch n := n.(type) {
@@ -577,7 +585,7 @@ func (t *translator) checkNodeContainers(body ast.Node) {
 			return true
 		}
 		if !ok[ast.Unparen(e)] {
-			t.heapNeeds(e, "a slice or a map of a //lean:heap node used other than by an index, len, delete, a range, a comparison with nil or an append to itself (a copy would share the memory of the node)")
+			report(e, "a slice or a map of a //lean:heap node used other than by an index, len, delete, a range, a comparison with nil or an append to itself (a copy would share the memory of the node)")
 		}
 		return true
 	})
@@ -589,7 +597,7 @@ func (t *translator) checkNodeContainers(body ast.Node) {
 		}
 		for i, l := range as.Lhs {
 			if t.nodeContainer(l) && !t.freshContainer(as.Rhs[i], l) {
-				t.heapNeeds(as.Rhs[i], "a slice or a map that is not new, written to a //lean:heap node (it would share memory with the node)")
+				report(as.Rhs[i], "a slice or a map that is not new, written to a //lean:heap node (it would share memory with the node)")
 			}
 		}
 		return true
@@ -983,6 +991,8 @@ func (t *translator) heapWriteTarget(l ast.Expr) (*types.TypeName, string) {
 			}
 			e = ast.Unparen(x.X)
 		case *ast.IndexExpr:
+			e = ast.Unparen(x.X)
+		case *ast.SliceExpr:
 			e = ast.Unparen(x.X)
 		case *ast.StarExpr:
 			if tn := heapPtrElem(t.typeOf(x.X)); tn != nil {

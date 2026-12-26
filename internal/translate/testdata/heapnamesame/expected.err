@@ -1,0 +1,22 @@
+input.go:22:5: unsupported: the package-level variable kept, which a function changes: a pointer to a type that is not //lean:heap (the memory that it points to would be shared)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
+input.go:27:1: unsupported: the //lean:trusted function T can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
+    Return the value or the node.
+input.go:34:1: unsupported: the //lean:trusted function inStruct can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
+    Return the value or the node.
+input.go:38:1: unsupported: the //lean:trusted function converted converts a pointer to a //lean:heap node, or to one, from or to a type with the same fields: it is a second name for the node, and the model has two values
+    Use one type for the node.
+input.go:42:1: unsupported: the //lean:trusted function library takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
+    Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
+input.go:54:1: unsupported: the //lean:trusted function toPlain converts a pointer to a //lean:heap node, or to one, from or to a type with the same fields: it is a second name for the node, and the model has two values
+    Use one type for the node.
+input.go:58:1: unsupported: the //lean:trusted function fromPlain converts a pointer to a //lean:heap node, or to one, from or to a type with the same fields: it is a second name for the node, and the model has two values
+    Use one type for the node.
+input.go:62:1: unsupported: the //lean:trusted function toMarked converts a pointer to a //lean:heap node, or to one, from or to a type with the same fields: it is a second name for the node, and the model has two values
+    Use one type for the node.
+input.go:66:1: unsupported: the //lean:trusted function keepPlain converts a pointer to a //lean:heap node, or to one, from or to a type with the same fields: it is a second name for the node, and the model has two values
+    Use one type for the node.
+input.go:70:1: unsupported: the //lean:trusted function writeMarked converts a pointer to a //lean:heap node, or to one, from or to a type with the same fields: it is a second name for the node, and the model has two values
+    Use one type for the node.
+input.go:74:1: unsupported: the //lean:trusted function writePlain converts a pointer to a //lean:heap node, or to one, from or to a type with the same fields: it is a second name for the node, and the model has two values
+    Use one type for the node.

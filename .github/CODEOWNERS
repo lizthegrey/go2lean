@@ -1,0 +1,77 @@
+# The files that only the maintainer can approve a change to.
+#
+# go2lean's tests and proofs decide if a change is right, so most pull requests
+# need no person to read the code. That works only while nobody can quietly
+# change the tests and proofs themselves. This file lists what can make a bad
+# change look good, and what runs code on our machines: CI, the build, the
+# dependencies, the Lean library, the checks, and the instructions that agents
+# follow.
+#
+# It is not a list of everything that matters. The translator
+# (internal/translate) and its golden files are not here: nearly every pull
+# request changes them, and the review process covers them
+# (.claude/skills/pr-review/SKILL.md).
+#
+# The last pattern that matches a file wins. A pattern with no owner after it
+# takes the owner away. GitHub reads this file from the base branch, so a pull
+# request cannot remove its own protection.
+
+# CI, releases, and this file.
+/.github/                         @alexec
+
+# What `make` and the scripts run.
+/Makefile                         @alexec
+/scripts/                         @alexec
+
+# Go dependencies: a new module is code from somebody else. go.sum, go.work and
+# vendor/ do not exist today. (The go.mod files in testdata/ are inputs of
+# tests, and are not here.)
+/go.mod                           @alexec
+/go.sum                           @alexec
+/go.work                          @alexec
+/go.work.sum                      @alexec
+/vendor/                          @alexec
+
+# The Lean version and dependencies of the examples. A lakefile is a program
+# that runs in the build. A new example adds a line to lakefile.toml, so it
+# needs the maintainer too.
+/lakefile.*                       @alexec
+/lake-manifest.json               @alexec
+/lean-toolchain                   @alexec
+
+# The Lean library, its lakefile, toolchain and manifest, and the axiom check
+# (lean/scripts/CheckAxioms.lean). One added axiom can make every proof
+# worthless, here and for each user.
+/lean/                            @alexec
+
+# What `go2lean init` and `check` write into the projects of users: the Lean
+# toolchain and a copy of the axiom check.
+/cmd/go2lean/assets/              @alexec
+
+# The list that the axiom check reads: which models are exact, and which are
+# assumptions.
+/internal/libstatus/              @alexec
+
+# The harness that compares the translator with its golden files.
+/internal/golden/                 @alexec
+
+# The comparison of Go with the Lean model (run-diff), and the search of
+# concurrent programs (explore). They find a wrong translation, so a change can
+# hide one. New tests of internal/diff are welcome without approval.
+/internal/diff/*.go               @alexec
+/internal/diff/*_test.go
+/internal/explore/                @alexec
+
+# What agents are told to do, in any directory.
+AGENTS.md                         @alexec
+CLAUDE.md                         @alexec
+.claude/                          @alexec
+.agents/                          @alexec
+.mcp.json                         @alexec
+/CONTRIBUTING.md                  @alexec
+
+# What a proof does and does not promise.
+/docs/trust.md                    @alexec
+
+# It can hide a file from the diff of a pull request.
+.gitattributes                    @alexec

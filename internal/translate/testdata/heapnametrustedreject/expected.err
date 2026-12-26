@@ -1,0 +1,78 @@
+input.go:29:28: unsupported: the address of a place in a //lean:heap node as a result (it is a second name for the place, and the model gives a copy)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:33:1: unsupported: the //lean:trusted function t1 can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
+    Return the value or the node.
+input.go:37:1: unsupported: a result that is a slice of an array in the memory of a parameter (return a copy)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:37:1: unsupported: the //lean:trusted function t2 can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
+    Return the value or the node.
+input.go:37:30: unsupported: return of a slice expression shares memory with the caller
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:41:1: unsupported: the //lean:trusted function t3 can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
+    Return the value or the node.
+input.go:45:1: unsupported: the //lean:trusted function t4 can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
+    Return the value or the node.
+input.go:49:1: unsupported: the //lean:trusted function t5 can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
+    Return the value or the node.
+input.go:53:1: unsupported: the //lean:trusted function t6 can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
+    Return the value or the node.
+input.go:57:1: unsupported: the //lean:trusted function t7 can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
+    Return the value or the node.
+input.go:61:1: unsupported: the //lean:trusted function t8 can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
+    Return the value or the node.
+input.go:65:1: unsupported: the //lean:trusted function t9 can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
+    Return the value or the node.
+input.go:69:1: unsupported: the //lean:trusted function t10 can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
+    Return the value or the node.
+input.go:73:1: unsupported: the //lean:trusted function t11 can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
+    Return the value or the node.
+input.go:73:1: unsupported: the //lean:trusted function t11 can write memory that it gives away after it returns, in a goroutine or through a value that the library keeps: the model of a call has no effect after its return (issue #906)
+    Wait for the goroutine: go2lean sees it for a local sync.WaitGroup w, with w.Add(1) before the go statement, defer w.Done() first in the goroutine, and w.Wait() as a statement of the function body.
+input.go:87:1: unsupported: the //lean:trusted function c1 can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
+    Return the value or the node.
+input.go:95:1: unsupported: the //lean:trusted function c2 copies a //lean:heap node that has a slice or a map: the copy has the memory of the node, and go2lean does not follow it
+    Copy the fields that you need, and the elements of a slice in a loop.
+input.go:99:1: unsupported: the //lean:trusted function Clone copies a //lean:heap node that has a slice or a map: the copy has the memory of the node, and go2lean does not follow it
+    Copy the fields that you need, and the elements of a slice in a loop.
+input.go:103:1: unsupported: the //lean:trusted function c3 copies a //lean:heap node that has a slice or a map: the copy has the memory of the node, and go2lean does not follow it
+    Copy the fields that you need, and the elements of a slice in a loop.
+input.go:107:1: unsupported: the //lean:trusted function c4 copies a //lean:heap node that has a slice or a map: the copy has the memory of the node, and go2lean does not follow it
+    Copy the fields that you need, and the elements of a slice in a loop.
+input.go:111:1: unsupported: the //lean:trusted function c5 copies a //lean:heap node that has a slice or a map: the copy has the memory of the node, and go2lean does not follow it
+    Copy the fields that you need, and the elements of a slice in a loop.
+input.go:115:1: unsupported: the //lean:trusted function c6 copies a //lean:heap node that has a slice or a map: the copy has the memory of the node, and go2lean does not follow it
+    Copy the fields that you need, and the elements of a slice in a loop.
+input.go:121:1: unsupported: the //lean:trusted function c7 copies a //lean:heap node that has a slice or a map: the copy has the memory of the node, and go2lean does not follow it
+    Copy the fields that you need, and the elements of a slice in a loop.
+input.go:123:1: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:127:1: unsupported: the //lean:trusted function c8 copies a //lean:heap node that has a slice or a map: the copy has the memory of the node, and go2lean does not follow it
+    Copy the fields that you need, and the elements of a slice in a loop.
+input.go:131:1: unsupported: the //lean:trusted function c9 copies a //lean:heap node that has a slice or a map: the copy has the memory of the node, and go2lean does not follow it
+    Copy the fields that you need, and the elements of a slice in a loop.
+input.go:137:1: unsupported: the //lean:trusted function l1 takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
+    Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
+input.go:141:1: unsupported: the //lean:trusted function l2 takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
+    Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
+input.go:145:1: unsupported: the //lean:trusted function l3 takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
+    Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
+input.go:149:1: unsupported: the //lean:trusted function l4 takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
+    Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
+input.go:151:30: unsupported: defer of a function literal (put the code before each return, or in a function of its own)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:155:1: unsupported: the //lean:trusted function l5 takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
+    Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
+input.go:159:1: unsupported: the //lean:trusted function l6 takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
+    Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
+input.go:163:1: unsupported: the //lean:trusted function l7 takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
+    Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
+input.go:167:1: unsupported: the //lean:trusted function l8 uses code that gives a slice or a map of a //lean:heap node a second name: the model copies it
+    Copy the elements in a loop.
+input.go:171:1: unsupported: the //lean:trusted function l9 can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
+    Return the value or the node.
+input.go:175:1: unsupported: the //lean:trusted function l10 can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
+    Return the value or the node.
+input.go:179:1: unsupported: the //lean:trusted function l11 takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
+    Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
+input.go:183:1: unsupported: the //lean:trusted function l12 takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
+    Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.

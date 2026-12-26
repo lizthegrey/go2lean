@@ -1,0 +1,6 @@
+node.go:14:1: unsupported: the //lean:trusted function t1 gives a //lean:heap node to a function of another package, and a value that lives after the call can hold memory: go2lean does not see if the value has the address of a place in the node
+    Give that code the values that it needs and not the node, or do this in a function that gives back no pointer, slice, map, function or interface.
+node.go:20:1: unsupported: the //lean:trusted function t2 gives a //lean:heap node to a function of another package, and a value that lives after the call can hold memory: go2lean does not see if the value has the address of a place in the node
+    Give that code the values that it needs and not the node, or do this in a function that gives back no pointer, slice, map, function or interface.
+node.go:30:1: unsupported: the //lean:trusted function t3 gives a //lean:heap node to a method of another package, and a value that lives after the call can hold memory: go2lean does not see if the value has the address of a place in the node
+    Give that code the values that it needs and not the node, or do this in a function that gives back no pointer, slice, map, function or interface.

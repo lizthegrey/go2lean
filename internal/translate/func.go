@@ -72,6 +72,9 @@ type funcCtx struct {
 	envSet bool
 	// mayPanic: //lean:may_panic, the contract permits a panic.
 	mayPanic bool
+	// mayBlock: //lean:may_block, the contract says nothing if the function
+	// does not return. canBlock: something in it can block (mayblock.go).
+	mayBlock, canBlock bool
 	// io: the function reads an input and runs in GoIO (see inputs.go).
 	io bool
 	// heap: the function uses the heap of the marked types and runs in
@@ -145,6 +148,7 @@ type funcOut struct {
 	// heapContract: the contract reads the heap.
 	pre, post    string
 	mayPanic     bool
+	mayBlock     bool
 	heapContract bool
 	defs         []string
 	// The binders of the parameters and the type of the result, so that
@@ -248,6 +252,7 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 	t.checkHeapUses(fd)
 	t.checkStateUses(fd)
 	t.checkHeapOrder(fd)
+	t.checkHeapInout(fd)
 	t.checkDefUses(fd.Body)
 	f.findMutable()
 	for _, p := range f.inout {
@@ -259,6 +264,7 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 	f.checkReslice()
 	f.checkSortLess()
 	f.checkRecursionPanic()
+	f.checkMayBlock()
 	f.checkFlags()
 	if !f.trusted {
 		// (f.trusted comes later, from the contract, so a trusted body gets here.)
@@ -269,6 +275,7 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 	if docHas(fd.Doc, "//lean:trusted") {
 		f.checkTrustedResult()
 		f.checkTrustedWrites()
+		f.checkTrustedAddr()
 		f.checkTrustedLate()
 		f.checkTrustedMethods()
 	} else {
@@ -328,6 +335,7 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 		}
 	}
 	f.block(fd.Body.List, 1)
+	f.checkBlocks()
 	if sig.Results().Len() == 0 && !terminates(fd.Body.List) {
 		f.runDeferred(1)
 	}
@@ -377,7 +385,7 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 func (f *funcCtx) withContract(out funcOut, requires, ensures []string) funcOut {
 	out.pre = conj(requires)
 	out.post = fmt.Sprintf("fun %s => %s", f.resultPattern(conj(ensures)), conj(ensures))
-	out.mayPanic = f.mayPanic
+	out.mayPanic, out.mayBlock = f.mayPanic, f.mayBlock
 	out.heapContract = f.heapContract
 	out.defs = f.defs
 	out.binders, out.resultType = f.binderText, f.resultTypeText
@@ -748,7 +756,11 @@ func (f *funcCtx) specText(name string, tbinders, binders, tparams, params []str
 	// The contract.
 	pre := conj(requires)
 	post := conj(ensures)
-	fmt.Fprintf(&b, "\n/-- The contract of `%s`. -/\n", fd.Name.Name)
+	if f.mayBlock {
+		fmt.Fprintf(&b, "\n/-- The contract of `%s`, if it returns (`//lean:may_block`). -/\n", fd.Name.Name)
+	} else {
+		fmt.Fprintf(&b, "\n/-- The contract of `%s`. -/\n", fd.Name.Name)
+	}
 	fmt.Fprintf(&b, "abbrev %s.spec : Prop :=\n", name)
 	call := name
 	// Name the type arguments: Lean cannot infer a type that only the
@@ -765,8 +777,6 @@ func (f *funcCtx) specText(name string, tbinders, binders, tparams, params []str
 	if f.heap {
 		return b.String() + f.heapSpecText(call, tbinders, binders, pre, post, resPat)
 	}
-	// With //lean:may_panic, the error postcondition is True: the function
-	// can panic, and the postcondition is true if it returns.
 	postFn := fmt.Sprintf("fun %s => %s", resPat, post)
 	if f.io {
 		// GoIO: the assertions take the world, and the contract holds for
@@ -774,9 +784,7 @@ func (f *funcCtx) specText(name string, tbinders, binders, tparams, params []str
 		pre = "fun _ => " + pre
 		postFn = fmt.Sprintf("fun %s _ => %s", resPat, post)
 	}
-	if f.mayPanic {
-		postFn += "; fun _ => True"
-	}
+	postFn += f.errorPost()
 	if all := append(tbinders, binders...); len(all) > 0 {
 		fmt.Fprintf(&b, "  ∀ %s,\n", strings.Join(all, " "))
 		fmt.Fprintf(&b, "    ⦃ %s ⦄ %s ⦃ %s ⦄\n", pre, call, postFn)
@@ -813,11 +821,22 @@ func (f *funcCtx) heapSpecText(call string, tbinders, binders []string, pre, pos
 	for _, fr := range frame {
 		fmt.Fprintf(&b, " ∧\n        %s", atom(fr))
 	}
-	if f.mayPanic {
-		b.WriteString("; fun _ => True")
-	}
-	b.WriteString(" ⦄\n")
+	b.WriteString(f.errorPost() + " ⦄\n")
 	return b.String()
+}
+
+// errorPost gives the error postcondition of the contract, or "" if the
+// function always returns. With //lean:may_panic it is True: the function can
+// panic, and the postcondition is true if it returns. With only
+// //lean:may_block it permits the stop at the bound of a loop, and no panic.
+func (f *funcCtx) errorPost() string {
+	switch {
+	case f.mayPanic:
+		return "; fun _ => True"
+	case f.mayBlock:
+		return "; fun e => e = .blocked"
+	}
+	return ""
 }
 
 // trustedDecl translates a function with //lean:trusted: an opaque Lean
@@ -1518,11 +1537,10 @@ func (f *funcCtx) path(l ast.Expr, ind int) (*ast.Ident, []step, bool) {
 			f.line(ind, fmt.Sprintf("let %s := %s", tn, strip(i)))
 			i = tn
 		}
-		kind := byte('i')
 		if isMap(t.info.Types[x.X].Type) {
-			kind = 'm'
+			return root, append(steps, step{kind: 'm', index: atom(i)}), ok
 		}
-		return root, append(steps, step{kind: kind, index: atom(i)}), ok
+		return root, append(steps, step{kind: 'i', index: f.toIndex(x.Index, atom(i))}), ok
 	case *ast.StarExpr:
 		root, steps, ok := f.path(x.X, ind)
 		return root, append(steps, step{kind: 'd'}), ok
@@ -1766,7 +1784,7 @@ func (f *funcCtx) swapIdiom(s *ast.AssignStmt, ind int) bool {
 		return false
 	}
 	a := f.ident(a1)
-	f.line(ind, fmt.Sprintf("%s ← %s.swap %s %s", a, a, atom(f.value(i1)), atom(f.value(i2))))
+	f.line(ind, fmt.Sprintf("%s ← %s.swap %s %s", a, a, f.index(i1), f.index(i2)))
 	return true
 }
 
@@ -2563,6 +2581,14 @@ func (f *funcCtx) forStmt(s *ast.ForStmt, ind int) {
 	if len(invs) > 0 {
 		inv = strings.Join(invs, " ∧\n"+strings.Repeat("  ", ind+3))
 	}
+	turns := ""
+	if dec == "" {
+		// //lean:may_block: an unknown bound (mayblock.go).
+		f.canBlock = true
+		turns = f.tmp("turns")
+		dec = turns
+		f.line(ind, fmt.Sprintf("let mut %s := loopBound", turns))
+	}
 	if checkInBody {
 		f.line(ind, "while true")
 	} else {
@@ -2575,6 +2601,9 @@ func (f *funcCtx) forStmt(s *ast.ForStmt, ind int) {
 	f.loops++
 	saved := f.switches
 	f.switches = 0
+	if turns != "" {
+		f.line(ind+1, fmt.Sprintf("%s ← loopTurn %s", turns, turns))
+	}
 	if checkInBody {
 		f.line(ind+1, "if ¬ "+atom(cond)+" then")
 		f.line(ind+2, "break")
@@ -2586,6 +2615,49 @@ func (f *funcCtx) forStmt(s *ast.ForStmt, ind int) {
 	f.switches = saved
 	f.loops--
 	f.afterLoop(s.Body, ind)
+}
+
+// dropEndBreaks removes each break that a case of a switch ends with: it goes
+// where the end of the case goes. This is done before the translator's
+// analyses. A break before other code of the case is an error (stmt).
+func dropEndBreaks(f *ast.File) {
+	var drop func(list []ast.Stmt) []ast.Stmt
+	drop = func(list []ast.Stmt) []ast.Stmt {
+		if len(list) == 0 {
+			return list
+		}
+		last := len(list) - 1
+		switch s := list[last].(type) {
+		case *ast.BranchStmt:
+			if s.Tok == token.BREAK && s.Label == nil {
+				return drop(list[:last])
+			}
+		case *ast.BlockStmt:
+			s.List = drop(s.List)
+		case *ast.IfStmt:
+			s.Body.List = drop(s.Body.List)
+			if s.Else != nil {
+				drop([]ast.Stmt{s.Else})
+			}
+		}
+		return list
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		var body *ast.BlockStmt
+		switch n := n.(type) {
+		case *ast.SwitchStmt:
+			body = n.Body
+		case *ast.TypeSwitchStmt:
+			body = n.Body
+		default:
+			return true
+		}
+		for _, c := range body.List {
+			cc := c.(*ast.CaseClause)
+			cc.Body = drop(cc.Body)
+		}
+		return true
+	})
 }
 
 func (f *funcCtx) switchStmt(s *ast.SwitchStmt, ind int) {
