@@ -1900,6 +1900,124 @@ func (fl *pairFlow) leave(s shareState, at ast.Node, results []ast.Expr) {
 	fl.checkLeave(s, at)
 }
 
+// addHidden adds to the summary of a trusted function what its body can do in a
+// way that the flow does not follow: each result can have the memory of each
+// parameter that bodyFlow does not keep out of the results.
+func (fl *pairFlow) addHidden(fd *ast.FuncDecl, fn *types.Func) {
+	if !docHas(fd.Doc, "//lean:trusted") || fl.t.pairsFollow(fd.Body) {
+		return
+	}
+	t := fl.t
+	res := func(i int) sharePlace { return sharePlace{path: []string{sumRes + strconv.Itoa(i)}} }
+	for i, r := range fl.results {
+		if !fl.holds(r.Type()) || isError(r.Type()) {
+			continue
+		}
+		for k, p := range fl.params {
+			if !fl.holds(p.Type()) || t.paramUse(fn, k)&(usedResult|usedHidden|usedKeep) == 0 {
+				continue
+			}
+			for _, name := range []string{sumOld, sumNew} {
+				if name == sumOld || fl.inout[p] {
+					fl.sum.add(fl.sumIDs, sharePair{a: res(i), b: sharePlace{path: []string{name + "#" + strconv.Itoa(k)}}, aLong: true, bLong: true})
+				}
+			}
+		}
+		// Two results, or two parts of one, can have the same memory.
+		for j, q := range fl.results[:i] {
+			if fl.holds(q.Type()) && t.memPlaces(types.NewPointer(r.Type())).takes(t.memPlaces(types.NewPointer(q.Type()))) {
+				fl.sum.add(fl.sumIDs, sharePair{a: res(i), b: res(j), aLong: true, bLong: true})
+			}
+		}
+		parts := t.sharedParts(r.Type(), nil, 3)
+		for n, x := range parts {
+			for _, y := range parts[:n+1] {
+				if samePath(x.path, y.path) || !pointsInto(x.ty, y.ty) && !pointsInto(y.ty, x.ty) {
+					continue
+				}
+				fl.sum.add(fl.sumIDs, sharePair{a: res(i).at(x.path...), b: res(i).at(y.path...), aLong: true, bLong: true})
+			}
+		}
+	}
+}
+
+// sharedPart is a place in a value that can hold memory.
+type sharedPart struct {
+	path []string
+	ty   types.Type
+}
+
+// sharedParts gives the places of a value of type ty that are at most depth
+// steps from it. What is below a place that it gives has the pairs of the place.
+func (t *translator) sharedParts(ty types.Type, path []string, depth int) (out []sharedPart) {
+	if !mayHold(ty) {
+		return nil
+	}
+	step := func(s string, ty types.Type) {
+		if depth > 0 {
+			out = append(out, t.sharedParts(ty, joinPath(path, []string{s}), depth-1)...)
+		}
+	}
+	switch u := ty.Underlying().(type) {
+	case *types.Struct:
+		for i := range u.NumFields() {
+			step("."+u.Field(i).Name(), u.Field(i).Type())
+		}
+	case *types.Array:
+		step("a[]", u.Elem())
+	case *types.Pointer:
+		out = append(out, sharedPart{path, ty})
+		step("*", u.Elem())
+	case *types.Slice:
+		out = append(out, sharedPart{path, ty})
+		step("s[]", u.Elem())
+	case *types.Map:
+		out = append(out, sharedPart{path, ty})
+		step("s[]", u.Elem())
+	default:
+		out = append(out, sharedPart{path, ty})
+	}
+	return out
+}
+
+// pairsFollow tells if a body has only code whose memory the flow follows: no
+// unsafe.Pointer, channel, function literal, defer or go, and no call of the
+// library that can put the memory of one argument in another.
+func (t *translator) pairsFollow(body *ast.BlockStmt) bool {
+	follows := true
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit, *ast.DeferStmt, *ast.GoStmt, *ast.SendStmt, *ast.SelectStmt:
+			follows = false
+		case *ast.CallExpr:
+			if fn := t.callee(n); fn != nil && !t.isProgramFunc(fn) {
+				held := 0
+				if sel, ok := ast.Unparen(n.Fun).(*ast.SelectorExpr); ok && t.info.Selections[sel] != nil {
+					held++
+				}
+				for _, a := range n.Args {
+					if ty := t.typeOf(a); ty != nil && mayHold(ty) {
+						held++
+					}
+				}
+				follows = follows && held < 2
+			}
+		}
+		if e, ok := n.(ast.Expr); ok {
+			if ty := t.typeOf(e); ty != nil {
+				switch u := ty.Underlying().(type) {
+				case *types.Chan:
+					follows = false
+				case *types.Basic:
+					follows = follows && u.Kind() != types.UnsafePointer
+				}
+			}
+		}
+		return follows
+	})
+	return follows
+}
+
 // findShareSums computes shareSums, the summary of each function of the
 // package.
 func (t *translator) findShareSums() {
@@ -2112,6 +2230,7 @@ func (ss *shareSums) run(group []*sumFunc) {
 				ss.cur = f
 				fl := t.newPairFlow(f.fd.Body, f.fn.Type().(*types.Signature), f.fd.Type, t.inout[f.fn])
 				fl.run(nil)
+				fl.addHidden(f.fd, f.fn)
 				ss.runs++
 				f.uses = fl.used
 				if ss.missed {
