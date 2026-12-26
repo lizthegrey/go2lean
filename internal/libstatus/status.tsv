@@ -380,6 +380,15 @@ net.ParseCIDR	modelled	assumption	NetCIDR.lean:netParseCIDR	Exact bytes and nil 
 net.ParseIP	modelled	exact	NetIP.lean:netParseIP	IPv4 and IPv6 syntax of Go 1.24, nil for invalid text, 16 bytes otherwise (#608)
 net/http.CanonicalHeaderKey	modelled	exact	HttpHeader.lean:httpCanonicalHeaderKey	ASCII token canonicalization, preserving every byte if any is invalid; closed constant arguments in private immutable package initializers
 net/http.ErrServerClosed	modelled	exact	Errors.lean:httpErrServerClosed	Sentinel identity and message; errors.Is and == work as for any sentinel
+net/netip.Addr	modelled	exact	NetipValues.lean:Addr	Immutable invalid, IPv4 and IPv6 values, preserving mapped addresses and IPv6 zone bytes
+net/netip.Addr.IsValid	modelled	exact	NetipValues.lean:netipAddrIsValid	True for initialized IPv4 or IPv6 values including unspecified addresses
+net/netip.Addr.String	modelled	exact	NetipValues.lean:netipAddrString	Go address text including mapped IPv6 prefixes and raw zone bytes, for representable strings
+net/netip.Addr.Unmap	modelled	exact	NetipValues.lean:netipAddrUnmap	Drops the mapped prefix and zone of IPv4-mapped IPv6 only
+net/netip.Addr.WithZone	modelled	exact	NetipValues.lean:netipAddrWithZone	Replaces or clears the raw zone bytes of IPv6; IPv4 and invalid addresses are unchanged
+net/netip.MustParsePrefix	modelled	assumption	NetipValues.lean:netipMustParsePrefix	Preserves host bits and address family, rejects zones; invalid input panics with a model message
+net/netip.ParseAddr	modelled	assumption	NetipValues.lean:netipParseAddr	Exact address and error nilness; error may only be discarded or compared with nil in Go code
+net/netip.Prefix	modelled	exact	NetipValues.lean:Prefix	Immutable prefix with original address bits and width
+net/netip.Prefix.Contains	modelled	exact	NetipValues.lean:netipPrefixContains	Compares only the high prefix bits of same-family unscoped addresses; invalid prefixes never match
 net/url.Parse	modelled	assumption	Url.lean:urlParse	Parser port, result unknown where the Go versions differ, with what the error wraps (#903), error text uses Unicode 17, no concrete *url.Error
 net/url.ParseQuery	modelled	unreviewed	UrlValues.lean:urlParseQuery	Dispatched (#475); the map is an in-out variable, no second name for it; unknown for 10000 & or more: the Go versions differ there (#903)
 net/url.PathEscape	modelled	exact	Url.lean:urlPathEscape	Path segment byte escapes including slash, uppercase hex

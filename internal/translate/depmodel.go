@@ -42,6 +42,9 @@ type depModel struct {
 	recTaint map[string]bool
 	// recovers gives the functions that call recover (recover.go).
 	recovers map[string]bool
+	// mayBlock gives the functions with //lean:may_block (mayblock.go), also
+	// if the model does not have them.
+	mayBlock map[string]bool
 	// heap gives the functions that run in the state of their package
 	// (HeapM Mem: package-level variables that change, or a marked type).
 	heap  map[string]bool
@@ -70,6 +73,8 @@ type depModel struct {
 	inputs, embeds map[string]bool
 	// handOut gives the functions of findHandOut (trustediface.go).
 	handOut map[string]flow
+	// codeRuns gives translator.codeRuns, by funcKey.
+	codeRuns map[string]*codeRun
 	// consts are the package-level variables that the model has as
 	// constants (no package of the module changes them, issue #721), and
 	// sentinels gives, for the ones of them that are sentinel errors, their
@@ -374,6 +379,7 @@ func (t *translator) depModelOfPkg(p *types.Package) *depModel {
 	for fn := range dt.syncFuncs {
 		m.sync[funcKey(fn)] = true
 	}
+	m.mayBlock = dt.mayBlockNames()
 	m.stateUses = map[string]*stateUse{}
 	for fn, u := range dt.stateUses {
 		m.stateUses[funcKey(fn)] = u
@@ -396,6 +402,10 @@ func (t *translator) depModelOfPkg(p *types.Package) *depModel {
 	m.handOut = map[string]flow{}
 	for fn, fl := range dt.handOut {
 		m.handOut[funcKey(fn)] = fl
+	}
+	m.codeRuns = map[string]*codeRun{}
+	for fn, r := range dt.codeRuns {
+		m.codeRuns[funcKey(fn)] = r
 	}
 	m.heap = map[string]bool{}
 	for fn, h := range dt.heapFuncs {

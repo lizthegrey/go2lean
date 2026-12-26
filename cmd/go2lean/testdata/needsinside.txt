@@ -53,7 +53,7 @@ Library code with no model: 13, at 23 places
        no issue: search https://github.com/kitproj/go2lean/issues?q=time.Timer or open https://github.com/kitproj/go2lean/issues/new?title=Model+for+time.Timer
        at: inside.go:20:2
 
-Unsupported constructs: 68, at 113 places
+Unsupported constructs: 67, at 112 places
 
    12  channels
        at: inside.go:19:1, inside.go:21:2, inside.go:29:14, inside.go:31:7, inside.go:58:1 and 7 more
@@ -212,9 +212,6 @@ Unsupported constructs: 68, at 113 places
     1  a slice, a map or a pointer that shares memory with another place, stored in a field, an element, a map, an append, a variable of the package or a channel: in Go a write through one place is seen through the other, and the model has two copies (use one name, or store a new value)
        shared memory, by rule: level-2 1
        at: inside.go:59:9
-
-    1  break in a switch
-       at: inside.go:38:4
 
     1  defer in a function with goto or in a function literal (put the code in a function of its own)
        at: inside.go:46:3

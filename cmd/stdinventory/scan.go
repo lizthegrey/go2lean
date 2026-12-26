@@ -248,6 +248,14 @@ func restrictedCall(key string, c *ast.CallExpr, info *types.Info) bool {
 		return !reflectKnown(c, info)
 	}
 	switch key {
+	case "net/netip.Addr.IsValid", "net/netip.Addr.Unmap", "net/netip.Addr.WithZone", "net/netip.Addr.String", "net/netip.Prefix.Contains":
+		sel, _ := ast.Unparen(c.Fun).(*ast.SelectorExpr)
+		s := info.Selections[sel]
+		if s == nil || s.Kind() != types.MethodVal || len(s.Index()) != 1 {
+			return true
+		}
+		_, ptr := types.Unalias(s.Recv()).(*types.Pointer)
+		return ptr
 	case "flag.FlagSet.Var":
 		// The scan cannot establish ownership of the set and destination or
 		// validate the String and Set method bodies.

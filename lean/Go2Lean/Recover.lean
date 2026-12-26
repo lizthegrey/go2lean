@@ -18,24 +18,28 @@ open Std.WP
 namespace Go2Lean
 
 /-- The error postcondition of `//lean:on_panic C`: `C` is true if the function
-panics, and it does not end the program (`os.Exit`), which nothing recovers. -/
+panics, and it does not end the program (`os.Exit`), which nothing recovers.
+A function with it has no loop that can stop at its bound (`//lean:may_block`). -/
 @[reducible] def GoError.onPanic (C : Prop) : GoError → Prop
   | .panic _ => C
-  | .exit _ => False
+  | .exit _ | .blocked => False
 
 /-- The error postcondition of a body whose panics are recovered: `C` for a
-panic, and `E` for an exit. -/
+panic, and `E` for an exit, or a stop at the bound of a loop. -/
 @[reducible] def GoError.recovered (C : Prop) (E : GoError → Prop) : GoError → Prop
   | .panic _ => C
   | .exit c => E (.exit c)
+  | .blocked => E .blocked
 
 /-- Run the body of a Go function that has a deferred call of `recover()`: its
-result, or `none` if it panicked. An exit is not a panic: it ends the program. -/
+result, or `none` if it panicked. An exit is not a panic: it ends the program.
+Nor is a stop at the bound of a loop: Go is still in the loop. -/
 def GoM.recovering {α : Type} (x : GoM α) : GoM (Option α) :=
   match x with
   | .ok a => .ok (some a)
   | .error (.panic _) => .ok none
   | .error (.exit c) => .error (.exit c)
+  | .error .blocked => .error .blocked
 
 @[spec] theorem GoM.recovering_spec {α : Type} (x : GoM α) (Q : Option α → Prop)
     (E : GoError → Prop) :
@@ -53,6 +57,8 @@ def GoM.recovering {α : Type} (x : GoM α) : GoM (Option α) :=
     | panic s => exact (by vcgen : ⦃ Q none ⦄ (pure none : GoM (Option α)) ⦃ Q; E ⦄).le_wp this
     | exit c =>
       exact (by vcgen : ⦃ E (.exit c) ⦄ (throw (.exit c) : GoM (Option α)) ⦃ Q; E ⦄).le_wp this
+    | blocked =>
+      exact (by vcgen : ⦃ E .blocked ⦄ (throw .blocked : GoM (Option α)) ⦃ Q; E ⦄).le_wp this
 
 /-- The value of a place that a function wrote before it panicked: unknown. It
 depends on the place and on the arguments of the call, so two reads of one
@@ -82,6 +88,7 @@ def GoIO.recovering {α : Type} (place : String) (x : GoIO α) : GoIO (Option α
   | .ok (a, w') => .ok (some a, w')
   | .error (.panic _) => .ok (none, World.lost place w)
   | .error (.exit c) => .error (.exit c)
+  | .error .blocked => .error .blocked
 
 @[spec] theorem GoIO.recovering_spec {α : Type} (place : String) (x : GoIO α)
     (Q : Option α → World → Prop) (E : GoError → Prop) :
@@ -98,7 +105,8 @@ def GoIO.recovering {α : Type} (place : String) (x : GoIO α) : GoIO (Option α
   change wp (match x.run w with
     | .ok (a, w') => .ok (some a, w')
     | .error (.panic _) => .ok (none, World.lost place w)
-    | .error (.exit c) => .error (.exit c) : GoM (Option α × World)) _ _
+    | .error (.exit c) => .error (.exit c)
+    | .error .blocked => .error .blocked : GoM (Option α × World)) _ _
   cases hx : x.run w with
   | ok a =>
     rw [hx] at this
@@ -113,6 +121,9 @@ def GoIO.recovering {α : Type} (place : String) (x : GoIO α) : GoIO (Option α
         ⦃ fun p => Q p.1 p.2; E ⦄).le_wp this
     | exit c =>
       exact (by vcgen : ⦃ E (.exit c) ⦄ (throw (.exit c) : GoM (Option α × World))
+        ⦃ fun p => Q p.1 p.2; E ⦄).le_wp this
+    | blocked =>
+      exact (by vcgen : ⦃ E .blocked ⦄ (throw .blocked : GoM (Option α × World))
         ⦃ fun p => Q p.1 p.2; E ⦄).le_wp this
 
 /-! ## The operations that can panic
@@ -289,6 +300,7 @@ theorem GoM.triple_onPanic {α : Type} {x : GoM α} {P C : Prop} {R : α → Pro
     | panic s =>
       exact (by vcgen : ⦃ E (.panic s) ⦄ (throw (.panic s) : GoM α) ⦃ Q; E ⦄).le_wp (he s this)
     | exit c => exact this.elim
+    | blocked => exact this.elim
 
 /-- `GoM.triple_onPanic` for a function that reads an input. -/
 theorem GoIO.triple_onPanic {α : Type} {x : GoIO α} {P C : Prop} {R : α → Prop}
@@ -313,6 +325,7 @@ theorem GoIO.triple_onPanic {α : Type} {x : GoIO α} {P C : Prop} {R : α → P
       exact (by vcgen : ⦃ E (.panic s) ⦄ (throw (.panic s) : GoM (α × World))
         ⦃ fun p => Q p.1 p.2; E ⦄).le_wp (he s this)
     | exit c => exact this.elim
+    | blocked => exact this.elim
 
 /-- `GoM.recovering` is right: with a proved triple of the body, a panic gives
 `none`, and only a panic. -/
@@ -323,13 +336,14 @@ theorem GoM.recovering_eq_none {α : Type} (x : GoM α) :
   | error e => cases e <;> simp [GoM.recovering]
 
 /-- `x` returns a value for which `Q` is false, panics with `C` false, or
-exits. -/
+exits. A stop at the bound of a loop refutes nothing. -/
 def GoM.refutesOnPanic {α : Type} (x : GoM α) (Q : α → Prop) (C : Prop) [DecidablePred Q]
     [Decidable C] : Bool :=
   match x with
   | .ok r => !decide (Q r)
   | .error (.panic _) => !decide C
   | .error (.exit _) => true
+  | .error .blocked => false
 
 /-- A contract with `//lean:on_panic C` is false if its precondition is true
 and `GoM.refutesOnPanic` is (`go2lean refute`). -/
@@ -346,6 +360,7 @@ theorem GoM.not_triple_onPanic {α : Type} {x : GoM α} {P C : Prop} {Q : α →
       have hc : C := this
       simp [GoM.refutesOnPanic, hc] at hx
     | exit c => exact this.elim
+    | blocked => exact this.elim
 
 /-- The condition that `vcgen` of Lean 4.36 leaves for the code after a `match`
 on a known value is a `wp`: it is a contract with no precondition. -/
