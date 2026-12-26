@@ -333,6 +333,20 @@ func holdsInlineArray(ty types.Type) bool {
 	return false
 }
 
+// trustedRange tells whether se is the X of a range in a //lean:trusted function,
+// over elements that hold no memory. The body has no model, so a write in the loop
+// is no problem, and no variable has the slice, so nothing keeps it. The other uses
+// of a slice expression stay errors there: a = a[1:] on a parameter gives the
+// contract another a than the caller has.
+func (f *funcCtx) trustedRange(se *ast.SliceExpr) bool {
+	r, ok := f.parentOf(se).(*ast.RangeStmt)
+	if !ok || ast.Unparen(r.X) != se || !docHas(f.fd.Doc, "//lean:trusted") {
+		return false
+	}
+	s, ok := f.t.typeOf(se).Underlying().(*types.Slice)
+	return ok && !mayShare(s.Elem())
+}
+
 // consumedView tells whether the slice expression se, in a function that
 // writes a slice, is used at once and not kept, so that its copy in the
 // model is the same as the memory that Go shares: a[i:j][k] (an element),
