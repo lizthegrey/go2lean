@@ -1,0 +1,75 @@
+// Package trustedtextreject has //lean:trusted functions that give the memory of a
+// parameter back as a string, a string as bytes, or memory with another type
+// through reflect or a conversion (issue #1205). Each one is an error.
+package trustedtextreject
+
+import (
+	"reflect"
+	"strings"
+	"unsafe"
+)
+
+type S struct{ n uint64 }
+
+type Item struct{ n uint64 }
+
+// A string that unsafe makes has the bytes of the slice (issue #1205).
+//
+//lean:trusted
+func Text(b []byte) string { return unsafe.String(&b[0], len(b)) }
+
+//lean:trusted
+func TextCast(b []byte) string { return *(*string)(unsafe.Pointer(&b)) }
+
+//lean:trusted
+func TextHeader(b []byte) (s string) {
+	h := (*reflect.StringHeader)(unsafe.Pointer(&s))
+	h.Data, h.Len = uintptr(unsafe.Pointer(&b[0])), len(b)
+	return
+}
+
+//lean:trusted
+func TextPart(b []byte) string { return strings.TrimSpace(unsafe.String(&b[0], len(b))) }
+
+type Named struct{ s string }
+
+//lean:trusted
+func TextIn(b []byte, n *Named) { n.s = unsafe.String(&b[0], len(b)) }
+
+//lean:trusted
+func TextKey(b []byte, m map[string]int) { m[unsafe.String(&b[0], len(b))] = 1 }
+
+//lean:trusted
+func TextPanic(b []byte) (s string) {
+	defer func() { x := recover().([]byte); s = unsafe.String(&x[0], len(x)) }()
+	panic(b)
+}
+
+//lean:trusted
+func Bytes(s string) []byte { return unsafe.Slice(unsafe.StringData(s), len(s)) }
+
+//lean:trusted
+func BytesCast(s string) []byte { return *(*[]byte)(unsafe.Pointer(&s)) }
+
+// An address from reflect says nothing of the type (issue #1205).
+//
+//lean:trusted
+func Reflect(s *S) []byte {
+	v := reflect.ValueOf(&s.n)
+	return unsafe.Slice((*byte)(v.UnsafePointer()), 8)
+}
+
+//lean:trusted
+func ReflectNumber(s *S) []byte {
+	return unsafe.Slice((*byte)(unsafe.Pointer(reflect.ValueOf(&s.n).Pointer())), 8)
+}
+
+// Item has the fields of S, so Go converts a pointer without unsafe.
+//
+//lean:trusted
+func Convert(s *S) *Item { return (*Item)(s) }
+
+//lean:trusted
+func ReflectConvert(s *S) *Item {
+	return reflect.ValueOf(s).Convert(reflect.TypeOf((*Item)(nil))).Interface().(*Item)
+}

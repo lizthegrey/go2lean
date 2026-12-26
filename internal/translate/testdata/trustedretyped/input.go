@@ -2,7 +2,11 @@
 // back no memory with another type.
 package trustedretyped
 
-import "unsafe"
+import (
+	"strconv"
+	"strings"
+	"unsafe"
+)
 
 type S struct {
 	b []byte
@@ -41,4 +45,30 @@ func (s *S) Fill() { *(*uint32)(unsafe.Pointer(&s.n)) = 1 }
 //lean:requires s != nil
 func (s *S) Copy() []byte {
 	return append([]byte(nil), unsafe.Slice((*byte)(unsafe.Pointer(&s.n)), 8)...)
+}
+
+// Number only reads a string with the memory of b.
+//
+//lean:trusted
+//lean:requires 0 < len(b)
+func Number(b []byte) (int, error) { return strconv.Atoi(unsafe.String(&b[0], len(b))) }
+
+//lean:trusted
+//lean:requires 0 < len(b)
+func Find(b []byte, m map[string]string) string { return m[unsafe.String(&b[0], len(b))] }
+
+// Clone gives a string with new memory.
+//
+//lean:trusted
+//lean:requires 0 < len(b)
+func Clone(b []byte) string { return strings.Clone(unsafe.String(&b[0], len(b))) }
+
+// Sum only reads the bytes of a string.
+//
+//lean:trusted
+func Sum(s string) (n int) {
+	for _, c := range unsafe.Slice(unsafe.StringData(s), len(s)) {
+		n += int(c)
+	}
+	return n
 }

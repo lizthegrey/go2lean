@@ -13,7 +13,7 @@ structure S where
   n : UInt64 := 0
   deriving Repr, DecidableEq, Inhabited
 
-/-- `func Same() []byte` (input.go:16), trusted: go2lean did not translate its body. -/
+/-- `func Same() []byte` (input.go:20), trusted: go2lean did not translate its body. -/
 opaque S.Same (s : (Option S)) : GoM ((Slice UInt8) × (Option S)) :=
   placeholder "S.Same" fun _ => default
 
@@ -26,7 +26,7 @@ abbrev S.Same.spec : Prop :=
 axiom S.Same.trusted : S.Same.spec
 go_spec S.Same.trusted
 
-/-- `func Data() []byte` (input.go:20), trusted: go2lean did not translate its body. -/
+/-- `func Data() []byte` (input.go:24), trusted: go2lean did not translate its body. -/
 opaque S.Data (s : (Option S)) : GoM ((Slice UInt8) × (Option S)) :=
   placeholder "S.Data" fun _ => default
 
@@ -39,7 +39,7 @@ abbrev S.Data.spec : Prop :=
 axiom S.Data.trusted : S.Data.spec
 go_spec S.Data.trusted
 
-/-- `func Load(b []byte) uint64` (input.go:26), trusted: go2lean did not translate its body. -/
+/-- `func Load(b []byte) uint64` (input.go:30), trusted: go2lean did not translate its body. -/
 opaque Load (b : (Slice UInt8)) : GoM UInt64 :=
   placeholder "Load" fun _ => default
 
@@ -52,7 +52,7 @@ abbrev Load.spec : Prop :=
 axiom Load.trusted : Load.spec
 go_spec Load.trusted
 
-/-- `func Low() byte` (input.go:30), trusted: go2lean did not translate its body. -/
+/-- `func Low() byte` (input.go:34), trusted: go2lean did not translate its body. -/
 opaque S.Low (s : (Option S)) : GoM (UInt8 × (Option S)) :=
   placeholder "S.Low" fun _ => default
 
@@ -65,7 +65,7 @@ abbrev S.Low.spec : Prop :=
 axiom S.Low.trusted : S.Low.spec
 go_spec S.Low.trusted
 
-/-- `func Fill()` (input.go:36), trusted: go2lean did not translate its body. -/
+/-- `func Fill()` (input.go:40), trusted: go2lean did not translate its body. -/
 opaque S.Fill (s : (Option S)) : GoM (Option S) :=
   placeholder "S.Fill" fun _ => default
 
@@ -78,7 +78,7 @@ abbrev S.Fill.spec : Prop :=
 axiom S.Fill.trusted : S.Fill.spec
 go_spec S.Fill.trusted
 
-/-- `func Copy() []byte` (input.go:42), trusted: go2lean did not translate its body. -/
+/-- `func Copy() []byte` (input.go:46), trusted: go2lean did not translate its body. -/
 opaque S.Copy (s : (Option S)) : GoM ((Slice UInt8) × (Option S)) :=
   placeholder "S.Copy" fun _ => default
 
@@ -90,5 +90,57 @@ abbrev S.Copy.spec : Prop :=
 /-- The contract of `Copy` is trusted (//lean:trusted). -/
 axiom S.Copy.trusted : S.Copy.spec
 go_spec S.Copy.trusted
+
+/-- `func Number(b []byte) (int, error)` (input.go:54), trusted: go2lean did not translate its body. -/
+opaque Number (b : (Slice UInt8)) : GoM (Int64 × (Option Go2Lean.Err) × (Slice UInt8)) :=
+  placeholder "Number" fun _ => default
+
+/-- The contract of `Number`. -/
+abbrev Number.spec : Prop :=
+  ∀ (b : (Slice UInt8)),
+    ⦃ 0 < (b.size : Int) ⦄ Number b ⦃ fun _ => True ⦄
+
+/-- The contract of `Number` is trusted (//lean:trusted). -/
+axiom Number.trusted : Number.spec
+go_spec Number.trusted
+
+/-- `func Find(b []byte, m map[string]string) string` (input.go:58), trusted: go2lean did not translate its body. -/
+opaque Find (b : (Slice UInt8)) (m : (GoMap GoString GoString)) : GoM (GoString × (Slice UInt8)) :=
+  placeholder "Find" fun _ => default
+
+/-- The contract of `Find`. -/
+abbrev Find.spec : Prop :=
+  ∀ (b : (Slice UInt8)) (m : (GoMap GoString GoString)),
+    ⦃ 0 < (b.size : Int) ⦄ Find b m ⦃ fun _ => True ⦄
+
+/-- The contract of `Find` is trusted (//lean:trusted). -/
+axiom Find.trusted : Find.spec
+go_spec Find.trusted
+
+/-- `func Clone(b []byte) string` (input.go:64), trusted: go2lean did not translate its body. -/
+opaque Clone (b : (Slice UInt8)) : GoM (GoString × (Slice UInt8)) :=
+  placeholder "Clone" fun _ => default
+
+/-- The contract of `Clone`. -/
+abbrev Clone.spec : Prop :=
+  ∀ (b : (Slice UInt8)),
+    ⦃ 0 < (b.size : Int) ⦄ Clone b ⦃ fun _ => True ⦄
+
+/-- The contract of `Clone` is trusted (//lean:trusted). -/
+axiom Clone.trusted : Clone.spec
+go_spec Clone.trusted
+
+/-- `func Sum(s string) (n int)` (input.go:69), trusted: go2lean did not translate its body. -/
+opaque Sum (s : GoString) : GoM Int64 :=
+  placeholder "Sum" fun _ => default
+
+/-- The contract of `Sum`. -/
+abbrev Sum.spec : Prop :=
+  ∀ (s : GoString),
+    ⦃ True ⦄ Sum s ⦃ fun _ => True ⦄
+
+/-- The contract of `Sum` is trusted (//lean:trusted). -/
+axiom Sum.trusted : Sum.spec
+go_spec Sum.trusted
 
 end trustedretyped
