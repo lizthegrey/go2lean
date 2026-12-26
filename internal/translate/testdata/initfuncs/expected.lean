@@ -79,20 +79,20 @@ def initVars : GoM ((GoMap GoString Int64) × (Slice Int64) × Int64) := do
   let r2 ← init_2 r1.1 r1.2.1 r1.2.2
   pure (r2.1, r2.2.1, r2.2.2)
 
-/-- `var kindOrder`: its value after the init functions (zero if one fails, and then no
-function of the package runs). -/
+/-- `var kindOrder`: its value after the init functions (unknown if the model of one
+fails). -/
 def kindOrder : (GoMap GoString Int64) :=
-  (GoM.valueD initVars (default, default, 0)).1
+  (GoM.valueD initVars (GoM.initFailed "initfuncs")).1
 
-/-- `var squares`: its value after the init functions (zero if one fails, and then no
-function of the package runs). -/
+/-- `var squares`: its value after the init functions (unknown if the model of one
+fails). -/
 def squares : (Slice Int64) :=
-  (GoM.valueD initVars (default, default, 0)).2.1
+  (GoM.valueD initVars (GoM.initFailed "initfuncs")).2.1
 
-/-- `var total`: its value after the init functions (zero if one fails, and then no
-function of the package runs). -/
+/-- `var total`: its value after the init functions (unknown if the model of one
+fails). -/
 def total : Int64 :=
-  (GoM.valueD initVars (default, default, 0)).2.2
+  (GoM.valueD initVars (GoM.initFailed "initfuncs")).2.2
 
 /-- `func Order(k string) int` (input.go:40) -/
 def Order (k : GoString) : GoM Int64 := do
