@@ -639,19 +639,21 @@ type translator struct {
 	sysRuns []SystemRun // the systems, for the differential test
 	// The function literals of the systems, the functions of the package,
 	// and the variables that are shared memory (sysshared.go).
-	sysLits     map[*ast.FuncLit]*ast.FuncDecl
-	sysLitOf    map[*ast.FuncDecl]*ast.FuncLit
-	sysByObj    map[types.Object]*ast.FuncDecl
-	sysCells    map[types.Object]bool
-	sysAssigned map[types.Object]bool
-	sysFlat     map[types.Object]bool // struct variables with one local for each field
-	sysGiven    map[types.Object]bool // the variables that a goroutine gets: a capture, or a slice or a map in a go statement
-	sysParamObj map[types.Object]bool // the parameters of the functions of a system
-	sysStrings  map[string]int        // the number of each string constant
-	errs        []*Error
-	cur         ast.Node                   // the declaration that is translated now, for internal errors
-	scope       *scope                     // which declarations must be translated
-	used        map[*ast.CommentGroup]bool // //lean: comment groups that were read
+	sysLits            map[*ast.FuncLit]*ast.FuncDecl
+	sysLitOf           map[*ast.FuncDecl]*ast.FuncLit
+	contextErrsChecked bool // contextErrChanges has looked at the package
+	sysDone            bool // the concurrent program calls the method Done of a context
+	sysByObj           map[types.Object]*ast.FuncDecl
+	sysCells           map[types.Object]bool
+	sysAssigned        map[types.Object]bool
+	sysFlat            map[types.Object]bool // struct variables with one local for each field
+	sysGiven           map[types.Object]bool // the variables that a goroutine gets: a capture, or a slice or a map in a go statement
+	sysParamObj        map[types.Object]bool // the parameters of the functions of a system
+	sysStrings         map[string]int        // the number of each string constant
+	errs               []*Error
+	cur                ast.Node                   // the declaration that is translated now, for internal errors
+	scope              *scope                     // which declarations must be translated
+	used               map[*ast.CommentGroup]bool // //lean: comment groups that were read
 
 	funcNames map[string]bool // package-level function names
 

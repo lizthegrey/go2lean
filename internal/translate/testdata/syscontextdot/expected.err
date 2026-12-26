@@ -1,0 +1,2 @@
+input.go:9:15: unsupported: a change of context.Canceled in a package with a concurrent program that uses errors
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

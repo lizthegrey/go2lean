@@ -1,0 +1,4 @@
+input.go:19:1: unsupported: a concurrent program that uses errors, and the package github.com/kitproj/go2lean/internal/translate/testdata/syscontexttypes/lib, which go2lean cannot read
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:20:16: unsupported: a value of the type aliasCtx, which can be an error or a context, in a concurrent program that has values of the type error or context.Context (the errors of the model are nil, context.Canceled and context.DeadlineExceeded)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

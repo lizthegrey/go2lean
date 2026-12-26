@@ -18,7 +18,7 @@ import (
 
 // sysEffects says what an expression does: a read of shared memory that is not
 // atomic, and an operation that Go puts in an order: a call of a function of
-// the system, a receive or an atomic operation.
+// the system, a receive, an atomic operation, ctx.Err() or context.WithCancel.
 type sysEffects struct{ read, op bool }
 
 // sysOrder checks one statement.
@@ -172,11 +172,18 @@ func (o *sysOrder) expr(e ast.Expr) sysEffects {
 	case *ast.CallExpr:
 		var parts []sysEffects
 		if sel, ok := ast.Unparen(e.Fun).(*ast.SelectorExpr); ok && sf.t.info.Selections[sel] != nil {
-			parts = append(parts, o.place(sel.X)) // the receiver
+			if types.IsInterface(sf.t.info.TypeOf(sel.X)) {
+				parts = append(parts, o.expr(sel.X)) // the value of ctx is read
+			} else {
+				parts = append(parts, o.place(sel.X)) // the receiver
+			}
 		}
 		out := o.join(append(parts, o.all(e.Args))...)
 		fn := sf.t.callee(e)
 		if sf.callee(e) != nil || fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "sync/atomic" {
+			out.op = true
+		}
+		if _, name := sf.contextMethod(e); name == "Err" || sf.contextFunc(e) == "WithCancel" {
 			out.op = true
 		}
 		return out
