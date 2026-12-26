@@ -53,6 +53,10 @@ const (
 	// type where usedResult or usedKeep puts it. It is not in opaqueUse, so it stays
 	// for memory in an opaque value.
 	usedRetyped
+	// usedText: a result can have the memory as a string (trustedtext.go), and
+	// usedTextKeep: another place that lives after the call can.
+	usedText
+	usedTextKeep
 )
 
 // usedLost is a use that go2lean does not follow.
@@ -89,12 +93,25 @@ type flowState struct {
 // convert gives the state of a value of type from after a conversion to the
 // type to.
 func (st flowState) convert(from, to types.Type) flowState {
-	if p, ok := from.Underlying().(*types.Pointer); ok && isUnsafePointer(to) {
+	p, isPtr := from.Underlying().(*types.Pointer)
+	q, toPtr := to.Underlying().(*types.Pointer)
+	switch {
+	case isPtr && isUnsafePointer(to):
 		st.from = p.Elem()
-	}
-	if p, ok := to.Underlying().(*types.Pointer); ok && isUnsafePointer(from) {
-		st.other = st.other || st.from != nil && !types.Identical(st.from, p.Elem())
+	case toPtr && isUnsafePointer(from):
+		st.other = st.other || st.from != nil && !types.Identical(st.from, q.Elem())
 		st.from = nil
+	case isPtr && toPtr: // from *S to *T, for two structs with the same fields
+		st.other = st.other || !types.Identical(p.Elem(), q.Elem())
+	}
+	return st
+}
+
+// result gives the state for the result of the call c, which can have the memory. An
+// address that reflect gives says nothing of the type of the memory.
+func (st flowState) result(t *translator, c *ast.CallExpr) flowState {
+	if st.from == nil && givesAddress(t.typeOf(c)) {
+		st.from = types.Typ[types.Invalid] // no pointer has this type
 	}
 	return st
 }
@@ -272,19 +289,19 @@ func (f *funcCtx) checkTrustedWrites() {
 }
 
 // retypedIn tells where a function with the signature sig can put memory of a
-// parameter with another type (usedRetyped): "its result", or a parameter that
-// has a place for memory. It is "" if there is no such place.
+// parameter with another type (usedRetyped, usedText): "its result", or a parameter
+// that has a place for it. It is "" if there is no such place.
 func retypedIn(sig *types.Signature, use memUse) string {
-	if use&usedRetyped == 0 {
-		return ""
-	}
-	if !opaque(sig.Results()) {
+	if use&usedRetyped != 0 && !opaque(sig.Results()) || use&usedText != 0 && holdsText(sig.Results()) {
 		return "its result"
 	}
-	if use&usedKeep == 0 {
-		return ""
-	}
 	for _, q := range allParams(sig) {
+		if use&usedTextKeep != 0 && textPlace(q.Type()) {
+			return "its parameter " + q.Name()
+		}
+		if use&usedRetyped == 0 || use&(usedKeep|usedTextKeep) == 0 {
+			continue
+		}
 		var elem types.Type
 		switch u := q.Type().Underlying().(type) {
 		case *types.Slice:
@@ -466,14 +483,20 @@ func noBodyUse(sig *types.Signature) memUse {
 // param gives what the body does with the memory of the parameter p: with p,
 // and with each local variable that can take a value from its memory.
 func (b *bodyFlow) param(p *types.Var) (use memUse) {
+	if holdsText(p.Type()) {
+		use |= b.dataUse()
+	}
 	if !holdsVisible(p.Type()) {
-		return 0
+		return use
 	}
 	b.followed = p.Type()
 	for _, id := range b.uses[p] {
 		use |= b.memory(id, flowState{direct: true, whole: true})
 	}
 	b.followed = nil
+	if use&usedRetyped != 0 && use&usedKeep != 0 && b.setsText() {
+		use |= textLost
+	}
 	return use
 }
 
@@ -600,7 +623,7 @@ func (b *bodyFlow) use(e ast.Expr, st flowState, flow flowTo) (use memUse) {
 			before, use, st.opaque = use, 0, true
 		}
 	}
-	// lost is the use of the memory by unsafe.Slice and unsafe.Add.
+	// lost is the use of the memory by unsafe.Slice, unsafe.SliceData and unsafe.Add.
 	var lost memUse
 	defer func() {
 		use = st.retyped(use)
@@ -690,6 +713,9 @@ func (b *bodyFlow) use(e ast.Expr, st flowState, flow flowTo) (use memUse) {
 			}
 		}
 		// The value of e.
+		if st.other && !holdsVisible(t.typeOf(e)) {
+			return use | b.text(e) // *(*string)(unsafe.Pointer(&b))
+		}
 		if r, ok := up.(*ast.RangeStmt); !holdsVisible(t.typeOf(e)) && !(ok && r.X == e && isIterator(t.typeOf(e))) {
 			return use
 		}
@@ -741,7 +767,10 @@ func (b *bodyFlow) use(e ast.Expr, st flowState, flow flowTo) (use memUse) {
 			if tv := t.info.Types[p.Fun]; tv.IsType() {
 				st = st.convert(t.typeOf(e), tv.Type)
 			}
-			if slices.Index(p.Args, e) == 0 && (t.isUnsafeCall(p, "Slice") || t.isUnsafeCall(p, "Add")) {
+			if t.isUnsafeCall(p, "String") {
+				return use | usedLost | b.text(p)
+			}
+			if slices.Index(p.Args, e) == 0 && (t.isUnsafeCall(p, "Slice") || t.isUnsafeCall(p, "SliceData") || t.isUnsafeCall(p, "Add")) {
 				// The body can reach all the memory from here. What it does
 				// with the result says only if another place has the memory
 				// with another type.
@@ -761,6 +790,9 @@ func (b *bodyFlow) use(e ast.Expr, st flowState, flow flowTo) (use memUse) {
 			}
 			if resultCount(t.typeOf(p)) > 1 {
 				st.kinds = result
+			}
+			if !t.info.Types[p.Fun].IsType() {
+				st = st.result(t, p)
 			}
 			e = p
 		case *ast.ReturnStmt:
@@ -906,7 +938,7 @@ func (b *bodyFlow) method(sel *ast.SelectorExpr, e ast.Expr, st flowState, flow 
 		if resultCount(b.t.typeOf(c)) > 1 {
 			to.kinds = result
 		}
-		use |= b.use(c, to, flow)
+		use |= b.use(c, to.result(b.t, c), flow)
 	}
 	return use
 }
@@ -963,7 +995,7 @@ func (b *bodyFlow) arg(c *ast.CallExpr, e ast.Expr, st flowState, flow flowTo) (
 					return usedWrite, 0
 				}
 			}
-			return usedLost, 0 // also panic: recover gives the value back
+			return usedLost | b.anyType(), 0 // also panic: recover gives the value back
 		}
 	}
 	fn := t.callee(c)
@@ -1022,6 +1054,15 @@ func (b *bodyFlow) paramIndex(e ast.Expr) (int, bool) {
 // of e.
 func (b *bodyFlow) callUse(c *ast.CallExpr, e ast.Expr, j int, st flowState, flow flowTo) (use, result memUse) {
 	use, result = b.calleeUse(c, e, j, st, flow)
+	if use&textLost == usedText || (st.other || st.from != nil) && b.textOf(c, e) {
+		if use&usedTextKeep == 0 {
+			use &^= usedText
+		}
+		use |= b.text(c)
+	}
+	if fn := b.t.callee(c); fn != nil && fn.FullName() == "(reflect.Value).Convert" {
+		use |= usedRetyped // a *S as a *T, for two structs with the same fields
+	}
 	if result != 0 {
 		ty := b.t.typeOf(c)
 		for i, n := 0, resultCount(ty); i < n; i++ {
@@ -1062,13 +1103,22 @@ func (b *bodyFlow) usesUnsafe() (found bool) {
 	return found
 }
 
+// anyType gives the use of memory that goes to a place in the body that go2lean does
+// not follow: with unsafe, the body can give it another type there.
+func (b *bodyFlow) anyType() memUse {
+	if b.usesUnsafe() {
+		return usedRetyped | textLost
+	}
+	return 0
+}
+
 func (b *bodyFlow) calleeUse(c *ast.CallExpr, e ast.Expr, j int, st flowState, flow flowTo) (use, result memUse) {
 	t := b.t
 	fn := t.callee(c)
 	if fn == nil {
 		use = b.funcUse(c.Fun, j, len(c.Args), st, flow)
-		if use&usedKeep != 0 && b.usesUnsafe() && !opaque(t.typeOf(c)) {
-			use |= usedRetyped // the function value can be a literal of the body
+		if use&usedKeep != 0 {
+			use |= b.anyType() // the function value can be a literal of the body
 		}
 		return use, 0
 	}

@@ -1,0 +1,395 @@
+package translate
+
+import (
+	"go/ast"
+	"go/types"
+	"slices"
+	"strings"
+)
+
+// Strings that unsafe makes in a //lean:trusted body (issue #1205).
+//
+// A string of the model has no memory. But unsafe.String(&b[0], len(b)) and
+// *(*string)(unsafe.Pointer(&b)) give a string with the memory of b, which changes
+// with b. text follows such a string from the place where unsafe makes it. The other
+// way around, unsafe.StringData gives the bytes of a string, which a slice can have:
+// see dataUse.
+
+// textLost is the use of a string that go2lean does not follow.
+const textLost = usedText | usedTextKeep
+
+// text tells where a string, or a value with strings in it, goes that has memory of a
+// parameter: e. It gives usedText if a result can have it, and usedTextKeep too if
+// another place can.
+func (b *bodyFlow) text(e ast.Expr) (use memUse) {
+	seen := map[*types.Var]bool{}
+	todo := []ast.Expr{e}
+	flow := func(v *types.Var) {
+		if seen[v] {
+			return
+		}
+		seen[v] = true
+		if b.results[v] {
+			use |= usedText
+		}
+		for _, id := range b.uses[v] {
+			todo = append(todo, id)
+		}
+	}
+	for len(todo) > 0 {
+		e, todo = todo[0], todo[1:]
+		use |= b.textUse(e, flow)
+	}
+	return use
+}
+
+// textUse is text for one use of a value. It calls flow for each local variable that
+// takes the value.
+func (b *bodyFlow) textUse(e ast.Expr, flow func(*types.Var)) memUse {
+	t := b.t
+	for holdsText(t.typeOf(e)) {
+		switch p := b.parent[e].(type) {
+		case *ast.ParenExpr, *ast.StarExpr, *ast.BinaryExpr, *ast.UnaryExpr, *ast.CompositeLit:
+			e = p.(ast.Expr) // s + "" can be s
+		case *ast.SelectorExpr:
+			if s := t.info.Selections[p]; s == nil || s.Kind() != types.FieldVal {
+				return textLost
+			}
+			e = p
+		case *ast.SliceExpr:
+			if p.X != e {
+				return 0
+			}
+			e = p
+		case *ast.IndexExpr:
+			if p.X != e {
+				if b.written(p) {
+					return textLost // m[s] = v keeps the key
+				}
+				return 0
+			}
+			e = p
+		case *ast.KeyValueExpr:
+			lit, ok := b.parent[p].(*ast.CompositeLit)
+			if !ok {
+				return textLost
+			}
+			e = lit
+		case *ast.TypeAssertExpr:
+			if p.Type != nil {
+				e = p
+				continue
+			}
+			as, ok := b.parent[p].(*ast.AssignStmt)
+			if !ok {
+				return 0
+			}
+			sw, ok := b.parent[as].(*ast.TypeSwitchStmt)
+			if !ok {
+				return textLost
+			}
+			for _, cc := range sw.Body.List {
+				if v, ok := t.info.Implicits[cc].(*types.Var); ok {
+					flow(v)
+				}
+			}
+			return 0
+		case *ast.CallExpr:
+			if !b.textArg(p, e) {
+				return 0
+			}
+			if t.info.Types[p.Fun].IsType() && !isUnsafePointer(t.typeOf(p)) || b.givesText(p) {
+				e = p
+				continue
+			}
+			return textLost
+		case *ast.AssignStmt:
+			if slices.Contains(p.Lhs, e) {
+				return 0
+			}
+			return b.textInto(p.Lhs, slices.Index(p.Rhs, e), len(p.Rhs), flow)
+		case *ast.ValueSpec:
+			var lhs []ast.Expr
+			for _, id := range p.Names {
+				lhs = append(lhs, id)
+			}
+			return b.textInto(lhs, slices.Index(p.Values, e), len(p.Values), flow)
+		case *ast.RangeStmt:
+			if p.X != e {
+				return 0
+			}
+			var lhs []ast.Expr
+			for _, x := range []ast.Expr{p.Key, p.Value} {
+				if x != nil {
+					lhs = append(lhs, x)
+				}
+			}
+			return b.textInto(lhs, 0, -1, flow)
+		case *ast.ReturnStmt:
+			if b.inLit(p) {
+				return textLost
+			}
+			res := t.funcObj(b.fd).Type().(*types.Signature).Results()
+			for i := 0; i < res.Len(); i++ {
+				// A deferred function literal can use a named result after this.
+				if (len(p.Results) != res.Len() || p.Results[i] == e) && holdsText(res.At(i).Type()) {
+					flow(res.At(i))
+				}
+			}
+			return usedText
+		case *ast.ExprStmt, *ast.CaseClause, *ast.SwitchStmt:
+			return 0
+		default:
+			return textLost
+		}
+	}
+	return 0
+}
+
+// written tells if the place e is a target of an assignment.
+func (b *bodyFlow) written(e ast.Expr) bool {
+	switch p := b.parent[e].(type) {
+	case *ast.ParenExpr:
+		return b.written(p)
+	case *ast.AssignStmt:
+		return slices.Contains(p.Lhs, e)
+	case *ast.RangeStmt:
+		return p.X != e
+	case *ast.IncDecStmt:
+		return true
+	}
+	return false
+}
+
+// textInto is textUse for an assignment of the value i of n values to lhs. A field or
+// an element of an array of a local variable goes to the variable.
+func (b *bodyFlow) textInto(lhs []ast.Expr, i, n int, flow func(*types.Var)) (use memUse) {
+	t := b.t
+	if len(lhs) == n {
+		lhs = lhs[i : i+1]
+	}
+	for _, l := range lhs {
+		if id, ok := l.(*ast.Ident); ok && id.Name == "_" || !holdsText(t.typeOf(l)) {
+			continue
+		}
+		if v := b.rootVar(l); v != nil {
+			flow(v)
+		} else {
+			use |= textLost
+		}
+	}
+	return use
+}
+
+// rootVar gives the local variable that holds the place e in itself, with no pointer
+// between them, or nil.
+func (b *bodyFlow) rootVar(e ast.Expr) *types.Var {
+	for {
+		switch x := ast.Unparen(e).(type) {
+		case *ast.SelectorExpr:
+			if s := b.t.info.Selections[x]; s == nil || s.Indirect() {
+				return nil
+			}
+			e = x.X
+		case *ast.IndexExpr:
+			if _, ok := b.t.typeOf(x.X).Underlying().(*types.Array); !ok {
+				return nil
+			}
+			e = x.X
+		case *ast.Ident:
+			if v, ok := b.t.info.ObjectOf(x).(*types.Var); ok && !isGlobalVar(v) {
+				return v
+			}
+			return nil
+		default:
+			return nil
+		}
+	}
+}
+
+// textArg tells if the call c can keep the string in its argument e or give it back:
+// not if it only reads or copies the bytes.
+func (b *bodyFlow) textArg(c *ast.CallExpr, e ast.Expr) bool {
+	t := b.t
+	if t.info.Types[c.Fun].IsType() || !slices.Contains(c.Args, e) {
+		return true // a conversion to []byte copies: its type holds no text
+	}
+	if id := identOf(c.Fun); id != nil {
+		if bi, ok := t.info.Uses[id].(*types.Builtin); ok {
+			switch bi.Name() {
+			case "len", "cap", "print", "println", "delete", "clear", "close":
+				return false
+			case "copy", "append":
+				return !isString(t.typeOf(e)) || c.Args[0] == e || holdsText(t.typeOf(c.Args[0]))
+			}
+			return true
+		}
+	}
+	fn := t.callee(c)
+	return fn == nil || fn.Pkg() == nil || !copiesText(fn) || !isString(t.typeOf(e))
+}
+
+// copiesText tells if the function fn of the standard library copies the bytes of
+// each string that it gets.
+func copiesText(fn *types.Func) bool {
+	switch path := fn.Pkg().Path(); path {
+	case "strconv", "fmt":
+		return true
+	case "strings", "bytes":
+		key := funcKey(fn)
+		return key == "Clone" || strings.HasPrefix(key, "Builder.Write") || strings.HasPrefix(key, "Buffer.Write")
+	}
+	return false
+}
+
+// givesText tells if the call c, which gets a string, can put it only in its result.
+func (b *bodyFlow) givesText(c *ast.CallExpr) bool {
+	t := b.t
+	if id := identOf(c.Fun); id != nil {
+		if bi, ok := t.info.Uses[id].(*types.Builtin); ok {
+			// The memory after the end of the first argument takes the string too.
+			return bi.Name() == "min" || bi.Name() == "max" || bi.Name() == "append" && b.rootVar(c.Args[0]) != nil && !b.isParam(c.Args[0]) || bi.Name() == "append" && b.newValue(c.Args[0], nil)
+		}
+	}
+	fn := t.callee(c)
+	if fn == nil || fn.Pkg() == nil || fn.Type().(*types.Signature).Recv() != nil || t.otherModule(fn.Pkg()) {
+		return false
+	}
+	return slices.Contains([]string{"strings", "bytes", "unicode/utf8", "path", "path/filepath", "errors"}, fn.Pkg().Path()) && fn.Name() != "As"
+}
+
+func (b *bodyFlow) isParam(e ast.Expr) bool {
+	_, ok := b.paramIndex(e)
+	return ok
+}
+
+// holdsText tells if a value of type ty can have a string in it, or in memory that it
+// reaches. An error can: Error gives it.
+func holdsText(ty types.Type) (holds bool) {
+	if tup, ok := ty.(*types.Tuple); ok {
+		for i := 0; i < tup.Len(); i++ {
+			holds = holds || holdsText(tup.At(i).Type())
+		}
+		return holds
+	}
+	if ty == nil || neverWritten(ty) {
+		return ty == nil
+	}
+	typesIn(ty, func(ty types.Type) {
+		switch u := ty.Underlying().(type) {
+		case *types.Basic:
+			holds = holds || u.Info()&types.IsString != 0 || u.Kind() == types.UnsafePointer
+		case *types.Interface, *types.Signature:
+			holds = true
+		}
+		holds = holds || isTypeParam(ty)
+	})
+	return holds
+}
+
+// textPlace tells if a parameter of type ty has a place for a string that lives after
+// the call: one behind a pointer, a slice or a map.
+func textPlace(ty types.Type) bool {
+	switch u := ty.Underlying().(type) {
+	case *types.Basic:
+		return u.Kind() == types.UnsafePointer
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if textPlace(u.Field(i).Type()) {
+				return true
+			}
+		}
+		return false
+	case *types.Array:
+		return textPlace(u.Elem())
+	}
+	return holdsText(ty)
+}
+
+// dataUse gives usedRetyped if the bytes of a string that the body reads through
+// unsafe can live after the call in a slice or a pointer, with usedTextKeep if it is
+// not only in a result. Memory that is a string for one place and bytes for the other
+// has two types.
+func (b *bodyFlow) dataUse() (use memUse) {
+	t := b.t
+	from := func(e ast.Expr, st flowState) {
+		if u := b.memory(e, st); u&usedRetyped != 0 {
+			if use |= usedRetyped; u&usedKeep != 0 {
+				use |= usedTextKeep
+			}
+		}
+	}
+	ast.Inspect(b.fd.Body, func(n ast.Node) bool {
+		c, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		if t.isUnsafeCall(c, "StringData") {
+			from(c, flowState{shared: true, other: true})
+			return true
+		}
+		if ty, ok := b.textAddress(c); ok {
+			if !holdsVisible(ty) {
+				from(c, flowState{shared: true, from: ty})
+			}
+			return true
+		}
+		if fn := t.callee(c); fn != nil && fn.Pkg() != nil && (fn.Pkg() == t.pkg || t.isDep(fn.Pkg())) {
+			for i, a := range recvArgs(t, c) {
+				if holdsText(t.typeOf(a)) && !holdsVisible(t.typeOf(a)) && t.paramUse(fn, i)&usedRetyped != 0 {
+					from(c, flowState{shared: true, other: true})
+					use |= t.paramUse(fn, i) & usedTextKeep
+				}
+			}
+		}
+		return true
+	})
+	return use
+}
+
+// textAddress gives T if c is a conversion of a *T to unsafe.Pointer and T holds text.
+func (b *bodyFlow) textAddress(c *ast.CallExpr) (types.Type, bool) {
+	if tv := b.t.info.Types[c.Fun]; !tv.IsType() || !isUnsafePointer(tv.Type) || len(c.Args) != 1 {
+		return nil, false
+	}
+	p, ok := b.t.typeOf(c.Args[0]).Underlying().(*types.Pointer)
+	if !ok || !holdsText(p.Elem()) {
+		return nil, false
+	}
+	return p.Elem(), true
+}
+
+// setsText tells if the body can write a string through unsafe: with its address, as a
+// reflect.StringHeader.
+func (b *bodyFlow) setsText() (sets bool) {
+	ast.Inspect(b.fd.Body, func(n ast.Node) bool {
+		if c, ok := n.(*ast.CallExpr); ok {
+			_, addr := b.textAddress(c)
+			sets = sets || addr
+		}
+		return !sets
+	})
+	return sets
+}
+
+// givesAddress tells if a value of type ty, or one of the results in it, is an address
+// that says nothing of the type of the memory.
+func givesAddress(ty types.Type) bool {
+	for i, n := 0, resultCount(ty); i < n; i++ {
+		if r := resultType(ty, i); isUnsafePointer(r) || isUintptr(r) {
+			return true
+		}
+	}
+	return false
+}
+
+// textOf tells if the call c, which gets memory in e with another type or as an
+// address, can give that memory back in a string. A function of the standard library
+// makes a new string from bytes, except reflect.
+func (b *bodyFlow) textOf(c *ast.CallExpr, e ast.Expr) bool {
+	fn := b.t.callee(c)
+	if fn != nil && fn.Pkg() != nil && isStdPath(fn.Pkg().Path()) && fn.Pkg().Path() != "reflect" && !holdsText(b.t.typeOf(e)) {
+		return false
+	}
+	return holdsText(b.t.typeOf(c))
+}

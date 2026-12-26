@@ -241,7 +241,7 @@ func Field(s []byte) string {
 //
 //lean:trusted
 //lean:ensures true
-func Zero(b []byte) string { return unsafe.String(unsafe.SliceData(b), len(b)) }
+func Zero(b []byte) byte { return unsafe.String(unsafe.SliceData(b), len(b))[0] }
 
 // Known is not nil.
 //
