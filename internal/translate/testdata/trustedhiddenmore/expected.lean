@@ -70,7 +70,7 @@ axiom Encoder.trusted : Encoder.spec
 go_spec Encoder.trusted
 
 /-- `func Data(s []int) bool` (input.go:48), trusted: go2lean did not translate its body. -/
-opaque Data (s : (Slice Int64)) : GoIO (Bool × (Slice Int64)) :=
+opaque Data (s : (Slice Int64)) : GoIO Bool :=
   placeholder "Data" fun _ => default
 
 /-- The contract of `Data`. -/
