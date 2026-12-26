@@ -269,7 +269,7 @@ def Two (xs : (Slice Int64)) (n : Int64) : GoM Int64 := do
   let mut i_1 : Int64 := 0
   while i_1 < n_2
     invariant done =>
-      (0 ≤ i_1.toInt ∧ i_1.toInt ≤ n_2.toInt)
+      (0 ≤ i_1.toInt ∧ (i_1.toInt ≤ n_2.toInt ∨ i_1.toInt = 0))
     decreasing (n_2.toInt - i_1.toInt).toNat
   do
     let i_2 : Int64 := i_1

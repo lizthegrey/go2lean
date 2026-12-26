@@ -94,6 +94,15 @@ func (t *translator) substType(ty types.Type) types.Type {
 	return ty
 }
 
+// calledIdent gives the name of a function: F, or F in pkg.F.
+func calledIdent(x ast.Expr) *ast.Ident {
+	if sel, ok := x.(*ast.SelectorExpr); ok {
+		return sel.Sel
+	}
+	id, _ := x.(*ast.Ident)
+	return id
+}
+
 // callInstance gives the name suffix of the instance that a call of a
 // generic function with union constraints uses, or "".
 func (t *translator) callInstance(c *ast.CallExpr, fn *types.Func) string {
@@ -102,12 +111,12 @@ func (t *translator) callInstance(c *ast.CallExpr, fn *types.Func) string {
 	}
 	var id *ast.Ident
 	switch x := ast.Unparen(c.Fun).(type) {
-	case *ast.Ident:
-		id = x
+	case *ast.Ident, *ast.SelectorExpr:
+		id = calledIdent(x)
 	case *ast.IndexExpr:
-		id, _ = x.X.(*ast.Ident)
+		id = calledIdent(x.X)
 	case *ast.IndexListExpr:
-		id, _ = x.X.(*ast.Ident)
+		id = calledIdent(x.X)
 	}
 	if id == nil {
 		return ""
