@@ -712,8 +712,7 @@ func (f *funcCtx) binop(op token.Token, x, y ast.Expr, ty types.Type, at ast.Nod
 func (f *funcCtx) varShift(op token.Token, xs string, y ast.Expr, ty types.Type, at ast.Node) string {
 	t := f.t
 	yt := t.typeOf(y)
-	if !isInteger(yt) || isSigned(yt) {
-		// Go panics on a negative count.
+	if !isInteger(yt) || isSigned(yt) && f.pure {
 		return t.unsupported(at, "shift by a signed value that is not a constant")
 	}
 	w := intBits(ty)
@@ -723,6 +722,10 @@ func (f *funcCtx) varShift(op token.Token, xs string, y ast.Expr, ty types.Type,
 		lt = t.leanType(t.substType(ty).Underlying(), at)
 	}
 	ys := f.value(y)
+	if isSigned(yt) {
+		// Go panics on a negative count.
+		return fmt.Sprintf("((fun x n => %s) %s (← goShiftCount %s.toInt))", shiftIf(op, "x", "n", lt, w, isSigned(ty)), atom(xs), atom(ys))
+	}
 	if strings.Contains(xs+ys, "←") {
 		// Lean does not lift an action out of the branches of a pure if.
 		// Go evaluates x and y also for a count that is not less than the

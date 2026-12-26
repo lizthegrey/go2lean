@@ -783,6 +783,15 @@ func (b *bodyFlow) use(e ast.Expr, st flowState, flow flowTo) (use memUse) {
 			if tv := t.info.Types[p.Fun]; tv.IsType() {
 				st = st.convert(t.typeOf(e), tv.Type)
 			}
+			if slices.Index(p.Args, e) == 0 && t.isUnsafeCall(p, "SliceData") {
+				st.elem = true // as &s[0]
+				e = p
+				break
+			}
+			if slices.Index(p.Args, e) == 0 && st.elem && t.isUnsafeCall(p, "Add") && b.readsNumber(p) {
+				e = p
+				break
+			}
 			if slices.Index(p.Args, e) == 0 && (t.isUnsafeCall(p, "Slice") || t.isUnsafeCall(p, "Add")) {
 				// The body can reach all the memory from here. What it does
 				// with the result says only if another place has the memory
@@ -862,6 +871,36 @@ func (b *bodyFlow) use(e ast.Expr, st flowState, flow flowTo) (use memUse) {
 		st.shared = true
 		st.direct = false
 	}
+}
+
+// readsNumber tells if the only use of the unsafe.Pointer c is *(*T)(c), for a T
+// with no memory: the body reads or writes a number there, and keeps nothing.
+func (b *bodyFlow) readsNumber(c *ast.CallExpr) bool {
+	up := func(e ast.Expr) ast.Node {
+		for {
+			p, ok := b.parent[e].(*ast.ParenExpr)
+			if !ok {
+				return b.parent[e]
+			}
+			e = p
+		}
+	}
+	conv, ok := up(c).(*ast.CallExpr)
+	if !ok || !b.t.info.Types[conv.Fun].IsType() {
+		return false
+	}
+	star, ok := up(conv).(*ast.StarExpr)
+	if !ok || holdsVisible(b.t.typeOf(star)) {
+		return false
+	}
+	// Not &*(*T)(c), nor a slice of an array there.
+	switch p := up(star).(type) {
+	case *ast.UnaryExpr:
+		return p.Op != token.AND
+	case *ast.SelectorExpr, *ast.IndexExpr, *ast.SliceExpr:
+		return false
+	}
+	return true
 }
 
 // into gives the use of the value i of n values, for an assignment to lhs:

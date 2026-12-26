@@ -11,7 +11,7 @@ go2lean translates the Go constructs in the first table. For any other construct
 | Supported | Notes |
 |---|---|
 | `bool`, `int`, `int8` … `int64`, `uint`, `uint8` … `uint64` | `int` and `uint` are 64 bits. Overflow wraps, as in Go. |
-| `+ - * / % & \| ^ &^ << >>`, comparisons, `&& \|\| !` | `/` and `%` panic on zero. A shift count is a constant less than the width, or a value of an unsigned type: a count of the width or more gives 0 (or -1 for `>>` of a negative value), as in Go. |
+| `+ - * / % & \| ^ &^ << >>`, comparisons, `&& \|\| !` | `/` and `%` panic on zero. A shift count is a constant less than the width, or a value of an integer type: a count of the width or more gives 0 (or -1 for `>>` of a negative value), and a negative count panics, as in Go. |
 | Conversions between integer types | Modulo 2^n, as in Go. |
 | Constants, `min`, `max`, `panic` | |
 | Package-level variables that no function changes, with a value that has no call (lookup tables), and package-level variables that an `init` function gives a value | A Lean definition. An array also gets a lemma for its size. A value `strings.NewReplacer(…)` with an even number of arguments that have no call is a definition too (see "Strings" below). A variable that only `init` functions write is a table too: its value is the result of the `init` functions (see "Init functions" below). A variable with a `//go:embed` line is an error (issue #858). |

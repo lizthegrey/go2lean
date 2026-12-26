@@ -1,0 +1,2 @@
+input.go:5:18: //lean:invariant on a function is for each of its loops, and NoLoop has none
+input.go:10:18: //lean:invariant: undefined: j

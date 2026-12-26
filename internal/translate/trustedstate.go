@@ -89,10 +89,14 @@ func (t *translator) findStateUses() {
 	}
 	methods := map[string][]*types.Func{}
 	var fns []*types.Func
+	asm := map[*types.Func]bool{} // the functions with no body that get only numbers
 	t.eachFunc(func(fd *ast.FuncDecl, fn *types.Func) {
 		if fd.Recv != nil {
 			methods[fn.Name()] = append(methods[fn.Name()], fn)
 		}
+		asm[fn] = fd.Body == nil && hasNoEscape(fd) && !slices.ContainsFunc(allParams(fn.Type().(*types.Signature)), func(p *types.Var) bool {
+			return !noPointer(p.Type()) && !holdsNumbers(p.Type())
+		})
 		if fd.Body != nil {
 			fns = append(fns, fn)
 			t.stateUses[fn] = t.bodyState(fd)
@@ -113,7 +117,9 @@ func (t *translator) findStateUses() {
 			from := func(f *types.Func) {
 				o := t.stateUses[f]
 				if o == nil {
-					u.dynamic[anyMethod] = true // it has no body
+					if !asm[f] { // no argument has a method that it can call
+						u.dynamic[anyMethod] = true // it has no body
+					}
 					u.input = true
 				} else {
 					changed = u.addFlags(o) || changed

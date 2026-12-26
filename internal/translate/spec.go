@@ -116,6 +116,19 @@ func (f *funcCtx) contracts() (requires, ensures []string) {
 			}
 		case "decreases":
 			f.measure(d)
+		case "invariant":
+			// loopContracts reads it.
+			loop := false
+			ast.Inspect(f.fd.Body, func(n ast.Node) bool {
+				switch n.(type) {
+				case *ast.ForStmt, *ast.RangeStmt:
+					loop = true
+				}
+				return !loop
+			})
+			if !loop {
+				t.errorf(d.pos, "//lean:invariant on a function is for each of its loops, and %s has none", f.fd.Name.Name)
+			}
 		case "trusted":
 			f.trusted = true
 		case "slice":
@@ -137,7 +150,7 @@ func (f *funcCtx) contracts() (requires, ensures []string) {
 		case "always":
 			t.errorf(d.pos, "//lean:always is permitted only on a //lean:system function")
 		default:
-			t.errorf(d.pos, "//lean:%s is not permitted on a function; use requires, ensures, decreases, trusted, may_panic, on_panic or weak", d.kind)
+			t.errorf(d.pos, "//lean:%s is not permitted on a function; use requires, ensures, invariant, decreases, trusted, may_panic, on_panic or weak", d.kind)
 		}
 	}
 	if f.mayPanic && len(f.onPanic) > 0 {
@@ -189,11 +202,17 @@ func (c *specCtx) sliceNil(e ast.Expr, not bool) specVal {
 }
 
 // loopContracts reads the //lean:invariant and //lean:decreases lines
-// directly before a for loop.
+// directly before a for loop, after the //lean:invariant lines of the
+// function's doc comment, which are for each of its loops.
 func (f *funcCtx) loopContracts(s ast.Node, pos token.Pos, optionalDec bool) (invs []string, dec string) {
 	t := f.t
 	f.curLoop = s
 	defer func() { f.curLoop = nil }()
+	for _, d := range t.directives(f.fd.Doc) {
+		if d.kind == "invariant" {
+			invs = append(invs, f.specExpr(d, pos, nil, false))
+		}
+	}
 	g := t.commentBefore(t.loopLabel(s))
 	for _, d := range t.directives(g) {
 		switch d.kind {

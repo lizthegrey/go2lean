@@ -10,6 +10,7 @@ panicked. Then `f` runs, outside `recovering`, so a panic of `f` itself is not
 caught. `GoM` keeps no memory of a call that panics, so what the body wrote
 before the panic is unknown (`GoM.lost`).
 -/
+import Go2Lean.Shift
 import Go2Lean.Sub
 import Go2Lean.Tactic
 
@@ -315,6 +316,13 @@ theorem goMod_panics {α : Type} [Mod α] [OfNat α 0] [DecidableEq α] (x y : �
     (fun h => by simp only [goMod, ite_eq_left (Classical.not_not.mp h)]) Q E
   simpa using this
 
+theorem goShiftCount_panics (n : Int) (Q : Nat → Prop) (E : GoError → Prop) :
+    ⦃ (0 ≤ n → Q n.toNat) ∧ (n < 0 → E (.panic "negative shift amount")) ⦄
+    goShiftCount n ⦃ Q; E ⦄ := by
+  have := GoM.triple_panics (goShiftCount_spec n) (msg := "negative shift amount")
+    (fun h => by simp only [goShiftCount, ite_eq_left (Classical.not_not.mp h)]) Q E
+  simpa using this
+
 theorem Ptr.get_panics {α : Type} (p : Option α) (Q : α → Prop) (E : GoError → Prop) :
     ⦃ (p ≠ none →
           ∀ r : α, (p = some r) → Q r) ∧
@@ -414,7 +422,7 @@ macro "go_verify_panic" "[" defs:Lean.Parser.Tactic.simpLemma,* "]" : tactic => 
     Go2Lean.Slice.make_panics, Go2Lean.Slice.slice_panics, Go2Lean.Slice.extract_panics,
     Go2Lean.Slice.slice3_panics, Go2Lean.Slice.partIdx_panics, Go2Lean.Slice.splice_panics,
     Go2Lean.GoString.get_panics, Go2Lean.GoString.slice_panics, Go2Lean.goDiv_panics,
-    Go2Lean.goMod_panics, Go2Lean.Ptr.get_panics]
+    Go2Lean.goMod_panics, Go2Lean.goShiftCount_panics, Go2Lean.Ptr.get_panics]
   all_goals go_zeta
   all_goals (try go_nodeep go_fn_inst)
   go_vcs))

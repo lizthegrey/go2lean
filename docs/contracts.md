@@ -7,6 +7,7 @@ A contract is a set of `//lean:` comments. The Go file stays valid Go.
 | `//lean:requires e` | the doc comment of a function | The caller must make `e` true. |
 | `//lean:ensures e` | the doc comment of a function | The function makes `e` true when it returns. |
 | `//lean:invariant e` | directly before a `for` or `range` loop | `e` is true before each iteration and when the loop ends. More than one line means "all of them". |
+| `//lean:invariant e` | function doc comment | `e` is an invariant of each loop of the function, as if the line were before each of them. The names in `e` mean what they mean in the loop. |
 | `//lean:invariant e` | directly before a label that a `goto` names | `e` is true each time the code comes to the label. See [subset.md](subset.md#labels-and-goto). |
 | `//lean:decreases e` | directly before a `for` loop, or a label that the code jumps back to | An integer that is not negative and gets smaller in each iteration. Required on each `for` loop and each such label; not necessary on a `range` loop. |
 | `//lean:decreases e` | the doc comment of a function that calls itself | The same for a recursion: `e` is an integer expression of the parameters that gets smaller in each recursive call. Required on each function of the recursion. See [subset.md](subset.md#recursion). |
