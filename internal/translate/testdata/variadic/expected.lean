@@ -240,4 +240,53 @@ def UseParam : GoM Int64 := do
 abbrev UseParam.spec : Prop :=
   ⦃ True ⦄ UseParam ⦃ fun _ => True ⦄
 
+/-- `func put(v int, xs ...int) int` (input.go:113) -/
+def put (v : Int64) (xs : (Slice Int64)) : GoM (Int64 × (Slice Int64)) := do
+  let mut xs_1 := xs
+  let n := xs_1.len
+  let mut i : Int64 := 0
+  while i < n
+    invariant done =>
+      (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
+        ((xs_1.size : Int) = n.toInt) ∧
+        (done → ¬ i < n)
+    decreasing (n.toInt - i.toInt).toNat
+  do
+    let i_1 : Int64 := i
+    i := i + 1
+    xs_1 ← xs_1.set i_1 v
+  return (xs_1.len, xs_1)
+
+/-- The contract of `put`. -/
+abbrev put.spec : Prop :=
+  ∀ (v : Int64) (xs : (Slice Int64)),
+    ⦃ True ⦄ put v xs ⦃ fun _ => True ⦄
+
+/-- `func Part(a []int, n int) int` (input.go:122) -/
+def Part (a : (Slice Int64)) (n : Int64) : GoM (Int64 × (Slice Int64)) := do
+  let mut a_1 := a
+  a_1 ← a_1.set 0 7
+  let r ← put 5 (← a_1.extract 0 n)
+  a_1 := (← a_1.splice 0 n r.2)
+  let k : Int64 := r.1
+  return ((k + (← Sum a_1)), a_1)
+
+/-- The contract of `Part`. -/
+abbrev Part.spec : Prop :=
+  ∀ (a : (Slice Int64)) (n : Int64),
+    ⦃ True ⦄ Part a n ⦃ fun _ => True ⦄
+
+/-- `func PartArray(n int, v int) int` (input.go:129) -/
+def PartArray (n : Int64) (v : Int64) : GoM Int64 := do
+  let mut a : (Slice Int64) := Slice.ofList (List.replicate 4 0)
+  a ← a.set 1 v
+  let s : Int64 := (← Sum (← a.slice 1 n))
+  a ← a.set 2 s
+  return s + (← a.get 2)
+
+/-- The contract of `PartArray`. -/
+abbrev PartArray.spec : Prop :=
+  ∀ (n : Int64) (v : Int64),
+    ⦃ True ⦄ PartArray n v ⦃ fun _ => True ⦄
+
 end variadic

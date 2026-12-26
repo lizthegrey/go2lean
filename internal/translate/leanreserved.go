@@ -30,7 +30,7 @@ var LeanReservedNames = []string{
 	"Repr", "Thunk", "True", "UInt16", "UInt32", "UInt64",
 	"UInt8", "Unit",
 	// Types of the library.
-	"DefersOk", "Err", "ErrType", "Exec", "GoIO", "GoM", "GoMap", "GoOrdered", "GoString", "HasStore",
+	"DefersOk", "Err", "ErrField", "ErrType", "Exec", "GoIO", "GoM", "GoMap", "GoOrdered", "GoString", "HasStore",
 	"HasWorld", "HeapM", "Ptr", "Ref", "Slice", "Store", "World",
 	// Functions and constants of the prelude.
 	"default", "false", "get", "max", "min", "modify", "none", "pure", "rfl",
@@ -41,6 +41,9 @@ var LeanReservedNames = []string{
 	"floatToUInt16", "floatToUInt32", "floatToUInt64", "floatToUInt8", "fmtArg",
 	"fmtErrArg", "fmtOpaque", "goDiv", "goMod", "placeholder", "placeholderOn", "toErr",
 	"toErrPtr", "runDefers", "runDefersMayPanic", "loopBound", "loopTurn",
+	// The binder of a loop invariant (`invariant done =>`): an invariant that
+	// names a Go variable or a //lean:def function done would mean the binder.
+	"done",
 }
 
 // LeanNamespaceNames are the names of namespaces that the generated code
