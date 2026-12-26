@@ -836,3 +836,25 @@ func (x *Buf) Blank() {
 	t := x.b
 	_ = shift(t, x.b)
 }
+
+// A swap moves the memory: after it, y is the second name of b and not of a.
+
+func reuseThree() ([]int, []int, []int) {
+	s := []int{1, 2}
+	return s, s, []int{3, 4}
+}
+
+func SwapRead() int {
+	a, y, b := reuseThree()
+	a, b = b, a
+	y[0] = 5
+	return b[0]
+}
+
+func RotateRead() int {
+	a, y, b := reuseThree()
+	c := []int{6, 7}
+	a, b, c = c, a, b
+	y[0] = 5
+	return b[0]
+}

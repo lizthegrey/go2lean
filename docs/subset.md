@@ -174,7 +174,7 @@ The check does not compare the bounds of two parts of a slice, so `l, r := Split
 
 **Shapes that this check misses.** go2lean still accepts these, and the model has two copies, so a proof can be false (issue #913 stays open for them). Do not use them with memory that has two names:
 
-- a swap or a rotation of the names (`r[0], r[1] = r[1], r[0]`, `a, b = b, a`, `t.a, t.c = t.c, t.a`), and a function that moves the parts of its argument (`t.xs = t.xs[1:]`): the pairs stay at their old places (issue #963);
+- a function that moves the parts of its argument (`t.xs = t.xs[1:]`, `t.a, t.c = t.c, t.a`), when two of those parts share memory: the pairs stay at their old places (issue #963);
 - `slices.Insert`, `Delete`, `DeleteFunc`, `CompactFunc` and `Replace`, which move the elements: the pairs keep their old indexes (issue #964);
 - `copy(b, a)` in an expression, as `n := copy(b, a)` or `_ = copy(b, a)`, where the elements hold memory (issue #965);
 - a range over a value with no name, as `for _, p := range ptrs()`, where two elements are the same (issue #966);

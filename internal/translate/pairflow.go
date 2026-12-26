@@ -56,6 +56,7 @@ type pairFlow struct {
 	// around has not reached its last pass.
 	check *pairCheck
 	quiet int
+	moves bool       // the assignment only moves values between its targets (permute)
 	group int        // the last group of a call (shareLeaf)
 	sum   shareState // the summary: places with no variable (see record)
 	used  map[*types.Func]bool
@@ -1059,7 +1060,7 @@ func (fl *pairFlow) assign(s shareState, dests map[int]pairDest, v shareVal) sha
 		// rows[i] = append(rows[i], x), t.kids[i] = t.kids[i].next: the old
 		// value of the target moves.
 		self := d.text != "" && (l.text == d.text || strings.HasPrefix(l.text, d.text+".") || strings.HasPrefix(l.text, d.text+"["))
-		if !l.old && !self && !gone(l.src) {
+		if !l.old && !self && !fl.moves && !gone(l.src) {
 			add(sharePair{a: at, b: l.src, exact: l.exact, cell: l.cell, aLong: l.dstLong, bLong: l.srcLong})
 		}
 		for _, m := range look.of(l.src) {
@@ -1238,9 +1239,27 @@ func (fl *pairFlow) set(s shareState, lhs, rhs []ast.Expr, at ast.Node) shareSta
 			v = v.under(sumRes + "0") // v, ok := m[k]
 		}
 	}
+	if x, y := dests[0].at, dests[1].at; fl.moves && len(dests) == 2 && x.v == y.v && slices.Equal(x.path, y.path) {
+		// a[i], a[j] = a[j], a[i]: two values, or i == j and each is the one
+		// that was there.
+		fl.group++
+		for i := range v.leaves {
+			v.leaves[i].group = fl.group
+		}
+	}
 	out := fl.assign(s, dests, v)
 	fl.checkGlobals(out, dests, at)
 	return out
+}
+
+// permute gives the state after a, b = b, a, or another assignment that only
+// moves values between its targets: each target has the pairs of the value that it
+// takes. No value stays where it was, so a value and its old place are not a pair,
+// also when the index is not known, as in a[i], a[j] = a[j], a[i].
+func (fl *pairFlow) permute(s shareState, st *ast.AssignStmt) shareState {
+	fl.moves = true
+	defer func() { fl.moves = false }()
+	return fl.set(s, st.Lhs, st.Rhs, st)
 }
 
 // block runs a list of statements. The variables that it declares end with
@@ -1425,8 +1444,11 @@ func (fl *pairFlow) stmt(st ast.Stmt, s shareState, label string) shareState {
 	case *ast.AssignStmt:
 		fl.writes(st, s)
 		s = fl.calls(st, s)
-		if fl.t.permutes(st) || st.Tok != token.ASSIGN && st.Tok != token.DEFINE {
+		if st.Tok != token.ASSIGN && st.Tok != token.DEFINE {
 			return s
+		}
+		if fl.t.permutes(st) {
+			return fl.permute(s, st)
 		}
 		return fl.set(s, st.Lhs, st.Rhs, st)
 	case *ast.DeclStmt:
