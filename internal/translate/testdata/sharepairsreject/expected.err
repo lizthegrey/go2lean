@@ -160,3 +160,11 @@ input.go:807:8: unsupported: a write to memory that a copy made before shares: i
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:807:15: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:826:16: unsupported: a write to memory that has a second name, t: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:832:8: unsupported: a call of sharepairsreject.shift, which writes an argument or locks a mutex of it, in an expression: the statement also uses x, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:832:17: unsupported: a write to memory that has a second name, t: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:837:15: unsupported: a write to memory that has a second name, t: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

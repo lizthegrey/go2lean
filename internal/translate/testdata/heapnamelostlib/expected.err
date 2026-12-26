@@ -1,0 +1,14 @@
+input.go:33:1: unsupported: the //lean:trusted function bySort takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
+    Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
+input.go:46:1: unsupported: the //lean:trusted function byFprint takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
+    Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
+input.go:50:1: unsupported: the //lean:trusted function byRead takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
+    Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
+input.go:63:1: unsupported: the //lean:trusted function byAs takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
+    Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
+input.go:65:6: unsupported: embedded field w of type w in struct hp
+    give the field a name, for example `w w`, and go through it where the code uses its promoted methods or fields (`h.w.Len()` for `h.Len()`)
+input.go:73:1: unsupported: the //lean:trusted function byPop takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
+    Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
+input.go:84:1: unsupported: the //lean:trusted function byJSON takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
+    Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.

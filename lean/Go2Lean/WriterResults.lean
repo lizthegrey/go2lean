@@ -18,6 +18,20 @@ namespace Go2Lean.Std
 opaque writerStop : Nat → Writer → Option GoError :=
   fun k _ => placeholderAt "writerStop" k fun _ => none
 
+/-- Whether an `io.Writer` is nil, at a tick of the world: the model has one writer, which can be
+nil in Go or not. -/
+opaque writerNil : Nat → Writer → Bool := fun k _ => placeholderAt "writerNil" k fun _ => false
+
+/-- Go `w == nil` for an `io.Writer`: an input. Each comparison has a new value, which a proof
+does not know, so what it shows holds for a nil writer and for one that is not nil. -/
+def writerIsNil (w : Writer) : GoIO Bool := do
+  let k ← World.fresh
+  return writerNil k w
+
+@[spec] theorem writerIsNil_spec (w : Writer) :
+    ⦃ fun _ => True ⦄ writerIsNil w ⦃ fun _ _ => True ⦄ := by
+  vcgen [writerIsNil, World.fresh]
+
 /-- An opaque write of n bytes. Preserve the writer's own error even on
 a short write. Only the caller, for example the copy loop of io.Copy,
 can substitute io.ErrShortWrite. -/

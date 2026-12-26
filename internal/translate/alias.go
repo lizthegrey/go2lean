@@ -44,7 +44,9 @@ import (
 //     lives; a = append(a, v) while b lives; s = t while p := &s.items[0]
 //     lives), and for n := l.head the place itself. A write through the
 //     path (l.head.Val = 1, a[k] = v) is not such a write. A call that
-//     writes an argument writes all of it.
+//     writes an argument writes all of it. A path through a //lean:heap
+//     node also changes by a write through another pointer to the node
+//     (heapname.go).
 //
 // It rewrites only the aliases that the checks reject now: &x, a copy of a
 // pointer in a function that writes through a pointer, and a part of a slice
@@ -638,7 +640,7 @@ func (t *translator) aliasSteps(e ast.Expr) (root types.Object, steps []string, 
 				return nil, nil, false
 			}
 			rev = append(rev, "."+x.Sel.Name)
-			if t.isPointer(x.X) {
+			if t.isPointer(x.X) || t.isHeapPtrExpr(x.X) {
 				rev = append(rev, "*")
 			}
 			e = x.X
@@ -685,6 +687,8 @@ type aliasWrite struct {
 	root  types.Object
 	steps []string
 	addr  bool // &place: the pointer can write the place later
+	place ast.Expr
+	calls *types.Func // not a write, but a call of this function (callWritesPath)
 }
 
 // writesOf gives the writes in the body of the function, other than in the
@@ -705,7 +709,7 @@ func (f *funcCtx) writesOf(skip ast.Node) []aliasWrite {
 		if extra != "" {
 			steps = append(append([]string{}, steps...), extra)
 		}
-		out = append(out, aliasWrite{at: at, root: root, steps: steps})
+		out = append(out, aliasWrite{at: at, root: root, steps: steps, place: e})
 	}
 	ast.Inspect(f.fd.Body, func(n ast.Node) bool {
 		if n == nil || n == skip {
@@ -736,6 +740,9 @@ func (f *funcCtx) writesOf(skip ast.Node) []aliasWrite {
 				}
 			}
 		case *ast.CallExpr:
+			if fn := t.calledFunc(n); fn != nil {
+				out = append(out, aliasWrite{at: at, calls: fn})
+			}
 			for _, a := range t.inoutArgs(n) {
 				a = ast.Unparen(a)
 				switch {
@@ -817,6 +824,7 @@ func (f *funcCtx) aliasRejected(a *alias, cands []*alias) string {
 	if root == nil {
 		return RuleAlias
 	}
+	fields := f.t.pathFields(a)
 	other := map[types.Object]bool{}
 	for _, c := range cands {
 		if c != a {
@@ -825,6 +833,11 @@ func (f *funcCtx) aliasRejected(a *alias, cands []*alias) string {
 	}
 	for _, w := range f.writesOf(a.def) {
 		breaks := w.root == nil || other[w.root]
+		if w.calls != nil {
+			breaks = f.t.callWritesPath(w.calls, fields, false)
+		} else if f.t.writesPath(w.place, fields, false) {
+			breaks = true
+		}
 		if !breaks && w.root == root {
 			for _, d := range deps {
 				if prefixOf(w.steps, d) {

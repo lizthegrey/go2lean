@@ -20,15 +20,17 @@ The tool uses `go list -deps -export` and the selected toolchain's
 
 ## Reference measurement
 
-With the pinned toolchain, 830 of 11,123 declarations have mappings.
-The table counts 77 translations, 648 hand models and 105 entries with
-unknown results. In the survey below, 4,982 of 6,133 direct call sites
-target a mapped declaration (81.23%). Of those same 6,133 calls, 1,525
-target entries marked exact after excluding known restrictions (24.86%),
+With the pinned toolchain, 839 of 11,123 declarations have mappings.
+The table counts 77 translations, 657 hand models and 105 entries with
+unknown results. In the survey below, 4,994 of 6,133 direct call sites
+target a mapped declaration (81.42%). Of those same 6,133 calls, 1,534
+target entries marked exact after excluding known restrictions (25.01%),
 including seven `html.EscapeString` calls, six `http.CanonicalHeaderKey`
-calls, 20 `reflect.StructTag.Get` calls, and two `reflect.StructTag.Lookup`
-calls. Three of the header calls have dynamic arguments, and three are
-closed package initializers with constant string arguments.
+calls, 20 `reflect.StructTag.Get` calls, two `reflect.StructTag.Lookup`
+calls, and nine `net/netip` value operations. Three of the header calls have dynamic arguments, and three are
+closed package initializers with constant string arguments. The survey has
+three more mapped `net/netip` calls: two `ParseAddr` calls that compare the
+error with nil, and one `MustParsePrefix` call.
 The 37 `reflect` mappings account for 1,171 mapped sites, of which
 1,079 are restricted. The scan accepts represented concrete operands,
 methods on their direct results, and closed immutable package initializers.
@@ -46,7 +48,7 @@ Closed concrete metadata admits 18 more `reflect.TypeOf` calls and one
 One of the two `os.ProcessState.ExitCode` sites is restricted: it is not the
 promoted method of an `*exec.ExitError`.
 The one `io.MultiWriter` site is restricted: it gives a slice of writers.
-The README uses 3,887 sites (63.37%) after subtracting the restricted
+The README uses 3,899 sites (63.57%) after subtracting the restricted
 `reflect`, `flag.FlagSet.Var`, `ExitCode` and `io.MultiWriter` sites. Two restricted `hash.Hash.Write` calls
 stay in the bar. The scan checks selected argument shapes. The named pointer and closed
 initializer forms in #688 account for the increase from 19 to 51 counted

@@ -47,11 +47,12 @@ instance {K V : Type} [GoShow K] [GoShow V] [Ord K] : GoShow (GoMap K V) :=
     let es := m.entries.toArray.qsort (fun a b => compare a.1 b.1 == .lt)
     "map[" ++ " ".intercalate (es.toList.map fun (k, v) => goShow k ++ ":" ++ goShow v) ++ "]"⟩
 
-/-- The result of a call: the value, `panic`, or `exit` and the status that the process
+/-- The result of a call: the value, `panic`, `blocked` (`//lean:may_block`), or `exit` and the status that the process
 gives (the code modulo 256: the operating system keeps its low 8 bits). -/
 def showResult {α : Type} (fmt : α → String) : GoM α → String
   | .ok v => fmt v
   | .error (.panic _) => "panic"
   | .error (.exit c) => s!"exit {c % 256}"
+  | .error .blocked => "blocked"
 
 end Go2Lean

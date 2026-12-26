@@ -70,7 +70,7 @@ func TestFmtNoModel(t *testing.T) {
 // TestFmtExt translates the packages of testdata/fmtext, which print or call
 // errors of another module (issue #930).
 func TestFmtExt(t *testing.T) {
-	for _, pkg := range []string{"a", "recvassign", "recvcall", "embptr", "embptrlit", "textptr", "textmap", "textrange", "textinner", "textaddr", "textcmp", "textcap", "textemb", "textok", "unwrapext", "fillimp"} {
+	for _, pkg := range []string{"a", "recvassign", "recvcall", "embptr", "embptrlit", "textptr", "textmap", "textrange", "textinner", "textaddr", "textcmp", "textswitch", "textcap", "textemb", "textok", "unwrapext", "fillimp"} {
 		t.Run(pkg, func(t *testing.T) {
 			dir := filepath.Join("testdata", "fmtext", pkg)
 			var gen string

@@ -1,0 +1,8 @@
+input.go:16:5: unsupported: the package-level variable kept, which a function changes: a pointer to a type that is not //lean:heap (the memory that it points to would be shared)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
+input.go:25:1: unsupported: the //lean:trusted function byField takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
+    Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
+input.go:31:1: unsupported: the //lean:trusted function byHook gives a //lean:heap node to a function value, and a value that lives after the call can hold memory: go2lean does not see if the value has the address of a place in the node
+    Give that code the values that it needs and not the node, or do this in a function that gives back no pointer, slice, map, function or interface.
+input.go:35:1: unsupported: the //lean:trusted function templ takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
+    Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.

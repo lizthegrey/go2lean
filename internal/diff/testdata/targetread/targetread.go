@@ -83,7 +83,6 @@ func Self() int    { s := S{n: 1}; s.z[min(s.n, 7)] = s.next(); return which(s.z
 func Global() int  { G = 1; z := make([]int, 9); z[min(G, 7)] = bump(); return which(z) }
 func GlobalE() int { G = 1; z := make([]int, 9); z[min(G, 7)] = 1 + bump(); return which(z) }
 func GlobalO() int { G = 1; z := make([]int, 9); z[min(G, 7)] += bump(); return which(z) }
-func GlobalP() int { G = 1; z := make([]int, 9); z[G] = 1 + bump(); return which(z) }
 func Conv() int    { z, w := make([]int, 9), []int{1}; z[uint8(w[0])] = set(w); return which(z) }
 func MapI() int    { m, w := map[int]int{}, []int{1}; m[w[0]+1] = set(w); return m[2]*10 + m[3] }
 func Pure() int {

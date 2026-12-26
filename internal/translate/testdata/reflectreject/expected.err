@@ -84,5 +84,5 @@ input.go:103:1: unsupported: the parameter h of type *holder of an exported func
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:114:9: unsupported: comparison of reflect.Values (Go compares the values that they hold, and the model of a reflect.Value does not preserve its Go identity)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:119:9: unsupported: a switch on reflect.Values (Go compares the values that they hold, and the model of a reflect.Value does not preserve its Go identity)
+input.go:120:7: unsupported: comparison of reflect.Values (Go compares the values that they hold, and the model of a reflect.Value does not preserve its Go identity)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
