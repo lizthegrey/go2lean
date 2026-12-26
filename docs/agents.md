@@ -133,7 +133,7 @@ A function in assembly has no body in Go. Put `//lean:trusted` and the contract 
 func block(src, dst []byte, table *[1024]uint16) (n int)
 ```
 
-The model takes the assembly to write each argument. A `//lean:reads src` line says that it only reads `src`: then `src` stays the same in the callers too, also after a panic that one of them recovers. Without the line, the contract must say what stays the same. Without `//go:noescape`, go2lean takes it to keep each argument too, and rejects it if a parameter or a package-level variable, such as a `sync.Pool`, can hold the argument. With it, a slice of numbers and a pointer to numbers are not kept. The line is a promise that Go trusts too: false, it breaks the program.
+The model takes the assembly to write each argument. A `//lean:reads src` line says that it only reads `src`: then `src` stays the same in the callers too, also after a panic that one of them recovers. Without the line, the contract must say what stays the same. Without `//go:noescape`, go2lean takes it to keep each argument too, and rejects it if a parameter or a package-level variable, such as a `sync.Pool`, can hold the argument. With it, a slice of numbers and a pointer to numbers are not kept. The line is a promise that Go trusts too: false, it breaks the program. It says nothing of a slice in a struct that the assembly gets a pointer to: `//lean:same_pointers` on the trusted function says that the assembly leaves it as it is.
 
 Assembly often gets a pointer to the first element of a slice, and not the slice. Name such parameters in a `//lean:slice` line. They are slices in the contract, and the caller still gives `&src[0]`:
 

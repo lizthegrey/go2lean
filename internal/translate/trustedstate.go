@@ -95,7 +95,7 @@ func (t *translator) findStateUses() {
 			methods[fn.Name()] = append(methods[fn.Name()], fn)
 		}
 		asm[fn] = fd.Body == nil && hasNoEscape(fd) && !slices.ContainsFunc(allParams(fn.Type().(*types.Signature)), func(p *types.Var) bool {
-			return !noPointer(p.Type()) && !holdsNumbers(p.Type())
+			return !noPointer(p.Type()) && !t.noEscape(fd, p)
 		})
 		if fd.Body != nil {
 			fns = append(fns, fn)

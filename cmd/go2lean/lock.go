@@ -48,7 +48,7 @@ lock 1
 // proof is still checked.
 var lockedKinds = map[string]bool{
 	"requires": true, "ensures": true, "always": true,
-	"may_panic": true, "on_panic": true, "trusted": true, "slice": true, "reads": true, "weak": true,
+	"may_panic": true, "on_panic": true, "trusted": true, "slice": true, "reads": true, "same_pointers": true, "weak": true,
 }
 
 type lockEntry struct {

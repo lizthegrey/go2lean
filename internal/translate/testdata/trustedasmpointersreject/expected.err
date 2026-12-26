@@ -1,0 +1,14 @@
+input.go:17:1: unsupported: the //lean:trusted function NoLine can keep the memory of its parameter s in another part of the parameter: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
+    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+input.go:25:1: unsupported: the //lean:trusted function Escapes can keep the memory of its parameter s in another part of the parameter: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
+    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+input.go:34:1: unsupported: the //lean:trusted function Gives can keep the memory of its parameter s in another part of the parameter: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
+    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+input.go:43:1: unsupported: the //lean:trusted function Stores can keep the memory of its parameter src in its parameter s: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
+    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+input.go:45:11: unsupported: a copy of a slice or map shares its memory
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:61:1: unsupported: the //lean:trusted function Deep can keep the memory of its parameter n in another part of the parameter: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
+    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+input.go:66:1: //lean:same_pointers has no arguments, and is permitted only on a //lean:trusted function that calls assembly
+input.go:71:22: //lean:same_pointers has no arguments, and is permitted only on a //lean:trusted function that calls assembly

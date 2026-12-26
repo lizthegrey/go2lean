@@ -135,6 +135,11 @@ func (f *funcCtx) contracts() (requires, ensures []string) {
 			// lowerElems reads it (asm.go).
 		case "reads":
 			// lowerAsm reads it (asm.go).
+		case "same_pointers":
+			// noEscape reads it (asm.go).
+			if !docHas(f.fd.Doc, "//lean:trusted") || d.text != "" {
+				t.errorf(d.pos, "//lean:same_pointers has no arguments, and is permitted only on a //lean:trusted function that calls assembly")
+			}
 		case "may_panic":
 			f.mayPanic = true
 		case "on_panic":
