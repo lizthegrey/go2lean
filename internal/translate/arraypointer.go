@@ -20,20 +20,26 @@ func derefArrayIndexes(n ast.Node, info *types.Info) {
 		if !ok || !tv.IsValue() {
 			return true
 		}
-		ptr, ok := tv.Type.Underlying().(*types.Pointer)
-		if !ok {
-			return true
-		}
-		if _, ok := ptr.Elem().Underlying().(*types.Array); !ok {
+		if !isArrayPointer(tv.Type) {
 			return true
 		}
 		star := &ast.StarExpr{Star: ix.X.Pos(), X: ix.X}
 		paren := &ast.ParenExpr{Lparen: ix.X.Pos(), X: star, Rparen: ix.X.End() - 1}
 		// *p is a variable, as p[i] is.
 		at := info.Types[ix]
-		at.Type = ptr.Elem()
+		at.Type = tv.Type.Underlying().(*types.Pointer).Elem()
 		info.Types[star], info.Types[paren] = at, at
 		ix.X = paren
 		return true
 	})
+}
+
+// isArrayPointer tells if ty is a pointer to an array.
+func isArrayPointer(ty types.Type) bool {
+	ptr, ok := ty.Underlying().(*types.Pointer)
+	if !ok {
+		return false
+	}
+	_, ok = ptr.Elem().Underlying().(*types.Array)
+	return ok
 }

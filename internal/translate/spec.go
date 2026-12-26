@@ -412,9 +412,10 @@ func (c *specCtx) typed(s string, ty types.Type) specVal {
 	return specVal{s: s, kind: kOther}
 }
 
-// readsArrayLen tells if e has len(a) for an array a. Go makes it a
-// constant, but in the model an array is a Slice, and a contract such as
-// len(cr.Delta) == 3 must state its size, not be true.
+// readsArrayLen tells if e has len(a) for an array a or a pointer to an
+// array. Go makes it a constant, but in the model an array is a Slice, and a
+// contract such as len(cr.Delta) == 3 must state its size, not be true. For a
+// pointer, call gives an error.
 func (c *specCtx) readsArrayLen(e ast.Expr) bool {
 	found := false
 	ast.Inspect(e, func(n ast.Node) bool {
@@ -424,7 +425,8 @@ func (c *specCtx) readsArrayLen(e ast.Expr) bool {
 		}
 		if id, ok := ast.Unparen(call.Fun).(*ast.Ident); ok {
 			if b, ok := c.info.Uses[id].(*types.Builtin); ok && b.Name() == "len" {
-				if _, ok := c.info.Types[call.Args[0]].Type.Underlying().(*types.Array); ok {
+				ty := c.info.Types[call.Args[0]].Type
+				if _, ok := ty.Underlying().(*types.Array); ok || isArrayPointer(ty) {
 					found = true
 				}
 			}
@@ -808,6 +810,11 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 		return c.errorf("contracts cannot call functions")
 	}
 	if b, ok := c.info.Uses[id].(*types.Builtin); ok && b.Name() == "len" {
+		// Go gives len(p) for a nil p too, so it cannot be the size of *p.
+		if isArrayPointer(c.info.Types[e.Args[0]].Type) {
+			c.errorf("len(p) of a pointer to an array is a constant in Go, so it does not give the proof the size of the array: write len(*p)")
+			return specVal{kind: kInt}
+		}
 		x := c.expr(e.Args[0])
 		if x.kind == kList {
 			return specVal{s: "(" + atom(x.s) + ".length : Int)", kind: kInt}

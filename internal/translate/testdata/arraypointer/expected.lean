@@ -23,7 +23,7 @@ def Read (p : (Option (Slice UInt16))) : GoM Int64 := do
 /-- The contract of `Read`. -/
 abbrev Read.spec : Prop :=
   ∀ (p : (Option (Slice UInt16))),
-    ⦃ (p ≠ none) ∧ True ⦄ Read p ⦃ fun result => result.toInt = (((p.getD default).at! (Int.toNat 2)).toNat : Int) ⦄
+    ⦃ (p ≠ none) ∧ (((p.getD default).size : Int) = 4) ⦄ Read p ⦃ fun result => result.toInt = (((p.getD default).at! (Int.toNat 2)).toNat : Int) ⦄
 
 /-- `func Write(p *[4]uint16, i int)` (input.go:15) -/
 def Write (p : (Option (Slice UInt16))) (i : Int64) : GoM (Option (Slice UInt16)) := do
