@@ -118,6 +118,35 @@ partial def reachModels (env : Environment) (watch : NameMap Nat) (n : Name) : A
       stack := stack ++ libraryUses env ci
   return out
 
+/-- Does all that the constant `n` reaches use only the allowed axioms? `clean`
+has constants that are known to. The result is `clean` with all that `n`
+reaches, or none if `n` reaches another axiom or a name that is not in the
+environment.
+
+A constant is added to `clean` only when all that it reaches was walked and is
+clean. So do not keep a part of a walk that fails, nor the cache of
+`Lean.CollectAxioms`: an inductive type and its constructors use each other,
+and in that cache one of them can lack the axioms of the other. -/
+partial def onlyAllowed (env : Environment) (clean : NameHashSet) (n : Name) : Option NameHashSet := Id.run do
+  let mut seen := clean
+  let mut stack := #[n]
+  while !stack.isEmpty do
+    let c := stack.back!
+    stack := stack.pop
+    if seen.contains c then continue
+    seen := seen.insert c
+    match env.find? c with
+    | none => return none
+    | some ci =>
+      if ci matches .axiomInfo _ then
+        unless allowedAxioms.contains c do return none
+      stack := stack ++ ci.type.getUsedConstants
+      if let some v := ci.value? (allowOpaque := true) then
+        stack := stack ++ v.getUsedConstants
+      if let .inductInfo v := ci then
+        stack := stack ++ v.ctors
+  return some seen
+
 def main (args : List String) : IO UInt32 := do
   let mut statusFile : Option String := none
   let mut allStatus := false
@@ -163,7 +192,11 @@ def main (args : List String) : IO UInt32 := do
       | none => false
   let mut bad := 0
   let mut trusted : Array Name := #[]
+  let mut clean : NameHashSet := {}
   for n in thms do
+    if let some c := onlyAllowed env clean n then
+      clean := c
+      continue
     let axs ← (collectAxioms n : CoreM (Array Name)).toIO'
       { fileName := "CheckAxioms", fileMap := default } { env }
     -- A trusted contract (//lean:trusted) is an axiom F.trusted. It is
@@ -194,15 +227,18 @@ def main (args : List String) : IO UInt32 := do
   | none => IO.println "no internal/libstatus/status.tsv: the models that the proofs reach are not listed"
   | some f =>
     let rows := parseStatus (← IO.FS.readFile f)
+    -- The rows of each module, by its index: only these can match a constant
+    -- of the module, and most modules have none.
+    let rowsOf : Array (Array Nat) := env.header.moduleNames.map fun m =>
+      (Array.range rows.size).filter fun i => rows[i]!.module == m && rows[i]!.fidelity != "exact"
     let mut watch : NameMap Nat := {}
     for (n, ci) in env.constants.toList do
       match env.getModuleIdxFor? n with
       | some mi =>
-        let m := env.header.moduleNames[mi.toNat]!
-        if n.isInternalDetail || ci.isUnsafe then continue
-        for h : i in [0:rows.size] do
-          let r := rows[i]
-          if r.module == m && isSymbol n r.symbol && r.fidelity != "exact" then
+        let candidates := rowsOf[mi.toNat]!
+        if candidates.isEmpty || n.isInternalDetail || ci.isUnsafe then continue
+        for i in candidates do
+          if isSymbol n rows[i]!.symbol then
             watch := watch.insert n i
       | none => pure ()
     let mut theoremsOf : Array Nat := Array.replicate rows.size 0
