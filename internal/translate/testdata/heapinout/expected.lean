@@ -42,7 +42,7 @@ structure Mem where
   world : World := {}
   heapP : Store P := default
   heapQ : Store Q := default
-  g : Int64 := (GoM.valueD initVars 0)
+  g : Int64 := (GoM.valueD initVars (GoM.initFailed "heapinout"))
   deriving Inhabited
 
 instance : HasWorld Mem := ⟨Mem.world, fun h w => { h with world := w }, fun _ _ => rfl⟩

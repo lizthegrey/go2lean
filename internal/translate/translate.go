@@ -479,6 +479,7 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 	}
 	for _, f := range files {
 		dropEndBreaks(f)
+		derefArrayIndexes(f, info)
 	}
 	if opts.depFuncs == nil {
 		opts.depFuncs = map[string]map[string][]int{}
