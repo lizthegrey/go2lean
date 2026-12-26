@@ -28,10 +28,10 @@ func SetNew(p *int) {
 	*p = 2
 }
 
-// SetNil: the caller's pointer is not nil after the call.
-func SetNil(b *Box) {
+// SetTwo: the caller's pointer is not a new one after the call.
+func SetTwo(b *Box) {
 	b.n = 1
-	b = nil
+	b = &Box{}
 }
 
 // Step: a pointer parameter that walks a list.

@@ -21,8 +21,8 @@ variables that a function changes, with their values after the init
 functions. -/
 structure Mem where
   world : World := {}
-  rander : Go2Lean.Reader := (GoM.valueD initVars ((default : Go2Lean.Reader), 0)).1
-  count : Int64 := (GoM.valueD initVars ((default : Go2Lean.Reader), 0)).2
+  rander : Go2Lean.Reader := (GoM.valueD initVars (GoM.initFailed "pkgstatereader")).1
+  count : Int64 := (GoM.valueD initVars (GoM.initFailed "pkgstatereader")).2
   deriving Inhabited
 
 instance : HasWorld Mem := ⟨Mem.world, fun h w => { h with world := w }, fun _ _ => rfl⟩
