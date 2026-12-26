@@ -499,6 +499,7 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 	}
 	for _, f := range files {
 		dropEndBreaks(f)
+		derefArrayIndexes(f, info)
 	}
 	// A trusted function with no body calls the assembly (asm.go).
 	var asmErrs []*asmError

@@ -16,12 +16,3 @@ func Shared(q *[]int) int {
 	n, p = 2, nil
 	return n
 }
-
-// Both has a slice that is nil or empty: the model has one empty slice.
-func Both(b bool) bool {
-	n, s := 0, []int{}
-	if b {
-		n, s = 1, nil
-	}
-	return s == nil && n == 1
-}

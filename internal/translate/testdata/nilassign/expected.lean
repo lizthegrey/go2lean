@@ -173,4 +173,20 @@ def Facts : GoM Int64 := do
 abbrev Facts.spec : Prop :=
   ⦃ True ⦄ Facts ⦃ fun result => result.toInt = 3 ⦄
 
+/-- `func Both(b bool) bool` (input.go:87) -/
+def Both (b : Bool) : GoIO Bool := do
+  let mut n : Int64 := 0
+  let mut s : (Slice Int64) := (Slice.ofList [] : (Slice Int64))
+  if b then
+    let t : Int64 := 1
+    let t_1 := (default : (Slice Int64))
+    n := t
+    s := t_1
+  return (← Std.sliceIsNil s) && (decide (n = 1))
+
+/-- The contract of `Both`. -/
+abbrev Both.spec : Prop :=
+  ∀ (b : Bool),
+    ⦃ fun _ => True ⦄ Both b ⦃ fun _ _ => True ⦄
+
 end nilassign

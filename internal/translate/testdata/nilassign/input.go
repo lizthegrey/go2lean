@@ -82,3 +82,12 @@ func Facts() int {
 	}
 	return n
 }
+
+// Both has a slice that is nil or empty: the comparison is an input of the model.
+func Both(b bool) bool {
+	n, s := 0, []int{}
+	if b {
+		n, s = 1, nil
+	}
+	return s == nil && n == 1
+}
