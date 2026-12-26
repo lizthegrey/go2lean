@@ -2785,8 +2785,8 @@ func (f *funcCtx) forStmt(s *ast.ForStmt, ind int) {
 }
 
 // dropEndBreaks removes each break that a case of a switch ends with: it goes
-// where the end of the case goes. This is done before any analysis of the
-// package. A break before other code of the case is an error (stmt).
+// where the end of the case goes. This is done before the translator's
+// analyses. A break before other code of the case is an error (stmt).
 func dropEndBreaks(f *ast.File) {
 	var drop func(list []ast.Stmt) []ast.Stmt
 	drop = func(list []ast.Stmt) []ast.Stmt {

@@ -90,6 +90,34 @@ func Inner(a, b int) int {
 	return n
 }
 
+// First has a loop at the end of a case. The break leaves the loop, so it stays.
+func First(k int, s []int) int {
+	n := 0
+	switch k {
+	case 1:
+		for _, v := range s {
+			n += v
+			if v == 1 {
+				break
+			}
+		}
+	}
+	return n
+}
+
+// Tens has a continue at the end of a case. It skips the code after the switch, so it stays.
+func Tens(s []int) int {
+	n := 0
+	for _, v := range s {
+		switch v {
+		case 0:
+			continue
+		}
+		n += 10
+	}
+	return n
+}
+
 // Kind has a break in a type switch.
 func Kind(x any) int {
 	n := 0

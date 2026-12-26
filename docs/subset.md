@@ -1068,6 +1068,7 @@ Limits: the number of reachable states must be finite and small (the mutex examp
 | Liveness of programs that do not terminate (fairness, general `eventually` and `leads_to` contracts) | not in an issue yet: step 6 of [design/tla.md](design/tla.md) |
 | The recursion that "Recursion" rejects | #745 |
 | `fallthrough`, and the labels that "Labels and goto" rejects | not in an issue yet |
+| A `break` in a `switch` that has other code of the case after it | not in an issue yet |
 | `range` over a function (`iter.Seq`, `iter.Seq2`) that is not a standard library iterator over a value (see "Range over a function") | #68 (PLAN.md 8.54) |
 | Package-level variables that a function changes and that a function with a mutex, an atomic, a channel or a goroutine uses; a variable that changes in a function literal; the forms that "Package-level variables that change" rejects | #134 |
 | `s == nil` for a slice, the value of an assertion to an interface of another package | #61 |

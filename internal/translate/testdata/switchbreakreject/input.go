@@ -29,3 +29,14 @@ func Loop(s []int) int {
 	}
 	return n
 }
+
+// Direct has a break that is a statement of the case, before other code of it.
+func Direct(k int) int {
+	n := 1
+	switch k {
+	case 0:
+		break
+		n = 2
+	}
+	return n
+}

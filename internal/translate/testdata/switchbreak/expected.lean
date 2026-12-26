@@ -121,7 +121,55 @@ abbrev Inner.spec : Prop :=
   ∀ (a : Int64) (b : Int64),
     ⦃ True ⦄ Inner a b ⦃ fun _ => True ⦄
 
-/-- `func Kind(x any) int` (input.go:94) -/
+/-- `func First(k int, s []int) int` (input.go:94) -/
+def First (k : Int64) (s : (Slice Int64)) : GoM Int64 := do
+  let mut n : Int64 := 0
+  if k = 1 then
+    let n_1 := s.len
+    let mut i : Int64 := 0
+    while i < n_1
+      invariant done =>
+        (0 ≤ i.toInt ∧ i.toInt ≤ n_1.toInt) ∧
+          ((s.size : Int) = n_1.toInt)
+      decreasing (n_1.toInt - i.toInt).toNat
+    do
+      let v : Int64 := (← s.get i)
+      i := i + 1
+      n := n + v
+      if v = 1 then
+        break
+  return n
+
+/-- The contract of `First`. -/
+abbrev First.spec : Prop :=
+  ∀ (k : Int64) (s : (Slice Int64)),
+    ⦃ True ⦄ First k s ⦃ fun _ => True ⦄
+
+/-- `func Tens(s []int) int` (input.go:109) -/
+def Tens (s : (Slice Int64)) : GoM Int64 := do
+  let mut n : Int64 := 0
+  let n_1 := s.len
+  let mut i : Int64 := 0
+  while i < n_1
+    invariant done =>
+      (0 ≤ i.toInt ∧ i.toInt ≤ n_1.toInt) ∧
+        ((s.size : Int) = n_1.toInt) ∧
+        (done → ¬ i < n_1)
+    decreasing (n_1.toInt - i.toInt).toNat
+  do
+    let v : Int64 := (← s.get i)
+    i := i + 1
+    if v = 0 then
+      continue
+    n := n + (10 : Int64)
+  return n
+
+/-- The contract of `Tens`. -/
+abbrev Tens.spec : Prop :=
+  ∀ (s : (Slice Int64)),
+    ⦃ True ⦄ Tens s ⦃ fun _ => True ⦄
+
+/-- `func Kind(x any) int` (input.go:122) -/
 def Kind (x : GoAny) : GoM Int64 := do
   let mut n : Int64 := 0
   let x_1 := x
