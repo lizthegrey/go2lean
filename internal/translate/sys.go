@@ -43,11 +43,11 @@ func sysNamed(ty types.Type) (path, name string, ptr bool) {
 // sysCompare says why == and != on an io.Writer, an io.Reader or a pointer such as
 // *os.File have no model, or gives "" for other types. The model has a name or an
 // opaque value for each of them, not an address, and no nil.
-func (t *translator) sysCompare(e *ast.BinaryExpr) string {
-	withNil := isNil(t.info, e.X) || isNil(t.info, e.Y)
+func (t *translator) sysCompare(info *types.Info, e *ast.BinaryExpr) string {
+	withNil := isNil(info, e.X) || isNil(info, e.Y)
 	ptr := ""
 	for _, x := range []ast.Expr{e.X, e.Y} {
-		ty := t.info.Types[x].Type
+		ty := info.Types[x].Type
 		name := types.TypeString(ty, t.qualifier)
 		switch path, n, _ := sysNamed(ty); {
 		case path == "io" && (n == "Writer" || n == "Reader") && types.IsInterface(ty):
@@ -61,11 +61,41 @@ func (t *translator) sysCompare(e *ast.BinaryExpr) string {
 	}
 	switch {
 	case ptr == "":
+		for _, x := range []ast.Expr{e.X, e.Y} {
+			ty := info.Types[x].Type
+			if in := t.sysInside(ty); in != nil {
+				return "comparison of " + types.TypeString(ty, t.qualifier) + ", which has a value of type " + types.TypeString(in, t.qualifier) + " in it (the model has no address of it)"
+			}
+		}
 		return ""
 	case withNil:
 		return "comparison of " + ptr + " with nil (the model has no nil " + ptr + ")"
 	}
 	return "comparison of two values of type " + ptr + " (the model has no address of them)"
+}
+
+// sysInside gives the type of an element of an array or of a field of a struct
+// ty, at any depth, that sysCompare rejects, or nil. Go compares them one by one.
+// It does not look in a type of the standard library, such as the *time.Location
+// of a time.Time: such a type has a model of its own.
+func (t *translator) sysInside(ty types.Type) types.Type {
+	if sinkType(ty) != "" || isSysPtr(ty) {
+		return ty
+	}
+	if n, ok := types.Unalias(ty).(*types.Named); ok && n.Obj().Pkg() != nil && n.Obj().Pkg() != t.pkg && !t.isDep(n.Obj().Pkg()) {
+		return nil
+	}
+	switch u := ty.Underlying().(type) {
+	case *types.Array:
+		return t.sysInside(u.Elem())
+	case *types.Struct:
+		for i := range u.NumFields() {
+			if in := t.sysInside(u.Field(i).Type()); in != nil {
+				return in
+			}
+		}
+	}
+	return nil
 }
 
 // sysType gives the Lean type of a type of sync, io, os or time that the

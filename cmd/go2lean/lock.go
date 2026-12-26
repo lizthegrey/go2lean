@@ -38,7 +38,7 @@ const lockFile = "contracts.lock"
 const lockHeader = `# contracts.lock: the //lean: contracts of this module, made by go2lean lock.
 # go2lean check fails when a contract here is removed or made weaker or
 # different (a requires or ensures change passes if Lean proves it at least as
-# strong), or made trusted or may_panic. Only a person runs go2lean lock again and commits the
+# strong), or made trusted, may_panic or may_block. Only a person runs go2lean lock again and commits the
 # result; an agent must never re-lock its own change (docs/agents.md).
 lock 1
 `
@@ -48,7 +48,7 @@ lock 1
 // proof is still checked.
 var lockedKinds = map[string]bool{
 	"requires": true, "ensures": true, "always": true,
-	"may_panic": true, "trusted": true, "weak": true,
+	"may_panic": true, "may_block": true, "trusted": true, "weak": true,
 }
 
 type lockEntry struct {
@@ -274,7 +274,7 @@ func lockProblems(lock, code []*lockEntry, scanned func(pkg string) bool) (fails
 		who := fmt.Sprintf("%s: %s", cur.pos, cur.display())
 		var why []string
 		// These are weaker when added. Removed, they are stronger.
-		for _, k := range []string{"trusted", "may_panic", "weak"} {
+		for _, k := range []string{"trusted", "may_panic", "may_block", "weak"} {
 			if cur.has(k) && !old.has(k) {
 				why = append(why, "it is now //lean:"+k)
 			}
@@ -286,8 +286,8 @@ func lockProblems(lock, code []*lockEntry, scanned func(pkg string) bool) (fails
 			why = append(why, "the body of a //lean:trusted function changed: its proofs rest on it")
 		}
 		// The lines that are compared by strength: requires and ensures.
-		// Any other line (always, trusted, may_panic, weak) must be the
-		// same, apart from the removal of may_panic and weak, which makes
+		// Any other line (always, trusted, may_panic, may_block, weak) must be the
+		// same, apart from the removal of may_panic, may_block and weak, which makes
 		// the contract stronger.
 		var oldC, curC, oldO, curO []string
 		for _, l := range old.lines {
@@ -306,13 +306,13 @@ func lockProblems(lock, code []*lockEntry, scanned func(pkg string) bool) (fails
 		}
 		removed, added := multisetDiff(oldO, curO)
 		for _, l := range removed {
-			if l == "may_panic" || strings.HasPrefix(l, "weak") {
+			if l == "may_panic" || isMayBlock(l) || strings.HasPrefix(l, "weak") {
 				continue
 			}
 			why = append(why, fmt.Sprintf("the line //lean:%s is gone or changed", l))
 		}
 		for _, l := range added {
-			if l == "may_panic" || strings.HasPrefix(l, "weak") || strings.HasPrefix(l, "trusted") {
+			if l == "may_panic" || isMayBlock(l) || strings.HasPrefix(l, "weak") || strings.HasPrefix(l, "trusted") {
 				continue // reported above
 			}
 			why = append(why, fmt.Sprintf("the line //lean:%s is new or changed", l))
@@ -481,3 +481,6 @@ func checkLock(args []string, stdout, stderr io.Writer) ([]*lockCmp, error) {
 	}
 	return pending, nil
 }
+
+// isMayBlock tells if a line is //lean:may_block, which can have a reason.
+func isMayBlock(l string) bool { return l == "may_block" || strings.HasPrefix(l, "may_block ") }

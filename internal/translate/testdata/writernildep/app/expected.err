@@ -1,0 +1,4 @@
+app.go:8:16: //lean:ensures: comparison of [1]lib.Out, which has a value of type io.Writer in it (the model has no address of it)
+app.go:8:16: //lean:ensures needs a condition
+app.go:9:23: unsupported: lib.Out is left out of the model of package writernildep/lib (lib.go:6:6: unsupported: zero value of io.Writer)
+    Make it translate in package lib, or use it only in the bodies of functions with //lean:trusted, whose parameters and results have types that go2lean translates
