@@ -272,11 +272,16 @@ func (fl *pairFlow) writeTo(p sharePlace, w writeAt, s shareState, later bool) {
 	}
 }
 
-// isPlaceWrite: the write is an assignment, not a call.
+// isPlaceWrite: the write is that of the assignment, and not of a call in it, as
+// f in n = f(a).
 func isPlaceWrite(w writeAt) bool {
-	_, assign := w.at.(*ast.AssignStmt)
-	_, inc := w.at.(*ast.IncDecStmt)
-	return (assign || inc) && w.n == w.e
+	switch at := w.at.(type) {
+	case *ast.AssignStmt:
+		return slices.Contains(at.Lhs, w.e)
+	case *ast.IncDecStmt:
+		return w.e == at.X
+	}
+	return false
 }
 
 func usesVar(t *translator, n ast.Node, v *types.Var) bool {
