@@ -46,10 +46,10 @@ def initVars : GoM Int64 := do
   let r1 ← init_1 v0
   pure r1
 
-/-- `var initFlag`: its value after the init functions (zero if one fails, and then no
-function of the package runs). -/
+/-- `var initFlag`: its value after the init functions (unknown if the model of one
+fails). -/
 def initFlag : Int64 :=
-  (GoM.valueD initVars 0)
+  (GoM.valueD initVars (GoM.initFailed "main"))
 
 /-- `func packageInitOrder() int` (input.go:11) -/
 def packageInitOrder : GoM Int64 := do
