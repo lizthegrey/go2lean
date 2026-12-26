@@ -1783,8 +1783,11 @@ func (t *translator) returnsShared(body *ast.BlockStmt, ft *ast.FuncType, sig *t
 		}
 	}
 	for _, set := range out {
-		if len(set) == 1 {
-			delete(set, sharesArray) // no parameter: the array is new
+		// No parameter: the array is new. A new //lean:heap node can still
+		// be in the memory of a parameter, as after h.next = t, so a
+		// package with such nodes keeps the flag (issue #1185).
+		if len(set) == 1 && len(t.heapStores) == 0 {
+			delete(set, sharesArray)
 		}
 	}
 	return out
