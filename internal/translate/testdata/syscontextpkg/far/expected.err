@@ -1,0 +1,2 @@
+far.go:11:1: unsupported: a concurrent program that uses errors, and the package example.com/other, which changes context.Canceled
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
