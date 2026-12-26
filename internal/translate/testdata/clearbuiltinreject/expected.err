@@ -14,5 +14,5 @@ input.go:23:23: unsupported: a slice or pointer argument that the function write
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:27:7: unsupported: a copy of a pointer in a function that writes through a pointer
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:29:9: unsupported: index of *[8]byte
+input.go:28:7: unsupported: a copy of a pointer in a function that writes through a pointer
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

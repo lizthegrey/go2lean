@@ -22,9 +22,10 @@ type S struct{ xs []int }
 // Val writes the slice of a struct value: the caller sees it in Go.
 func Val(s S) { clear(s.xs) }
 
-// Alias clears an array that another pointer reaches.
-func Alias(p *[8]byte) byte {
+// Alias clears an array that another pointer reaches, and gives that pointer.
+func Alias(p *[8]byte) (*[8]byte, byte) {
 	q := p
+	r := q
 	clear(p[:])
-	return q[0]
+	return r, q[0]
 }
