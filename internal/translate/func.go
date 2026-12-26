@@ -1150,7 +1150,7 @@ func (f *funcCtx) bindIndexes(e ast.Expr, ind int, rhs ...ast.Expr) {
 		// Only the calls: Go reads w[0] of s[next()+w[0]] = g(w) after g.
 		ast.Inspect(x.Index, func(n ast.Node) bool {
 			e, ok := n.(ast.Expr)
-			if ok && (f.bindsWhole(e) || f.readFirst(e) && f.callWrites(rhs, e)) {
+			if ok && f.boundFirst(e, rhs) {
 				f.bindIndex(e, ind)
 				return false
 			}
@@ -1173,6 +1173,12 @@ func (f *funcCtx) unclearOrder(e ast.Expr) {
 		"Write the index to a variable before the statement.")
 }
 
+// boundFirst tells if bindIndexes binds the part e of an index in a statement with the
+// values rhs.
+func (f *funcCtx) boundFirst(e ast.Expr, rhs []ast.Expr) bool {
+	return f.bindsWhole(e) || f.readFirst(e) && f.callWrites(rhs, e)
+}
+
 // bindsWhole tells if bindIndexes binds the part e of an index, and not only the
 // calls in e: e is a call, or a && or || that can leave out a call.
 func (f *funcCtx) bindsWhole(e ast.Expr) bool {
@@ -1186,8 +1192,8 @@ func (f *funcCtx) bindsWhole(e ast.Expr) bool {
 }
 
 // readFirst tells if the Go compiler evaluates the part e of an index before the
-// calls on the right side, as it does for a call: a builtin function, an assertion
-// or s + t for strings (issue #1204).
+// calls on the right side, as it does for a call: a builtin function or an assertion
+// (issue #1204).
 func (f *funcCtx) readFirst(e ast.Expr) bool {
 	t := f.t
 	if t.info.Types[e].Value != nil {
@@ -1204,8 +1210,6 @@ func (f *funcCtx) readFirst(e ast.Expr) bool {
 	case *ast.TypeAssertExpr:
 		_, basic := t.typeOf(e).Underlying().(*types.Basic)
 		return basic
-	case *ast.BinaryExpr:
-		return e.Op == token.ADD && isString(t.typeOf(e))
 	}
 	return false
 }
@@ -1256,26 +1260,19 @@ func (f *funcCtx) readLast(x *ast.IndexExpr) bool {
 	return last(x.Index)
 }
 
-// callWrites tells if a call in rhs writes, in the model, a variable that e reads, the
-// heap or a package-level variable.
+// callWrites tells if a call in rhs writes, in the model, a variable that e reads. A
+// statement that reads the heap or a package-level variable that a call in it writes is
+// an error elsewhere.
 func (f *funcCtx) callWrites(rhs []ast.Expr, e ast.Expr) (writes bool) {
 	t := f.t
 	reads := map[types.Object]bool{}
-	outside := false
 	ast.Inspect(e, func(n ast.Node) bool {
-		if x, ok := n.(ast.Expr); ok && isHeapPtr(t.typeOf(x)) {
-			outside = true
-		}
 		if id, ok := n.(*ast.Ident); ok {
-			if v, ok := t.info.Uses[id].(*types.Var); ok && !v.IsField() {
-				reads[v] = true
-				outside = outside || isGlobalVar(v)
-			}
+			reads[t.info.Uses[id]] = true
 		}
 		return true
 	})
 	for _, r := range rhs {
-		writes = writes || outside && t.changes(r)
 		ast.Inspect(r, func(n ast.Node) bool {
 			if c, ok := n.(*ast.CallExpr); ok {
 				for _, a := range t.inoutArgs(c) {
@@ -1747,7 +1744,7 @@ func (f *funcCtx) hoistTargets(s *ast.AssignStmt, ind int) bool {
 				return true
 			case *ast.IndexExpr:
 				ref := walk(x.X)
-				if x.Index != nil && t.info.Types[x.Index].Value == nil && !f.bindsWhole(ast.Unparen(x.Index)) && !stable(x.Index) {
+				if x.Index != nil && t.info.Types[x.Index].Value == nil && !f.boundFirst(ast.Unparen(x.Index), s.Rhs) && !stable(x.Index) {
 					f.bindIndex(x.Index, ind)
 				}
 				switch t.info.Types[x.X].Type.Underlying().(type) {

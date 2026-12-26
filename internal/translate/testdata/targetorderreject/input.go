@@ -43,3 +43,7 @@ func (s *S) Part(m map[string]int) { m[s.s[:1]] = s.next() }
 //lean:requires s != nil && 0 < len(s.s) && m != nil
 //lean:ensures true
 func (s *S) Convert(m map[int]int) { m[int([]byte(s.s)[0])] = s.next() }
+
+//lean:requires s != nil && m != nil
+//lean:ensures true
+func (s *S) Join(m map[string]int) { m[s.s+"x"] = s.next() }

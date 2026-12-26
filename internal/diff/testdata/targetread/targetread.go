@@ -1,6 +1,6 @@
 // Package targetread has an index in a target that reads what the call on the right
-// side writes (issue #1204). The Go compiler evaluates a builtin function, an assertion
-// and s + t before the call, and a place and arithmetic after it.
+// side writes (issue #1204). The Go compiler evaluates a builtin function and an
+// assertion before the call, and a place and arithmetic after it.
 package targetread
 
 type pt struct{ a, b int }
@@ -13,15 +13,11 @@ type S struct {
 	z [9]int
 }
 
-var G = 1
-
 func set(w []int) int { w[0] = 2; return 5 }
 
 func set2(w []int) (result int, ok bool) { w[0] = 2; return 5, true }
 
 func (s *S) next() int { s.n = 2; s.w = make([]int, 3); s.s = "bb"; s.q.a = 2; return 5 }
-
-func bump() int { G = 2; return 5 }
 
 func which(z []int) int {
 	for i, v := range z {
@@ -73,18 +69,10 @@ func LenP() int {
 	return which(z)
 }
 func Field() int { z, s := make([]int, 9), S{n: 1}; z[s.n] = s.next(); return which(z) }
-func Str() int {
-	m, s := map[string]int{}, S{s: "a"}
-	m[s.s+"x"] = s.next()
-	return m["ax"]*10 + m["bbx"]
-}
-func StrP() int    { m, s := map[string]int{}, S{s: "a"}; m[s.s] = s.next(); return m["a"]*10 + m["bb"] }
-func Self() int    { s := S{n: 1}; s.z[min(s.n, 7)] = s.next(); return which(s.z[:]) }
-func Global() int  { G = 1; z := make([]int, 9); z[min(G, 7)] = bump(); return which(z) }
-func GlobalE() int { G = 1; z := make([]int, 9); z[min(G, 7)] = 1 + bump(); return which(z) }
-func GlobalO() int { G = 1; z := make([]int, 9); z[min(G, 7)] += bump(); return which(z) }
-func Conv() int    { z, w := make([]int, 9), []int{1}; z[uint8(w[0])] = set(w); return which(z) }
-func MapI() int    { m, w := map[int]int{}, []int{1}; m[w[0]+1] = set(w); return m[2]*10 + m[3] }
+func StrP() int  { m, s := map[string]int{}, S{s: "a"}; m[s.s] = s.next(); return m["a"]*10 + m["bb"] }
+func Self() int  { s := S{n: 1}; s.z[min(s.n, 7)] = s.next(); return which(s.z[:]) }
+func Conv() int  { z, w := make([]int, 9), []int{1}; z[uint8(w[0])] = set(w); return which(z) }
+func MapI() int  { m, w := map[int]int{}, []int{1}; m[w[0]+1] = set(w); return m[2]*10 + m[3] }
 func Pure() int {
 	m, s, w := map[pt]int{}, S{n: 1}, []int{1}
 	m[pt{s.n, 0}] = set(w)
