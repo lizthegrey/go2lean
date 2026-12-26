@@ -1,0 +1,13 @@
+input.go:9:1: //lean:reads needs a //go:noescape line: a function that keeps an argument can write it later
+input.go:17:1: //lean:reads is not permitted with //lean:may_panic or //lean:on_panic: the contract does not say what the function wrote before a panic
+input.go:23:1: //lean:reads is not permitted with //lean:may_panic or //lean:on_panic: the contract does not say what the function wrote before a panic
+input.go:28:1: //lean:reads n: the parameter must be a slice of, or a pointer to, numbers and booleans
+input.go:28:1: //lean:reads needs the names of parameters, such as //lean:reads src, table: names has no parameter "scr"
+input.go:33:1: //lean:reads needs the names of parameters, such as //lean:reads src, table: empty has no parameter ""
+input.go:40:1: //lean:reads s: the parameter must be a slice of, or a pointer to, numbers and booleans
+input.go:40:1: //lean:reads q: the parameter must be a slice of, or a pointer to, numbers and booleans
+input.go:48:1: //lean:reads is permitted only on a function with no body that has //lean:trusted, and not on a method
+input.go:50:1: //lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable
+input.go:52:1: //lean:reads is permitted only on a function with no body that has //lean:trusted, and not on a method
+input.go:52:1: unsupported: functions without a body, other than in the body of a //lean:trusted function
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
