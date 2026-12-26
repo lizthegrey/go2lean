@@ -198,6 +198,7 @@ func (t *translator) systemDecl(entry *ast.FuncDecl, funcs []*ast.FuncDecl) stri
 	t.sysByObj = byObj
 	t.sysRecursion(order, byObj)
 	t.sysAnalyze(order)
+	t.ctxTypes(order)
 	if entry.Recv != nil {
 		t.unsupported(entry, "//lean:system on a method (nothing gives it a receiver: use a function that makes the value)")
 	}
@@ -209,6 +210,9 @@ func (t *translator) systemDecl(entry *ast.FuncDecl, funcs []*ast.FuncDecl) stri
 	var invs []sysInvariant
 	var main *sysFunc
 	for _, fd := range order {
+		if docHas(fd.Doc, mayBlockDirective) {
+			t.errorf(fd.Pos(), "%s is not permitted on %s, a function of a //lean:system program: its proofs are about each run of the program, also one that does not end", mayBlockDirective, fd.Name.Name)
+		}
 		sf := &sysFunc{fd: fd, lit: t.sysLitOf[fd], fid: index[fd], index: index, locals: map[types.Object]int{}, params: map[types.Object]bool{}, t: t, labelAt: map[int]int{}}
 		if fd == entry {
 			invs = sf.invariants()
@@ -453,6 +457,9 @@ func (sf *sysFunc) stateExpr(e ast.Expr, info *types.Info, d directive) string {
 			if xt := info.Types[e.X].Type; !sysVal(xt) || sysHasRef(xt) || sf.kind(xt) == "chan" || info.Types[e.X].IsNil() || info.Types[e.Y].IsNil() {
 				return bad("a comparison of " + info.Types[e.X].Type.String())
 			}
+			if sf.sameDone(info.Types[e.X], info.Types[e.Y]) {
+				return bad(sameDoneMsg)
+			}
 		} else if e.Op != token.LAND && e.Op != token.LOR {
 			if !sysIntBool(info.Types[e.X].Type) || !sysIntBool(info.Types[e.Y].Type) {
 				return bad("the operator " + e.Op.String() + " for " + info.Types[e.X].Type.String())
@@ -641,7 +648,7 @@ func (sf *sysFunc) compile(index map[*ast.FuncDecl]int) {
 // ret runs the deferred calls, the last one first, and returns the values
 // to the caller. With no caller, the goroutine is at its end. In Go the
 // values of a return are computed before the deferred calls run; the
-// deferred calls of the model (wait group and mutex methods)
+// deferred calls of the model (wait group and mutex methods, a CancelFunc)
 // do not change a variable, so the order makes no difference.
 func (sf *sysFunc) ret(at token.Pos, vals []string) {
 	n := &ast.Ident{NamePos: at}
@@ -859,13 +866,26 @@ func (sf *sysFunc) stmt(s ast.Stmt, index map[*ast.FuncDecl]int) {
 			call.Args = append(call.Args, atDefer(a))
 		}
 		switch fn := ast.Unparen(s.Call.Fun).(type) {
+		case *ast.IndexExpr:
+			if sf.cancelValue(fn) {
+				call.Fun = atDefer(fn)
+			}
 		case *ast.Ident:
 			if b, ok := t.info.Uses[fn].(*types.Builtin); ok && b.Name() == "delete" {
 				// The model would delete from a copy of the map.
 				sf.errorf(s, "defer of delete")
 				return
 			}
+			if sf.cancelValue(fn) {
+				// Go takes the function at the defer, and calls it at the
+				// return: a nil one panics there.
+				call.Fun = atDefer(fn)
+			}
 		case *ast.SelectorExpr:
+			if sf.cancelValue(fn) {
+				call.Fun = atDefer(fn)
+				break
+			}
 			// The receiver is the one at the defer, also if the function
 			// assigns the pointer after it.
 			if !sf.pointerMoves(fn.X) {
@@ -1408,8 +1428,12 @@ func (sf *sysFunc) assignStmt(s *ast.AssignStmt) {
 		flush()
 		return
 	}
+	if len(s.Lhs) == 2 && len(s.Rhs) == 1 && sf.contextFunc(s.Rhs[0]) == "WithCancel" {
+		sf.withCancel(s.Lhs, ast.Unparen(s.Rhs[0]).(*ast.CallExpr), s)
+		return
+	}
 	if len(s.Lhs) != len(s.Rhs) {
-		// ctx, cancel := context.WithCancel(parent)
+		// ctx, cancel := context.WithTimeout(parent, d)
 		if c, ok := ast.Unparen(s.Rhs[0]).(*ast.CallExpr); ok && sf.libraryCall(c) {
 			return
 		}
@@ -1613,16 +1637,16 @@ func (sf *sysFunc) nilOf(ty types.Type, at ast.Node) string {
 		switch ty.Underlying().(type) {
 		case *types.Slice:
 			return ".nil"
-		case *types.Map:
+		case *types.Map, *types.Interface, *types.Signature:
 			return "(.lit 0)"
 		}
 	}
-	sf.errorf(at, "this nil (only a nil channel, slice or map, and a nil pointer to an integer or a boolean, in an assignment or a comparison)")
+	sf.errorf(at, "this nil (only a nil channel, slice, map, context, CancelFunc or error, and a nil pointer to an integer or a boolean, in an assignment or a comparison)")
 	return "(.lit 0)"
 }
 
-// callStmt translates a call statement: close, panic, <-ch, and the methods of
-// sync.WaitGroup, sync.Mutex and sync.RWMutex.
+// callStmt translates a call statement: close, panic, <-ch, a CancelFunc, and
+// the methods of sync.WaitGroup, sync.Mutex and sync.RWMutex.
 func (sf *sysFunc) callStmt(e ast.Expr, at ast.Node) {
 	t := sf.t
 	if u, ok := ast.Unparen(e).(*ast.UnaryExpr); ok && u.Op == token.ARROW {
@@ -1639,6 +1663,13 @@ func (sf *sysFunc) callStmt(e ast.Expr, at ast.Node) {
 		return
 	}
 	if _, ok := sf.atomicCall(c); ok {
+		return
+	}
+	if _, ok := sf.contextCall(c); ok {
+		return
+	}
+	if sf.cancelValue(c.Fun) {
+		sf.emit(at, fmt.Sprintf(".cancel %s", sf.expr(c.Fun)))
 		return
 	}
 	switch fn := ast.Unparen(c.Fun).(type) {
@@ -1696,7 +1727,7 @@ func (sf *sysFunc) callStmt(e ast.Expr, at ast.Node) {
 	if sf.libraryCall(c) {
 		return
 	}
-	sf.errorf(at, "a call other than go, close, panic, delete, a function of the package and the methods of sync.WaitGroup, sync.Mutex, sync.RWMutex and the atomic types")
+	sf.errorf(at, "a call other than go, close, panic, delete, a function of the package, a CancelFunc and the methods of sync.WaitGroup, sync.Mutex, sync.RWMutex and the atomic types")
 }
 
 // expr translates an expression to a Conc.Expr. A condition is 1 or 0.
@@ -1718,6 +1749,9 @@ func (sf *sysFunc) expr(e ast.Expr) string {
 			return "(.lit 0)"
 		}
 		if r, ok := sf.atomicCall(e); ok {
+			return r
+		}
+		if r, ok := sf.contextCall(e); ok {
 			return r
 		}
 		if !sf.cloneCall(e) && sf.libraryCall(e) {
@@ -1745,6 +1779,9 @@ func (sf *sysFunc) expr(e ast.Expr) string {
 			return sf.load(e, a)
 		}
 	case *ast.SelectorExpr:
+		if name := t.contextErr(e); name != "" {
+			return fmt.Sprintf("(.lit %d)", contextErrs[name])
+		}
 		if slot, ft, kind, ok := sf.field(e); ok {
 			switch {
 			case kind == "handle":

@@ -117,6 +117,8 @@ func TestLockChanges(t *testing.T) {
 		{"removed contract", "//lean:requires n >= 0\n//lean:ensures  result >= 0\nfunc F", "func F", "the contract of F is removed", "", false},
 		{"trusted", "//lean:ensures  result >= 0\nfunc F", "//lean:trusted\n//lean:ensures  result >= 0\nfunc F", "it is now //lean:trusted", "", false},
 		{"may_panic", "//lean:ensures  result >= 0\nfunc F", "//lean:may_panic\n//lean:ensures  result >= 0\nfunc F", "it is now //lean:may_panic", "", false},
+		{"may_block", "//lean:ensures  result >= 0\nfunc F", "//lean:may_block\n//lean:ensures  result >= 0\nfunc F", "it is now //lean:may_block", "", false},
+		{"may_block with a reason", "//lean:ensures  result >= 0\nfunc F", "//lean:may_block it polls\n//lean:ensures  result >= 0\nfunc F", "it is now //lean:may_block", "", false},
 		{"trusted body", "func T(n int) int { return n }", "func T(n int) int { return 0 }", "the body of a //lean:trusted function changed", "", false},
 		{"trusted body formatting", "func T(n int) int { return n }", "func T(n int) int {\n\t// a comment\n\treturn n\n}", "", "", false},
 		{"signature", "func F(n int) int {", "func F(n int64) int {", "the signature changed", "", false},
@@ -164,6 +166,22 @@ func TestLockCheckFails(t *testing.T) {
 	}
 	if f, _ := problems(t, strings.Replace(lockBase, "//lean:ensures  result >= 0\nfunc F", "//lean:may_panic\n//lean:ensures  result >= 0\nfunc F", 1)); len(f) != 0 {
 		t.Errorf("after lock: %v", f)
+	}
+}
+
+// A contract with no //lean:may_block, where the lock has it, is stronger, and
+// the reason after it can change (issue #1140).
+func TestLockMayBlockRemoved(t *testing.T) {
+	const line = "//lean:ensures  result >= 0\nfunc F"
+	with := strings.Replace(lockBase, line, "//lean:may_block it polls\n"+line, 1)
+	dir := lockModule(t, with)
+	if s := readFile(t, filepath.Join(dir, lockFile)); !strings.Contains(s, "\tmay_block it polls\n") {
+		t.Errorf("the lock does not have the directive:\n%s", s)
+	}
+	for _, src := range []string{with, lockBase, strings.Replace(with, "it polls", "it waits", 1), strings.Replace(with, " it polls", "", 1)} {
+		if f, _, pending := problemsPending(t, src); len(f)+len(pending) != 0 {
+			t.Errorf("failures %v, pending %v for:\n%s", f, pending, src)
+		}
 	}
 }
 

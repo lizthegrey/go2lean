@@ -37,6 +37,9 @@ type depModel struct {
 	// recTaint gives the functions that can reach a recursive function
 	// (recursion.go).
 	recTaint map[string]bool
+	// mayBlock gives the functions with //lean:may_block (mayblock.go), also
+	// if the model does not have them.
+	mayBlock map[string]bool
 	// heap gives the functions that run in the state of their package
 	// (HeapM Mem: package-level variables that change, or a marked type).
 	heap  map[string]bool
@@ -258,7 +261,10 @@ type depFacts struct {
 	noMemError bool
 	// noErrorsMade is the same for translator.makesErrors.
 	noErrorsMade bool
-	onlyCalls    map[string][]bool // the function parameters that a function only calls (translator.onlyCalls)
+	// contextErrs says why the package can change context.Canceled or
+	// context.DeadlineExceeded, or is "" (contextErrChanges).
+	contextErrs string
+	onlyCalls   map[string][]bool // the function parameters that a function only calls (translator.onlyCalls)
 }
 
 // factsKey is a key of Options.depFacts: an import path, and whether the
@@ -273,10 +279,13 @@ type factsKey struct {
 func (t *translator) findFacts() (d *depFacts) {
 	defer func() {
 		if r := recover(); r != nil {
-			d = &depFacts{leaky: true} // not known
+			d = &depFacts{leaky: true, contextErrs: "a package that go2lean cannot read"} // not known
 		}
 	}()
 	d = &depFacts{noMemError: !t.ownMemError(), noErrorsMade: !t.makesErrors(), onlyCalls: map[string][]bool{}}
+	if ws := t.ownContextErrWrites(); len(ws) > 0 {
+		d.contextErrs = "the package " + t.pkg.Path() + ", which changes context." + ws[0].name
+	}
 	if t.opts.source {
 		return d
 	}
@@ -299,7 +308,7 @@ func (t *translator) depFactsOf(p *types.Package) *depFacts {
 	if d := t.opts.depFacts[key]; d != nil {
 		return d
 	}
-	d := &depFacts{}
+	d := &depFacts{contextErrs: "the package " + p.Path() + ", which go2lean cannot read"}
 	// Set first, so that a cycle that go list would reject cannot loop.
 	t.opts.depFacts[key] = d
 	if srcs, err := t.opts.readPackage(p.Path()); err == nil {
@@ -371,6 +380,7 @@ func (t *translator) depModelOfPkg(p *types.Package) *depModel {
 	for fn := range dt.syncFuncs {
 		m.sync[funcKey(fn)] = true
 	}
+	m.mayBlock = dt.mayBlockNames()
 	m.stateUses = map[string]*stateUse{}
 	for fn, u := range dt.stateUses {
 		m.stateUses[funcKey(fn)] = u

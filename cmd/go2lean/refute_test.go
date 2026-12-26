@@ -106,6 +106,29 @@ func TestRefute(t *testing.T) {
 		{"may_panic, refuted", []string{"./ranges.Last", "[]int{1, -4}"}, 0, []string{
 			"Lean proved Last.refuted : ¬ Last.spec, by decide.",
 		}, nil},
+		// Issue #1140: a stop at the bound of a loop refutes nothing, and Go
+		// does not run. A result or a panic of the model is that of Go.
+		{"may_block", []string{"./blocks.Down", "3"}, 1, []string{
+			"Lean: blocked\n  Go:   not run\n",
+			"the contract says nothing until the function returns (//lean:may_block): the input is not a counterexample.",
+		}, []string{"is false for this input"}},
+		{"may_block, refuted", []string{"./blocks.Down", "4"}, 0, []string{
+			"Lean: 0\n  Go:   0\n", "Lean proved Down.refuted : ¬ Down.spec, by native_decide",
+		}, nil},
+		{"may_block, holds", []string{"./blocks.Down", "0"}, 1, []string{"holds for this input"}, nil},
+		{"may_block, panic", []string{"./blocks.At", "[]int{1}", "0"}, 0, []string{
+			"Lean: panic: index out of range\n", "Lean proved At.refuted : ¬ At.spec, by native_decide",
+		}, nil},
+		{"may_block and may_panic, panic", []string{"./blocks.Both", "[]int{1}", "0"}, 1, []string{
+			"the contract permits it (//lean:may_panic)",
+		}, nil},
+		{"may_block and may_panic, refuted", []string{"./blocks.Both", "[]int{0}", "0"}, 0, []string{"Lean proved Both.refuted"}, nil},
+		{"may_block, heap", []string{"./blocks.Last", "&Node{N: 1}", "3"}, 1, []string{"Lean: blocked\n  Go:   not run\n"}, nil},
+		{"may_block, heap, refuted", []string{"./blocks.Last", "&Node{N: 1}", "2"}, 0, []string{"Lean proved Last.refuted"}, nil},
+		{"may_block, new node", []string{"./blocks.Make", "3"}, 1, []string{"Lean: blocked\n"}, nil},
+		{"may_block, new node, refuted", []string{"./blocks.Make", "4"}, 0, []string{"Lean: 2\n  Go:   2\n", "Lean proved Make.refuted"}, nil},
+		{"may_block, input", []string{"./blocks.Clock", "3"}, 1, []string{"Lean: blocked", "Cannot decide: the model reaches nowTime"}, undecided},
+		{"may_block, input, refuted", []string{"./blocks.Clock", "-1"}, 0, []string{"Lean proved Clock.refuted : ¬ Clock.spec, by decide."}, nil},
 		{"method and struct", []string{"./ranges.Span.Len", `Span{Lo: 5, Hi: 2, Name: "x"}`}, 0, []string{
 			`Span.Len({5 2 "x"})`, "Lean: -3\n", "Lean proved Span.Len.refuted : ¬ Span.Len.spec, by decide.",
 		}, nil},
@@ -214,6 +237,13 @@ func TestRefute(t *testing.T) {
 				t.Errorf("%s: refute %v: %q in:\n%s", tc.name, tc.args, d, out)
 			}
 		}
+	}
+
+	// check, as gen, names each function whose contract does not say that it
+	// returns (issue #1140).
+	if out, code := go2lean("check", "-no-lock", "./blocks"); !strings.Contains(out, "blocks/blocks.go:10:1: Down has //lean:may_block: its contract says only \"if Down returns, then …\". The proof does not show that it returns.\n") ||
+		strings.Count(out, "has //lean:may_block") != 6 {
+		t.Errorf("check ./blocks = %d, which does not name the functions with //lean:may_block:\n%s", code, out)
 	}
 
 	// -keep writes the theorem next to the Go code; Lean checks it.

@@ -52,7 +52,7 @@ As built: `examples/pipeline` has the conditions `got + len(in) + len(out) <= 3`
 
 Exit test: a worker pool with cancellation. The harness cancels at a point that `select` chooses, and `S.safe` proves that no schedule and no cancellation point deadlocks.
 
-As built: `examples/cancel`, with a `done` channel in place of a `context`. `select` and calls with results are done, and a function that calls itself is an error in place of a depth limit. Concurrent `sync.RWMutex` has a checked example in `examples/rwmutex` (#711). Left: `ctx.Done()` and `cancel()` (#358) and timers (#710).
+As built: `examples/cancel`, with a `done` channel in place of a `context`. `select` and calls with results are done, and a function that calls itself is an error in place of a depth limit. Concurrent `sync.RWMutex` has a checked example in `examples/rwmutex` (#711). `context.WithCancel`, `ctx.Done()`, `ctx.Err()` and `cancel()` are done (#358), with a checked example in `examples/shutdown`: a cancel is one step for each context, so another goroutine can see the parent cancelled and the child not. Left: timers (#710).
 
 ### Step 3: shared memory and data races (G3). Medium to large. Done
 
