@@ -1,14 +1,16 @@
-input.go:9:15: unsupported: a named result that is a pointer to a synchronization primitive (give the result no name) in a concurrent program
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:11:17: unsupported: a named result that is a pointer to a synchronization primitive (give the result no name) in a concurrent program
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:13:15: unsupported: a named result that is a pointer to a synchronization primitive (give the result no name) in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:15:15: unsupported: a named result that is a pointer to a synchronization primitive (give the result no name) in a concurrent program
+input.go:15:17: unsupported: a named result that is a pointer to a synchronization primitive (give the result no name) in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:17:28: unsupported: a named result that is a pointer to a synchronization primitive (give the result no name) in a concurrent program
+input.go:17:15: unsupported: a named result that is a pointer to a synchronization primitive (give the result no name) in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:19:39: unsupported: a named result that is a pointer to a synchronization primitive (give the result no name) in a concurrent program
+input.go:19:15: unsupported: a named result that is a pointer to a synchronization primitive (give the result no name) in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:27:29: unsupported: a named result that is a pointer to a synchronization primitive (give the result no name) in a concurrent program
+input.go:21:15: unsupported: a named result that is a pointer to a synchronization primitive (give the result no name) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:23:28: unsupported: a named result that is a pointer to a synchronization primitive (give the result no name) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:25:39: unsupported: a named result that is a pointer to a synchronization primitive (give the result no name) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:33:29: unsupported: a named result that is a pointer to a synchronization primitive (give the result no name) in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

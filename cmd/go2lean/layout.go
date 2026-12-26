@@ -234,6 +234,13 @@ func (p *project) genOne(pkg *goPackage, stdout io.Writer, imported bool) (*tran
 	}
 	p.roots = append(p.roots, res.GenModule, res.ProofModule)
 	fmt.Fprintf(stdout, "%s → %s\n", displayPath(pkg.Dir), displayPath(genPath))
+	for _, fn := range res.Funcs {
+		if fn.MayBlock {
+			// The contract does not say that the function returns.
+			fmt.Fprintf(stdout, "  %s: %s has //lean:may_block: its contract says only \"if %s returns, then …\". The proof does not show that it returns.\n",
+				displayPath(fn.Pos.String()), fn.Name, fn.Name)
+		}
+	}
 	if len(res.ExportedVars) > 0 {
 		// Another module can write an exported variable (issue #721).
 		fmt.Fprintf(stdout, "  note: this model takes the exported variables %s as constants: no package of this module writes them outside its _test.go files, and the proofs assume that no package of another module does; they do not cover a test binary (docs/trust.md).\n", strings.Join(res.ExportedVars, ", "))

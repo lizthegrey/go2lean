@@ -799,6 +799,7 @@ func (c *sysCompare) process(bin, dir string, runs, procs int, wait, limit time.
 		close(lines)
 	}()
 	n, ends := 0, 0
+	var end []string                    // a deferred call after it can still panic
 	timer := time.NewTimer(sysLongWait) // for the start of the process
 	defer timer.Stop()
 	hung := false
@@ -813,11 +814,15 @@ func (c *sysCompare) process(bin, dir string, runs, procs int, wait, limit time.
 			switch f := strings.Fields(line); {
 			case len(f) == 1 && f[0] == "RUN":
 				n++
+				end = nil
 			case len(f) == 1 && f[0] == "OK":
 				ends++
+				if end != nil {
+					c.end(end[0], end[1:])
+				}
 				c.outcome(sysEnd, "")
 			case len(f) >= 2 && f[0] == "END":
-				c.end(f[1], f[2:])
+				end = f[1:]
 			}
 		case <-timer.C:
 			hung = true

@@ -28,6 +28,7 @@ def Graph_Cycle_visit (g : (Option Graph)) (state : (Slice Int64)) (left : (Opti
   let mut state_1 := state
   let mut left_1 := left
   let mut stack_1 := stack
+  let mut ret : Option ((Slice Int64) × (Slice Int64) × (Option Int64) × (Option (Slice Int64))) := none
   let v := (← Ptr.get left_1) - 1
   left_1 ← Ptr.modify left_1 (fun s0 => pure v)
   state_1 ← state_1.set n 1
@@ -41,7 +42,9 @@ def Graph_Cycle_visit (g : (Option Graph)) (state : (Slice Int64)) (left : (Opti
     invariant done =>
       (0 ≤ i.toInt ∧ i.toInt ≤ n_1.toInt) ∧
         ((xs.size : Int) = n_1.toInt) ∧
-        True
+        (ret = none → True) ∧
+        (¬ done → ret = none) ∧
+        (done → ret = none → ¬ (i < n_1))
     decreasing (n_1.toInt - i.toInt).toNat
   do
     let c : Int64 := (← xs.get i)
@@ -55,14 +58,19 @@ def Graph_Cycle_visit (g : (Option Graph)) (state : (Slice Int64)) (left : (Opti
         invariant done =>
           (0 ≤ i_1.toInt ∧ i_1.toInt ≤ n_2.toInt) ∧
             ((xs_1.size : Int) = n_2.toInt) ∧
-            True
+            (ret = none → True) ∧
+            (¬ done → ret = none) ∧
+            (done → ret = none → ¬ (i_1 < n_2))
         decreasing (n_2.toInt - i_1.toInt).toNat
       do
         let m : Int64 := (← xs_1.get i_1)
         let i_2 : Int64 := i_1
         i_1 := i_1 + 1
         if m = c then
-          return ((← (← do let sliceBase := (← Ptr.get stack_1); pure (← sliceBase.slice i_2 sliceBase.len)).push c), state_1, left_1, stack_1)
+          ret := some ((← (← do let sliceBase := (← Ptr.get stack_1); pure (← sliceBase.slice i_2 sliceBase.len)).push c), state_1, left_1, stack_1)
+          break
+      if ret.isSome then
+        break
     else if tag = 0 then
       let r ← (fun (a : (Option Graph)) (a_1 : (Slice Int64)) (a_2 : (Option Int64)) (a_3 : (Option (Slice Int64))) (a_4 : Int64) => if rec_lt : Graph_Cycle_visit.measure a a_1 a_2 a_3 a_4 < Graph_Cycle_visit.measure g state left stack n then Graph_Cycle_visit a a_1 a_2 a_3 a_4 else Graph_Cycle_visit.notDecreasing a a_1 a_2 a_3 a_4) g state_1 left_1 stack_1 c
       state_1 := r.2.1
@@ -70,7 +78,11 @@ def Graph_Cycle_visit (g : (Option Graph)) (state : (Slice Int64)) (left : (Opti
       stack_1 := r.2.2.2
       let cycle : (Slice Int64) := r.1
       if cycle.size != 0 then
-        return (cycle, state_1, left_1, stack_1)
+        ret := some (cycle, state_1, left_1, stack_1)
+        break
+  match ret with
+  | some retv => return retv
+  | none => pure ()
   let v_3 := (← (← Ptr.get stack_1).slice 0 (((← Ptr.get stack_1).len) - (1 : Int64)))
   stack_1 ← Ptr.modify stack_1 (fun s0 => pure v_3)
   state_1 ← state_1.set n 2

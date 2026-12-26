@@ -300,7 +300,7 @@ func (f *funcCtx) scanLoop(s *ast.ForStmt, c *ast.CallExpr, ind int) {
 	if dec == "" {
 		dec = "((" + sc + ".map (fun (s : Go2Lean.Scanner) => s.remaining.length)).getD 0)"
 	}
-	invs = append(invs, sc+" ≠ none")
+	invs = append(f.untilReturn(invs, s.Body), sc+" ≠ none")
 	invs = append(invs, f.retInvariants(s, s.Body, "")...)
 	invs = append(f.heapLoopFrame(ind, s.Cond, s.Post, s.Body), invs...)
 	invs = append(invs, f.deferInvariant(s)...)
