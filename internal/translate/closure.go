@@ -62,6 +62,7 @@ func (f *funcCtx) funcLit(lit *ast.FuncLit, sub *elemSub) val {
 		sig:        sig,
 		names:      f.names,
 		usedNames:  f.usedNames,
+		pkgNames:   f.pkgNames,
 		mut:        f.mut,
 		paramNames: map[types.Object]string{},
 		elemSub:    sub,

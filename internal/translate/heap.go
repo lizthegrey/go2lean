@@ -775,7 +775,8 @@ func (f *funcCtx) heapAssign(l ast.Expr, value string, ind int) bool {
 		f.line(ind, fmt.Sprintf("Heap.store %s %s", atom(p), atom(strip(value))))
 		return true
 	}
-	f.line(ind, fmt.Sprintf("Heap.modify %s (fun s0 => %s)", atom(p), update("s0", steps, value, 1)))
+	s0 := f.t.lambdaName(0)
+	f.line(ind, fmt.Sprintf("Heap.modify %s (fun %s => %s)", atom(p), s0, f.t.update(s0, steps, value, 1)))
 	return true
 }
 

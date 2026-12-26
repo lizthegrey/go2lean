@@ -116,8 +116,8 @@ abbrev Fresh.spec : Prop :=
 /-- `func Shadow() int` (input.go:68) -/
 def Shadow : GoM Int64 := do
   let _ ← Std.mutexLock mu
-  let mu : Go2Lean.Mutex := {}
-  let _ ← Std.mutexLock mu
+  let mu_1 : Go2Lean.Mutex := {}
+  let _ ← Std.mutexLock mu_1
   let _ ← Std.mutexUnlock mu
   return 1
 

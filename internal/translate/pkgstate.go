@@ -323,7 +323,7 @@ func (f *funcCtx) stateAssign(l ast.Expr, value string, ind int) bool {
 		cur := f.tmp("cur")
 		f.line(ind, fmt.Sprintf("let %s := (← get).%s", cur, fld))
 		nv := f.tmp("v")
-		f.line(ind, fmt.Sprintf("let %s ← %s", nv, update(cur, steps, value, 0)))
+		f.line(ind, fmt.Sprintf("let %s ← %s", nv, f.t.update(cur, steps, value, 0)))
 		value = nv
 	} else if containsBind(value) {
 		tn := f.tmp("v")
