@@ -205,6 +205,14 @@ inductive Instr where
   | swap (dst : Nat) (addr : Expr) (v : Expr)
   /-- `dsts = f(args)`: call function `fid`. A local step. -/
   | call (fid : Nat) (args : List Expr) (dsts : List Nat)
+  /-- `context.WithCancel(parent)`: `dst` gets the new context (see `Ctx`). A
+  nil parent panics. -/
+  | makeCtx (dst : Nat) (parent : Expr)
+  /-- A call of the `CancelFunc` of the context `c`. More than one step: see
+  `cancelNext`. A call of a nil `CancelFunc` panics. -/
+  | cancel (c : Expr)
+  /-- `ctx.Err()`: `dst` gets 1, `context.Canceled`, or 0, nil. -/
+  | ctxErr (dst : Nat) (c : Expr)
   /-- `return vals`: go back to the caller. In the first function of a
   goroutine, the goroutine is at its end. A local step. -/
   | ret (vals : List Expr)
@@ -266,6 +274,18 @@ structure RWMutex where
   grantedReaders : List Nat := []
   deriving Repr, DecidableEq, Inhabited, Lean.ToExpr
 
+/-- A context of `context.WithCancel`. The value of a `context.Context` is an
+integer: 0 is nil, -1 is `context.Background()`, -2 is `context.TODO()`, and
+`h + 1` is the context whose `Done` channel is the channel `h`. The context is
+cancelled when that channel is closed: Go sets the error and closes the channel
+under one lock. A `CancelFunc` has the value of its context. -/
+structure Ctx where
+  /-- The `Done` channel. -/
+  chan : Nat
+  /-- The value of the parent. -/
+  parent : Int
+  deriving Repr, DecidableEq, Inhabited, Lean.ToExpr
+
 structure St where
   procs : List Proc
   chans : List Chan
@@ -274,6 +294,7 @@ structure St where
   rwMutexes : List RWMutex := []
   /-- The shared memory: the cell at the address `a` is `cells[a - 1]`. -/
   cells : List Val := []
+  ctxs : List Ctx := []
   panicked : Bool
   deriving Repr, DecidableEq, Inhabited, Lean.ToExpr
 
@@ -366,6 +387,39 @@ def recvSteps (sys : Sys) (s : St) (i : Nat) (p : Proc) (h : Int) (dst ok t : Na
     let s' := { s with chans := s.chans.set (idx h) { c with buf := rest } }
     [setProc s' i (goto sys (setLocal (setLocal p dst v) ok (.int 1)) t)]
   | [] => if c.closed then [setProc s i (goto sys (setLocal (setLocal p dst (.int 0)) ok (.int 0)) t)] else []
+
+/-- The context `c` is cancelled. `Background` and `TODO` never are. -/
+def ctxDone (s : St) (c : Int) : Bool :=
+  decide (0 < c) && (s.chans.getD (idx (c - 1)) default).closed
+
+/-- The context `c` is `root` or below it. `fuel` bounds the way up. -/
+def ctxBelow (ctxs : List Ctx) (root : Int) : Nat → Int → Bool
+  | 0, _ => false
+  | fuel + 1, c =>
+    c == root || (decide (0 < c) &&
+      match ctxs.find? (fun x => x.chan == idx (c - 1)) with
+      | some x => ctxBelow ctxs root fuel x.parent
+      | none => false)
+
+/-- Cancel the context with the `Done` channel `h`. -/
+def cancelOne (s : St) (h : Nat) : St :=
+  { s with chans := s.chans.set h { s.chans.getD h default with closed := true } }
+
+/-- The states after the next step of a call of the `CancelFunc` of `c`. Go
+cancels `c`, and then each context below it, a parent before its children and
+the children of one parent in any order. Another goroutine can run between two
+of them: it can see a context that is cancelled and a child that is not. The
+list is empty if nothing is left to cancel.
+
+In Go a second call waits for the first one, and a call for a child waits for
+a call for its parent. Here each of them can go on earlier: the model has more
+schedules than Go, and never fewer. -/
+def cancelNext (s : St) (c : Int) : List St :=
+  if !ctxDone s c then [cancelOne s (idx (c - 1))]
+  else
+    (s.ctxs.filter fun x =>
+      !ctxDone s (x.chan + 1) && ctxDone s x.parent &&
+        ctxBelow s.ctxs c (s.ctxs.length + 1) (x.chan + 1)).map fun x => cancelOne s x.chan
 
 /-- The states after one step of goroutine `i`, other than a send and a
 receive on an unbuffered channel as one step, which `rendezvous` makes. -/
@@ -490,6 +544,26 @@ def stepProc (sys : Sys) (s : St) (i : Nat) (p : Proc) : List St :=
   | .swap dst addr v =>
     if ev addr ≤ 0 then [{ s with panicked := true }]
     else [setProc (setCell s (ev addr) (val v)) i (advanceIn sys (setLocal p dst (cellAt s (ev addr))))]
+  | .makeCtx dst parent =>
+    if ev parent = 0 then [{ s with panicked := true }]
+    else
+      -- A child of a cancelled context starts cancelled.
+      let h := s.chans.length
+      let s' := { s with
+        chans := s.chans ++ [{ cap := 0, buf := [], closed := ctxDone s (ev parent) }]
+        ctxs := s.ctxs ++ [{ chan := h, parent := ev parent }] }
+      [setProc s' i (advanceIn sys (setLocal p dst (.int (h + 1))))]
+  | .cancel c =>
+    if ev c = 0 then [{ s with panicked := true }]
+    else
+      match cancelNext s (ev c) with
+      | [] => [setProc s i (advanceIn sys p)]
+      -- The call returns with the last one: no goroutine can see a difference.
+      | ts => ts.map fun t =>
+        if (cancelNext t (ev c)).isEmpty then setProc t i (advanceIn sys p) else t
+  | .ctxErr dst c =>
+    if ev c = 0 then [{ s with panicked := true }]
+    else [setProc s i (advanceIn sys (setLocal p dst (.int (if ctxDone s (ev c) then 1 else 0))))]
   | .spawn fid args =>
     let f := sys.funcs.getD fid default
     let locals := (args.map val) ++ List.replicate (f.nlocals - args.length) (.int 0)
@@ -673,7 +747,7 @@ def Safe (sys : Sys) : Prop :=
 A `//lean:always` comment gives a condition over the variables of the main
 goroutine and the channels. `Always` says that it holds in each reachable
 state. A state is a point where each goroutine is at an instruction that the
-others can see (a channel, `WaitGroup` or mutex operation, a `select`, a `go`, a `panic`,
+others can see (a channel, context, `WaitGroup` or mutex operation, a `select`, a `go`, a `panic`,
 a read or a write of shared memory)
 or at its end: the local steps between two such points are not states.
 -/
@@ -1108,7 +1182,7 @@ differential test (`go2lean run-diff`) runs the program in Go, and each
 outcome of Go must be one of these. It is compiled code, and no proof uses it.
 -/
 
-deriving instance Hashable for Val, Frame, Proc, Chan, RWWriter, RWMutex, St
+deriving instance Hashable for Val, Frame, Proc, Chan, RWWriter, RWMutex, Ctx, St
 
 /-- The text of a value: the differential test writes a Go value in the same
 way. -/
