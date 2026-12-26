@@ -1,0 +1,38 @@
+package diff
+
+import "testing"
+
+// TestHarnessNames runs a package that declares List, Nat and Array: the harness
+// around the model must not use them in place of the ones of Lean.
+func TestHarnessNames(t *testing.T) {
+	t.Parallel()
+	const cases = 10
+	r, err := Run("testdata/harnessnames", Options{LeanDir: needLean(t), Cases: cases, Seed: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Failed)+len(r.Mismatches)+len(r.Unknown) != 0 {
+		t.Fatalf("unexpected results: %+v", r)
+	}
+	if r.Calls != 2*cases {
+		t.Errorf("%d calls, want %d; skipped %v", r.Calls, 2*cases, r.Skipped)
+	}
+}
+
+// TestRunLit checks that runLit changes only the literals that it knows.
+func TestRunLit(t *testing.T) {
+	for _, tt := range []struct{ in, want string }{
+		{"(5 : Int64)", "(Int64.ofNat 5)"},
+		{"(255 : UInt8)", "(UInt8.ofNat 255)"},
+		{"(Int64.ofInt (-9223372036854775808))", "(Int64.ofInt (.negSucc 9223372036854775807))"},
+		{"(Int8.ofInt (-1))", "(Int8.ofInt (.negSucc 0))"},
+		{"(GoString.ofList [97, 0])", "(diffString' [97, 0])"},
+		{"(Slice.ofList [(1 : Int8)] : (Slice Int8))", "(diffSlice' [(Int8.ofNat 1)] : (Slice Int8))"},
+		{"(5 : Kind)", "(5 : Kind)"},
+		{"(Float.ofBits 0x0000000000000000)", "(Float.ofBits 0x0000000000000000)"},
+	} {
+		if got := runLit(tt.in); got != tt.want {
+			t.Errorf("runLit(%s) = %s, want %s", tt.in, got, tt.want)
+		}
+	}
+}

@@ -1,0 +1,64 @@
+input.go:22:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:31:33: wait has //lean:may_block, so its contract does not say that it returns, and neither can that of Caller: put //lean:may_block in the doc comment of Caller (its contract then says: if it returns, then …), or do not call wait
+input.go:36:38: wait has //lean:may_block, so its contract does not say that it returns, and neither can that of PanicCaller: put //lean:may_block in the doc comment of PanicCaller (its contract then says: if it returns, then …), or do not call wait
+input.go:42:40: wait has //lean:may_block, so its contract does not say that it returns, and neither can that of TrustedCaller: put //lean:may_block in the doc comment of TrustedCaller (its contract then says: if it returns, then …), or do not call wait
+input.go:47:1: //lean:may_block on Idle, which has no loop of its own without a //lean:decreases, and calls no function with the directive. Remove it: it only makes the contract weaker
+input.go:61:1: unsupported: the proof of a recursive function shows with //lean:decreases that it ends, and //lean:may_block says that it need not end (issue #1140)
+    Move the loop or the call that can block into a function that is not recursive
+input.go:73:36: unsupported: wait has //lean:may_block, and the statement also has another call: Go does not say which one is first, so the program can panic where the model waits for the call (issue #1140)
+    Make the call in a statement of its own: v := wait(…)
+input.go:73:52: unsupported: the model knows that wait can block only at a call by its name, in the body of a function with the directive (issue #1140)
+    Call wait directly, as a part of a statement of FuncValue
+input.go:77:7: unsupported: the model knows that wait can block only at a call by its name, in the body of a function with the directive (issue #1140)
+    Call wait directly, as a part of a statement of FuncVar
+input.go:83:40: unsupported: the model knows that wait can block only at a call by its name, in the body of a function with the directive (issue #1140)
+    Call wait directly, as a part of a statement of CallInLiteral
+input.go:88:9: unsupported: wait has //lean:may_block, and the statement also has another call: Go does not say which one is first, so the program can panic where the model waits for the call (issue #1140)
+    Make the call in a statement of its own: v := wait(…)
+input.go:89:3: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:98:46: unsupported: the model knows that wait can block only at a call by its name, in the body of a function with the directive (issue #1140)
+    Call wait directly, as a part of a statement of Less
+input.go:103:8: unsupported: the model knows that wait can block only at a call by its name, in the body of a function with the directive (issue #1140)
+    Call wait directly, as a part of a statement of Deferred
+input.go:109:2: unsupported: go statements
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:109:5: unsupported: the model knows that wait can block only at a call by its name, in the body of a function with the directive (issue #1140)
+    Call wait directly, as a part of a statement of Go
+input.go:118:1: unsupported: the standard library can call a method String on a value that it gets, and its model can call it where Go does not, or use a value for a call that does not return (issue #1140)
+    Give the method another name, or make each of its loops end
+input.go:125:47: unsupported: an argument of fmt.Sprint of type text can be printed by the String method of text: String method that is not pure: it has a for loop that need not end (only a range, or for i := a; i < b; i++ where b reads only variables of plain value types and not i, and the body does not change i or a variable of b: no assignment, ++, -- or & of it, and no method call on it) (input.go:119), and the model of the call does not run it, so an effect of the method (a write of a variable, a panic) is lost (issues #642, #643)
+    Make the method pure (reads of its receiver and arguments, locals, and calls of strings, strconv, fmt.Sprintf and the like; no variable of the package, no write through a pointer), or format the value yourself
+input.go:125:47: unsupported: an argument of fmt.Sprint of type text
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:130:1: unsupported: the standard library can call a method Error on a value that it gets, and its model can call it where Go does not, or use a value for a call that does not return (issue #1140)
+    Give the method another name, or make each of its loops end
+input.go:137:1: unsupported: the standard library can call a method MarshalText on a value that it gets, and its model can call it where Go does not, or use a value for a call that does not return (issue #1140)
+    Give the method another name, or make each of its loops end
+input.go:153:41: unsupported: wait has //lean:may_block, and the statement also has another call: Go does not say which one is first, so the program can panic where the model waits for the call (issue #1140)
+    Make the call in a statement of its own: v := wait(…)
+input.go:153:53: unsupported: a call through an interface does not show that it can block (issue #1140): loop.run has the directive
+    Call the method on a value of its own type
+input.go:156:48: run has //lean:may_block, so its contract does not say that it returns, and neither can that of MethodValue: put //lean:may_block in the doc comment of MethodValue (its contract then says: if it returns, then …), or do not call run
+input.go:159:38: unsupported: wait has //lean:may_block, and the statement also has another call: Go does not say which one is first, so the program can panic where the model waits for the call (issue #1140)
+    Make the call in a statement of its own: v := wait(…)
+input.go:159:55: unsupported: this selector
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:159:60: unsupported: the model knows that run can block only at a call by its name, in the body of a function with the directive (issue #1140)
+    Call run directly, as a part of a statement of MethodExpr
+input.go:164:46: unsupported: a call through an interface does not show that it can block (issue #1140): loop.run has the directive
+    Call the method on a value of its own type
+input.go:168:5: unsupported: package-level variables that a function changes, or with no value or a call in the value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/61
+input.go:173:1: //lean: comment is not in the doc comment of a function or directly before a for loop, or before a function literal that the code only calls by the one name of its variable
+input.go:175:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:181:1: //lean:may_block is not permitted on a //lean:def function: it is a definition for contracts, and go2lean does not translate its body
+input.go:181:1: //lean:def needs the Lean body of the definition after it, such as //lean:def (Heap.at! h p).n > 0
+input.go:183:16: //lean:ensures: contracts cannot call functions
+input.go:183:16: //lean:ensures: == needs two values of the same kind
+input.go:183:16: //lean:ensures needs a condition
+input.go:192:1: //lean:may_block is not permitted on a loop; use invariant or decreases
+input.go:192:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:205:46: unsupported: wait has //lean:may_block, and the statement also has another call: Go does not say which one is first, so the program can panic where the model waits for the call (issue #1140)
+    Make the call in a statement of its own: v := wait(…)
+input.go:205:58: unsupported: a call through an interface does not show that it can block (issue #1140): *ptrLoop.step has the directive
+    Call the method on a value of its own type

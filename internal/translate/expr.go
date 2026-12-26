@@ -490,7 +490,10 @@ func (f *funcCtx) binary(e *ast.BinaryExpr) val {
 				return val{s: f.sliceNil(e, x, e.Op == token.NEQ)}
 			}
 		}
-		if why := t.sysCompare(e); why != "" {
+		if w := t.writerWithNil(e); w != nil {
+			return val{s: f.writerNil(e, w)}
+		}
+		if why := t.sysCompare(t.info, e); why != "" {
 			return val{s: t.unsupported(e, why)}
 		}
 		if isHeapPtr(xt) && !isNil(t.info, e.X) && !isNil(t.info, e.Y) {
@@ -1146,6 +1149,9 @@ func (f *funcCtx) conversion(c *ast.CallExpr, to types.Type) string {
 	if isNil(t.info, c.Args[0]) && isSliceType(to) {
 		return f.nilOf(to, c) // []int(nil)
 	}
+	if !types.Identical(from, to) && (isNetipValue(from) || isNetipValue(to)) {
+		return t.unsupported(c, "a conversion to or from netip.Addr or netip.Prefix")
+	}
 	if types.Identical(from.Underlying(), to.Underlying()) {
 		if isEmptyStruct(from) || isEmptyStruct(to) {
 			return f.valueAs(c.Args[0], to) // Unit and a structure
@@ -1196,6 +1202,9 @@ func (f *funcCtx) compositeLit(e *ast.CompositeLit) string {
 // compositeLitOf translates a composite literal of type ty.
 func (f *funcCtx) compositeLitOf(e *ast.CompositeLit, ty types.Type) string {
 	t := f.t
+	if isNetipValue(ty) && len(e.Elts) == 0 {
+		return t.zero(ty, e)
+	}
 	if path, name, _ := sysNamed(ty); path == "flag" && name == "FlagSet" && len(e.Elts) != 0 {
 		return t.unsupported(e, "the Usage callback of flag.FlagSet")
 	}
@@ -1467,10 +1476,12 @@ func containsTime(ty types.Type, seen map[types.Type]bool) bool {
 	return false
 }
 
-// index translates the index e of a slice element to a GoInt: an index of
-// another integer type, such as a byte, is converted.
-func (f *funcCtx) index(e ast.Expr) string {
-	i := atom(f.value(e))
+// index translates the index e of a slice element to a GoInt.
+func (f *funcCtx) index(e ast.Expr) string { return f.toIndex(e, atom(f.value(e))) }
+
+// toIndex gives i, the value of the index e of a slice element, as a GoInt: an
+// index of another integer type, such as a byte, is converted.
+func (f *funcCtx) toIndex(e ast.Expr, i string) string {
 	if it := f.t.info.Types[e].Type; f.t.info.Types[e].Value == nil && f.t.leanType(it, e) != "Int64" {
 		i = "(conv " + i + " : Int64)"
 	}
