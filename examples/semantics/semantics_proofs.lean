@@ -85,4 +85,14 @@ theorem MinMax.correct : MinMax.spec := by
   go_verify [MinMax]
 go_spec MinMax.correct
 
+theorem ShiftRBy.correct : ShiftRBy.spec := by
+  intro x n
+  go_verify [ShiftRBy]
+go_spec ShiftRBy.correct
+
+theorem ShiftLBy.correct : ShiftLBy.spec := by
+  intro x n
+  go_verify [ShiftLBy]
+go_spec ShiftLBy.correct
+
 end examples.semantics

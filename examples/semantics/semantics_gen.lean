@@ -79,7 +79,25 @@ abbrev ShiftL.spec : Prop :=
   ∀ (x : UInt16),
     ⦃ True ⦄ ShiftL x ⦃ fun _ => True ⦄
 
-/-- `func ToInt8(x int64) int8` (semantics.go:39) -/
+/-- `func ShiftRBy(x int32, n int8) int32` (semantics.go:43) -/
+def ShiftRBy (x : Int32) (n : Int8) : GoM Int32 := do
+  return (fun x n => (if n < 32 then (x >>> Int32.ofNat n) else (if x < 0 then -1 else 0))) x (← goShiftCount n.toInt)
+
+/-- The contract of `ShiftRBy`. -/
+abbrev ShiftRBy.spec : Prop :=
+  ∀ (x : Int32) (n : Int8),
+    ⦃ 0 ≤ n.toInt ⦄ ShiftRBy x n ⦃ fun result => (((n.toInt ≥ 32) ∧ (x.toInt ≥ 0)) → (result.toInt = 0)) ∧ (((n.toInt ≥ 32) ∧ (x.toInt < 0)) → (result.toInt = (-1))) ⦄
+
+/-- `func ShiftLBy(x uint16, n int) uint16` (semantics.go:49) -/
+def ShiftLBy (x : UInt16) (n : Int64) : GoM UInt16 := do
+  return (fun x n => (if n < 16 then (x <<< UInt16.ofNat n) else 0)) x (← goShiftCount n.toInt)
+
+/-- The contract of `ShiftLBy`. -/
+abbrev ShiftLBy.spec : Prop :=
+  ∀ (x : UInt16) (n : Int64),
+    ⦃ 0 ≤ n.toInt ⦄ ShiftLBy x n ⦃ fun result => (n.toInt ≥ 16) → ((result.toNat : Int) = 0) ⦄
+
+/-- `func ToInt8(x int64) int8` (semantics.go:52) -/
 def ToInt8 (x : Int64) : GoM Int8 := do
   return (conv x : Int8)
 
@@ -88,7 +106,7 @@ abbrev ToInt8.spec : Prop :=
   ∀ (x : Int64),
     ⦃ True ⦄ ToInt8 x ⦃ fun _ => True ⦄
 
-/-- `func ToUint32(x int16) uint32` (semantics.go:42) -/
+/-- `func ToUint32(x int16) uint32` (semantics.go:55) -/
 def ToUint32 (x : Int16) : GoM UInt32 := do
   return (conv x : UInt32)
 
@@ -97,7 +115,7 @@ abbrev ToUint32.spec : Prop :=
   ∀ (x : Int16),
     ⦃ True ⦄ ToUint32 x ⦃ fun _ => True ⦄
 
-/-- `func ToInt64(x uint64) int64` (semantics.go:45) -/
+/-- `func ToInt64(x uint64) int64` (semantics.go:58) -/
 def ToInt64 (x : UInt64) : GoM Int64 := do
   return (conv x : Int64)
 
@@ -106,7 +124,7 @@ abbrev ToInt64.spec : Prop :=
   ∀ (x : UInt64),
     ⦃ True ⦄ ToInt64 x ⦃ fun _ => True ⦄
 
-/-- `func SubU(x uint8, y uint8) uint8` (semantics.go:48) -/
+/-- `func SubU(x uint8, y uint8) uint8` (semantics.go:61) -/
 def SubU (x : UInt8) (y : UInt8) : GoM UInt8 := do
   return x - y
 
@@ -115,7 +133,7 @@ abbrev SubU.spec : Prop :=
   ∀ (x : UInt8) (y : UInt8),
     ⦃ True ⦄ SubU x y ⦃ fun _ => True ⦄
 
-/-- `func AndNot(x uint8, y uint8) uint8` (semantics.go:51) -/
+/-- `func AndNot(x uint8, y uint8) uint8` (semantics.go:64) -/
 def AndNot (x : UInt8) (y : UInt8) : GoM UInt8 := do
   return x &&& ~~~y
 
@@ -124,7 +142,7 @@ abbrev AndNot.spec : Prop :=
   ∀ (x : UInt8) (y : UInt8),
     ⦃ True ⦄ AndNot x y ⦃ fun _ => True ⦄
 
-/-- `func Bits(x int16, y int16) int16` (semantics.go:54) -/
+/-- `func Bits(x int16, y int16) int16` (semantics.go:67) -/
 def Bits (x : Int16) (y : Int16) : GoM Int16 := do
   return (~~~x) ^^^ y
 
@@ -133,7 +151,7 @@ abbrev Bits.spec : Prop :=
   ∀ (x : Int16) (y : Int16),
     ⦃ True ⦄ Bits x y ⦃ fun _ => True ⦄
 
-/-- `func MinMax(a int, b int, c int) int` (semantics.go:57) -/
+/-- `func MinMax(a int, b int, c int) int` (semantics.go:70) -/
 def MinMax (a : Int64) (b : Int64) (c : Int64) : GoM Int64 := do
   return (min a b) - (max b c)
 

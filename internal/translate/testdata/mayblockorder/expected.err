@@ -34,8 +34,6 @@ input.go:193:6: unsupported: wait has //lean:may_block, and the statement also h
     Make the call in a statement of its own: v := wait(…)
 input.go:204:6: unsupported: wait has //lean:may_block, and the statement also has a shift: Go does not say which one is first, so the program can panic where the model waits for the call (issue #1140)
     Make the call in a statement of its own: v := wait(…)
-input.go:204:15: unsupported: shift by a signed value that is not a constant
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:215:9: unsupported: wait has //lean:may_block, and the statement also has another call: Go does not say which one is first, so the program can panic where the model waits for the call (issue #1140)
     Make the call in a statement of its own: v := wait(…)
 input.go:226:17: unsupported: wait has //lean:may_block, and the statement also has an index: Go does not say which one is first, so the program can panic where the model waits for the call (issue #1140)
