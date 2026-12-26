@@ -20,6 +20,7 @@ import Go2Lean.HttpHeader
 import Go2Lean.NetIP
 import Go2Lean.NetIPText
 import Go2Lean.NetCIDR
+import Go2Lean.NetipValues
 import Go2Lean.CsvRead
 import Go2Lean.CsvWrite
 import Go2Lean.HashState

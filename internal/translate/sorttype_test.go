@@ -147,3 +147,16 @@ func Stable(v []int) {
 		t.Fatalf("expected rejection of a local Reverse method in sort.Stable, got %v", err)
 	}
 }
+
+func TestSortMethodDoesNotUsePackageFunctionModel(t *testing.T) {
+	const src = `package p
+import "sort"
+
+//lean:ensures true
+func Search(a []int) int { return sort.IntSlice(a).Search(3) }
+`
+	_, err := Sources(map[string][]byte{"input.go": []byte(src)}, Options{})
+	if err == nil || !strings.Contains(err.Error(), "sort.IntSlice.Search has no model") {
+		t.Fatalf("expected a missing model for sort.IntSlice.Search, got %v", err)
+	}
+}
