@@ -490,7 +490,10 @@ func (f *funcCtx) binary(e *ast.BinaryExpr) val {
 				return val{s: f.sliceNil(e, x, e.Op == token.NEQ)}
 			}
 		}
-		if why := t.sysCompare(e); why != "" {
+		if w := t.writerWithNil(e); w != nil {
+			return val{s: f.writerNil(e, w)}
+		}
+		if why := t.sysCompare(t.info, e); why != "" {
 			return val{s: t.unsupported(e, why)}
 		}
 		if isHeapPtr(xt) && !isNil(t.info, e.X) && !isNil(t.info, e.Y) {
@@ -690,10 +693,21 @@ func (f *funcCtx) varShift(op token.Token, xs string, y ast.Expr, ty types.Type,
 		// A named type is an abbreviation of its underlying type, which has the ofNat.
 		lt = t.leanType(t.substType(ty).Underlying(), at)
 	}
-	n := atom(f.value(y)) + ".toNat"
+	ys := f.value(y)
+	if strings.Contains(xs+ys, "←") {
+		// Lean does not lift an action out of the branches of a pure if.
+		// Go evaluates x and y also for a count that is not less than the
+		// width, so they are the arguments of a function.
+		return fmt.Sprintf("((fun x n => %s) %s %s)", shiftIf(op, "x", "n.toNat", lt, w, isSigned(ty)), atom(xs), atom(ys))
+	}
+	return shiftIf(op, xs, atom(ys)+".toNat", lt, w, isSigned(ty))
+}
+
+// shiftIf gives xs shifted by n, a natural number, for a type lt of w bits.
+func shiftIf(op token.Token, xs, n, lt string, w int, signed bool) string {
 	shifted := fmt.Sprintf("(%s %s %s.ofNat %s)", xs, map[token.Token]string{token.SHL: "<<<", token.SHR: ">>>"}[op], lt, n)
 	over := "0"
-	if op == token.SHR && isSigned(ty) {
+	if op == token.SHR && signed {
 		over = fmt.Sprintf("(if %s < 0 then -1 else 0)", xs)
 	}
 	return fmt.Sprintf("(if %s < %d then %s else %s)", n, w, shifted, over)

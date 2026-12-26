@@ -324,6 +324,11 @@ func (r *Report) compare(leanDir string, res *translate.Result, calls []call, go
 		var kind int // 0: compared and agrees, 1: differs, 2: unknown
 		switch {
 		case agree:
+		case c.fn.MayBlock && (l == blocked || g == notRun):
+			// The model stopped a loop at its bound, or Go did not run the
+			// call: there is nothing to compare.
+			ph, kind = mergeNames(ph, []string{"loopBound"}), 2
+			r.Unknown = append(r.Unknown, Unknown{Call: name, Placeholders: ph, Go: g, Lean: l})
 		case !gok || !lok || len(ph) == 0 || (outcomeDiffers(g, l) && !inputStop(g, l, in) && !recursionStop(ph)):
 			// Go panics and the model returns, or the reverse: a
 			// difference (issue #660), unless the model stopped where Go

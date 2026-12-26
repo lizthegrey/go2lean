@@ -660,6 +660,18 @@ theorem HeapM.not_triple_at_mayPanic {σ α : Type} {x : HeapM σ α} {P : Prop}
     rw [this] at hx
     simp [GoM.refutesOk] at hx
 
+/-- The same, with the error postcondition of `//lean:may_block`. -/
+theorem HeapM.not_triple_at_mayBlock {σ α : Type} {x : HeapM σ α} {P : Prop} {Q : α → Prop}
+    {F : σ → α → σ → Prop} [DecidablePred Q]
+    (h : ∀ h0, ⦃ fun h => h = h0 ∧ P ⦄ x ⦃ fun r h => Q r ∧ F h0 r h; fun e => e = .blocked ⦄)
+    (hp : P) (s : σ) (hx : GoM.refutesReturn (x.run' s) Q = true) : False := by
+  have h1 := (h s).le_wp s ⟨rfl, hp⟩
+  have h2 := WP.wp_monotone_post (x := x) (post := fun r h => Q r ∧ F s r h)
+    (post' := fun r _ => Q r) (eposts := fun e => e = .blocked) (fun _ _ hq => hq.1) s h1
+  rw [StateT.wp_apply_eq] at h2
+  exact GoM.not_triple_mayBlock (x := x.run s) (P := True) (Q := fun p => Q p.1)
+    ⟨fun _ => h2⟩ trivial (GoM.refutesReturn_run' hx)
+
 /-- At a concrete input heap, keep the result and the final heap together.
 Only the user postcondition needs to be decidable for a refutation. The
 default frame can include equality of stores, which contain functions. -/
@@ -692,6 +704,14 @@ theorem HeapM.not_triple_state_mayPanic {σ α : Type} {x : HeapM σ α} {P : σ
     (s : σ) (hp : P s) [DecidablePred (fun p : α × σ => Q s p.1 p.2)]
     (hx : GoM.refutesOk (x.run s) (fun p => Q s p.1 p.2) = true) : False :=
   GoM.not_triple_mayPanic (HeapM.post_at h s hp) trivial hx
+
+/-- With `//lean:may_block`, a stop at the bound of a loop refutes nothing. -/
+theorem HeapM.not_triple_state_mayBlock {σ α : Type} {x : HeapM σ α} {P : σ → Prop}
+    {Q F : σ → α → σ → Prop}
+    (h : ∀ h0, ⦃ fun h => h = h0 ∧ P h ⦄ x ⦃ fun r h => Q h0 r h ∧ F h0 r h; fun e => e = .blocked ⦄)
+    (s : σ) (hp : P s) [DecidablePred (fun p : α × σ => Q s p.1 p.2)]
+    (hx : GoM.refutesReturn (x.run s) (fun p => Q s p.1 p.2) = true) : False :=
+  GoM.not_triple_mayBlock (HeapM.post_at h s hp) trivial hx
 
 namespace Heap
 
