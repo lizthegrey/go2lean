@@ -266,6 +266,16 @@ func at(xs []int, i int) int {
 	return i
 }
 
+// SetsNil sets a parameter that it writes to nil: a deferred call can see it.
+//
+//lean:ensures true
+func SetsNil(p *int) (err error) {
+	defer ok(&err)
+	*p = 1
+	p = nil
+	return nil
+}
+
 // Blocks recovers, and the model would say nothing about its result.
 //
 //lean:may_block

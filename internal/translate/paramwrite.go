@@ -392,9 +392,11 @@ func (f *funcCtx) ruleOfParamSet(v *types.Var, r ast.Expr) string {
 
 // setsNil tells if the assignment s sets the pointer parameter v to nil, the
 // value r, and no other target of s names v: Go evaluates the pointers of all
-// the targets first, and the model writes one target after the other.
+// the targets first, and the model writes one target after the other. It is
+// false in a function that recovers: the deferred call can see p, and the
+// model has no value of p for it after a panic.
 func (f *funcCtx) setsNil(v *types.Var, r ast.Expr, s *ast.AssignStmt) bool {
-	if _, ok := v.Type().Underlying().(*types.Pointer); !ok || r == nil || !isNil(f.t.info, r) {
+	if _, ok := v.Type().Underlying().(*types.Pointer); !ok || r == nil || !isNil(f.t.info, r) || f.t.recoverDefer(f.fd) != nil {
 		return false
 	}
 	uses := 0
