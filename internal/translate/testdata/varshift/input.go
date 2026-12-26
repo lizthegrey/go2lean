@@ -31,3 +31,16 @@ func Elem(a []uint64, n uint8) uint64 { return a[0] >> n }
 
 //lean:requires len(a) > 0
 func SignedElem(a []int32, n uint8) int32 { return a[0] >> n }
+
+//lean:ensures 0 <= result && result < 8
+func count(n int) int { return n & 7 }
+
+// AssignCall shifts in an assignment, by a conversion of a call.
+//
+//lean:requires len(a) > 0
+func AssignCall(a []int, n int) { a[0] <<= uint(count(n)) }
+
+// AssignElem has the count in another element.
+//
+//lean:requires len(a) > 1
+func AssignElem(a []uint32) { a[0] >>= a[1] }

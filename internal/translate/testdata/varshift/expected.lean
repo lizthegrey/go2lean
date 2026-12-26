@@ -77,4 +77,37 @@ abbrev SignedElem.spec : Prop :=
   ∀ (a : (Slice Int32)) (n : UInt8),
     ⦃ (a.size : Int) > 0 ⦄ SignedElem a n ⦃ fun _ => True ⦄
 
+/-- `func count(n int) int` (input.go:36) -/
+def count (n : Int64) : GoM Int64 := do
+  return n &&& (7 : Int64)
+
+/-- The contract of `count`. -/
+abbrev count.spec : Prop :=
+  ∀ (n : Int64),
+    ⦃ True ⦄ count n ⦃ fun result => (0 ≤ result.toInt) ∧ (result.toInt < 8) ⦄
+
+/-- `func AssignCall(a []int, n int)` (input.go:41) -/
+def AssignCall (a : (Slice Int64)) (n : Int64) : GoM (Slice Int64) := do
+  let mut a_1 := a
+  let v := (fun x n => (if n.toNat < 64 then (x <<< Int64.ofNat n.toNat) else 0)) (← a_1.get 0) (conv (← count n) : UInt64)
+  a_1 ← a_1.set 0 v
+  return a_1
+
+/-- The contract of `AssignCall`. -/
+abbrev AssignCall.spec : Prop :=
+  ∀ (a : (Slice Int64)) (n : Int64),
+    ⦃ (a.size : Int) > 0 ⦄ AssignCall a n ⦃ fun _ => True ⦄
+
+/-- `func AssignElem(a []uint32)` (input.go:46) -/
+def AssignElem (a : (Slice UInt32)) : GoM (Slice UInt32) := do
+  let mut a_1 := a
+  let v := (fun x n => (if n.toNat < 32 then (x >>> UInt32.ofNat n.toNat) else 0)) (← a_1.get 0) (← a_1.get 1)
+  a_1 ← a_1.set 0 v
+  return a_1
+
+/-- The contract of `AssignElem`. -/
+abbrev AssignElem.spec : Prop :=
+  ∀ (a : (Slice UInt32)),
+    ⦃ (a.size : Int) > 1 ⦄ AssignElem a ⦃ fun _ => True ⦄
+
 end varshift
