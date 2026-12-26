@@ -34,8 +34,6 @@ input.go:61:14: unsupported: a slice expression in a function that writes a slic
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:61:25: unsupported: a call of arraymovereject.fill, which writes an argument or locks a mutex of it, in an expression: the statement also uses buf, which can have the memory that the call writes: Go does not say which is first
     Give the result to a variable in a statement of its own.
-input.go:67:7: unsupported: the address of a variable (two names for one value)
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:68:14: unsupported: a slice in a struct or a slice shares its memory
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:68:14: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
