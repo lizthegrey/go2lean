@@ -37,6 +37,9 @@ type depModel struct {
 	// recTaint gives the functions that can reach a recursive function
 	// (recursion.go).
 	recTaint map[string]bool
+	// mayBlock gives the functions with //lean:may_block (mayblock.go), also
+	// if the model does not have them.
+	mayBlock map[string]bool
 	// heap gives the functions that run in the state of their package
 	// (HeapM Mem: package-level variables that change, or a marked type).
 	heap  map[string]bool
@@ -371,6 +374,7 @@ func (t *translator) depModelOfPkg(p *types.Package) *depModel {
 	for fn := range dt.syncFuncs {
 		m.sync[funcKey(fn)] = true
 	}
+	m.mayBlock = dt.mayBlockNames()
 	m.stateUses = map[string]*stateUse{}
 	for fn, u := range dt.stateUses {
 		m.stateUses[funcKey(fn)] = u

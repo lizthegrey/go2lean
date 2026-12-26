@@ -490,7 +490,10 @@ func (f *funcCtx) binary(e *ast.BinaryExpr) val {
 				return val{s: f.sliceNil(e, x, e.Op == token.NEQ)}
 			}
 		}
-		if why := t.sysCompare(e); why != "" {
+		if w := t.writerWithNil(e); w != nil {
+			return val{s: f.writerNil(e, w)}
+		}
+		if why := t.sysCompare(t.info, e); why != "" {
 			return val{s: t.unsupported(e, why)}
 		}
 		if isHeapPtr(xt) && !isNil(t.info, e.X) && !isNil(t.info, e.Y) {

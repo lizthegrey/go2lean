@@ -234,4 +234,42 @@ abbrev Search.spec : Prop :=
   ∀ (a : (Slice Int64)),
     ⦃ True ⦄ Search a ⦃ fun result => (0 ≤ result.toInt) ∧ (result.toInt ≤ (a.size : Int)) ⦄
 
+/-- `func Poll(n int, a []int) int` (input.go:140) -/
+def Poll (n : Int64) (a : (Slice Int64)) : GoM Int64 := do
+  let mut n_1 := n
+  let mut turns := loopBound
+  while n_1 ≠ 0
+    invariant done =>
+      (done → ¬ (n_1 ≠ 0))
+    decreasing turns
+  do
+    turns ← loopTurn turns
+    let mut jump : Int64 := 0
+    let n_2 := a.len
+    let mut i : Int64 := 0
+    while i < n_2
+      invariant done =>
+        (0 ≤ i.toInt ∧ i.toInt ≤ n_2.toInt) ∧
+          ((a.size : Int) = n_2.toInt) ∧
+          (¬ done → jump = 0) ∧
+          (jump = 0 ∨ jump = 1) ∧
+          (done → jump = 0 → ¬ (i < n_2))
+      decreasing (n_2.toInt - i.toInt).toNat
+    do
+      let v : Int64 := (← a.get i)
+      i := i + 1
+      if v = n_1 then
+        n_1 := n_1 / (2 : Int64)
+        jump := 1
+        break
+    if jump = 1 then
+      continue
+    n_1 := n_1 - (2 : Int64)
+  return n_1
+
+/-- The contract of `Poll`, if it returns (`//lean:may_block`). -/
+abbrev Poll.spec : Prop :=
+  ∀ (n : Int64) (a : (Slice Int64)),
+    ⦃ True ⦄ Poll n a ⦃ fun result => result.toInt = 0; fun e => e = .blocked ⦄
+
 end p
