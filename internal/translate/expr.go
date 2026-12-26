@@ -1206,6 +1206,9 @@ func (f *funcCtx) conversion(c *ast.CallExpr, to types.Type) string {
 		}
 		return fmt.Sprintf("(conv %s : %s)", x, t.leanType(to, c))
 	}
+	if !types.Identical(from, to) && (isNetipValue(from) || isNetipValue(to)) {
+		return t.unsupported(c, "a conversion to or from netip.Addr or netip.Prefix")
+	}
 	if types.Identical(from.Underlying(), to.Underlying()) {
 		if isEmptyStruct(from) || isEmptyStruct(to) {
 			return f.valueAs(c.Args[0], to) // Unit and a structure
@@ -1256,6 +1259,9 @@ func (f *funcCtx) compositeLit(e *ast.CompositeLit) string {
 // compositeLitOf translates a composite literal of type ty.
 func (f *funcCtx) compositeLitOf(e *ast.CompositeLit, ty types.Type) string {
 	t := f.t
+	if isNetipValue(ty) && len(e.Elts) == 0 {
+		return t.zero(ty, e)
+	}
 	if path, name, _ := sysNamed(ty); path == "flag" && name == "FlagSet" && len(e.Elts) != 0 {
 		return t.unsupported(e, "the Usage callback of flag.FlagSet")
 	}

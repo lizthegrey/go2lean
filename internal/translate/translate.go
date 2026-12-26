@@ -877,12 +877,17 @@ type translator struct {
 	// (issue #134, pkgstate.go), with their fields of Mem; stateOrder has
 	// them in the order of the source, and stateInit gives the initial
 	// value of each field (initSection).
-	stateVars  map[types.Object]string
+	stateVars map[types.Object]string
+	// codeRuns gives the function values that each function runs (unseencode.go).
+	codeRuns   map[*types.Func]*codeRun
+	globalBusy map[*types.Var]bool // globalCode
 	stateOrder []types.Object
 	stateInit  map[types.Object]string
 	// stateRejected are the declarations of variables that change that
 	// findStateVars rejected: pkgVars gives no second error.
 	stateRejected map[*ast.ValueSpec]bool
+	// netipParse records ParseAddr calls with an unobserved error payload.
+	netipParse map[*ast.CallExpr]bool
 }
 
 const builtinsFile = "lean_contracts.go"
@@ -1988,6 +1993,7 @@ func (t *translator) run() (*Result, error) {
 		}
 	}
 	t.checkNetValues()
+	t.checkNetip()
 	t.checkCsv()
 	t.checkJson()
 	t.checkStdBuild()

@@ -178,8 +178,7 @@ abbrev Reflect.spec : Prop :=
   ∀ (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ Reflect
     ⦃ fun _ h => True ∧
-        (h.world = h0.world) ∧
-        (h.heapNode = h0.heapNode) ⦄
+        (h.world = h0.world) ⦄
 
 /-- The contract of `Reflect` is trusted (//lean:trusted). -/
 axiom Reflect.trusted : Reflect.spec

@@ -73,6 +73,8 @@ type depModel struct {
 	leanImports []string
 	// handOut gives the functions of findHandOut (trustediface.go).
 	handOut map[string]flow
+	// codeRuns gives translator.codeRuns, by funcKey.
+	codeRuns map[string]*codeRun
 	// consts are the package-level variables that the model has as
 	// constants (no package of the module changes them, issue #721), and
 	// sentinels gives, for the ones of them that are sentinel errors, their
@@ -403,6 +405,10 @@ func (t *translator) depModelOfPkg(p *types.Package) *depModel {
 	m.handOut = map[string]flow{}
 	for fn, fl := range dt.handOut {
 		m.handOut[funcKey(fn)] = fl
+	}
+	m.codeRuns = map[string]*codeRun{}
+	for fn, r := range dt.codeRuns {
+		m.codeRuns[funcKey(fn)] = r
 	}
 	m.heap = map[string]bool{}
 	for fn, h := range dt.heapFuncs {

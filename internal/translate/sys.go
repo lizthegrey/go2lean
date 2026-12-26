@@ -237,6 +237,10 @@ func sysType(ty types.Type) (string, bool) {
 		if !ptr {
 			return "Go2Lean.IPNet", true
 		}
+	case "net/netip.Addr", "net/netip.Prefix":
+		if !ptr {
+			return "Go2Lean.Netip." + name, true
+		}
 	}
 	return "", false
 }
@@ -411,7 +415,7 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 	sig := fn.Type().(*types.Signature)
 	path := fn.Pkg().Path()
 	// The type checker uses the current package's short name as its path.
-	if path == "flag" && fn.Pkg() == t.pkg {
+	if (path == "flag" || path == "net/netip") && fn.Pkg() == t.pkg {
 		return "", 0, false
 	}
 	name := fn.Name()
@@ -423,6 +427,11 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 	}
 	if sig.Recv() == nil {
 		switch path + "." + name {
+		case "net/netip.ParseAddr", "net/netip.MustParsePrefix":
+			if name == "ParseAddr" && !t.netipParse[c] {
+				return t.unsupported(c, "the error from netip.ParseAddr can only be discarded or compared with nil in Go code (it cannot appear in a contract)"), sysValue, true
+			}
+			return "Std.netip" + name + " " + atom(f.valueAs(c.Args[0], types.Typ[types.String])), sysValue, true
 		case "math/big.NewInt":
 			return f.bigNewInt(c), sysValue, true
 		case "fmt.Fprintf", "fmt.Fprint", "fmt.Fprintln":
@@ -618,6 +627,12 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 	}
 	rpath, rname, _ := sysNamed(sig.Recv().Type())
 	switch rpath + "." + rname + "." + name {
+	case "net/netip.Addr.IsValid", "net/netip.Addr.Unmap", "net/netip.Addr.WithZone", "net/netip.Addr.String", "net/netip.Prefix.Contains":
+		s := t.info.Selections[sel]
+		if len(s.Index()) != 1 || !isNetipValue(s.Recv()) {
+			return t.unsupported(c, "a promoted or pointer-receiver call of netip."+rname+"."+name), sysValue, true
+		}
+		return f.stdCall("Std.netip"+rname+name+" "+atom(f.value(sel.X)), stdModel{}, c), sysValue, true
 	case "flag.FlagSet.Lookup":
 		if len(t.info.Selections[sel].Index()) > 1 || !f.flagLookupAllowed(c) {
 			return t.unsupported(c, "flag.FlagSet.Lookup outside a nil check or read-only metadata access"), sysValue, true

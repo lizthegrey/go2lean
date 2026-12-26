@@ -368,6 +368,7 @@ func (t *translator) heapDirect(n ast.Node) bool {
 // findInputs).
 func (t *translator) findHeap(funcs []*ast.FuncDecl) {
 	t.heapFuncs = map[*types.Func]bool{}
+	t.findCodeRuns()
 	if t.opts.Imported || t.hasTrusted() {
 		t.findStateUses()
 	} else {
@@ -376,6 +377,7 @@ func (t *translator) findHeap(funcs []*ast.FuncDecl) {
 	t.findInputs(funcs, t.unseenInputs(funcs))
 	for _, fd := range funcs {
 		if u := t.trustedState(fd); u != nil && u.uses {
+			t.openState(t.funcObj(fd), u)
 			t.heapFuncs[t.funcObj(fd)] = true // also by a call that the loop below misses
 		}
 	}
@@ -507,6 +509,7 @@ func (t *translator) checkHeapUses(fd *ast.FuncDecl) {
 	}
 	walk(fd.Body, false)
 	t.checkNodeContainers(fd.Body)
+	t.checkUnseenCode(fd)
 }
 
 // nodeContainer tells if e is a slice or a map in a node of the heap: a

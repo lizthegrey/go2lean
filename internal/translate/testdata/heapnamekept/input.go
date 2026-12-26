@@ -107,7 +107,6 @@ func list(p *P) (r []*P) {
 func each(p *P, f func(*P)) {
 	for range 3 {
 		f(p)
-		p = p.next
 	}
 }
 
