@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"go/types"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -49,6 +50,18 @@ func (s *scope) skippable(obj types.Object) bool {
 }
 
 var identRE = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*`)
+
+// recvTypeName gives the name of the type that has the method m.
+func recvTypeName(m types.Object) string {
+	ty := m.Type().(*types.Signature).Recv().Type()
+	if p, ok := ty.(*types.Pointer); ok {
+		ty = p.Elem()
+	}
+	if n, ok := types.Unalias(ty).(*types.Named); ok {
+		return n.Obj().Name()
+	}
+	return ""
+}
 
 // newScope finds the reachable declarations of the package.
 func (t *translator) newScope() *scope {
@@ -129,14 +142,34 @@ func (t *translator) newScope() *scope {
 			}
 			if fd, ok := node.(*ast.FuncDecl); ok && fd.Doc != nil {
 				// A contract can name functions, as in //lean:ensures result == f(x).
+				params := map[string]bool{}
+				if fn, ok := obj.(*types.Func); ok {
+					sig := fn.Type().(*types.Signature)
+					for _, v := range append(allParams(sig), slices.Collect(sig.Results().Variables())...) {
+						params[v.Name()] = true
+					}
+				}
 				for _, c := range fd.Doc.List {
 					if !strings.HasPrefix(c.Text, "//lean:") {
 						continue
 					}
-					for _, name := range identRE.FindAllString(c.Text, -1) {
-						mark(t.pkg.Scope().Lookup(name))
+					for _, at := range identRE.FindAllStringIndex(c.Text, -1) {
+						name := c.Text[at[0]:at[1]]
+						if c.Text[at[0]-1] != '.' {
+							if !params[name] {
+								mark(t.pkg.Scope().Lookup(name))
+							}
+							continue
+						}
+						// The text of //lean:def is Lean, where s.size is a field of
+						// the library, and T.size the method. In the other lines
+						// s.size is a field, and s.size() calls the method.
+						isDef := strings.HasPrefix(c.Text, "//lean:def ")
+						isCall := strings.HasPrefix(strings.TrimLeft(c.Text[at[1]:], " "), "(")
 						for _, m := range methods[name] {
-							mark(m)
+							if isDef && strings.HasSuffix(c.Text[:at[0]], recvTypeName(m)+".") || !isDef && isCall {
+								mark(m)
+							}
 						}
 					}
 				}
