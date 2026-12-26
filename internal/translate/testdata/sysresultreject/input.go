@@ -4,7 +4,11 @@
 // program (issue #1128).
 package sysresultreject
 
-import "sync"
+import (
+	"sync"
+
+	"github.com/kitproj/go2lean/internal/translate/testdata/sysresultreject/lib"
+)
 
 func mutex() (m *sync.Mutex) { return }
 
@@ -13,6 +17,8 @@ func rwmutex() (m *sync.RWMutex) { return }
 func group() (wg *sync.WaitGroup) { return }
 
 func blank() (_ *sync.Mutex) { return }
+
+func alias() (m lib.M) { return }
 
 func second(n int) (k int, m *sync.Mutex) { return }
 
@@ -42,6 +48,8 @@ func Run() {
 	g.Wait()
 	b := blank()
 	b.Lock()
+	l := alias()
+	l.Lock()
 	_, s := second(1)
 	s.Lock()
 	var mu sync.Mutex
