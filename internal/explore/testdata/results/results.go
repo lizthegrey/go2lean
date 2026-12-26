@@ -163,6 +163,18 @@ func AliasOK() {
 	}
 }
 
+func noNames(any, int) int { return 2 }
+
+// A parameter with no name can have a type with no model: nothing reads it.
+//
+//lean:system
+func NoNamesOK() {
+	n := noNames(1, 1)
+	if n != 2 {
+		panic("the result")
+	}
+}
+
 //lean:system
 func BlankNilPanic() {
 	first := make(chan int, 1)
