@@ -457,6 +457,7 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 	}
 	for _, f := range files {
 		dropEndBreaks(f)
+		derefArrayIndexes(f, info)
 	}
 	// Labels and goto become loops (jumps.go), before any analysis: a second
 	// Go type check gives the types of the new bodies.

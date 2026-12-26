@@ -42,7 +42,7 @@ functions. -/
 structure Mem where
   world : World := {}
   heapnode : Store node := default
-  count : Int64 := (GoM.valueD initVars 0)
+  count : Int64 := (GoM.valueD initVars (GoM.initFailed "mayblock"))
   deriving Inhabited
 
 instance : HasWorld Mem := ⟨Mem.world, fun h w => { h with world := w }, fun _ _ => rfl⟩

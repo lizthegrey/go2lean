@@ -109,3 +109,27 @@ func Param(f func(...int) int, a []int) int {
 func UseParam() int {
 	return Param(Sum, nil)
 }
+
+func put(v int, xs ...int) int {
+	for i := range xs {
+		xs[i] = v
+	}
+	return len(xs)
+}
+
+// Part gives a part of a slice that it writes: the callee gets the slice
+// itself, so the write in put is a write of a.
+func Part(a []int, n int) int {
+	a[0] = 7
+	k := put(5, a[:n]...)
+	return k + Sum(a...)
+}
+
+// PartArray gives a part of an array.
+func PartArray(n, v int) int {
+	var a [4]int
+	a[1] = v
+	s := Sum(a[1:n]...)
+	a[2] = s
+	return s + a[2]
+}

@@ -1,6 +1,7 @@
 package translate
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -16,6 +17,10 @@ import (
 // memory, and the caller's memory keeps what the old value pointed to. The
 // model gives the caller the value of the new memory. So an assignment to an
 // in-out parameter is an error.
+//
+// p = nil on a pointer parameter is not: after it, no write goes through p. The
+// model keeps the value of p from before it, and gives the caller that value
+// (keptParams, keepParam).
 //
 // A call that gets the address of the parameter can set it too: cut(&s) with
 // *p = nil in cut, or s.Push(1) with a pointer receiver. So that is an error
@@ -50,13 +55,20 @@ func (f *funcCtx) checkParamWrites(body *ast.BlockStmt, params []*types.Var) {
 	for _, p := range f.inout {
 		inout[p] = true
 	}
-	set := func(l, r ast.Expr) {
+	set := func(l, r ast.Expr, s *ast.AssignStmt) {
 		id, ok := ast.Unparen(l).(*ast.Ident)
 		if !ok {
 			return
 		}
 		v, ok := t.info.Uses[id].(*types.Var)
 		if !ok || !inout[v] || isGlobalVar(v) { // an init function writes a variable of the package
+			return
+		}
+		if s != nil && body == f.fd.Body && f.setsNil(v, r, s) {
+			if f.keptParams == nil {
+				f.keptParams = map[types.Object]string{}
+			}
+			f.keptParams[v] = "" // funcDecl declares the variable
 			return
 		}
 		// a = append(a, x) and a = a[i:] on a parameter are errors of
@@ -118,17 +130,17 @@ func (f *funcCtx) checkParamWrites(body *ast.BlockStmt, params []*types.Var) {
 				// In a function literal, the check of closures rejects
 				// an assignment to a variable of the function around it.
 				if lits == 0 && n.Tok == token.ASSIGN {
-					set(l, r)
+					set(l, r, n)
 				}
 				write(l, false, false)
 			}
 		case *ast.RangeStmt:
 			if lits == 0 && n.Tok == token.ASSIGN {
 				if n.Key != nil {
-					set(n.Key, nil)
+					set(n.Key, nil, nil)
 				}
 				if n.Value != nil {
-					set(n.Value, nil)
+					set(n.Value, nil, nil)
 				}
 			}
 		case *ast.IncDecStmt:
@@ -376,4 +388,36 @@ func (f *funcCtx) ruleOfParamSet(v *types.Var, r ast.Expr) string {
 		return RuleListWalk
 	}
 	return RuleHeap
+}
+
+// setsNil tells if the assignment s sets the pointer parameter v to nil, the
+// value r, and no other target of s names v: Go evaluates the pointers of all
+// the targets first, and the model writes one target after the other.
+func (f *funcCtx) setsNil(v *types.Var, r ast.Expr, s *ast.AssignStmt) bool {
+	if _, ok := v.Type().Underlying().(*types.Pointer); !ok || r == nil || !isNil(f.t.info, r) {
+		return false
+	}
+	uses := 0
+	for _, l := range s.Lhs {
+		ast.Inspect(l, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok && f.t.info.Uses[id] == types.Object(v) {
+				uses++
+			}
+			return true
+		})
+	}
+	return uses == 1
+}
+
+// keepParam writes the line before p = nil that keeps the value of the in-out
+// parameter p for the caller, if l is such a parameter. A second p = nil keeps
+// the first value.
+func (f *funcCtx) keepParam(l ast.Expr, ind int) {
+	id, ok := ast.Unparen(l).(*ast.Ident)
+	if !ok {
+		return
+	}
+	if kept := f.keptParams[f.t.info.Uses[id]]; kept != "" {
+		f.line(ind, fmt.Sprintf("%s := some (%s.getD %s)", kept, kept, f.names[f.t.info.Uses[id]]))
+	}
 }
