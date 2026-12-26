@@ -75,11 +75,13 @@ func (f *funcCtx) checkPairs(lc *localCopies, writes []writeAt, seen map[token.P
 	if fd != nil && docHas(fd.Doc, "//lean:trusted") || f.hasError(body) {
 		fl.run(t.globalPairs())
 		f.checkFuncPairs(fl, fn, c)
+		fl.checkReadResult(c)
 		return
 	}
 	fl.check = c
 	fl.run(t.globalPairs())
 	f.checkFuncPairs(fl, fn, c)
+	fl.checkReadResult(c)
 	fl.checkPacked()
 }
 
@@ -240,6 +242,9 @@ func (fl *pairFlow) writeTo(p sharePlace, w writeAt, s shareState, later bool) {
 			if w.appends && !r.bLong {
 				continue // only a longer slice sees an append
 			}
+			if fl.viaReads(r, p) {
+				continue // the write of b.off does not write the elements of b.in
+			}
 			u := r.b.v
 			switch g, ghost := fl.ghostOf[u]; {
 			case ghost && fl.inout[fl.params[g]]:
@@ -373,6 +378,17 @@ func (fl *pairFlow) checkLeave(s shareState, at ast.Node) {
 			}
 			if !isGlobalVar(u) && (fl.onlyParam(r) || fl.isFunc(r.a) || fl.isFunc(r.b)) {
 				continue // only for some types T, or the variables that a function value reads: the caller checks its writes (stores)
+			}
+			if ghost && !fl.inout[fl.params[g]] && fl.viaReads(r, r.a) {
+				// The function writes neither the memory nor its name: the caller
+				// has the pair (stores).
+				why := c.readLeave()
+				if why == "" {
+					continue
+				}
+				c.seen[pos] = true
+				fl.t.unsupportedShared(at, why+" that puts the memory of "+fl.name(r.b)+" in the //lean:reads field of "+fl.name(r.a)+": its callers can be code that go2lean does not see", RuleSummary)
+				continue
 			}
 			c.seen[pos] = true
 			fl.t.unsupportedShared(at, "the parameter "+fl.name(r.a)+", which the caller gets back, holds memory that has a second name, "+fl.name(r.b)+": in Go a write through one name is seen through the other, and the model gives the caller two copies (store a new value)", RuleHeap)

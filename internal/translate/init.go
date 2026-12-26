@@ -197,6 +197,7 @@ func (t *translator) initFunc(fd *ast.FuncDecl, name string, objs []types.Object
 	}
 
 	f.findMutable()
+	f.checkReadFields()
 	f.checkAliasing()
 	f.checkParamWrites(fd.Body, nil)
 	f.checkFlags()

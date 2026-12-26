@@ -179,7 +179,7 @@ The check does not compare the bounds of two parts of a slice, so `l, r := Split
 
 **Shapes that this check misses.** go2lean still accepts these, and the model has two copies, so a proof can be false (issue #913 stays open for them). Do not use them with memory that has two names:
 
-- a swap or a rotation of the names (`r[0], r[1] = r[1], r[0]`, `a, b = b, a`, `t.a, t.c = t.c, t.a`), and a function that moves the parts of its argument (`t.xs = t.xs[1:]`): the pairs stay at their old places (issue #963);
+- a function that moves the parts of its argument (`t.xs = t.xs[1:]`, `t.a, t.c = t.c, t.a`), when two of those parts share memory: the pairs stay at their old places (issue #963);
 - `slices.Insert`, `Delete`, `DeleteFunc`, `CompactFunc` and `Replace`, which move the elements: the pairs keep their old indexes (issue #964);
 - `copy(b, a)` in an expression, as `n := copy(b, a)` or `_ = copy(b, a)`, where the elements hold memory (issue #965);
 - a range over a value with no name, as `for _, p := range ptrs()`, where two elements are the same (issue #966);
@@ -274,6 +274,37 @@ The same rules apply to maps: a copy of a map variable, a return of a map parame
 **A place that calls a function.** Go makes the calls in a target once, before the calls in the value: `s[next()]++`, `m[key()][0] += 4`, `n.next().v++`, `delete(m[key()], j)` and `s[next()] = next()` call the function as often as Go does, and in the same order, also when a call only prints, reads an input, panics or exits (issue #1029). Go does not say if a read or a panic of the target or the value itself (`s[i] = f()` with `i` out of range, `s[f()] = 1 / z`) comes before a call. The model takes one order, which can differ from the one of the compiler. In an assignment of the results of a call (`s[i] = f()`, `s[w[0]], ok = f(w)`), the model makes the calls in the targets, then the call on the right, and then the other reads in the targets, as the compiler does. For a field of a `//lean:heap` node that a call in the statement writes, see "The order of evaluation" below. Two places with the same text are two places if a function in them changes the program or reads an input: `s[next()] = append(s[next()], v)`, `s[next()] = append(s[next()][:0], v)` and `s[next()], s[next()] = s[next()], s[next()]` are errors. Write the index to a variable. A multiple assignment is an error if one target is a place that an earlier target can hold through a slice, a map or a pointer (`s[0], s[0][1] = row, 2`): Go writes the second value to the old row. go2lean does not compare the indices here, so `s[0], s[1][0] = row, 2` is an error too: write one assignment for each.
 
 `docs/design/shared-memory.md` is the design that will accept most of these uses. `go2lean needs` gives, for each use, the rule of the design that would accept it (see section 3 of `docs/tutorial.md`).
+
+## A field that is only read
+
+A reader often keeps the slice that it gets: `b.in = in`. In Go the two are one memory, and the model has two copies, so this is an error unless go2lean knows that the copies stay equal. With `//lean:reads` on the field it checks that:
+
+```go
+type bitReader struct {
+	in  []byte //lean:reads
+	off uint
+}
+
+//lean:requires b != nil
+//lean:ensures b != nil && len(b.in) == len(in)
+func (b *bitReader) init(in []byte) {
+	b.in = in
+	b.off = uint(len(in))
+}
+```
+
+- **Nothing writes the elements through the field.** Reads are permitted: `b.in[i]`, `len`, `range`, a part of it with a new name (`v := b.in[i:]`), an argument of a function that only reads it, and the source of `copy` and `append`. These are errors: a write (`b.in[0] = 1`, `clear(b.in)`, `append(b.in, 1)`), its address, a store of it in another place, and a return of it.
+- **Nothing writes them through another name while the field can be read.** `r.init(src); src[0] = 1; r.next()` is an error. After the last read of `r`, a write of `src` is permitted. The caller of `init` has the same check, and so has a copy of the struct, a struct that holds it, and a slice of them.
+- **In a `//lean:trusted` function**, the body can give the field, or the struct, to assembly. The line is then a promise: the assembly does not write the elements. A write in Go code in the body is an error.
+
+The field must be a slice of numbers or booleans, with a name that is not exported. go2lean follows it only in its package, so these are errors too:
+
+- an exported function, a method that an interface can call, or a function literal that puts the memory of a parameter in the field of another one, and an exported function that gives back a value with that memory: make it a method that is not exported, or copy the slice there;
+- a value with such a field in an interface, a channel, a `go` or `defer` statement, a function literal, a type argument, a panic, or a call of the library, and a conversion of it to a type with other fields;
+- a variable of the package that shares memory with the field;
+- a package with `//lean:system` or `//lean:heap`.
+
+A copy of a pointer to the struct (`s.br = br`) has the usual rules: the line is about the elements, and not about the struct.
 
 ## Function values
 

@@ -463,6 +463,9 @@ func (t *translator) keptBy(fd *ast.FuncDecl, fl *shareFlow, addr bool) map[int]
 	// store records the value of r (the result res of r) that goes into
 	// the place l.
 	store := func(l, r ast.Expr, res int) {
+		if res == 0 && t.readStore(l, r) {
+			return // the pairs of the callers follow it (readfield.go)
+		}
 		// The keys of the maps on the path are stored too.
 		for p := ast.Unparen(l); ; {
 			switch x := p.(type) {

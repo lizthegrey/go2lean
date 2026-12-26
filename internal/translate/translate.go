@@ -619,6 +619,7 @@ type translator struct {
 	pools       *poolInfo              // the tables from a sync.Pool (pool.go)
 	unions      *unionSwitches         // the type switches on a type parameter (unionswitch.go)
 	asmPointers map[*types.Func]bool   // the result of samePointers, once computed (asm.go)
+	readFields  map[*types.Var]bool    // the fields with //lean:reads, once computed (readfield.go)
 	embedLow    *embedLowering         // the embedded structs that have a name now (embed.go)
 	stdBuild    map[string]stdBuild    // the result of stdBuilds, once computed
 	urlLimit    *string                // the result of urlLimitIn, once computed

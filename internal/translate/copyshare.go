@@ -439,6 +439,8 @@ func (sc *sharedCopies) checkStores(writes []writeAt, seen map[token.Position]bo
 					continue
 				}
 				switch {
+				case len(n.Lhs) == len(n.Rhs) && t.readStore(l, n.Rhs[i]):
+					// The pairs follow it (readfield.go).
 				case len(n.Lhs) == len(n.Rhs):
 					store(n.Rhs[i], 0, n, l, nil, global)
 				case len(n.Rhs) == 1:
@@ -535,9 +537,8 @@ func (sc *sharedCopies) selfStore(e ast.Expr, at ast.Node, own *types.Var) bool 
 // a[i], a[j] = a[j], a[i] does: the places on the right are the places on
 // the left. No memory gets a second name.
 //
-// It is false for the entries of a map that hold slices, maps or pointers:
-// the pairs of names (checkPairs) stay at the old places (issue #963), so a
-// store of an entry in another entry stays an error. It is also false for
+// It is false for the entries of a map that hold slices, maps or pointers: a
+// store of an entry in another entry is an error. It is also false for
 // s[k()], s[k()] = s[k()], s[k()] if k changes the program: four elements.
 func (t *translator) permutes(a *ast.AssignStmt) bool {
 	if a.Tok != token.ASSIGN || len(a.Lhs) < 2 || len(a.Lhs) != len(a.Rhs) {
@@ -1451,6 +1452,9 @@ func (sc *sharedCopies) check(w writeAt) (rule string, through bool) {
 		for _, c := range sc.originsOf(v) {
 			if c.root != root || w.level <= c.level || !overlaps(c.path, path) || !sc.after(v, c, w) {
 				continue
+			}
+			if !c.call && c.src != nil && t.readSelector(unslice(c.src)) {
+				continue // v := b.in: nothing writes the elements through b
 			}
 			// An append writes past the length of the place: only a copy
 			// that can be longer sees it (b := append(a, v), or the
