@@ -31,7 +31,7 @@ variables that a function changes, with their values after the init
 functions. -/
 structure Mem where
   world : World := {}
-  calls : Int64 := (GoM.valueD initVars 0)
+  calls : Int64 := (GoM.valueD initVars (GoM.initFailed "indexonce"))
   deriving Inhabited
 
 instance : HasWorld Mem := ⟨Mem.world, fun h w => { h with world := w }, fun _ _ => rfl⟩

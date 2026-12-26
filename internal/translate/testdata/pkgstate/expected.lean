@@ -45,16 +45,16 @@ variables that a function changes, with their values after the init
 functions. -/
 structure Mem where
   world : World := {}
-  count : Int64 := (GoM.valueD initVars (0, 0, 0, default, default, Slice.ofList (List.replicate 4 0), {}, none, false, default)).1
-  total : Int64 := (GoM.valueD initVars (0, 0, 0, default, default, Slice.ofList (List.replicate 4 0), {}, none, false, default)).2.1
-  steps : Int64 := (GoM.valueD initVars (0, 0, 0, default, default, Slice.ofList (List.replicate 4 0), {}, none, false, default)).2.2.1
-  names : (Slice GoString) := (GoM.valueD initVars (0, 0, 0, default, default, Slice.ofList (List.replicate 4 0), {}, none, false, default)).2.2.2.1
-  cache : (GoMap GoString Int64) := (GoM.valueD initVars (0, 0, 0, default, default, Slice.ofList (List.replicate 4 0), {}, none, false, default)).2.2.2.2.1
-  grid : (Slice Int64) := (GoM.valueD initVars (0, 0, 0, default, default, Slice.ofList (List.replicate 4 0), {}, none, false, default)).2.2.2.2.2.1
-  st : stats := (GoM.valueD initVars (0, 0, 0, default, default, Slice.ofList (List.replicate 4 0), {}, none, false, default)).2.2.2.2.2.2.1
-  lastErr : (Option Go2Lean.Err) := (GoM.valueD initVars (0, 0, 0, default, default, Slice.ofList (List.replicate 4 0), {}, none, false, default)).2.2.2.2.2.2.2.1
-  ready : Bool := (GoM.valueD initVars (0, 0, 0, default, default, Slice.ofList (List.replicate 4 0), {}, none, false, default)).2.2.2.2.2.2.2.2.1
-  table : (GoMap GoString Int64) := (GoM.valueD initVars (0, 0, 0, default, default, Slice.ofList (List.replicate 4 0), {}, none, false, default)).2.2.2.2.2.2.2.2.2
+  count : Int64 := (GoM.valueD initVars (GoM.initFailed "pkgstate")).1
+  total : Int64 := (GoM.valueD initVars (GoM.initFailed "pkgstate")).2.1
+  steps : Int64 := (GoM.valueD initVars (GoM.initFailed "pkgstate")).2.2.1
+  names : (Slice GoString) := (GoM.valueD initVars (GoM.initFailed "pkgstate")).2.2.2.1
+  cache : (GoMap GoString Int64) := (GoM.valueD initVars (GoM.initFailed "pkgstate")).2.2.2.2.1
+  grid : (Slice Int64) := (GoM.valueD initVars (GoM.initFailed "pkgstate")).2.2.2.2.2.1
+  st : stats := (GoM.valueD initVars (GoM.initFailed "pkgstate")).2.2.2.2.2.2.1
+  lastErr : (Option Go2Lean.Err) := (GoM.valueD initVars (GoM.initFailed "pkgstate")).2.2.2.2.2.2.2.1
+  ready : Bool := (GoM.valueD initVars (GoM.initFailed "pkgstate")).2.2.2.2.2.2.2.2.1
+  table : (GoMap GoString Int64) := (GoM.valueD initVars (GoM.initFailed "pkgstate")).2.2.2.2.2.2.2.2.2
   deriving Inhabited
 
 instance : HasWorld Mem := ⟨Mem.world, fun h w => { h with world := w }, fun _ _ => rfl⟩

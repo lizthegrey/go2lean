@@ -56,7 +56,11 @@ type funcCtx struct {
 
 	paramNames map[types.Object]string // the Lean parameter names: the values at the call
 	inout      []types.Object          // slice parameters that the function writes
-	finalNames []string                // names of their final values in //lean:ensures
+	// keptParams are the pointer parameters of inout that the function sets to
+	// nil, each with the Lean variable that keeps its value for the caller
+	// (keepParam).
+	keptParams map[types.Object]string
+	finalNames []string // names of their final values in //lean:ensures
 
 	loops    int // depth of loops
 	switches int // depth of switch statements in the current loop
@@ -310,6 +314,11 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 		if f.mut[allPs[i]] {
 			n := f.declare(allPs[i], allPs[i].Name(), i)
 			f.line(1, fmt.Sprintf("let mut %s := %s", n, p))
+			if _, ok := f.keptParams[allPs[i]]; ok {
+				kept := f.tmp(allPs[i].Name() + "_kept")
+				f.keptParams[allPs[i]] = kept
+				f.line(1, fmt.Sprintf("let mut %s : Option %s := none", kept, atom(t.leanType(allPs[i].Type(), fd))))
+			}
 		}
 	}
 	for i, r := range f.results {
@@ -857,12 +866,16 @@ func (f *funcCtx) trustedDecl(name string, tbinders, binders, tparams, params []
 	return f.withContract(funcOut{name: name, params: append(tparams, params...), text: b.String(), trusted: true}, requires, ensures)
 }
 
-// inoutValues gives the current values of the slice parameters that the
-// function writes.
+// inoutValues gives the values of the parameters that the function writes, for
+// the caller: the current ones, or those from before p = nil.
 func (f *funcCtx) inoutValues() []string {
 	var vs []string
 	for _, p := range f.inout {
-		vs = append(vs, f.names[p])
+		v := f.names[p]
+		if kept := f.keptParams[p]; kept != "" {
+			v = fmt.Sprintf("(%s.getD %s)", kept, v)
+		}
+		vs = append(vs, v)
 	}
 	return vs
 }
@@ -1434,7 +1447,9 @@ func (f *funcCtx) assignStmt(s *ast.AssignStmt, ind int) {
 		case isNew(l) != nil:
 			f.let(isNew(l), l, f.valueAs(s.Rhs[0], isNew(l).Type()), ind)
 		default:
-			f.assign(l, f.valueAs(s.Rhs[0], t.info.Types[l].Type), ind)
+			v := f.valueAs(s.Rhs[0], t.info.Types[l].Type)
+			f.keepParam(l, ind)
+			f.assign(l, v, ind)
 		}
 		return
 	}
@@ -1473,7 +1488,7 @@ func (f *funcCtx) assignStmt(s *ast.AssignStmt, ind int) {
 		}
 		var v string
 		if lt != nil {
-			v = f.valueAs(r, lt)
+			v = f.valueAs(r, lt) // nil has no type without the variable
 		} else {
 			v = f.value(r)
 		}
@@ -1491,6 +1506,7 @@ func (f *funcCtx) assignStmt(s *ast.AssignStmt, ind int) {
 		case isNew(l) != nil:
 			f.let(isNew(l), l, vals[i], ind)
 		default:
+			f.keepParam(l, ind)
 			f.assign(l, vals[i], ind)
 		}
 	}

@@ -75,6 +75,13 @@ def GoM.valueD {α : Type} (x : GoM α) (d : α) : α :=
 @[simp, go_simp] theorem GoM.valueD_throw {α : Type} (e : GoError) (d : α) :
     GoM.valueD (throw e) d = d := rfl
 
+/-- The variables of the package `pkg` that its init functions write, if the
+model of an init function fails. If Go fails there too, no function of the
+package runs. But the model can also fail where Go does not (a slice expression
+up to the capacity, `time.Unix` out of its range), so the value is unknown. -/
+opaque GoM.initFailed {α : Type} [Inhabited α] (pkg : String) : α :=
+  placeholder pkg fun _ => default
+
 /-- A value of an error type, as an `error`. -/
 def toErr {α : Type} [ErrType α] (x : α) : Option Err :=
   some (.val (ErrType.name α) false (ErrType.fields x) (ErrType.errs x) (ErrType.error x) (ErrType.unwrap x))
