@@ -354,9 +354,39 @@ func (f *funcCtx) sliceNil(e *ast.BinaryExpr, s ast.Expr, not bool) string {
 	return c
 }
 
-// nilInput tells if e compares a slice with nil where an empty slice can be
-// nil or not: the comparison is an input.
+// writerWithNil gives w if e compares an io.Writer w with nil, and else nil.
+func (t *translator) writerWithNil(e *ast.BinaryExpr) ast.Expr {
+	for _, pair := range [][2]ast.Expr{{e.X, e.Y}, {e.Y, e.X}} {
+		if isNil(t.info, pair[1]) && sinkType(t.info.TypeOf(pair[0])) == "Writer" {
+			return pair[0]
+		}
+	}
+	return nil
+}
+
+// writerNil translates w == nil or w != nil for an io.Writer w, one of the
+// sides of e. The model has one writer and does not know if it is nil, so the
+// comparison is an input, new each time, and a proof holds for a nil writer and
+// for one that is not nil. A write to a nil writer panics in Go, and
+// Std.writerWriteResult and the others can panic for each writer.
+func (f *funcCtx) writerNil(e *ast.BinaryExpr, w ast.Expr) string {
+	term := atom(f.value(w))
+	if where := f.noIO(); where != "" {
+		return f.t.unsupported(e, "comparison of io.Writer with nil "+where+" (the model does not know if a value of the type is nil: the comparison is an input, which only a function or a method that is called directly can read)")
+	}
+	c := "(← Std.writerIsNil " + term + ")"
+	if e.Op == token.NEQ {
+		c = "(!" + c + ")"
+	}
+	return c
+}
+
+// nilInput tells if e is a comparison with nil that is an input: of an
+// io.Writer, or of a slice where an empty slice can be nil or not.
 func (t *translator) nilInput(e *ast.BinaryExpr) bool {
+	if t.writerWithNil(e) != nil {
+		return true
+	}
 	s := e.X
 	if isNil(t.info, s) {
 		s = e.Y
