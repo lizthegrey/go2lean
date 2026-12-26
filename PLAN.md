@@ -15,7 +15,7 @@ Work from the top of this list, in your areas (AGENTS.md). Skip an item that has
 7. **Strong contracts** (#186, section 8.74): run `go2lean mutate` on the examples that still have survivors (`funcs`, `funcfields`, `progress` and `errs` first), and give each survivor a stronger contract or `//lean:weak`; then the nightly `mutate` job. After it: mutation of the translator (#187), the coverage of `run-diff` (#189; the per-model counts and the nightly check against `coverage.tsv` are #441; the run-diff of `floatstr`, `mathfuncs` and `timeparse` is Codex's), the benchmark of agents (#190).
 8. **One tool in place of TLA+** (`docs/design/tla.md`; steps 1 to 4 are done, section 8.75 has the details). In this order:
    - Step 5, scale. It blocks the rest: `explore` is slow past a few thousand states (6029 states take 2.5 minutes), and a kernel proof costs about 0.2 seconds for each state. The benchmark is `examples/replog` with `commands` at 2 and then 3; its proofs are for 1 today.
-   - The rest of step 2: `context`, `time.After`, `sync.RWMutex`.
+   - The rest of step 2: `context.WithTimeout`, `time.After`, `sync.RWMutex`.
    - Step 6: liveness with fairness, and the three open questions of section 7 of the plan.
    - A port of one of Alex's real TLA+ specs, as the review that the plan asks for after step 3.
    - The small parts of step 4 that are left: `range` over a map, `append(a, b...)`, `cap`, value receivers, and variables of the package as cells (#134).
