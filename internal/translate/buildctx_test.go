@@ -71,7 +71,7 @@ func TestBuildContext(t *testing.T) {
 		{name: "filepath in a contract on linux", files: map[string]string{"app/app.go": slashContract}, env: map[string]string{"GOOS": "linux"}},
 		{name: "filepath in the contract of a trusted function on windows", files: map[string]string{"app/app.go": strings.Replace(slashContract, "//lean:ensures", "//lean:trusted\n//lean:ensures", 1)}, env: map[string]string{"GOOS": "windows"},
 			err: "app.go:6:16: unsupported: path/filepath for Windows or Plan 9:"},
-		{name: "filepath on plan9", files: map[string]string{"app/app.go": slash}, env: map[string]string{"GOOS": "plan9"}, err: "path/filepath for Windows or Plan 9"},
+		{name: "filepath on plan9", files: map[string]string{"app/app.go": slash}, env: map[string]string{"GOOS": "plan9", "GOARCH": "amd64"}, err: "path/filepath for Windows or Plan 9"},
 		{name: "query", files: map[string]string{"app/app.go": query}},
 		{name: "query limit in GODEBUG", files: map[string]string{"app/app.go": query}, env: map[string]string{"GODEBUG": "urlmaxqueryparams=1"},
 			err: "app.go:7:16: unsupported: a query of net/url with urlmaxqueryparams, which GODEBUG names"},

@@ -1,0 +1,80 @@
+input.go:27:41: unsupported: a value of the //lean:heap type P (use a pointer *P)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:50:33: unsupported: the address of p.n in a call of read, which reads or writes the field n of a node: the model gives the function a copy of the place, and writes it back after the call
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:53:35: unsupported: the address of p.n in a call of write, which reads or writes the field n of a node: the model gives the function a copy of the place, and writes it back after the call
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:56:33: unsupported: the address of p.n in a call of deep, which reads or writes the field n of a node: the model gives the function a copy of the place, and writes it back after the call
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:59:26: unsupported: the address of p.n in a call of whole, which reads or writes the field n of a node: the model gives the function a copy of the place, and writes it back after the call
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:62:34: unsupported: the address of p.n in a call of two, which gets the address of q.n too: the model gives the function a copy of the place, and writes it back after the call
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:65:19: unsupported: the address of p.c in a call of part, which reads or writes the field c of a node: the model gives the function a copy of the place, and writes it back after the call
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:68:20: unsupported: the address of (*p).c in a call of part, which reads or writes a field of a node: the model gives the function a copy of the place, and writes it back after the call
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:68:20: unsupported: a slice or pointer argument that the function writes must be a variable, a field, an element or a part of a slice (it is a place in a parameter that is a struct or an array: the caller sees the writes to its slices and pointers)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:68:22: unsupported: *p of the //lean:heap type P, which has a slice, a map or a pointer (a copy of the node would share memory)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:71:24: unsupported: the address of p.next.c in a call of move, which reads or writes the field next of a node: the model gives the function a copy of the place, and writes it back after the call
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:74:24: unsupported: the address of p.xs[p.k] in a call of key, which reads or writes the field k of a node: the model gives the function a copy of the place, and writes it back after the call
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:74:24: unsupported: a slice or pointer argument that the function writes must be a variable, a field, an element or a part of a slice (it is a place in a parameter that is a struct or an array: the caller sees the writes to its slices and pointers)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:77:26: unsupported: the address of p.xs[g] in a call of state, which writes g: the model gives the function a copy of the place, and writes it back after the call
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:77:26: unsupported: a slice or pointer argument that the function writes must be a variable, a field, an element or a part of a slice (it is a place in a parameter that is a struct or an array: the caller sees the writes to its slices and pointers)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:80:44: unsupported: the address of a[g] in a call of state, which writes g: the model gives the function a copy of the place, and writes it back after the call
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:83:34: unsupported: the address of p.c in a call of eq, which gets the address of q.c too: the model gives the function a copy of the place, and writes it back after the call
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:86:39: unsupported: the address of p.n in a call of trusted, which reads or writes the field n of a node: the model gives the function a copy of the place, and writes it back after the call
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:89:48: unsupported: the address of p.n in a call of in, which reads or writes the field n of a node: the model gives the function a copy of the place, and writes it back after the call
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:94:40: unsupported: the address of p.n in a call of many, which gets the address of q.n too: the model gives the function a copy of the place, and writes it back after the call
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:94:46: unsupported: the address of a variable (two names for one value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:94:52: unsupported: the address of a variable (two names for one value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:101:63: unsupported: the address of a[g] in a call of state, which writes g: the model gives the function a copy of the place, and writes it back after the call
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:108:43: unsupported: the address of q.c in a call of get, which gets the address of p.c too: the model gives the function a copy of the place, and writes it back after the call
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:115:35: unsupported: the address of p.n in a call of r1, which writes the field n of a node: the model gives the function a copy of the place
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:120:32: unsupported: the address of p.c in a call of rd, which writes the field c of a node: the model gives the function a copy of the place
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:123:36: unsupported: the address of p.c in a call of rd, which writes the field c of a node: the model gives the function a copy of the place
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:128:38: unsupported: the address of p.n in a call of r2, which writes the field n of a node: the model gives the function a copy of the place
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:135:41: unsupported: the address of p.n in a call of r3, which writes the field n of a node: the model gives the function a copy of the place
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:142:35: unsupported: the address of p.n in a call of r4, which writes the field n of a node: the model gives the function a copy of the place
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:147:38: unsupported: the address of p.n in a call of r5, which writes the field n of a node: the model gives the function a copy of the place
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:152:36: unsupported: the address of p.a[1] in a call of r6, which writes the field a of a node: the model gives the function a copy of the place
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:157:38: unsupported: the address of p.xs[1] in a call of r7, which writes the field xs of a node: the model gives the function a copy of the place
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:162:35: unsupported: the address of p.a[:] in a call of r8, which writes the field a of a node: the model gives the function a copy of the place
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:169:38: unsupported: the address of p.n in a call of r9, which writes the field n of a node: the model gives the function a copy of the place
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:171:36: unsupported: a slice or pointer argument that the function writes must be a variable, a field, an element or a part of a slice (it is a part of an array in a struct behind a pointer (another name can reach the array))
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:174:36: unsupported: the address of p.a[:] in a call of r10, which writes the field a of a node: the model gives the function a copy of the place
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:179:43: unsupported: the address of a variable (two names for one value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:179:49: unsupported: the address of p.n in a call of r11, which writes the field n of a node: the model gives the function a copy of the place
+    Let the function reach the place in one way only: through the address, or through the node. If the path to the place reads what the function writes, give the index or the pointer to a variable first.
+input.go:179:49: unsupported: the address of a variable (two names for one value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

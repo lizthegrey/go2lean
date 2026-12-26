@@ -7,15 +7,21 @@ set_option linter.unusedVariables false
 
 namespace sysnilchan
 
-/-- The concurrent program that `Run` starts (input.go:8): a state machine. -/
+/-- The concurrent program that `Run` starts (input.go:11): a state machine. -/
 def Run.system : Conc.Sys := { main := 0, funcs := [
   { name := "Run", nlocals := 4,
-    pos := ["input.go:9", "input.go:10", "input.go:11", "input.go:12", "input.go:13"],
+    pos := ["input.go:12", "input.go:13", "input.go:14", "input.go:15", "input.go:16", "input.go:17"],
     code := [
       .makeChan 0 1,
+      .call 1 [(.var 0)] [0],
       .assign 1 (.lit (-1)),
       .send (.var 1) (.lit 1),
       .recv (.var 0) 2 3,
-      .ret []] }] }
+      .ret []] },
+  { name := "same", nlocals := 1,
+    pos := ["input.go:5", "input.go:5"],
+    code := [
+      .ret [(.var 0)],
+      .halt] }] }
 
 end sysnilchan

@@ -16,7 +16,7 @@ func TestNilStructDefer(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
 		funcs int // that the test calls
-	}{{"slicenil", 37}, {"targetorder", 47}, {"targetorderheap", 12}, {"emptystruct", 11}, {"defernested", 13}, {"deferloop", 12}, {"heaporder", 26}, {"inoutexpr", 7}, {"randomsmall", 42}, {"deferheap", 7}} {
+	}{{"slicenil", 37}, {"targetorder", 47}, {"targetorderheap", 12}, {"emptystruct", 11}, {"defernested", 13}, {"deferloop", 12}, {"heaporder", 26}, {"heapinout", 10}, {"heapname", 12}, {"inoutexpr", 7}, {"randomsmall", 42}, {"deferheap", 7}} {
 		t.Run(tt.name, func(t *testing.T) {
 			r, err := Run(filepath.Join("testdata", tt.name), Options{LeanDir: needLean(t), Cases: cases, Seed: 1})
 			if err != nil {
@@ -59,5 +59,23 @@ func TestSliceNilInput(t *testing.T) {
 		if strings.HasPrefix(call, "C10([") && call != "C10([])" {
 			t.Errorf("%s is unknown, and a slice with an element is not nil", call)
 		}
+	}
+}
+
+// TestWriterNil runs the comparison of an io.Writer with nil. run-diff has no
+// value for a parameter of type io.Writer, so it calls only the functions with
+// a writer of the package, which is not nil. (That writer is os.Stderr: the
+// results of the harness go to os.Stdout.)
+func TestWriterNil(t *testing.T) {
+	t.Parallel()
+	r, err := Run(filepath.Join("..", "translate", "testdata", "writernil"), Options{LeanDir: needLean(t), Cases: 40, Seed: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Failed)+len(r.Mismatches) != 0 {
+		t.Fatalf("unexpected results: %+v", r)
+	}
+	if r.Calls == 0 || slices.Contains(r.Skipped, "Package") {
+		t.Errorf("Package did not run: %+v", r)
 	}
 }

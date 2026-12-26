@@ -11,7 +11,10 @@ proves that `F x` does not panic.
 
 Go `for cond { … }` loops become Lean `while cond invariant … decreasing … do …`
 loops. The translator requires a `//lean:decreases` measure on each loop, so
-each proof is a proof of total correctness: the loop terminates.
+each proof is a proof of total correctness: the loop terminates. The exception
+is a loop of a function with `//lean:may_block` (issue #1140): it has an unknown
+bound (`loopBound`), and the model stops with `GoError.blocked` when the loop
+makes more turns than that. The contract of such a function permits that stop.
 
 M0 has no heap. Stage C (issue #5) adds heap state to `GoM`.
 
@@ -33,10 +36,29 @@ inductive GoError where
   It runs no deferred call and nothing catches it: a contract permits it
   with `//lean:may_panic`, as it permits a panic. -/
   | exit (code : Int)
+  /-- The model stopped a loop with no `//lean:decreases` measure after
+  `loopBound` turns. Only a contract with `//lean:may_block` permits it. It is
+  not an event of the Go program, which can go on, return, or never end. -/
+  | blocked
   deriving Repr, DecidableEq, Inhabited
 
 /-- The monad of a translated Go function. -/
 abbrev GoM := Except GoError
+
+/-- The number of turns after which the model stops a loop with no measure
+(`//lean:may_block`, issue #1140). It is `opaque`: a proof does not know it, so
+a contract is proved for each bound. A Go run that returns makes a finite number
+of turns, so there is a bound with which the model makes the same run, and the
+contract is true of its result. For a run that never returns the contract says
+nothing. The value here is only for the compiled model (`go2lean run-diff` and
+`go2lean refute`): a result that it gives is that of each larger bound. -/
+opaque loopBound : Nat := 10000
+
+/-- A turn of a loop with no measure: `n` is the number of turns that are left. -/
+def loopTurn (n : Nat) : GoM Nat :=
+  match n with
+  | 0 => throw .blocked
+  | n + 1 => pure n
 
 /-- The zero value of a Go function value is nil, and a call of a nil
 function panics. Lean's instance for a function type would give a
@@ -205,6 +227,32 @@ def GoM.refutesOk {α : Type} (x : GoM α) (Q : α → Prop) [DecidablePred Q] :
   | .ok r => !decide (Q r)
   | .error _ => false
 
+/-- `x` panics, or returns a value for which `Q` is false. A stop at the
+bound of a loop is not enough: the contract has `//lean:may_block`. -/
+def GoM.refutesReturn {α : Type} (x : GoM α) (Q : α → Prop) [DecidablePred Q] : Bool :=
+  match x with
+  | .ok r => !decide (Q r)
+  | .error .blocked => false
+  | .error _ => true
+
+/-- `loopTurn` counts down, or it stops at the bound. -/
+@[spec] theorem loopTurn_spec (n : Nat) :
+    ⦃ True ⦄ loopTurn n ⦃ fun m => m < n; fun e => e = .blocked ⦄ := by
+  cases n <;> vcgen [loopTurn]
+  omega
+
+/-- What `//lean:may_block` permits: the function returns a value for which the
+postcondition is true, or the model stops at the bound of a loop. It does not
+panic. -/
+theorem GoM.ok_or_blocked_of_triple {α : Type} {x : GoM α} {P : Prop} {Q : α → Prop}
+    (h : ⦃ P ⦄ x ⦃ Q; fun e => e = .blocked ⦄) (hp : P) :
+    (∃ r, x = .ok r ∧ Q r) ∨ x = .error .blocked := by
+  have := Except.of_eq_wp (prog := x) rfl
+    (fun r => match r with | .ok a => Q a | .error e => e = .blocked) (h.le_wp hp)
+  cases x with
+  | ok a => exact .inl ⟨a, rfl, this⟩
+  | error e => exact .inr (congrArg _ this)
+
 /-- A triple is false if its precondition is true and `GoM.refutes` is. -/
 theorem GoM.not_triple {α : Type} {x : GoM α} {P : Prop} {Q : α → Prop} [DecidablePred Q]
     (h : ⦃ P ⦄ x ⦃ Q ⦄) (hp : P) (hx : GoM.refutes x Q = true) : False := by
@@ -222,6 +270,17 @@ theorem GoM.not_triple_mayPanic {α : Type} {x : GoM α} {P : Prop} {Q : α → 
   cases x with
   | ok a => simp [GoM.refutesOk, this] at hx
   | error e => simp [GoM.refutesOk] at hx
+
+/-- A triple with the error postcondition of `//lean:may_block` is false if its
+precondition is true and `GoM.refutesReturn` is. -/
+theorem GoM.not_triple_mayBlock {α : Type} {x : GoM α} {P : Prop} {Q : α → Prop} [DecidablePred Q]
+    (h : ⦃ P ⦄ x ⦃ Q; fun e => e = .blocked ⦄) (hp : P) (hx : GoM.refutesReturn x Q = true) :
+    False := by
+  rcases GoM.ok_or_blocked_of_triple h hp with ⟨r, hr, hq⟩ | hr
+  · subst hr
+    simp [GoM.refutesReturn, hq] at hx
+  · subst hr
+    simp [GoM.refutesReturn] at hx
 
 /-- Soundness for `GoIO`: if the triple is proved and the precondition is
 true, then the function returns a value from each world, and the
@@ -270,5 +329,23 @@ theorem GoIO.not_triple_mayPanic {α : Type} {x : GoIO α} {P : Prop} {Q : α �
     have : ((fun p => p.1) <$> (Except.error e : GoM (α × World))) = .error e := rfl
     rw [this] at hx
     simp [GoM.refutesOk] at hx
+
+/-- `GoM.refutesReturn` of a run in a state monad, with its last state left out. -/
+theorem GoM.refutesReturn_run' {σ α : Type} {x : StateT σ GoM α} {Q : α → Prop} [DecidablePred Q]
+    {s : σ} (hx : GoM.refutesReturn (x.run' s) Q = true) :
+    GoM.refutesReturn (x.run s) (fun p => Q p.1) = true := by
+  change GoM.refutesReturn ((fun p => p.1) <$> x.run s) Q = true at hx
+  cases hr : x.run s with
+  | ok a => rw [hr] at hx; exact hx
+  | error e => rw [hr] at hx; cases e <;> exact hx
+
+/-- The same, with the error postcondition of `//lean:may_block`. -/
+theorem GoIO.not_triple_mayBlock {α : Type} {x : GoIO α} {P : Prop} {Q : α → Prop} [DecidablePred Q]
+    (h : ⦃ fun _ => P ⦄ x ⦃ fun r _ => Q r; fun e => e = .blocked ⦄) (hp : P) (w : World)
+    (hx : GoM.refutesReturn (x.run' w) Q = true) : False := by
+  have h1 := h.le_wp w hp
+  rw [StateT.wp_apply_eq] at h1
+  exact GoM.not_triple_mayBlock (x := x.run w) (P := True) (Q := fun p => Q p.1)
+    ⟨fun _ => h1⟩ trivial (GoM.refutesReturn_run' hx)
 
 end Go2Lean

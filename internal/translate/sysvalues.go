@@ -39,6 +39,9 @@ func sysValSeen(ty types.Type, seen map[types.Type]bool) bool {
 			return false
 		}
 	}
+	if sysContext(ty) || sysCancel(ty) || sysError(ty) {
+		return true // see sysctx.go
+	}
 	switch u := ty.Underlying().(type) {
 	case *types.Basic:
 		return u.Info()&(types.IsInteger|types.IsBoolean|types.IsString) != 0
@@ -58,6 +61,31 @@ func sysValSeen(ty types.Type, seen map[types.Type]bool) bool {
 	case *types.Map:
 		k, ok := u.Key().Underlying().(*types.Basic)
 		return ok && k.Info()&(types.IsInteger|types.IsBoolean|types.IsString) != 0 && sysValSeen(u.Elem(), seen)
+	}
+	return false
+}
+
+// sysVarType says that the model has the variables of a type. A variable of
+// another type, as any or float64, would keep a number and lose the rest: any(5)
+// and any(int64(5)) differ in Go.
+func sysVarType(ty types.Type) bool {
+	ty = types.Unalias(ty)
+	if p, ok := ty.(*types.Pointer); ok {
+		ty = types.Unalias(p.Elem())
+		return sysIntBool(ty) || sysAtomic(ty) || sysSync(ty) || sysStruct(ty) != nil
+	}
+	return sysVal(ty) || sysAtomic(ty) || sysSync(ty) || sysStruct(ty) != nil
+}
+
+// sysSync says that the type is a WaitGroup or a lock of sync.
+func sysSync(ty types.Type) bool {
+	n, ok := ty.(*types.Named)
+	if !ok || n.Obj().Pkg() == nil || n.Obj().Pkg().Path() != "sync" {
+		return false
+	}
+	switch n.Obj().Name() {
+	case "WaitGroup", "Mutex", "RWMutex":
+		return true
 	}
 	return false
 }
@@ -269,6 +297,9 @@ func (sf *sysFunc) placeOf(e ast.Expr) (place, bool) {
 			return place{addr: a}, true
 		}
 		xt := t.info.Types[e.X].Type
+		if xt == nil {
+			break // a variable of another package
+		}
 		st, ok := xt.Underlying().(*types.Struct)
 		if !ok || !sysVal(xt) {
 			break
@@ -486,6 +517,10 @@ func (sf *sysFunc) sendValue(s *ast.SendStmt) string {
 func (sf *sysFunc) operands(e *ast.BinaryExpr, info *types.Info) bool {
 	xt, yt := info.Types[e.X].Type, info.Types[e.Y].Type
 	if e.Op == token.EQL || e.Op == token.NEQ {
+		if sf.sameDone(info.Types[e.X], info.Types[e.Y]) {
+			sf.errorf(e, sameDoneMsg)
+			return false
+		}
 		for _, ty := range []types.Type{xt, yt} {
 			if _, ok := ty.Underlying().(*types.Slice); ok {
 				// An empty slice that is not nil is the same value as nil.

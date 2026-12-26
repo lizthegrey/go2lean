@@ -1,0 +1,18 @@
+input.go:7:6: unsupported: type declarations other than structs and the named types of basic types, slices, arrays, maps and functions
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:15:15: //lean:always: a comparison of <-chan struct{} is not permitted in a condition of a concurrent program
+input.go:16:15: //lean:always: a comparison of two channels of the type <-chan struct{}, with a call of ctx.Done() (in Go two cancelled contexts can have the same channel) is not permitted in a condition of a concurrent program
+input.go:23:5: unsupported: a comparison of two channels of the type <-chan struct{}, with a call of ctx.Done() (in Go two cancelled contexts can have the same channel) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:27:5: unsupported: a comparison of two channels of the type <-chan struct{}, with a call of ctx.Done() (in Go two cancelled contexts can have the same channel) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:31:5: unsupported: a comparison of two channels of the type <-chan struct{}, with a call of ctx.Done() (in Go two cancelled contexts can have the same channel) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:35:5: unsupported: a comparison of two channels of the type <-chan struct{}, with a call of ctx.Done() (in Go two cancelled contexts can have the same channel) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:35:10: unsupported: this expression in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:35:30: unsupported: a comparison of two channels of the type <-chan struct{}, with a call of ctx.Done() (in Go two cancelled contexts can have the same channel) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:35:66: unsupported: a comparison of two channels of the type <-chan struct{}, with a call of ctx.Done() (in Go two cancelled contexts can have the same channel) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

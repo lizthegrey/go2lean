@@ -1,0 +1,20 @@
+input.go:25:1: unsupported: the //lean:trusted function store uses code that gives a slice or a map of a //lean:heap node a second name: the model copies it
+    Copy the elements in a loop.
+input.go:25:51: unsupported: a slice in a struct or a slice shares its memory
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:36:1: unsupported: the //lean:trusted function address uses code that gives a slice or a map of a //lean:heap node a second name: the model copies it
+    Copy the elements in a loop.
+input.go:36:55: unsupported: a slice in a struct or a slice shares its memory
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:47:1: unsupported: the //lean:trusted function literal uses code that gives a slice or a map of a //lean:heap node a second name: the model copies it
+    Copy the elements in a loop.
+input.go:47:55: unsupported: a slice in a struct or a slice shares its memory
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:55:1: unsupported: the //lean:trusted function whole uses code that gives a slice or a map of a //lean:heap node a second name: the model copies it
+    Copy the elements in a loop.
+input.go:66:1: unsupported: the //lean:trusted function read uses code that gives a slice or a map of a //lean:heap node a second name: the model copies it
+    Copy the elements in a loop.
+input.go:79:1: unsupported: the //lean:trusted function call uses code that gives a slice or a map of a //lean:heap node a second name: the model copies it
+    Copy the elements in a loop.
+input.go:79:49: unsupported: a slice in a struct or a slice shares its memory
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

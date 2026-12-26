@@ -40,7 +40,7 @@ var LeanReservedNames = []string{
 	"errorsSentinel", "floatToInt", "floatToInt16", "floatToInt32", "floatToInt8",
 	"floatToUInt16", "floatToUInt32", "floatToUInt64", "floatToUInt8", "fmtArg",
 	"fmtErrArg", "fmtOpaque", "goDiv", "goMod", "placeholder", "placeholderOn", "toErr",
-	"toErrPtr", "runDefers", "runDefersMayPanic",
+	"toErrPtr", "runDefers", "runDefersMayPanic", "loopBound", "loopTurn",
 }
 
 // LeanNamespaceNames are the names of namespaces that the generated code

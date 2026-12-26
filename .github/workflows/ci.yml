@@ -8,26 +8,96 @@ on:
 permissions:
   contents: read
 
+# A push to a pull request cancels the run of the commit before it. Each run
+# of main has a group of its own: in one group GitHub keeps only the newest
+# run that waits, so a commit of main could lose its run.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # Tells if a pull request changes only documents that no check reads.
+  #
+  # A required job that is skipped counts as passed, and a job is skipped when
+  # a job that it needs fails. So the jobs below have !cancelled() in their if:
+  # they run unless this job says docs_only=true.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.files.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The merge commit of the pull request and its parents.
+          fetch-depth: 2
+      - id: files
+        name: Is the change only to documents?
+        run: |
+          docs_only=false
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # The first parent of the merge commit is the base branch.
+            files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+            echo "$files"
+            docs_only=true
+            [ -n "$files" ] || docs_only=false
+            while IFS= read -r f; do
+              case "$f" in
+                # Tests read these (TestDocsURL, TestTargetMatchesTables).
+                docs/agents.md | docs/trust.md | docs/subset.md) docs_only=false ;;
+                docs/*.md | .claude/*) ;;
+                */*) docs_only=false ;;
+                *.md) ;;
+                *) docs_only=false ;;
+              esac
+            done <<< "$files"
+          fi
+          echo "docs_only=$docs_only" | tee -a "$GITHUB_OUTPUT"
+
   go:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
+        id: go
         with:
           go-version-file: go.mod
+          # It needs a go.sum, which this module does not have.
+          cache: false
+      - id: day
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: go-build
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.mod') }}-${{ steps.day.outputs.day }}
+          restore-keys: go-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.mod') }}-
       - name: gofmt
         run: |
           unformatted=$(gofmt -l .)
           if [ -n "$unformatted" ]; then echo "Run gofmt on: $unformatted"; exit 1; fi
       - run: go vet ./...
-      - run: go test -timeout 30m ./...
+      # The build is cached, and -count=1 runs each test again.
+      - run: go test -count=1 -timeout 30m ./...
+      # Only main saves the build, once a day. The lean cache needs the space.
+      - uses: actions/cache/save@v4
+        if: ${{ github.ref == 'refs/heads/main' && steps.go-build.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.go-build.outputs.cache-primary-key }}
 
   # The Unicode tables of the models are those of Go 1.27.4 (Unicode 17.0.0;
   # internal/translate/toolchain.go, docs/trust.md). With the Go of go.mod
   # (1.24, Unicode 15) the tests of std/ check Latin-1 only and skip the
   # tables, so this job runs them with the target Go (#469, #470).
   unicode-target:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +110,8 @@ jobs:
         run: go test -count=1 ./std/... ./internal/translate/ -run 'TestSameAsStd|TestTables|TestTarget' -v
 
   lean:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -69,7 +141,28 @@ jobs:
       - name: Fail on sorry and on axioms other than the standard three, in the heap spike (written by hand, so not named _gen and _proofs)
         run: lake env lean --run lean/scripts/CheckAxioms.lean spike/heap/heap_verify.lean spike/heap/heap_diff.lean
       - uses: actions/setup-go@v5
+        id: go
         with:
           go-version-file: go.mod
+          # It needs a go.sum, which this module does not have.
+          cache: false
+      - id: day
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: go-build
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-lean-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.mod') }}-${{ steps.day.outputs.day }}
+          restore-keys: go-lean-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.mod') }}-
       - name: Differential test (Go against the Lean models), the bounded check of concurrent programs, and the layout of go2lean init
-        run: go test -timeout 30m ./internal/diff/ ./internal/explore/ ./cmd/go2lean/ ./spike/heap/ ./internal/translate/leanmatrix/ -v
+        run: go test -count=1 -timeout 30m ./internal/diff/ ./internal/explore/ ./cmd/go2lean/ ./spike/heap/ ./internal/translate/leanmatrix/ -v
+      # Only main saves the build, once a day. The lean cache needs the space.
+      - uses: actions/cache/save@v4
+        if: ${{ github.ref == 'refs/heads/main' && steps.go-build.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.go-build.outputs.cache-primary-key }}

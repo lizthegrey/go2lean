@@ -169,6 +169,9 @@ func (f *funcCtx) expr(e ast.Expr) val {
 			if f.returnedAddr(e) {
 				return val{s: "(some " + atom(f.value(e.X)) + ")"}
 			}
+			if _, ok := f.parentOf(e).(*ast.ReturnStmt); ok && t.throughHeap(e.X) {
+				return val{s: t.unsupportedShared(e, "the address of a place in a //lean:heap node as a result (it is a second name for the place, and the model gives a copy)", RuleHeap)}
+			}
 			return val{s: t.unsupportedShared(e, "the address of a variable (two names for one value)", f.ruleOfAddr(e))}
 		case token.ARROW:
 			return val{s: t.unsupported(e, "channels")}
@@ -487,7 +490,10 @@ func (f *funcCtx) binary(e *ast.BinaryExpr) val {
 				return val{s: f.sliceNil(e, x, e.Op == token.NEQ)}
 			}
 		}
-		if why := t.sysCompare(e); why != "" {
+		if w := t.writerWithNil(e); w != nil {
+			return val{s: f.writerNil(e, w)}
+		}
+		if why := t.sysCompare(t.info, e); why != "" {
 			return val{s: t.unsupported(e, why)}
 		}
 		if isHeapPtr(xt) && !isNil(t.info, e.X) && !isNil(t.info, e.Y) {
@@ -687,10 +693,21 @@ func (f *funcCtx) varShift(op token.Token, xs string, y ast.Expr, ty types.Type,
 		// A named type is an abbreviation of its underlying type, which has the ofNat.
 		lt = t.leanType(t.substType(ty).Underlying(), at)
 	}
-	n := atom(f.value(y)) + ".toNat"
+	ys := f.value(y)
+	if strings.Contains(xs+ys, "←") {
+		// Lean does not lift an action out of the branches of a pure if.
+		// Go evaluates x and y also for a count that is not less than the
+		// width, so they are the arguments of a function.
+		return fmt.Sprintf("((fun x n => %s) %s %s)", shiftIf(op, "x", "n.toNat", lt, w, isSigned(ty)), atom(xs), atom(ys))
+	}
+	return shiftIf(op, xs, atom(ys)+".toNat", lt, w, isSigned(ty))
+}
+
+// shiftIf gives xs shifted by n, a natural number, for a type lt of w bits.
+func shiftIf(op token.Token, xs, n, lt string, w int, signed bool) string {
 	shifted := fmt.Sprintf("(%s %s %s.ofNat %s)", xs, map[token.Token]string{token.SHL: "<<<", token.SHR: ">>>"}[op], lt, n)
 	over := "0"
-	if op == token.SHR && isSigned(ty) {
+	if op == token.SHR && signed {
 		over = fmt.Sprintf("(if %s < 0 then -1 else 0)", xs)
 	}
 	return fmt.Sprintf("(if %s < %d then %s else %s)", n, w, shifted, over)
@@ -1140,6 +1157,9 @@ func (f *funcCtx) conversion(c *ast.CallExpr, to types.Type) string {
 	if isNil(t.info, c.Args[0]) && isSliceType(to) {
 		return f.nilOf(to, c) // []int(nil)
 	}
+	if !types.Identical(from, to) && (isNetipValue(from) || isNetipValue(to)) {
+		return t.unsupported(c, "a conversion to or from netip.Addr or netip.Prefix")
+	}
 	if types.Identical(from.Underlying(), to.Underlying()) {
 		if isEmptyStruct(from) || isEmptyStruct(to) {
 			return f.valueAs(c.Args[0], to) // Unit and a structure
@@ -1190,6 +1210,9 @@ func (f *funcCtx) compositeLit(e *ast.CompositeLit) string {
 // compositeLitOf translates a composite literal of type ty.
 func (f *funcCtx) compositeLitOf(e *ast.CompositeLit, ty types.Type) string {
 	t := f.t
+	if isNetipValue(ty) && len(e.Elts) == 0 {
+		return t.zero(ty, e)
+	}
 	if path, name, _ := sysNamed(ty); path == "flag" && name == "FlagSet" && len(e.Elts) != 0 {
 		return t.unsupported(e, "the Usage callback of flag.FlagSet")
 	}
@@ -1461,10 +1484,12 @@ func containsTime(ty types.Type, seen map[types.Type]bool) bool {
 	return false
 }
 
-// index translates the index e of a slice element to a GoInt: an index of
-// another integer type, such as a byte, is converted.
-func (f *funcCtx) index(e ast.Expr) string {
-	i := atom(f.value(e))
+// index translates the index e of a slice element to a GoInt.
+func (f *funcCtx) index(e ast.Expr) string { return f.toIndex(e, atom(f.value(e))) }
+
+// toIndex gives i, the value of the index e of a slice element, as a GoInt: an
+// index of another integer type, such as a byte, is converted.
+func (f *funcCtx) toIndex(e ast.Expr, i string) string {
 	if it := f.t.info.Types[e].Type; f.t.info.Types[e].Value == nil && f.t.leanType(it, e) != "Int64" {
 		i = "(conv " + i + " : Int64)"
 	}
