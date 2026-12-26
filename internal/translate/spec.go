@@ -120,6 +120,8 @@ func (f *funcCtx) contracts() (requires, ensures []string) {
 			f.trusted = true
 		case "may_panic":
 			f.mayPanic = true
+		case "may_block":
+			f.mayBlock = true
 		case "weak":
 			// The contract says little on purpose (issue #186): go2lean
 			// mutate does not test it. The model does not change.
@@ -131,7 +133,7 @@ func (f *funcCtx) contracts() (requires, ensures []string) {
 		case "always":
 			t.errorf(d.pos, "//lean:always is permitted only on a //lean:system function")
 		default:
-			t.errorf(d.pos, "//lean:%s is not permitted on a function; use requires, ensures, decreases, trusted, may_panic or weak", d.kind)
+			t.errorf(d.pos, "//lean:%s is not permitted on a function; use requires, ensures, decreases, trusted, may_panic, may_block or weak", d.kind)
 		}
 	} // A captured variable that a lifted function literal gets by its address
 	// (closurelift.go) is never nil: each call shows it.
@@ -179,7 +181,8 @@ func (c *specCtx) sliceNil(e ast.Expr, not bool) specVal {
 }
 
 // loopContracts reads the //lean:invariant and //lean:decreases lines
-// directly before a for loop.
+// directly before a for loop. dec is "" for a loop with no measure, if
+// optionalDec is true or the loop can have an unknown bound (mayblock.go).
 func (f *funcCtx) loopContracts(s ast.Node, pos token.Pos, optionalDec bool) (invs []string, dec string) {
 	t := f.t
 	f.curLoop = s
@@ -198,7 +201,8 @@ func (f *funcCtx) loopContracts(s ast.Node, pos token.Pos, optionalDec bool) (in
 			t.errorf(d.pos, "//lean:%s is not permitted on a loop; use invariant or decreases", d.kind)
 		}
 	}
-	if dec == "" && !optionalDec {
+	// A function literal has a context of its own, with no directive.
+	if dec == "" && !optionalDec && !f.mayBlock {
 		t.errorf(s.Pos(), "a for loop needs a //lean:decreases comment, so that the proof shows that it terminates")
 		dec = "0"
 	}

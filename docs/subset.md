@@ -99,6 +99,7 @@ go2lean translates the Go constructs in the first table. For any other construct
 | `//lean:trusted` | The body is not translated; the contract is an axiom that the axiom check lists. The text after the directive (`//lean:trusted the reason`) is a reason that go2lean does not read (issue #890). The function can take an interface of the package or an `any`, but it is an error if its signature gives one: as a result, through a pointer, a slice or a map that go2lean sees it write, or as an argument of a function that it gets, also inside a slice, a map, a struct or a function (issue #867). go2lean reads the body only to see what it can change (see "The body of a trusted function" below). The model of the interface has a case only for the values that translated code can make, so a proof about another value (a pointer, a generic struct) would be wrong. It is an error also if the body gives only values that have a case: go2lean does not check the body. So these are errors too: a trusted function that nothing uses, or that only another trusted function calls (move its body into that function), and a variadic `Log(f string, a ...any)` that writes `a[0]`. Give the struct, and convert it in code that go2lean translates. An `error` is fine. A trusted generic function that gives a value of its type parameter (`Get[T any]() T`), and a generic function that uses it, cannot have a type argument with such an interface in it, also from another package, and also if the function only gives back a value that it got. If it takes one (`Each[F any](f F)`), the type argument cannot be a function that takes such an interface, as the body can call it. |
 | `//lean:may_panic` | The contract permits a panic: the postcondition is true when the function returns. A caller that must not panic cannot use it. With a reason after it (`//lean:may_panic the reason`) it is the same directive for each check: a slice expression up to the capacity (#400), a sort with a less function (#668), a recursion (#797) and an `Error` method that can panic are errors (issue #890). |
 | Concurrent programs: a `//lean:system` function and the functions, methods and function literals that it starts with `go`; buffered and unbuffered channels (`make`, `<-`, `close`, `range`, `v, ok := <-ch`), `select`, calls of functions and methods of the package with results, `panic`, `sync.WaitGroup`, `sync.Mutex`, `sync.RWMutex`, and `defer` of their methods; shared memory (`&x`, `*p`, structs, `sync/atomic`) with a data race check | A state machine. See "Concurrency" below. |
+| `//lean:may_block` | A `for` loop of the function can have no `//lean:decreases`, and the contract is for the runs that return. See "Loops that need not end" below. |
 | `defer f(args)` | The arguments are evaluated at the `defer`; the call runs before each `return`, the last one first. In a nested block (`if c { defer f(x) }`) a variable of the model has the call, or nothing if the `defer` did not run. In a loop, a variable has the list of the calls, and the loop invariant says that none of them panics (`DefersOk`); with `//lean:may_panic` it says nothing about them. In a function with `//lean:heap` or shared memory the invariant has no such part, so write the proof of the contract by hand or use `//lean:may_panic`. A `defer` of a mutex or wait group method in a loop, a `defer` in a nested block of a function with `goto`, and one anywhere in a function literal that stays a literal are errors: put the code in a function of its own (issue #928). So is a call of a function of the program with a parameter or a receiver that can hold a slice, a map or a pointer, if the function writes any such memory after the `defer` (an element, a field behind a pointer, an `append`, a variable whose address it takes, also a named result that a `return` with values writes, or a call that writes an argument or a package-level variable, or that calls a function value): in Go the deferred call sees the write (issue #971). Each write counts, because two names can have one memory. A deferred method with a pointer receiver on a package-level variable (`defer g.M()`) is always an error, as the plain call is. It does not run on a panic, because the model has no `recover`. |
 
 ## JSON text marshaling
@@ -528,6 +529,38 @@ func Sum(n int) int {
 - **`//lean:may_panic`** is an error on a recursive function, and on a function that reaches one, also in another package, through the `MarshalText` that `json.Marshal` calls, or through `err.Error()` (which can call each `Error` method of the program). Its proof can ignore a panic, so it could ignore a call that does not end.
 
 These are errors: a recursion through a function value, an interface method, a deferred call, a `go` statement or the `MarshalText` that `json.Marshal` calls; a cycle with a `//lean:trusted` function, a function with no parameters, or an `Error` or `Unwrap` method of an error type; a method that calls a function of its cycle with the name of a method or a field of its type (`T.Eval` and `Eval` that call each other: Lean has no name for that function there, so rename one); and a recursive function that uses `//lean:heap` nodes or package-level variables that change, or that reads an input. A function with type parameters can call itself only with the same type parameters (`F(x, n-1)` in `F[T any]`), and not if a constraint has a union; in a cycle of more functions, they have the same type parameters, with the same names and constraints. A function literal that calls itself (`var f func(int) int; f = …`) needs the measure in the comment before it (see "Function values"). A pointer with one owner is fine: `//lean:decreases length(p)` is the measure of a recursion along a linked list.
+
+## Loops that need not end
+
+A loop that polls, or that ends for a reason that no one can prove, has no measure. With `//lean:may_block` in the doc comment of the function (issue #1140), its `for` loops need no `//lean:decreases`, and the contract is weaker: *if* the function returns, then the `ensures` lines are true.
+
+```go
+//lean:may_block
+//lean:ensures result == 1
+func Collatz(n int) int {
+	for n != 1 {
+		if n%2 == 0 {
+			n = n / 2
+		} else {
+			n = 3*n + 1
+		}
+	}
+	return n
+}
+```
+
+- **The model.** A loop with no measure gets an unknown number of turns, `loopBound`, and the model stops with `GoError.blocked` after them. The contract permits that stop (`fun e => e = .blocked`) and no panic. The invariants are as for any loop, and a loop with a `//lean:decreases` is proved to end, as in any function. `loopBound` is `opaque`: a proof that needs its value fails.
+- **The callers.** A function that calls one with the directive needs it too, also a `//lean:trusted` or `//lean:may_panic` function, and also when the function is in another package.
+- **With `//lean:trusted`** the contract is an axiom: if the function returns, then the `ensures` lines are true. Use it for a function that waits for something outside the program, such as a reply from the network. **Do not use it where another goroutine can change memory that a caller reads** while the function waits (on a channel, or with a mutex that it lets go of): the model keeps that memory, so a proof can be false ([#1183](https://github.com/kitproj/go2lean/issues/1183)). go2lean does not check this.
+- **With `//lean:may_panic`** the contract permits both.
+- **`check`** prints each function that has the directive. `contracts.lock` has the line, and a new one fails `check`.
+- **`run-diff`** and **`refute`** use 10000 turns. A call that needs more does not run in Go: it is a result that the model does not know, and no counterexample.
+
+A function with the directive can only be called by its name, in a statement of a function with the directive. These are errors: its use as a function value, in a function literal, in a `defer` or in a `go` statement; a call of an interface method that can be a method with the directive; and the directive on a recursive function, on a method that the standard library can call (`String`, `Error`, `Less`, `Read`, `MarshalText` and others), on an `init` function, or on a function of a `//lean:system` program (its proofs are about each run, also one that does not end). A loop in a function literal always needs a measure. The directive is also an error on a function where nothing needs it.
+
+**One statement, one order.** Go does not say if a call comes before an index, a division, a nil check or another check of the same statement: `xs[i:][0] = f()` panics for a wrong `i` before the call. If `f` can block, the model would wait there and say nothing about the panic. So a statement that has a call that can block and another operation that can panic is an error (`xs[i] = f()`, `p.n = f()`, `a / b + f()`, `g() + f()`, `m[k] = f()`). Make the call in a statement of its own: `v := f()` and then `xs[i] = v`. It is not an error if one needs the result of the other (`f(xs[i])`, `xs[f()]`), or if they are on the two sides of `&&` or `||`, or with `//lean:may_panic`, whose contract permits the panic. The expressions of a `switch` count as one statement.
+
+Outside a `//lean:system` program, `select` and the operations of a channel are still errors ([#1125](https://github.com/kitproj/go2lean/issues/1125)).
 
 ## Input, output, exit and mutexes
 
