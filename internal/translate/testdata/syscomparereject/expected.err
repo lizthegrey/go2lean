@@ -1,5 +1,3 @@
-input.go:11:43: unsupported: comparison of io.Writer with nil (the model does not know if a value of the type is nil)
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:13:43: unsupported: comparison of io.Reader with nil (the model does not know if a value of the type is nil)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:15:40: unsupported: comparison of io.Writer with another value (Go compares the types and the addresses, and panics on some types: the model has neither)

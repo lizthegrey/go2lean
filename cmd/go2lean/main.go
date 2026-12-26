@@ -34,10 +34,10 @@ Usage:
   go2lean version                print the version
 
 lock writes contracts.lock next to go.mod: the text of each //lean:requires,
-ensures, always, may_panic, trusted and weak line, the signature of each
-function that has one, and the body of each //lean:trusted function. check
+ensures, always, may_panic, may_block, trusted and weak line, the signature of
+each function that has one, and the body of each //lean:trusted function. check
 fails when the code differs from it (a contract removed, a function made
-trusted or may_panic, a changed signature), and lists each change with its Go
+trusted, may_panic or may_block, a changed signature), and lists each change with its Go
 position. A changed requires or ensures line passes if Lean proves that the
 new contract is at least as strong as the locked one (old.requires implies
 new.requires, and old.requires and new.ensures imply old.ensures), and fails

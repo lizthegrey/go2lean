@@ -43,11 +43,11 @@ func sysNamed(ty types.Type) (path, name string, ptr bool) {
 // sysCompare says why == and != on an io.Writer, an io.Reader or a pointer such as
 // *os.File have no model, or gives "" for other types. The model has a name or an
 // opaque value for each of them, not an address, and no nil.
-func (t *translator) sysCompare(e *ast.BinaryExpr) string {
-	withNil := isNil(t.info, e.X) || isNil(t.info, e.Y)
+func (t *translator) sysCompare(info *types.Info, e *ast.BinaryExpr) string {
+	withNil := isNil(info, e.X) || isNil(info, e.Y)
 	ptr := ""
 	for _, x := range []ast.Expr{e.X, e.Y} {
-		ty := t.info.Types[x].Type
+		ty := info.Types[x].Type
 		name := types.TypeString(ty, t.qualifier)
 		switch path, n, _ := sysNamed(ty); {
 		case path == "io" && (n == "Writer" || n == "Reader") && types.IsInterface(ty):
@@ -61,11 +61,41 @@ func (t *translator) sysCompare(e *ast.BinaryExpr) string {
 	}
 	switch {
 	case ptr == "":
+		for _, x := range []ast.Expr{e.X, e.Y} {
+			ty := info.Types[x].Type
+			if in := t.sysInside(ty); in != nil {
+				return "comparison of " + types.TypeString(ty, t.qualifier) + ", which has a value of type " + types.TypeString(in, t.qualifier) + " in it (the model has no address of it)"
+			}
+		}
 		return ""
 	case withNil:
 		return "comparison of " + ptr + " with nil (the model has no nil " + ptr + ")"
 	}
 	return "comparison of two values of type " + ptr + " (the model has no address of them)"
+}
+
+// sysInside gives the type of an element of an array or of a field of a struct
+// ty, at any depth, that sysCompare rejects, or nil. Go compares them one by one.
+// It does not look in a type of the standard library, such as the *time.Location
+// of a time.Time: such a type has a model of its own.
+func (t *translator) sysInside(ty types.Type) types.Type {
+	if sinkType(ty) != "" || isSysPtr(ty) {
+		return ty
+	}
+	if n, ok := types.Unalias(ty).(*types.Named); ok && n.Obj().Pkg() != nil && n.Obj().Pkg() != t.pkg && !t.isDep(n.Obj().Pkg()) {
+		return nil
+	}
+	switch u := ty.Underlying().(type) {
+	case *types.Array:
+		return t.sysInside(u.Elem())
+	case *types.Struct:
+		for i := range u.NumFields() {
+			if in := t.sysInside(u.Field(i).Type()); in != nil {
+				return in
+			}
+		}
+	}
+	return nil
 }
 
 // sysType gives the Lean type of a type of sync, io, os or time that the
@@ -236,6 +266,10 @@ func sysType(ty types.Type) (string, bool) {
 	case "net.IPNet":
 		if !ptr {
 			return "Go2Lean.IPNet", true
+		}
+	case "net/netip.Addr", "net/netip.Prefix":
+		if !ptr {
+			return "Go2Lean.Netip." + name, true
 		}
 	}
 	return "", false
@@ -411,7 +445,7 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 	sig := fn.Type().(*types.Signature)
 	path := fn.Pkg().Path()
 	// The type checker uses the current package's short name as its path.
-	if path == "flag" && fn.Pkg() == t.pkg {
+	if (path == "flag" || path == "net/netip") && fn.Pkg() == t.pkg {
 		return "", 0, false
 	}
 	name := fn.Name()
@@ -423,6 +457,11 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 	}
 	if sig.Recv() == nil {
 		switch path + "." + name {
+		case "net/netip.ParseAddr", "net/netip.MustParsePrefix":
+			if name == "ParseAddr" && !t.netipParse[c] {
+				return t.unsupported(c, "the error from netip.ParseAddr can only be discarded or compared with nil in Go code (it cannot appear in a contract)"), sysValue, true
+			}
+			return "Std.netip" + name + " " + atom(f.valueAs(c.Args[0], types.Typ[types.String])), sysValue, true
 		case "math/big.NewInt":
 			return f.bigNewInt(c), sysValue, true
 		case "fmt.Fprintf", "fmt.Fprint", "fmt.Fprintln":
@@ -618,6 +657,12 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 	}
 	rpath, rname, _ := sysNamed(sig.Recv().Type())
 	switch rpath + "." + rname + "." + name {
+	case "net/netip.Addr.IsValid", "net/netip.Addr.Unmap", "net/netip.Addr.WithZone", "net/netip.Addr.String", "net/netip.Prefix.Contains":
+		s := t.info.Selections[sel]
+		if len(s.Index()) != 1 || !isNetipValue(s.Recv()) {
+			return t.unsupported(c, "a promoted or pointer-receiver call of netip."+rname+"."+name), sysValue, true
+		}
+		return f.stdCall("Std.netip"+rname+name+" "+atom(f.value(sel.X)), stdModel{}, c), sysValue, true
 	case "flag.FlagSet.Lookup":
 		if len(t.info.Selections[sel].Index()) > 1 || !f.flagLookupAllowed(c) {
 			return t.unsupported(c, "flag.FlagSet.Lookup outside a nil check or read-only metadata access"), sysValue, true

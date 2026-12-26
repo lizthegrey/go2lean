@@ -165,9 +165,13 @@ type Func struct {
 
 	// The contract (F.spec), as Lean terms of the parameters: Pre is the
 	// precondition, Post the postcondition as a function of the result
-	// (fun result => …), and MayPanic is //lean:may_panic.
+	// (fun result => …), MayPanic is //lean:may_panic, and MayBlock is
+	// //lean:may_block.
 	Pre, Post string
 	MayPanic  bool
+	MayBlock  bool
+	// Pos is the place of the declaration.
+	Pos token.Position
 	// Binders are the Lean binders of the parameters (type parameters
 	// first), and ResultType the type that the function returns, so that a
 	// statement can quantify over the parameters and the result.
@@ -450,6 +454,9 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 		} else {
 			undo()
 		}
+	}
+	for _, f := range files {
+		dropEndBreaks(f)
 	}
 	if opts.depFuncs == nil {
 		opts.depFuncs = map[string]map[string][]int{}
@@ -780,6 +787,7 @@ type translator struct {
 	// frame), and heapStores the marked types of the package, in the order
 	// of the stores of Mem.
 	heapEff    map[*types.Func]*heapEffect
+	heapUses   map[*types.Func]map[nodeField]bool // heapUsesOf
 	heapStores []*types.TypeName
 	// leanDefs are the functions with //lean:def: Lean definitions that a
 	// contract can call (defs.go).
@@ -790,12 +798,17 @@ type translator struct {
 	// (issue #134, pkgstate.go), with their fields of Mem; stateOrder has
 	// them in the order of the source, and stateInit gives the initial
 	// value of each field (initSection).
-	stateVars  map[types.Object]string
+	stateVars map[types.Object]string
+	// codeRuns gives the function values that each function runs (unseencode.go).
+	codeRuns   map[*types.Func]*codeRun
+	globalBusy map[*types.Var]bool // globalCode
 	stateOrder []types.Object
 	stateInit  map[types.Object]string
 	// stateRejected are the declarations of variables that change that
 	// findStateVars rejected: pkgVars gives no second error.
 	stateRejected map[*ast.ValueSpec]bool
+	// netipParse records ParseAddr calls with an unobserved error payload.
+	netipParse map[*ast.CallExpr]bool
 }
 
 const builtinsFile = "lean_contracts.go"
@@ -1188,16 +1201,13 @@ func (t *translator) stdModel(fn *types.Func) (stdModel, bool) {
 		return stdModel{}, false
 	}
 	if recv := fn.Type().(*types.Signature).Recv(); recv != nil {
-		// A method: the key has the name of the type of the receiver.
-		rt := recv.Type()
-		if p, ok := rt.(*types.Pointer); ok {
-			rt = p.Elem()
+		// Methods only match models registered for their receiver type.
+		path, name, _ := sysNamed(recv.Type())
+		if name == "" {
+			return stdModel{}, false
 		}
-		if n, ok := types.Unalias(rt).(*types.Named); ok {
-			if m, ok := stdModels[fn.Pkg().Path()+"."+n.Obj().Name()+"."+fn.Name()]; ok {
-				return m, true
-			}
-		}
+		m, ok := stdModels[path+"."+name+"."+fn.Name()]
+		return m, ok
 	}
 	if m, ok := stdModels[fn.Pkg().Path()+"."+fn.Name()]; ok {
 		return m, true
@@ -1903,6 +1913,7 @@ func (t *translator) run() (*Result, error) {
 		}
 	}
 	t.checkNetValues()
+	t.checkNetip()
 	t.checkCsv()
 	t.checkJson()
 	t.checkStdBuild()
@@ -2247,7 +2258,7 @@ func (t *translator) madeFunc(fd *ast.FuncDecl, fn funcOut) Func {
 	}
 	return Func{TypeBinders: fn.tbinders, TypeParams: fn.tparams, Lifted: outer, Recurses: t.recTaint[fobj], Name: fn.name, Params: fn.params, Obj: fobj,
 		InOut: t.inout[fobj], HasLoop: hasLoop, Trusted: fn.trusted, Input: t.inputs[fobj], Heap: t.heapFuncs[fobj],
-		Pre: fn.pre, Post: fn.post, MayPanic: fn.mayPanic, HeapContract: fn.heapContract, Defs: fn.defs, Binders: fn.binders, ResultType: fn.resultType}
+		Pre: fn.pre, Post: fn.post, MayPanic: fn.mayPanic, MayBlock: fn.mayBlock, Pos: t.fset.Position(fd.Pos()), HeapContract: fn.heapContract, Defs: fn.defs, Binders: fn.binders, ResultType: fn.resultType}
 }
 
 // order sorts the functions so that each function comes after the functions

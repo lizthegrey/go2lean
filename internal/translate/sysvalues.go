@@ -62,6 +62,31 @@ func sysValSeen(ty types.Type, seen map[types.Type]bool) bool {
 	return false
 }
 
+// sysVarType says that the model has the variables of a type. A variable of
+// another type, as any or float64, would keep a number and lose the rest: any(5)
+// and any(int64(5)) differ in Go.
+func sysVarType(ty types.Type) bool {
+	ty = types.Unalias(ty)
+	if p, ok := ty.(*types.Pointer); ok {
+		ty = types.Unalias(p.Elem())
+		return sysIntBool(ty) || sysAtomic(ty) || sysSync(ty) || sysStruct(ty) != nil
+	}
+	return sysVal(ty) || sysAtomic(ty) || sysSync(ty) || sysStruct(ty) != nil
+}
+
+// sysSync says that the type is a WaitGroup or a lock of sync.
+func sysSync(ty types.Type) bool {
+	n, ok := ty.(*types.Named)
+	if !ok || n.Obj().Pkg() == nil || n.Obj().Pkg().Path() != "sync" {
+		return false
+	}
+	switch n.Obj().Name() {
+	case "WaitGroup", "Mutex", "RWMutex":
+		return true
+	}
+	return false
+}
+
 // sysHasRef says that a value of the type has a slice or a map in it.
 func sysHasRef(ty types.Type) bool {
 	switch u := ty.Underlying().(type) {

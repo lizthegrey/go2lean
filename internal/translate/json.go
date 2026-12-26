@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -131,9 +132,11 @@ func (t *translator) jsonMarshalTextHasBody(fd *ast.FuncDecl) bool {
 	return !docHas(fd.Doc, "//lean:trusted")
 }
 
-// jsonMarshalTextErrorOnlyNil checks the wrapper's error result before it
-// enters the model, where it has only the meaning of a non-nil error.
-func (t *translator) jsonMarshalTextErrorOnlyNil(c *ast.CallExpr, comments []*ast.CommentGroup, parent map[ast.Node]ast.Node, uses func(types.Object) []*ast.Ident) bool {
+// nilOnlySecondResult checks an error result that a library model represents
+// only as nil or non-nil. If reuseBody is given, assignments can reuse a
+// variable declared inside that body. A result variable is outside the body
+// and can escape through a naked return without an explicit use.
+func (t *translator) nilOnlySecondResult(c *ast.CallExpr, comments []*ast.CommentGroup, parent map[ast.Node]ast.Node, uses func(types.Object) []*ast.Ident, reuseBody *ast.BlockStmt) bool {
 	var expr ast.Node = c
 	for p, ok := parent[expr].(*ast.ParenExpr); ok; p, ok = parent[expr].(*ast.ParenExpr) {
 		expr = p
@@ -158,13 +161,22 @@ func (t *translator) jsonMarshalTextErrorOnlyNil(c *ast.CallExpr, comments []*as
 		return true
 	}
 	v := t.info.Defs[id]
-	if v == nil || !types.Identical(v.Type(), types.Universe.Lookup("error").Type()) {
+	if v == nil && reuseBody != nil {
+		v = t.info.Uses[id] // an existing local can receive another error
+	}
+	if v == nil || v.Parent() == t.pkg.Scope() || !types.Identical(v.Type(), types.Universe.Lookup("error").Type()) {
+		return false
+	}
+	if reuseBody != nil && (v.Pos() <= reuseBody.Pos() || v.Pos() >= reuseBody.End()) {
 		return false
 	}
 	for _, use := range uses(v) {
 		var operand ast.Expr = use
 		for p, ok := parent[operand].(*ast.ParenExpr); ok; p, ok = parent[operand].(*ast.ParenExpr) {
 			operand = p
+		}
+		if a, ok := parent[operand].(*ast.AssignStmt); reuseBody != nil && ok && (a.Tok == token.DEFINE || a.Tok == token.ASSIGN) && slices.Contains(a.Lhs, operand) {
+			continue // replacing the error does not observe its old value
 		}
 		b, ok := parent[operand].(*ast.BinaryExpr)
 		if !ok || (b.Op != token.EQL && b.Op != token.NEQ) {
@@ -472,7 +484,7 @@ func (t *translator) checkJson() {
 						reject(c, "json.Marshal requires a plain string or map[string]string (other types can have a different encoding or invoke codec methods)")
 					case fd.Name.Name == "init" && fd.Recv == nil:
 						t.rejectJSONMarshalText(c, "MarshalText dispatch in an init function")
-					case !t.jsonMarshalTextErrorOnlyNil(c, file.Comments, parent, uses):
+					case !t.nilOnlySecondResult(c, file.Comments, parent, uses, nil):
 						t.rejectJSONMarshalText(c, "the error from MarshalText can only be discarded or compared with nil in Go code (it cannot appear in a contract)")
 					default:
 						t.json.marshalText[c] = method
