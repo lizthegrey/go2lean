@@ -19,7 +19,8 @@ import (
 type embedLowering struct {
 	// pkg is the package before the change, which gives the promoted fields of
 	// a contract.
-	pkg *types.Package
+	pkg  *types.Package
+	info *types.Info
 	// fields are the positions of the fields that got a name.
 	fields map[token.Pos]bool
 }
@@ -28,7 +29,7 @@ type embedLowering struct {
 // that takes the names away. The caller type-checks the new code. It gives nil
 // if there is no change.
 func lowerEmbedded(pkg *types.Package, info *types.Info, files []*ast.File) (*embedLowering, func()) {
-	l := &embedLowering{pkg: pkg, fields: map[token.Pos]bool{}}
+	l := &embedLowering{pkg: pkg, info: info, fields: map[token.Pos]bool{}}
 	var undo []func()
 	for _, file := range files {
 		for _, d := range file.Decls {
@@ -61,6 +62,15 @@ func lowerEmbedded(pkg *types.Package, info *types.Info, files []*ast.File) (*em
 		for _, u := range undo {
 			u()
 		}
+	}
+}
+
+// nameResult declares name for result i of fd in the package before the change,
+// so that a contract can use it there.
+func (l *embedLowering) nameResult(fd *ast.FuncDecl, name string, i int) {
+	fn, _ := l.info.Defs[fd.Name].(*types.Func)
+	if scope := l.info.Scopes[fd.Type]; fn != nil && scope != nil {
+		scope.Insert(types.NewVar(token.NoPos, l.pkg, name, fn.Type().(*types.Signature).Results().At(i).Type()))
 	}
 }
 

@@ -2039,7 +2039,7 @@ func (t *translator) run() (*Result, error) {
 					}
 				}
 				if d.Body == nil {
-					if !t.onlyTrustedUses(t.info.Defs[d.Name]) {
+					if !t.trustedUses(t.info.Defs[d.Name]) {
 						t.report(t.info.Defs[d.Name], d, "functions without a body, other than in the body of a //lean:trusted function")
 					}
 					continue

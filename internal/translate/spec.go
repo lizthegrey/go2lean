@@ -102,6 +102,9 @@ func (f *funcCtx) contracts() (requires, ensures []string) {
 			v := types.NewVar(token.NoPos, t.pkg, name, res.At(i).Type())
 			scope.Insert(v)
 			resObjs[v] = n
+			if t.embedLow != nil {
+				t.embedLow.nameResult(f.fd, name, i)
+			}
 		}
 	}
 
