@@ -595,6 +595,9 @@ func (c *specCtx) expr(e ast.Expr) specVal {
 			}
 			return specVal{s: "(" + atom(x.s) + op + atom(y.s) + ")", kind: kProp}
 		case token.EQL, token.NEQ:
+			if why := c.f.t.sysCompare(c.info, e); why != "" {
+				return c.errorf("%s", why)
+			}
 			// x == nil on an interface: the nil case of its sum type.
 			for _, pair := range [][2]ast.Expr{{e.X, e.Y}, {e.Y, e.X}} {
 				if id, ok := ast.Unparen(pair[1]).(*ast.Ident); ok {
