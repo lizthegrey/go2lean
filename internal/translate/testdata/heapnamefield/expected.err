@@ -1,0 +1,2 @@
+input.go:18:1: unsupported: the //lean:trusted function field uses code that gives a slice or a map of a //lean:heap node a second name: the model copies it
+    Copy the elements in a loop.

@@ -10,7 +10,7 @@ import (
 
 //lean:system
 func Calls() {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	time.AfterFunc(time.Second, func() {
 		time.Sleep(1)
 	})

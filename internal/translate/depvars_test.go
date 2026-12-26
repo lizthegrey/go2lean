@@ -11,10 +11,11 @@ import (
 // package use reads the sentinels and the constant variables of package
 // lib, which are the constants of the model of lib; package bad reads a
 // variable that a function of lib changes and one that package w writes,
-// and each is an error with the reason. Run with -update to write the
+// and each is an error with the reason. Packages useerrs and baderrs use the
+// constant errors of package errs (issue #40). Run with -update to write the
 // expected files.
 func TestDepVars(t *testing.T) {
-	for _, pkg := range []string{"use", "bad"} {
+	for _, pkg := range []string{"use", "bad", "useerrs", "baderrs"} {
 		t.Run(pkg, func(t *testing.T) {
 			dir := filepath.Join("testdata", "depvars", pkg)
 			var gen string

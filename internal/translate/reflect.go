@@ -554,24 +554,3 @@ func holdsReflectValue(ty types.Type) bool {
 	}
 	return false
 }
-
-// checkReflectSwitch rejects a switch on a reflect.Value (or a value with one
-// in it), and a case of a switch on a reflect.Type that is not a Type or nil.
-func (f *funcCtx) checkReflectSwitch(s *ast.SwitchStmt) {
-	t := f.t
-	tt := t.info.Types[s.Tag].Type
-	if holdsReflectValue(tt) {
-		t.unsupported(s.Tag, "a switch on reflect.Values (Go compares the values that they hold, and the model of a reflect.Value does not preserve its Go identity)")
-		return
-	}
-	if reflectNamed(tt) != "Type" {
-		return
-	}
-	for _, c := range s.Body.List {
-		for _, e := range c.(*ast.CaseClause).List {
-			if !isNil(t.info, e) && reflectNamed(t.info.Types[e].Type) != "Type" {
-				t.unsupported(e, "a case of a switch on a reflect.Type with a value of another type (an interface that can hold another dynamic type)")
-			}
-		}
-	}
-}
