@@ -178,9 +178,6 @@ The check does not compare the bounds of two parts of a slice, so `l, r := Split
 
 - a swap or a rotation of the names (`r[0], r[1] = r[1], r[0]`, `a, b = b, a`, `t.a, t.c = t.c, t.a`), and a function that moves the parts of its argument (`t.xs = t.xs[1:]`): the pairs stay at their old places (issue #963);
 - `slices.Insert`, `Delete`, `DeleteFunc`, `CompactFunc` and `Replace`, which move the elements: the pairs keep their old indexes (issue #964);
-- `copy(b, a)` in an expression, as `n := copy(b, a)` or `_ = copy(b, a)`, where the elements hold memory (issue #965);
-- a range over a value with no name, as `for _, p := range ptrs()`, where two elements are the same (issue #966);
-- a write through a pointer to a variable or an element that has the two names in it, as `u := &t[0]` or `u := &t`, and then `u.a[0] = 5` (issue #967);
 - a slice expression of a call or a literal, as `rows()[1:]`: the pairs keep the indexes from before the slice expression (issue #968).
 
 **Appends of a slice (issue #94).** `a = append(a, b...)` appends the elements of `b` to `a`. The result goes back to the same place, as for `a = append(a, v)`: a local, a field or an element (`x.f = append(x.f, b...)`, `rows[i] = append(rows[i], b...)`). In an append function, `return append(p, b...)` is the same for its parameter `p`. `b` is a slice of the element type of `a`, or a string for a `[]byte` (`p = append(p, s...)`, the bytes of `s`). In the model this is `Slice.pushAll`: the elements of `a` and then the elements of `b`, with a proved spec (the length, and each element). Go reads `b` before it writes `a`, and so does the model, so `b` can be `a` itself (`a = append(a, a...)`), a part of it (`a = append(a, a[1:]...)`), or a name for a part of it (`h := a[:k]; a = append(a, h...)`) that is not used after the append.
