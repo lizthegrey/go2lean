@@ -233,3 +233,29 @@ func Global() byte {
 	r.init(table)
 	return r.next()
 }
+
+type item struct{ n int }
+
+func (t *item) set() { t.n = 9 }
+
+type rows struct {
+	items   []item
+	readers []reader
+}
+
+// Items and Readers write an element that has a second name, x. That a struct has a
+// //lean:reads field says nothing of its own place.
+//
+//lean:ensures true
+func (s *rows) Items() int {
+	x := s.items
+	s.items[0].set()
+	return x[0].n
+}
+
+//lean:ensures true
+func (s *rows) Readers() int {
+	x := s.readers
+	s.readers[0].in = nil
+	return len(x[0].in)
+}
