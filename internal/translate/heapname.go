@@ -156,3 +156,92 @@ func (t *translator) callWritesPath(fn *types.Func, fields []nodeField, elems bo
 	}
 	return visit(fn.Origin())
 }
+
+// checkTrustedAddr rejects a //lean:trusted function whose result, or another value
+// that lives after the call, can hold the address of a place in a node: the code of
+// the function gets no translation, so returnedAddr does not see it. See heapexpose.go
+// for the rule.
+func (f *funcCtx) checkTrustedAddr() {
+	t := f.t
+	if !t.hasNodes() {
+		return
+	}
+	u := t.newNodeUses(t.funcObj(f.fd))
+	if !u.uses {
+		return
+	}
+	name := "the //lean:trusted function " + f.fd.Name.Name
+	const after = ", and a value that lives after the call can hold memory"
+	switch {
+	case u.given:
+		what := name + " can give back the address of a place in a //lean:heap node"
+		t.unsupportedFix(f.fd, what,
+			what+": it is a second name for the place, and the model gives a copy",
+			"Return the value or the node.")
+	case u.converted:
+		what := name + " converts a pointer to a //lean:heap node, or to one, from or to a type with the same fields"
+		t.unsupportedFix(f.fd, what,
+			what+": it is a second name for the node, and the model has two values",
+			"Use one type for the node.")
+	case u.copied:
+		what := name + " copies a //lean:heap node that has a slice or a map"
+		t.unsupportedFix(f.fd, what,
+			what+": the copy has the memory of the node, and go2lean does not follow it",
+			"Copy the fields that you need, and the elements of a slice in a loop.")
+	case u.shares:
+		what := name + " uses code that gives a slice or a map of a //lean:heap node a second name"
+		t.unsupportedFix(f.fd, what,
+			what+": the model copies it",
+			"Copy the elements in a loop.")
+	case len(u.exposed) > 0 && u.holdsAfter():
+		what := name + " takes the address of a place in a //lean:heap node" + after
+		t.unsupportedFix(f.fd, what,
+			what+": go2lean does not see if the value has the address",
+			"Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.")
+	case u.unseen != "" && u.holdsAfter():
+		what := name + " gives a //lean:heap node to " + u.unseen + after
+		t.unsupportedFix(f.fd, what,
+			what+": go2lean does not see if the value has the address of a place in the node",
+			"Give that code the values that it needs and not the node, or do this in a function that gives back no pointer, slice, map, function or interface.")
+	case u.method && u.holdsAfter():
+		what := name + " makes a function value from a method and a //lean:heap node" + after
+		t.unsupportedFix(f.fd, what,
+			what+": in Go the function reads the node when it is called, and the model does not see it",
+			"Call the method in the function.")
+	}
+}
+
+// copiesNode tells if e gives a copy of a node that has memory of the value model (a
+// slice or a map), or can: *p, *x for a pointer to a type parameter, and the call of a
+// method with a value receiver.
+func (t *translator) copiesNode(e ast.Expr, parent map[ast.Node]ast.Node) bool {
+	switch e := e.(type) {
+	case *ast.StarExpr:
+		tv, ok := t.info.Types[e]
+		if !ok || tv.IsType() {
+			return false
+		}
+		if !t.nodePtr(t.typeOf(e.X)) || !isTypeParam(tv.Type) && !mayShare(tv.Type) {
+			return false
+		}
+		var at ast.Node = e
+		for {
+			if _, ok := parent[at].(*ast.ParenExpr); !ok {
+				break
+			}
+			at = parent[at]
+		}
+		switch up := parent[at].(type) {
+		case *ast.AssignStmt:
+			for _, l := range up.Lhs {
+				if ast.Node(l) == at {
+					return false // *p = v writes the node
+				}
+			}
+		case *ast.SelectorExpr:
+			return mayShare(t.typeOf(up)) // (*p).n is a number
+		}
+		return true
+	}
+	return false
+}

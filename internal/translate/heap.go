@@ -528,6 +528,11 @@ func (t *translator) nodeContainer(e ast.Expr) bool {
 // range, or `p.s = append(p.s, …)`. A copy of it would share the memory of
 // the node, and the model would copy it.
 func (t *translator) checkNodeContainers(body ast.Node) {
+	t.nodeContainerUses(body, func(at ast.Expr, what string) { t.heapNeeds(at, what) })
+}
+
+// nodeContainerUses calls report for each use that checkNodeContainers rejects.
+func (t *translator) nodeContainerUses(body ast.Node, report func(at ast.Expr, what string)) {
 	ok := map[ast.Expr]bool{}
 	ast.Inspect(body, func(n ast.Node) bool {
 		switch n := n.(type) {
@@ -577,7 +582,7 @@ func (t *translator) checkNodeContainers(body ast.Node) {
 			return true
 		}
 		if !ok[ast.Unparen(e)] {
-			t.heapNeeds(e, "a slice or a map of a //lean:heap node used other than by an index, len, delete, a range, a comparison with nil or an append to itself (a copy would share the memory of the node)")
+			report(e, "a slice or a map of a //lean:heap node used other than by an index, len, delete, a range, a comparison with nil or an append to itself (a copy would share the memory of the node)")
 		}
 		return true
 	})
@@ -589,7 +594,7 @@ func (t *translator) checkNodeContainers(body ast.Node) {
 		}
 		for i, l := range as.Lhs {
 			if t.nodeContainer(l) && !t.freshContainer(as.Rhs[i], l) {
-				t.heapNeeds(as.Rhs[i], "a slice or a map that is not new, written to a //lean:heap node (it would share memory with the node)")
+				report(as.Rhs[i], "a slice or a map that is not new, written to a //lean:heap node (it would share memory with the node)")
 			}
 		}
 		return true

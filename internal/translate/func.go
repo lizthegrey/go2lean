@@ -315,6 +315,7 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 	if docHas(fd.Doc, "//lean:trusted") {
 		f.checkTrustedResult()
 		f.checkTrustedWrites()
+		f.checkTrustedAddr()
 		f.checkTrustedLate()
 		f.checkTrustedMethods()
 	} else {
