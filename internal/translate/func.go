@@ -34,7 +34,7 @@ type funcCtx struct {
 	usedNames map[string]bool
 	mut       map[types.Object]bool // variables that are assigned after their declaration
 
-	// hoisted gives the result of each call of errors.As that the statement
+	// hoisted gives the result of each call of errors.As or copy that the statement
 	// translated before it (hoistAs).
 	hoisted map[*ast.CallExpr]string
 	// inoutWhy says why hoistInout did not make a call before its statement.
@@ -56,7 +56,11 @@ type funcCtx struct {
 
 	paramNames map[types.Object]string // the Lean parameter names: the values at the call
 	inout      []types.Object          // slice parameters that the function writes
-	finalNames []string                // names of their final values in //lean:ensures
+	// keptParams are the pointer parameters of inout that the function sets to
+	// nil, each with the Lean variable that keeps its value for the caller
+	// (keepParam).
+	keptParams map[types.Object]string
+	finalNames []string // names of their final values in //lean:ensures
 
 	loops    int // depth of loops
 	switches int // depth of switch statements in the current loop
@@ -310,6 +314,11 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 		if f.mut[allPs[i]] {
 			n := f.declare(allPs[i], allPs[i].Name(), i)
 			f.line(1, fmt.Sprintf("let mut %s := %s", n, p))
+			if _, ok := f.keptParams[allPs[i]]; ok {
+				kept := f.tmp(allPs[i].Name() + "_kept")
+				f.keptParams[allPs[i]] = kept
+				f.line(1, fmt.Sprintf("let mut %s : Option %s := none", kept, atom(t.leanType(allPs[i].Type(), fd))))
+			}
 		}
 	}
 	for i, r := range f.results {
@@ -857,12 +866,16 @@ func (f *funcCtx) trustedDecl(name string, tbinders, binders, tparams, params []
 	return f.withContract(funcOut{name: name, params: append(tparams, params...), text: b.String(), trusted: true}, requires, ensures)
 }
 
-// inoutValues gives the current values of the slice parameters that the
-// function writes.
+// inoutValues gives the values of the parameters that the function writes, for
+// the caller: the current ones, or those from before p = nil.
 func (f *funcCtx) inoutValues() []string {
 	var vs []string
 	for _, p := range f.inout {
-		vs = append(vs, f.names[p])
+		v := f.names[p]
+		if kept := f.keptParams[p]; kept != "" {
+			v = fmt.Sprintf("(%s.getD %s)", kept, v)
+		}
+		vs = append(vs, v)
 	}
 	return vs
 }
@@ -1401,6 +1414,15 @@ func (f *funcCtx) assignStmt(s *ast.AssignStmt, ind int) {
 			token.OR_ASSIGN: token.OR, token.XOR_ASSIGN: token.XOR, token.SHL_ASSIGN: token.SHL,
 			token.SHR_ASSIGN: token.SHR, token.AND_NOT_ASSIGN: token.AND_NOT,
 		}[s.Tok]
+		if call, ok := ast.Unparen(s.Rhs[0]).(*ast.CallExpr); ok && isBuiltinCall(t.info, call, "copy") && isIdent(s.Lhs[0]) {
+			// n += copy(dst, src): copy writes no variable n, so the order of
+			// the two does not matter.
+			f.callWithWriteBack(call, nil, ind)
+			if f.hoisted == nil {
+				f.hoisted = map[*ast.CallExpr]string{}
+			}
+			f.hoisted[call] = f.lastCallResult + ".1"
+		}
 		f.bindIndexes(s.Lhs[0], ind, s.Rhs...)
 		f.assign(s.Lhs[0], f.binop(op, s.Lhs[0], s.Rhs[0], t.info.Types[s.Lhs[0]].Type, s), ind)
 		return
@@ -1573,7 +1595,9 @@ func (f *funcCtx) assignStmt(s *ast.AssignStmt, ind int) {
 		case isNew(l) != nil:
 			f.let(isNew(l), l, f.valueAs(s.Rhs[0], isNew(l).Type()), ind)
 		default:
-			f.assign(l, f.valueAs(s.Rhs[0], t.info.Types[l].Type), ind)
+			v := f.valueAs(s.Rhs[0], t.info.Types[l].Type)
+			f.keepParam(l, ind)
+			f.assign(l, v, ind)
 		}
 		return
 	}
@@ -1603,11 +1627,15 @@ func (f *funcCtx) assignStmt(s *ast.AssignStmt, ind int) {
 	vals := make([]string, len(s.Rhs))
 	for i, r := range s.Rhs {
 		tn := f.tmp("t")
-		v := f.value(r)
+		var lt types.Type
 		if l := s.Lhs[i]; !isBlank(l) && isNew(l) == nil {
-			if lt := t.lhsType(l); lt != nil {
-				v = f.valueAs(r, lt)
-			}
+			lt = t.lhsType(l)
+		}
+		var v string
+		if lt != nil {
+			v = f.valueAs(r, lt) // nil has no type without the variable
+		} else {
+			v = f.value(r)
 		}
 		f.line(ind, fmt.Sprintf("let %s := %s", tn, v))
 		vals[i] = tn
@@ -1618,6 +1646,7 @@ func (f *funcCtx) assignStmt(s *ast.AssignStmt, ind int) {
 		case isNew(l) != nil:
 			f.let(isNew(l), l, vals[i], ind)
 		default:
+			f.keepParam(l, ind)
 			f.assign(l, vals[i], ind)
 		}
 	}
@@ -2099,6 +2128,9 @@ func (f *funcCtx) callWithWriteBack(call *ast.CallExpr, as *ast.AssignStmt, ind 
 	f.lastCallResult = r
 	f.line(ind, fmt.Sprintf("let %s ← %s", r, f.callTerm(call)))
 	for k, a := range args {
+		if isNil(t.info, a) {
+			continue // nil has no memory, so the function wrote nothing to it
+		}
 		if _, isPart := ast.Unparen(a).(*ast.SliceExpr); t.stateWrite(call) != nil && !isPart {
 			// A variable, or a field of a struct: b.buf.WriteString(s).
 			f.assign(a, r+proj(nres+k, total), ind)

@@ -71,7 +71,7 @@ func (f *funcCtx) fmtCall(c *ast.CallExpr) (string, bool) {
 		if wraps {
 			for i, v := range verbs {
 				at := types.Default(t.info.Types[c.Args[1+i]].Type)
-				if v.verb == 'w' && (isError(at) || t.errTypeOf(at) != nil) && strings.Contains(f.valueAs(c.Args[1+i], errT), "←") {
+				if v.verb == 'w' && (isError(at) || t.isErrType(at)) && strings.Contains(f.valueAs(c.Args[1+i], errT), "←") {
 					bind = &fmtBind{names: make([]string, len(c.Args)-1)}
 				}
 			}
@@ -147,8 +147,8 @@ func (f *funcCtx) fmtArgs(c *ast.CallExpr, name string, args []ast.Expr, verbs [
 		at := types.Default(t.info.Types[a].Type)
 		if decimal != nil {
 			at = decimal
-		} else if !isError(at) && t.errTypeOf(at) != nil {
-			// A value of an error type of the package: fmt prints the text
+		} else if !isError(at) && t.isErrType(at) {
+			// A value of an error type of the program: fmt prints the text
 			// of its Error method, as for an error.
 			at = types.Universe.Lookup("error").Type()
 		}
