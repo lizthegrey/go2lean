@@ -314,7 +314,8 @@ func (f *funcCtx) specExpr(d directive, scopePos token.Pos, resObjs map[types.Ob
 		return "sorry"
 	}
 	sc := &specCtx{f: f, info: info, res: resObjs, d: d, bound: map[types.Object]string{},
-		contract: d.kind == "requires" || d.kind == "ensures" || d.kind == "on_panic", ensures: d.kind == "ensures"}
+		contract: d.kind == "requires" || d.kind == "ensures" || d.kind == "on_panic", ensures: d.kind == "ensures",
+		axiom: (d.kind == "ensures" || d.kind == "on_panic") && docHas(f.fd.Doc, "//lean:trusted")}
 	switch d.kind {
 	case "requires":
 		// The heap at the call: old(…) is the same heap.
@@ -341,7 +342,140 @@ func (f *funcCtx) specExpr(d directive, scopePos token.Pos, resObjs map[types.Ob
 	if v.kind != kProp {
 		return t.errorf(d.pos, "//lean:%s needs a condition", d.kind)
 	}
-	return v.s
+	if sc.axiom {
+		return v.s
+	}
+	return sc.andConstLen(e, v.s)
+}
+
+// andConstLen gives the condition s of e, and the condition with Go's constant
+// for each len(a) of an array a that can be missing, such as *p for a nil p: the
+// model reads that as an empty array, so s alone could say that its len is 0
+// (issue #1262). s stays, as it gives a proof the size of an array that is there.
+func (c *specCtx) andConstLen(e ast.Expr, s string) string {
+	for _, x := range conjuncts(e) {
+		if c.readsArrayLen(x, c.canMiss) && !c.isTrue(x) {
+			c.constLen = true
+			s = "(" + atom(s) + " ∧ " + atom(c.expr(x).s) + ")"
+			c.constLen = false
+		}
+	}
+	return s
+}
+
+// isTrue tells if Go's constants make e true, as in p == nil || len(*p) == 4 and
+// len(*p) == len(old(*p)).
+func (c *specCtx) isTrue(e ast.Expr) bool {
+	if v := c.info.Types[e].Value; v != nil {
+		return v.Kind() == constant.Bool && constant.BoolVal(v)
+	}
+	switch e := ast.Unparen(e).(type) {
+	case *ast.BinaryExpr:
+		if e.Op == token.EQL {
+			x, y := c.arrayOfLen(e.X), c.arrayOfLen(e.Y)
+			return x != nil && y != nil && x.Len() == y.Len()
+		}
+		return e.Op == token.LOR && (c.isTrue(e.X) || c.isTrue(e.Y)) || e.Op == token.LAND && c.isTrue(e.X) && c.isTrue(e.Y)
+	case *ast.CallExpr:
+		id, ok := ast.Unparen(e.Fun).(*ast.Ident)
+		if ok && id.Name == "lean_implies" {
+			return c.isTrue(e.Args[1])
+		}
+		if ok && id.Name == "lean_forall" {
+			return c.isTrue(e.Args[0].(*ast.FuncLit).Body.List[0].(*ast.ReturnStmt).Results[0])
+		}
+	}
+	return false
+}
+
+// arrayOfLen gives the type of the array a for e = len(a), or nil.
+func (c *specCtx) arrayOfLen(e ast.Expr) *types.Array {
+	call, ok := ast.Unparen(e).(*ast.CallExpr)
+	if !ok || len(call.Args) != 1 {
+		return nil
+	}
+	if id, ok := ast.Unparen(call.Fun).(*ast.Ident); !ok || c.info.Uses[id] != types.Universe.Lookup("len") {
+		return nil
+	}
+	a, _ := c.info.Types[call.Args[0]].Type.Underlying().(*types.Array)
+	return a
+}
+
+// conjuncts gives the parts of x && y && z.
+func conjuncts(e ast.Expr) []ast.Expr {
+	if b, ok := ast.Unparen(e).(*ast.BinaryExpr); ok && b.Op == token.LAND {
+		return append(conjuncts(b.X), conjuncts(b.Y)...)
+	}
+	return []ast.Expr{e}
+}
+
+// canMiss tells if the array a is behind a pointer, an index or a call, and not
+// a variable or a field of one.
+func (c *specCtx) canMiss(a ast.Expr) bool {
+	for {
+		switch x := ast.Unparen(a).(type) {
+		case *ast.Ident:
+			return false
+		case *ast.SelectorExpr:
+			if sel := c.info.Selections[x]; sel == nil || sel.Indirect() {
+				return sel != nil
+			}
+			a = x.X
+		case *ast.CallExpr:
+			if id, ok := ast.Unparen(x.Fun).(*ast.Ident); !ok || id.Name != "lean_old" {
+				return true
+			}
+			a = x.Args[0]
+		default:
+			return true
+		}
+	}
+}
+
+// present gives the condition that the array a is there, for a behind pointers
+// and indexes of slices and arrays, or "" for another a.
+func (c *specCtx) present(a ast.Expr) string {
+	raw := c.raw
+	c.raw = false
+	defer func() { c.raw = raw }()
+	var x ast.Expr
+	cond := ""
+	switch a := ast.Unparen(a).(type) {
+	case *ast.Ident:
+		return "True"
+	case *ast.StarExpr:
+		x = a.X
+	case *ast.SelectorExpr:
+		sel := c.info.Selections[a]
+		if sel == nil || len(sel.Index()) != 1 {
+			return ""
+		}
+		x = a.X
+	case *ast.IndexExpr:
+		x = a.X
+		if _, ok := c.info.Types[x].Type.Underlying().(*types.Map); ok {
+			return ""
+		}
+		i := atom(c.expr(a.Index).s)
+		cond = "0 ≤ " + i + " ∧ " + i + " < (" + atom(c.expr(x).s) + ".size : Int)"
+	default:
+		return ""
+	}
+	if ty := c.info.Types[x].Type; isHeapPtr(ty) {
+		return ""
+	} else if _, ok := ty.Underlying().(*types.Pointer); ok {
+		cond = atom(c.expr(x).s) + " ≠ none"
+	}
+	switch before := c.present(x); {
+	case before == "":
+		return ""
+	case before == "True" && cond != "":
+		return cond
+	case cond == "":
+		return before
+	default:
+		return before + " ∧ " + cond
+	}
 }
 
 type specKind int
@@ -378,6 +512,12 @@ type specCtx struct {
 	// raw: the expression is an argument of a //lean:def function, a value
 	// of the model (defArg): typed keeps it as it is.
 	raw bool
+	// constLen: len(a) of an array is Go's constant (andConstLen).
+	constLen bool
+	// axiom: the ensures of a //lean:trusted function, which no proof shows. The
+	// size of a missing array in the model is not Go's len, so len(*p) == 4 would
+	// be false there and prove anything. call gives a len that is right for both.
+	axiom bool
 }
 
 // heap gives the Lean name of the heap that a read of a node reads here:
@@ -473,8 +613,8 @@ func (c *specCtx) typed(s string, ty types.Type) specVal {
 // readsArrayLen tells if e has len(a) for an array a or a pointer to an
 // array. Go makes it a constant, but in the model an array is a Slice, and a
 // contract such as len(cr.Delta) == 3 must state its size, not be true. For a
-// pointer, call gives an error.
-func (c *specCtx) readsArrayLen(e ast.Expr) bool {
+// pointer, call gives an error. If is is not nil, a is one for which it is true.
+func (c *specCtx) readsArrayLen(e ast.Expr, is func(a ast.Expr) bool) bool {
 	found := false
 	ast.Inspect(e, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
@@ -484,7 +624,7 @@ func (c *specCtx) readsArrayLen(e ast.Expr) bool {
 		if id, ok := ast.Unparen(call.Fun).(*ast.Ident); ok {
 			if b, ok := c.info.Uses[id].(*types.Builtin); ok && b.Name() == "len" {
 				ty := c.info.Types[call.Args[0]].Type
-				if _, ok := ty.Underlying().(*types.Array); ok || isArrayPointer(ty) {
+				if _, ok := ty.Underlying().(*types.Array); (ok || isArrayPointer(ty)) && (is == nil || is(call.Args[0])) {
 					found = true
 				}
 			}
@@ -496,7 +636,7 @@ func (c *specCtx) readsArrayLen(e ast.Expr) bool {
 
 func (c *specCtx) expr(e ast.Expr) specVal {
 	tv := c.info.Types[e]
-	if tv.Value != nil && !c.readsArrayLen(e) {
+	if tv.Value != nil && (c.constLen || !c.readsArrayLen(e, nil)) {
 		switch tv.Value.Kind() {
 		case constant.Bool:
 			if constant.BoolVal(tv.Value) {
@@ -907,6 +1047,14 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 		}
 		old := c.old
 		c.old = c.old || c.lenAtPanic(e.Args[0])
+		if a, ok := c.info.Types[e.Args[0]].Type.Underlying().(*types.Array); ok && (c.constLen || c.axiom && c.canMiss(e.Args[0])) {
+			n := strconv.FormatInt(a.Len(), 10)
+			if there := c.present(e.Args[0]); there != "" && !c.constLen {
+				n = "(if " + there + " then (" + atom(c.expr(e.Args[0]).s) + ".size : Int) else " + n + ")"
+			}
+			c.old = old
+			return specVal{s: n, kind: kInt}
+		}
 		x := c.expr(e.Args[0])
 		c.old = old
 		if x.kind == kList {
