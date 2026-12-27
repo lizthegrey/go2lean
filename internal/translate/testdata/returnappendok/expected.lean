@@ -113,7 +113,8 @@ def Graph.Cycle (g : (Option Graph)) : GoM (Slice Int64) := do
     invariant done =>
       (0 ≤ n_1.toInt ∧ n_1.toInt ≤ n.toInt) ∧
         ((xs.size : Int) = n.toInt) ∧
-        True ∧
+        (ret = none → True) ∧
+        (¬ done → ret = none) ∧
         (done → ret = none → ¬ (n_1 < n))
     decreasing (n.toInt - n_1.toInt).toNat
   do

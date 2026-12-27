@@ -40,7 +40,8 @@ def Probe (xs : (Slice Int64)) (step : Int64) (want : Int64) : GoM Int64 := do
   let mut turns := loopBound
   while true
     invariant done =>
-      ((0 ≤ i.toInt) ∧ (i.toInt < (xs.size : Int))) ∧
+      (ret = none → ((0 ≤ i.toInt) ∧ (i.toInt < (xs.size : Int)))) ∧
+        (¬ done → ret = none) ∧
         (match ret with | none => True | some result => ((0 ≤ result.toInt) ∧ (result.toInt < (xs.size : Int))) ∧ (((xs.at! result.toInt.toNat).toInt) = want.toInt)) ∧
         (done → ret = none → ¬ true)
     decreasing turns

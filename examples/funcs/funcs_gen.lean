@@ -346,7 +346,8 @@ def FirstNegativeIndex (a : (Slice Int64)) : GoM Int64 := do
       let mut i : Int64 := 0
       while i < a.len
         invariant done =>
-          ((0 ≤ i.toInt) ∧ (i.toInt ≤ (a.size : Int))) ∧
+          (ret = none → ((0 ≤ i.toInt) ∧ (i.toInt ≤ (a.size : Int)))) ∧
+            (¬ done → ret = none) ∧
             (done → ret = none → ¬ (i < a.len))
         decreasing ((a.size : Int) - i.toInt).toNat
       do

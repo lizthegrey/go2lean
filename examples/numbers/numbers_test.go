@@ -38,3 +38,14 @@ func TestIsqrt(t *testing.T) {
 		}
 	}
 }
+
+func TestSumMax(t *testing.T) {
+	for _, tc := range []struct {
+		xs   []uint8
+		want int
+	}{{nil, 0}, {[]uint8{1, 2}, 3}, {[]uint8{250, 250, 250, 250}, 1000}, {[]uint8{255, 255, 255, 255, 1}, 1000}} {
+		if got := SumMax(tc.xs); got != tc.want {
+			t.Errorf("SumMax(%v) = %d, want %d", tc.xs, got, tc.want)
+		}
+	}
+}

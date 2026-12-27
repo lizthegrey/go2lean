@@ -37,8 +37,8 @@ def IsPrime (n : Int64) : GoM Bool := do
   let mut i : Int64 := 2
   while true
     invariant done =>
-      ((2 ≤ i.toInt) ∧ (i.toInt ≤ n.toInt)) ∧
-        (∀ (d : Int), ((2 ≤ d) ∧ (d < i.toInt)) → ((Int.tmod n.toInt d) ≠ 0)) ∧
+      (ret = none → (((2 ≤ i.toInt) ∧ (i.toInt ≤ n.toInt)) ∧ (∀ (d : Int), ((2 ≤ d) ∧ (d < i.toInt)) → ((Int.tmod n.toInt d) ≠ 0)))) ∧
+        (¬ done → ret = none) ∧
         (match ret with | none => True | some result => ((result = true) → (n.toInt ≥ 2)) ∧ ((result = true) → (∀ (d : Int), ((2 ≤ d) ∧ (d ≤ (Int.tdiv n.toInt d))) → ((Int.tmod n.toInt d) ≠ 0))) ∧ (((¬ (result = true)) ∧ (n.toInt ≥ 2)) → (∃ (d : Int), ((2 ≤ d) ∧ (d ≤ (Int.tdiv n.toInt d))) ∧ ((Int.tmod n.toInt d) = 0)))) ∧
         (done → ret = none → ¬ (i ≤ (n / i)))
     decreasing (n.toInt - i.toInt).toNat
@@ -77,5 +77,37 @@ def Isqrt (n : Int64) : GoM Int64 := do
 abbrev Isqrt.spec : Prop :=
   ∀ (n : Int64),
     ⦃ n.toInt ≥ 0 ⦄ Isqrt n ⦃ fun result => ((result.toInt ≥ 0) ∧ ((result.toInt * result.toInt) ≤ n.toInt)) ∧ (n.toInt < ((result.toInt + 1) * (result.toInt + 1))) ⦄
+
+/-- `func SumMax(xs []uint8) int` (numbers.go:64) -/
+def SumMax (xs : (Slice UInt8)) : GoM Int64 := do
+  let mut ret : Option Int64 := none
+  let mut s : Int64 := 0
+  let n := xs.len
+  let mut i : Int64 := 0
+  while i < n
+    invariant done =>
+      (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
+        ((xs.size : Int) = n.toInt) ∧
+        (ret = none → ((0 ≤ s.toInt) ∧ (s.toInt ≤ 1000))) ∧
+        (¬ done → ret = none) ∧
+        (match ret with | none => True | some result => (0 ≤ result.toInt) ∧ (result.toInt ≤ 1000)) ∧
+        (done → ret = none → ¬ (i < n))
+    decreasing (n.toInt - i.toInt).toNat
+  do
+    let x : UInt8 := (← xs.get i)
+    i := i + 1
+    s := s + (conv x : Int64)
+    if s > 1000 then
+      ret := some 1000
+      break
+  match ret with
+  | some retv => return retv
+  | none => pure ()
+  return s
+
+/-- The contract of `SumMax`. -/
+abbrev SumMax.spec : Prop :=
+  ∀ (xs : (Slice UInt8)),
+    ⦃ True ⦄ SumMax xs ⦃ fun result => (0 ≤ result.toInt) ∧ (result.toInt ≤ 1000) ⦄
 
 end examples.numbers

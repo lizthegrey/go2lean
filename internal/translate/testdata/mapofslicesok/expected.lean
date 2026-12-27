@@ -184,7 +184,8 @@ def gens.fresh' (g : gens) (task : GoString) (parents : (GoMap GoString Int64)) 
     invariant done =>
       (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
         ((xs.size : Int) = n.toInt) ∧
-        True ∧
+        (ret = none → True) ∧
+        (¬ done → ret = none) ∧
         (done → ret = none → ¬ (i < n))
     decreasing (n.toInt - i.toInt).toNat
   do

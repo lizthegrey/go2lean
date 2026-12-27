@@ -96,7 +96,8 @@ def Check (cs : (Slice (Option C))) : GoM Bool := do
     invariant done =>
       (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
         ((cs.size : Int) = n.toInt) ∧
-        True ∧
+        (ret = none → True) ∧
+        (¬ done → ret = none) ∧
         (done → ret = none → ¬ (i < n))
     decreasing (n.toInt - i.toInt).toNat
   do
@@ -255,7 +256,8 @@ def CheckMap (ds : (Slice (Option D))) : GoM Bool := do
     invariant done =>
       (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
         ((ds.size : Int) = n.toInt) ∧
-        True ∧
+        (ret = none → True) ∧
+        (¬ done → ret = none) ∧
         (done → ret = none → ¬ (i < n))
     decreasing (n.toInt - i.toInt).toNat
   do

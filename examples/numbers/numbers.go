@@ -56,3 +56,19 @@ func Isqrt(n int) int {
 	}
 	return r
 }
+
+// SumMax returns the sum of xs, or 1000 if the sum is more. At the return in
+// the loop, the invariant is false: s is more than 1000.
+//
+//lean:ensures 0 <= result && result <= 1000
+func SumMax(xs []uint8) int {
+	s := 0
+	//lean:invariant 0 <= s && s <= 1000
+	for _, x := range xs {
+		s += int(x)
+		if s > 1000 {
+			return 1000
+		}
+	}
+	return s
+}
