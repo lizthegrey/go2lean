@@ -601,27 +601,48 @@ func (sf *sysFunc) assignStruct(obj types.Object, r ast.Expr, at ast.Node) {
 // allocStruct makes the cells and the handles of a new struct, and sets
 // the locals of its fields. lit gives the values of the fields, or is nil.
 func (sf *sysFunc) allocStruct(base int, st *types.Struct, lit *ast.CompositeLit, at ast.Node) {
+	// Go computes the values in the order of the source, also those of a struct
+	// in the literal, and that can be another order than the one of the fields.
+	vals := map[ast.Expr]string{}
+	var compute func(st *types.Struct, lit *ast.CompositeLit)
+	compute = func(st *types.Struct, lit *ast.CompositeLit) {
+		for _, v := range litValues(st, lit) {
+			ty := st.Field(v.field).Type()
+			switch sf.fieldKind(ty) {
+			case "struct":
+				if sub, ok := ast.Unparen(v.e).(*ast.CompositeLit); ok {
+					compute(sysStruct(ty), sub)
+				}
+			case "cell":
+				if sf.t.info.Types[v.e].IsNil() {
+					vals[v.e] = sf.nilOf(ty, v.e)
+					continue
+				}
+				sf.copyCheck(v.e)
+				tmp := sf.tmp()
+				sf.assignTo(tmp, v.e, at)
+				vals[v.e] = fmt.Sprintf("(.var %d)", tmp)
+			}
+		}
+	}
+	if lit != nil {
+		compute(st, lit)
+	}
 	var inits []string
 	var cells []int
 	var walk func(base int, st *types.Struct, lit *ast.CompositeLit)
 	walk = func(base int, st *types.Struct, lit *ast.CompositeLit) {
 		// The value of each field in the literal.
-		vals := map[string]ast.Expr{}
+		given := map[int]ast.Expr{}
 		if lit != nil {
-			for i, el := range lit.Elts {
-				if kv, ok := el.(*ast.KeyValueExpr); ok {
-					if k, ok := kv.Key.(*ast.Ident); ok {
-						vals[k.Name] = kv.Value
-					}
-				} else if i < st.NumFields() {
-					vals[st.Field(i).Name()] = el
-				}
+			for _, v := range litValues(st, lit) {
+				given[v.field] = v.e
 			}
 		}
 		off := 0
 		for i := 0; i < st.NumFields(); i++ {
 			f := st.Field(i)
-			val := vals[f.Name()]
+			val := given[i]
 			switch sf.fieldKind(f.Type()) {
 			case "struct":
 				var sub *ast.CompositeLit
@@ -646,13 +667,8 @@ func (sf *sysFunc) allocStruct(base int, st *types.Struct, lit *ast.CompositeLit
 						init = sf.zero(f.Type()) // a nil channel is -1
 					}
 				}
-				if val != nil && sf.t.info.Types[val].IsNil() {
-					init = sf.nilOf(f.Type(), val)
-				} else if val != nil {
-					sf.copyCheck(val)
-					tmp := sf.tmp()
-					sf.assignTo(tmp, val, at)
-					init = fmt.Sprintf("(.var %d)", tmp)
+				if val != nil {
+					init = vals[val]
 				}
 				inits = append(inits, init)
 				cells = append(cells, base+off)

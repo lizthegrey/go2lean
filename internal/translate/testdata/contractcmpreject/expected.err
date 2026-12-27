@@ -1,0 +1,24 @@
+input.go:18:16: //lean:ensures: comparison of two pointers (the model has no pointer identity)
+input.go:18:16: //lean:ensures needs a condition
+input.go:21:16: //lean:ensures: comparison of two pointers (the model has no pointer identity)
+input.go:21:16: //lean:ensures needs a condition
+input.go:24:17: //lean:requires: comparison of two pointers (the model has no pointer identity)
+input.go:24:17: //lean:requires needs a condition
+input.go:27:16: //lean:ensures: comparison of [1]*S, which has a pointer that is not to a //lean:heap type (the value model compares the pointed-to values, not the addresses)
+input.go:27:16: //lean:ensures needs a condition
+input.go:30:16: //lean:ensures: comparison of WithPtr, which has a pointer that is not to a //lean:heap type (the value model compares the pointed-to values, not the addresses)
+input.go:30:16: //lean:ensures needs a condition
+input.go:33:16: //lean:ensures: comparison of WithArrPtr, which has a pointer that is not to a //lean:heap type (the value model compares the pointed-to values, not the addresses)
+input.go:33:16: //lean:ensures needs a condition
+input.go:36:16: //lean:ensures: comparison of WithErr with an error in it (each errors.New makes a new error)
+input.go:36:16: //lean:ensures needs a condition
+input.go:39:16: //lean:ensures: comparison of [1]error with an error in it (each errors.New makes a new error)
+input.go:39:16: //lean:ensures needs a condition
+input.go:42:16: //lean:ensures: comparison of time.Time with a time.Time in it (Go compares the location and the monotonic clock too: use Equal)
+input.go:42:16: //lean:ensures needs a condition
+input.go:45:16: //lean:ensures: comparison of WithTime with a time.Time in it (Go compares the location and the monotonic clock too: use Equal)
+input.go:45:16: //lean:ensures needs a condition
+input.go:48:16: //lean:ensures: comparison of [1]time.Time with a time.Time in it (Go compares the location and the monotonic clock too: use Equal)
+input.go:48:16: //lean:ensures needs a condition
+input.go:53:19: //lean:invariant: comparison of two pointers (the model has no pointer identity)
+input.go:53:19: //lean:invariant needs a condition

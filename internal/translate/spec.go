@@ -909,6 +909,29 @@ func (c *specCtx) expr(e ast.Expr) specVal {
 					return specVal{s: "(" + atom(v.s) + want + " = true)", kind: kProp}
 				}
 			}
+			// Reject == and != where the model compares values instead of Go
+			// addresses or error/time identity (issue #1177). Type parameters
+			// stay allowed here (#1122).
+			if !isNil(c.info, e.X) && !isNil(c.info, e.Y) {
+				for _, side := range []ast.Expr{e.X, e.Y} {
+					ty := types.Unalias(c.f.t.substType(c.info.Types[side].Type))
+					if isHeapPtr(ty) {
+						continue
+					}
+					if _, isPtr := ty.Underlying().(*types.Pointer); isPtr {
+						return c.errorf("comparison of two pointers (the model has no pointer identity)")
+					}
+					if containsTime(ty, map[types.Type]bool{}) {
+						return c.errorf("comparison of %s with a time.Time in it (Go compares the location and the monotonic clock too: use Equal)", types.TypeString(ty, c.f.t.qualifier))
+					}
+					if c.f.t.hasNonHeapPointer(ty) {
+						return c.errorf("comparison of %s, which has a pointer that is not to a //lean:heap type (the value model compares the pointed-to values, not the addresses)", types.TypeString(ty, c.f.t.qualifier))
+					}
+					if containsError(ty, map[types.Type]bool{}) {
+						return c.errorf("comparison of %s with an error in it (each errors.New makes a new error)", types.TypeString(ty, c.f.t.qualifier))
+					}
+				}
+			}
 			switch {
 			case x.kind == kProp && y.kind == kProp:
 				s := "(" + atom(x.s) + " ↔ " + atom(y.s) + ")"

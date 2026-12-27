@@ -38,8 +38,9 @@ type sysFunc struct {
 	params  map[types.Object]bool // the parameters
 	invEnv  []types.Object        // the variables of the quantifiers around a condition
 	nlocals int
-	freeze  bool // placeOf copies each index to a new local
-	depth   int  // the number of statement lists around a statement: 1 at the top level of the body
+	freeze  bool                   // placeOf copies each index to a new local
+	appends map[*ast.CallExpr]bool // each append of x = append(x, v)
+	depth   int                    // the number of statement lists around a statement: 1 at the top level of the body
 	loops   []loopLabels
 	defers  []sysDefer
 	t       *translator
@@ -1404,10 +1405,11 @@ func (sf *sysFunc) assignStmt(s *ast.AssignStmt) {
 		if ix, ok := ast.Unparen(s.Rhs[0]).(*ast.IndexExpr); ok {
 			if m, ok := sf.t.info.Types[ix.X].Type.Underlying().(*types.Map); ok && sysVal(m) {
 				sf.copyCheck(ix)
+				// The operands of the targets come before the map and the key.
+				d, flush := sf.dsts(s.Lhs, s)
 				mv, k := sf.tmp(), sf.tmp()
 				sf.emit(s, fmt.Sprintf(".assign %d %s", mv, sf.expr(ix.X)))
 				sf.emit(s, fmt.Sprintf(".assign %d %s", k, sf.expr(ix.Index)))
-				d, flush := sf.dsts(s.Lhs, s)
 				sf.emit(s, fmt.Sprintf(".assign %d (.mapGet (.var %d) (.var %d) %s)", d[0], mv, k, sf.zero(m.Elem())))
 				sf.emit(s, fmt.Sprintf(".assign %d (.mapHas (.var %d) (.var %d))", d[1], mv, k))
 				flush()
@@ -1569,6 +1571,9 @@ func (sf *sysFunc) assignTo(dst int, e ast.Expr, at ast.Node) {
 				}
 				if ch, ok := t.info.Types[c].Type.Underlying().(*types.Chan); ok && sf.kind(ch.Elem()) != "" {
 					sf.errorf(c, "a channel of channels or synchronization primitives")
+					return
+				}
+				if sf.hugeSize(c) {
 					return
 				}
 				capacity := int64(0)

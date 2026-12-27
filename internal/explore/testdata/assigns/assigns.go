@@ -4,7 +4,9 @@
 package assigns
 
 import (
+	"context"
 	"math"
+	"slices"
 	"sync"
 	"sync/atomic"
 )
@@ -453,4 +455,167 @@ func SamePlaceOK() {
 	if len(s[1]) != 2 || s[1][0] != 2 || s[1][1] != 7 || len(s[2]) != 1 || n.Load() != 1 {
 		panic("two places")
 	}
+}
+
+type twoFields struct{ a, b int64 }
+
+// Go computes the values of a literal in the order of the source, and not in
+// the order of the fields (issue #1225).
+//
+//lean:system
+func LiteralOrderOK() {
+	var n atomic.Int64
+	p := twoFields{b: n.Add(1), a: n.Add(1)}
+	if p.b != 1 || p.a != 2 {
+		panic("the order of the values")
+	}
+	q := twoFields{n.Add(1), n.Add(1)}
+	if q.a != 3 || q.b != 4 {
+		panic("the order of the values without names")
+	}
+}
+
+type part struct {
+	mu   sync.Mutex
+	x, y int64
+}
+
+type whole struct {
+	mu    sync.Mutex
+	first int64
+	in    part
+	last  int64
+}
+
+// The same for a struct in shared memory, and for a struct in it.
+//
+//lean:system
+func SharedLiteralOrderOK() {
+	var n atomic.Int64
+	w := &whole{last: n.Add(1), in: part{y: n.Add(1), x: n.Add(1)}, first: n.Add(1)}
+	w.mu.Lock()
+	if w.last != 1 || w.in.y != 2 || w.in.x != 3 || w.first != 4 {
+		panic("the order of the values")
+	}
+	w.mu.Unlock()
+}
+
+// An index next to an operation, where Go has an order or no index can panic.
+//
+//lean:system
+func IndexOrderOK() {
+	var n atomic.Int64
+	xs := []int64{10, 20, 30}
+	ys := [2]int64{5, 6}
+	i := 2
+	a := xs[i] + n.Load() // the Load changes nothing
+	b := xs[n.Add(1)]     // the operand is first
+	c := n.Add(xs[0])     // the argument is first
+	xs[i] = n.Add(1)      // the index of the target is checked last
+	d := ys[1] + n.Add(1) // the compiler checks the index
+	if n.Add(1) > 100 && xs[i] > 0 {
+		panic("the right side")
+	}
+	if a != 30 || b != 20 || c != 11 || xs[2] != 12 || d != 19 || n.Load() != 14 {
+		panic("a value")
+	}
+}
+
+// Go does the Add, and then panics.
+//
+//lean:system
+func TargetIndexPanic() {
+	var n atomic.Int64
+	xs := []int64{1}
+	i := 1
+	xs[i] = n.Add(1)
+}
+
+// The index of the target comes before the key.
+//
+//lean:system
+func LookupTargetOK() {
+	var n atomic.Int64
+	xs := []int64{0, 0, 0}
+	m := map[int64]int64{1: 10, 2: 20}
+	ok := false
+	xs[n.Add(1)], ok = m[n.Add(1)]
+	if !ok || xs[1] != 20 {
+		panic("the key came first")
+	}
+}
+
+// The index of the target comes before the parent.
+//
+//lean:system
+func WithCancelTargetOK() {
+	var n atomic.Int64
+	bg := context.Background()
+	c1, cancel1 := context.WithCancel(bg)
+	cancel1()
+	parents := map[int64]context.Context{1: c1, 2: bg}
+	ctxs := map[int64]context.Context{}
+	var cancel context.CancelFunc
+	ctxs[n.Add(1)], cancel = context.WithCancel(parents[n.Add(1)])
+	if ctxs[1] == nil || ctxs[1].Err() != nil {
+		panic("the parent came first")
+	}
+	cancel()
+}
+
+// The variable on the left is also on the right.
+//
+//lean:system
+func LookupSameOK() {
+	m := map[int]int{1: 2, 2: 3}
+	x := 1
+	x, ok := m[x]
+	if x != 2 || !ok {
+		panic("not the old x")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	first := cancel
+	ctx, cancel = context.WithCancel(ctx)
+	first()
+	if ctx.Err() == nil {
+		panic("not a child of the old ctx")
+	}
+	cancel()
+}
+
+// An append to a new slice changes no other one.
+//
+//lean:system
+func AppendCloneOK() {
+	xs := []int{1, 2}
+	n := len(append(slices.Clone(xs)[:1], 9))
+	xs = append(xs, 3)
+	if n != 2 || xs[1] != 2 || len(xs) != 3 {
+		panic("the append changed xs")
+	}
+}
+
+// The capacity is computed, and its index is out of range.
+//
+//lean:system
+func CapacityPanic() {
+	var xs [][]int
+	i := 0
+	ys := make([]int, 0, len(xs[i]))
+	_ = ys
+}
+
+// The capacity reads a slice that another goroutine changes.
+//
+//lean:system
+func CapacityRace() {
+	ys := []int{1}
+	done := make(chan int)
+	go func() {
+		ys = append(ys, 2)
+		done <- 1
+	}()
+	zs := make([]int, 0, len(ys))
+	_ = zs
+	<-done
 }

@@ -534,9 +534,6 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 			}
 		}
 	}
-	for _, f := range files {
-		derefArrayIndexes(f, info)
-	}
 	// A type switch on a type parameter is an if on the same pointer, before
 	// any analysis (unionswitch.go).
 	unions := &unionSwitches{}

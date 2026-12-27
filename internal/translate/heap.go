@@ -417,19 +417,33 @@ func (t *translator) findHeap(funcs []*ast.FuncDecl) {
 // A map compares keys using Go equality, including fields and array
 // elements. Only heap pointers retain their address in the model (#336).
 func (t *translator) keyNeedsPointerIdentity(ty types.Type) bool {
+	return t.needsPointerIdentity(ty, true)
+}
+
+// hasNonHeapPointer reports whether comparing values of ty with == or !=
+// would compare a pointer that is not to a //lean:heap type (issue #1177).
+// Unlike keyNeedsPointerIdentity, it does not reject an uninstantiated type
+// parameter (#1122).
+func (t *translator) hasNonHeapPointer(ty types.Type) bool {
+	return t.needsPointerIdentity(ty, false)
+}
+
+func (t *translator) needsPointerIdentity(ty types.Type, typeParam bool) bool {
 	ty = t.substType(ty)
-	if _, ok := types.Unalias(ty).(*types.TypeParam); ok {
-		// A comparable type parameter can be instantiated with a pointer.
-		return true
+	if typeParam {
+		if _, ok := types.Unalias(ty).(*types.TypeParam); ok {
+			// A comparable type parameter can be instantiated with a pointer.
+			return true
+		}
 	}
 	switch u := ty.Underlying().(type) {
 	case *types.Pointer:
 		return !isHeapPtr(ty)
 	case *types.Array:
-		return u.Len() != 0 && t.keyNeedsPointerIdentity(u.Elem())
+		return u.Len() != 0 && t.needsPointerIdentity(u.Elem(), typeParam)
 	case *types.Struct:
 		for i := 0; i < u.NumFields(); i++ {
-			if t.keyNeedsPointerIdentity(u.Field(i).Type()) {
+			if t.needsPointerIdentity(u.Field(i).Type(), typeParam) {
 				return true
 			}
 		}

@@ -353,8 +353,9 @@ func (sf *sysFunc) contextMethod(c *ast.CallExpr) (ast.Expr, string) {
 
 // withCancel translates ctx, cancel := context.WithCancel(parent).
 func (sf *sysFunc) withCancel(lhs []ast.Expr, c *ast.CallExpr, at ast.Node) {
-	parent := sf.exprOf(c.Args[0], sf.t.callee(c).Type().(*types.Signature).Params().At(0).Type())
+	// The operands of the targets come before the parent.
 	d, flush := sf.dsts(lhs, at)
+	parent := sf.exprOf(c.Args[0], sf.t.callee(c).Type().(*types.Signature).Params().At(0).Type())
 	// The context and its CancelFunc have one number.
 	sf.emit(at, fmt.Sprintf(".makeCtx %d %s", d[0], parent))
 	sf.emit(at, fmt.Sprintf(".assign %d (.var %d)", d[1], d[0]))
