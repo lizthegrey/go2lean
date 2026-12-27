@@ -7,6 +7,29 @@ set_option linter.unusedVariables false
 
 namespace funcinvariant
 
+/-- `var Has` (no function changes it) -/
+def Has : (Option ((Slice Int64) → Int64 → GoM Bool)) :=
+  some (fun (a : (Slice Int64)) (x : Int64) => do
+    let mut ret : Option Bool := none
+    let n := a.len
+    let mut i : Int64 := 0
+    while i < n
+      invariant done =>
+        (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
+          ((a.size : Int) = n.toInt) ∧
+          (done → ret = none → ¬ (i < n))
+      decreasing (n.toInt - i.toInt).toNat
+    do
+      let v : Int64 := (← a.get i)
+      i := i + 1
+      if v = x then
+        ret := some true
+        break
+    match ret with
+    | some retv => return retv
+    | none => pure ()
+    return false)
+
 /-- `func Fill(b []byte, n int)` (input.go:10) -/
 def Fill (b : (Slice UInt8)) (n : Int64) : GoM (Slice UInt8) := do
   let mut b_1 := b

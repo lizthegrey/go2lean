@@ -221,7 +221,9 @@ func (f *funcCtx) loopContracts(s ast.Node, pos token.Pos, optionalDec bool) (in
 	t := f.t
 	f.curLoop = s
 	defer func() { f.curLoop = nil }()
-	if f.fd.Recv != nil || f.fd.Name.Name != "init" { // init has no contract: checkUnusedDirectives reports its lines
+	// A literal of a package-level variable has no function around it. init has no
+	// contract: checkUnusedDirectives reports its lines.
+	if f.fd != nil && (f.fd.Recv != nil || f.fd.Name.Name != "init") {
 		for _, d := range t.directives(f.fd.Doc) {
 			if d.kind == "invariant" {
 				invs = append(invs, f.specExpr(d, pos, nil, false))

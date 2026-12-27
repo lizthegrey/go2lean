@@ -73,3 +73,13 @@ again:
 	}
 	return i
 }
+
+// Has has a loop, and no function around it.
+var Has = func(a []int, x int) bool {
+	for _, v := range a {
+		if v == x {
+			return true
+		}
+	}
+	return false
+}
