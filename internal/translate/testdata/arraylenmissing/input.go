@@ -56,6 +56,10 @@ func Present(a [4]int, t table, i int) {}
 func TrustedPointer(p *[4]int) {}
 
 //lean:trusted
+//lean:on_panic len(*p) == 4
+func TrustedPanic(p *[4]int) {}
+
+//lean:trusted
 //lean:ensures len(t.a) == 4
 func TrustedField(t *table) {}
 

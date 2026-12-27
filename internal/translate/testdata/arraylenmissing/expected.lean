@@ -128,7 +128,20 @@ abbrev TrustedPointer.spec : Prop :=
 axiom TrustedPointer.trusted : TrustedPointer.spec
 go_spec TrustedPointer.trusted
 
-/-- `func TrustedField(t *table)` (input.go:60), trusted: go2lean did not translate its body. -/
+/-- `func TrustedPanic(p *[4]int)` (input.go:60), trusted: go2lean did not translate its body. -/
+opaque TrustedPanic (p : (Option (Slice Int64))) : GoM Unit :=
+  placeholder "TrustedPanic" fun _ => default
+
+/-- The contract of `TrustedPanic`. -/
+abbrev TrustedPanic.spec : Prop :=
+  ∀ (p : (Option (Slice Int64))),
+    ⦃ True ⦄ TrustedPanic p ⦃ fun _ => True; GoError.onPanic ((if p ≠ none then ((p.getD default).size : Int) else 4) = 4) ⦄
+
+/-- The contract of `TrustedPanic` is trusted (//lean:trusted). -/
+axiom TrustedPanic.trusted : TrustedPanic.spec
+go_spec TrustedPanic.trusted
+
+/-- `func TrustedField(t *table)` (input.go:64), trusted: go2lean did not translate its body. -/
 opaque TrustedField (t : (Option table)) : GoM Unit :=
   placeholder "TrustedField" fun _ => default
 
@@ -141,7 +154,7 @@ abbrev TrustedField.spec : Prop :=
 axiom TrustedField.trusted : TrustedField.spec
 go_spec TrustedField.trusted
 
-/-- `func TrustedElements(xs [][4]int)` (input.go:64), trusted: go2lean did not translate its body. -/
+/-- `func TrustedElements(xs [][4]int)` (input.go:68), trusted: go2lean did not translate its body. -/
 opaque TrustedElements (xs : (Slice (Slice Int64))) : GoM Unit :=
   placeholder "TrustedElements" fun _ => default
 
@@ -154,7 +167,7 @@ abbrev TrustedElements.spec : Prop :=
 axiom TrustedElements.trusted : TrustedElements.spec
 go_spec TrustedElements.trusted
 
-/-- `func TrustedOld(p *[4]int)` (input.go:68), trusted: go2lean did not translate its body. -/
+/-- `func TrustedOld(p *[4]int)` (input.go:72), trusted: go2lean did not translate its body. -/
 opaque TrustedOld (p : (Option (Slice Int64))) : GoM (Option (Slice Int64)) :=
   placeholder "TrustedOld" fun _ => default
 
@@ -167,7 +180,7 @@ abbrev TrustedOld.spec : Prop :=
 axiom TrustedOld.trusted : TrustedOld.spec
 go_spec TrustedOld.trusted
 
-/-- `func TrustedNested(p *[2][4]int)` (input.go:72), trusted: go2lean did not translate its body. -/
+/-- `func TrustedNested(p *[2][4]int)` (input.go:76), trusted: go2lean did not translate its body. -/
 opaque TrustedNested (p : (Option (Slice (Slice Int64)))) : GoM Unit :=
   placeholder "TrustedNested" fun _ => default
 
@@ -180,7 +193,7 @@ abbrev TrustedNested.spec : Prop :=
 axiom TrustedNested.trusted : TrustedNested.spec
 go_spec TrustedNested.trusted
 
-/-- `func CallTrusted() int` (input.go:77) -/
+/-- `func CallTrusted() int` (input.go:81) -/
 def CallTrusted : GoM Int64 := do
   let _ ← TrustedPointer (none : (Option (Slice Int64)))
   let _ ← TrustedField (none : (Option table))

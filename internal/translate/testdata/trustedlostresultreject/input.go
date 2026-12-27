@@ -538,3 +538,19 @@ func OrLater() int {
 	*r0 = 9
 	return r1.n
 }
+
+// swapGive swaps its parameters, so its result is the second one (issue #963).
+func swapGive(p, q *byte) *byte { p, q = q, p; return p }
+
+//lean:trusted
+//lean:requires 0 <= i && i < len(b)
+//lean:ensures len(b) == len(old(b)) && b[i] == old(b)[i] && result != nil && *result == b[i]
+func elemOf(b []byte, i int) *byte { return swapGive(nil, &b[i]) }
+
+//lean:requires 0 <= i && i < len(b)
+//lean:ensures result == old(b)[i]
+func SwapHelper(b []byte, i int) byte {
+	p := elemOf(b, i)
+	b[i]++
+	return *p
+}

@@ -1007,3 +1007,15 @@ func OfPart() int {
 	a.n = 9
 	return *p
 }
+
+// The same with a result of a function (issue #963).
+func sameBytes(b []byte) []byte { return b }
+
+func SwapNew() byte {
+	b := []byte{7}
+	p := sameBytes(b)
+	q := []byte{1}
+	p, q = q, p
+	b[0]++
+	return q[0]
+}
