@@ -47,3 +47,53 @@ func (s *S) Convert(m map[int]int) { m[int([]byte(s.s)[0])] = s.next() }
 //lean:requires s != nil && m != nil
 //lean:ensures true
 func (s *S) Join(m map[string]int) { m[s.s+"x"] = s.next() }
+
+//lean:ensures true
+func set2(w []int) (n int, ok bool) {
+	if len(w) > 0 {
+		w[0] = 2
+	}
+	return 5, true
+}
+
+// Inner reads a map in the index: the key of that map counts too.
+//
+//lean:requires 0 < len(w) && 0 < len(z) && m != nil
+//lean:may_panic
+//lean:ensures true
+func Inner(m map[uint8]int, z, w []int) (ok bool) {
+	z[m[uint8(w[0])]], ok = set2(w)
+	return ok
+}
+
+//lean:requires 0 < len(w) && 0 < len(z) && m != nil
+//lean:may_panic
+//lean:ensures true
+func InnerOne(m map[uint8]int, z, w []int) { z[m[uint8(w[0])]] = set(w) }
+
+type A struct{ b [1]int }
+
+func (a *A) next() (n int, ok bool) {
+	a.b[0] = 2
+	return 5, true
+}
+
+// Array has a key that is a place, which Go copies before the call.
+//
+//lean:requires m != nil
+//lean:ensures true
+func Array(m map[[1]int]int) (ok bool) {
+	a := A{b: [1]int{1}}
+	m[a.b], ok = a.next()
+	return ok
+}
+
+// Closure has a key that a function literal writes.
+//
+//lean:requires m != nil
+//lean:ensures true
+func Closure(m map[uint8]int) {
+	k := uint8(1)
+	f := func() int { k = 2; return 5 }
+	m[k] = f()
+}

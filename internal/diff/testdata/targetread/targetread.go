@@ -85,3 +85,25 @@ func InMix(w []int) int {
 	return which(z)
 }
 func InOp(w []int) int { z := make([]int, 9); z[len(w)&7] += len(w); return which(z) }
+func Inner2() int {
+	m, z, w := map[int]int{1: 1, 2: 2}, make([]int, 9), []int{1}
+	z[m[w[0]]] = set(w)
+	return which(z)
+}
+func Inner3() (int, bool) {
+	m, z, w, ok := map[int]int{1: 1, 2: 2}, make([]int, 9), []int{1}, false
+	z[m[w[0]]], ok = set2(w)
+	return which(z), ok
+}
+func Lit() int {
+	m, k := map[int]int{}, 1
+	f := func() int { k = 2; return 5 }
+	m[k] = f()
+	return m[1]*10 + m[2]
+}
+func LitMin() int {
+	z, k := make([]int, 9), 1
+	f := func() int { k = 2; return 5 }
+	z[min(k, 7)] = f()
+	return which(z)
+}

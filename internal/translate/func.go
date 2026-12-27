@@ -1449,7 +1449,7 @@ func (f *funcCtx) readLast(x *ast.IndexExpr) bool {
 		case *ast.StarExpr:
 			return last(e.X)
 		case *ast.IndexExpr:
-			return last(e.X) && last(e.Index)
+			return f.keyInPlace(e) && last(e.X) && last(e.Index)
 		}
 		return false
 	}
@@ -1468,16 +1468,21 @@ func (f *funcCtx) readLast(x *ast.IndexExpr) bool {
 		}
 		return place(e)
 	}
-	if isMap(t.typeOf(x.X)) && !place(ast.Unparen(x.Index)) && f.pre[ast.Unparen(x.Index)] == "" {
-		// The runtime has fast functions for keys of 4 and 8 bytes. For another key
-		// that is not a place, the compiler makes a copy first.
-		m := t.typeOf(x.X).Underlying().(*types.Map)
-		k, ok := m.Key().Underlying().(*types.Basic)
-		if !ok || k.Info()&types.IsInteger == 0 || types.SizesFor("gc", "amd64").Sizeof(k) < 8 || types.SizesFor("gc", "amd64").Sizeof(m.Elem()) > 128 {
-			return false
-		}
+	return f.keyInPlace(x) && last(x.Index)
+}
+
+// keyInPlace tells if the Go compiler evaluates the key of x, if x is an element of a
+// map, only when it reads or writes the element. It does for the fast functions of the
+// runtime, for a string or 8 bytes and elements of at most 128 bytes. It can copy
+// another key, such as a uint8 or a [1]int, before the calls on the right side.
+func (f *funcCtx) keyInPlace(x *ast.IndexExpr) bool {
+	m, ok := f.t.typeOf(x.X).Underlying().(*types.Map)
+	if !ok || f.pre[ast.Unparen(x.Index)] != "" || f.t.info.Types[x.Index].Value != nil {
+		return true
 	}
-	return last(x.Index)
+	k, ok := m.Key().Underlying().(*types.Basic)
+	size := types.SizesFor("gc", "amd64").Sizeof
+	return ok && (k.Info()&types.IsString != 0 || k.Info()&types.IsInteger != 0 && size(k) == 8) && size(m.Elem()) <= 128
 }
 
 // callWrites tells if a call in rhs writes, in the model, a variable that e reads. A
