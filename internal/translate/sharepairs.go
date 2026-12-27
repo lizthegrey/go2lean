@@ -477,6 +477,9 @@ type shareMeet struct {
 	rest []string // the steps after p where the pair starts
 	y    sharePlace
 	pair sharePair // with the place of p in a
+	// behind: p is a variable that a value at y can point to. The pair is not
+	// exact, so it does not say where.
+	behind bool
 }
 
 func (s shareState) meets(p sharePlace) []shareMeet {
@@ -538,7 +541,8 @@ func meetsIn(pairs []sharePair, p sharePlace) []shareMeet {
 			}
 			r.aLong, r.bLong = false, false
 		}
-		out = append(out, shareMeet{y: y, pair: r})
+		behind := !r.exact && refSteps(p.path[len(r.a.path):]) > 0
+		out = append(out, shareMeet{y: y, pair: r, behind: behind})
 	}
 	for _, r := range pairs {
 		try(r)
@@ -632,18 +636,24 @@ func (v shareVal) part(path ...string) shareVal {
 	return out
 }
 
-// copied is the value after a copy: its parts are no longer the places
-// themselves above the first step through a reference.
+// copied is the leaf after a copy of the value: it is no longer the place itself
+// above the first step through a reference. If the leaf is not exact, the place
+// can be anywhere in the value, so also below such a step.
+func (l shareLeaf) copied() shareLeaf {
+	if l.exact && refSteps(l.dst) == 0 {
+		l.cell = false
+	}
+	return l
+}
+
+// copied is the value after a copy.
 func (v shareVal) copied() shareVal {
 	var out shareVal
 	for _, l := range v.leaves {
-		if refSteps(l.dst) == 0 {
-			l.cell = false
-		}
-		out.leaves = append(out.leaves, l)
+		out.leaves = append(out.leaves, l.copied())
 	}
 	for _, r := range v.rels {
-		if refSteps(r.a.path) == 0 || refSteps(r.b.path) == 0 {
+		if r.exact && (refSteps(r.a.path) == 0 || refSteps(r.b.path) == 0) {
 			r.cell = false
 		}
 		out.rels = append(out.rels, r)
@@ -654,8 +664,8 @@ func (v shareVal) copied() shareVal {
 // leafKind is what the pairs of a leaf through the state depend on: two leaves
 // with one leafKind give the same pairs.
 type leafKind struct {
-	src, dst                *idPlace
-	exact, dstLong, srcLong bool
+	src, dst                      *idPlace
+	exact, cell, dstLong, srcLong bool
 }
 
 // shares calls emit for the pairs of the parts of v that share memory in the
@@ -703,18 +713,18 @@ func (look *shareLookup) shares(v shareVal, emit func(sharePair)) {
 	// direct are the leaves that differ in more than the text, by variable.
 	type directKind struct {
 		leafKind
-		cell, old bool
-		group     int
+		old   bool
+		group int
 	}
 	direct := map[*types.Var][]*shareLeaf{}
 	seen := map[directKind]int{}
 	var found []int
 	for i := range v.leaves {
 		x := v.leaves[i]
-		key := leafKind{look.ids.id(sharePlace{v: x.src.v, path: x.src.path}), look.ids.id(sharePlace{path: x.dst}), x.exact, x.dstLong, x.srcLong}
+		key := leafKind{look.ids.id(sharePlace{v: x.src.v, path: x.src.path}), look.ids.id(sharePlace{path: x.dst}), x.exact, x.cell, x.dstLong, x.srcLong}
 		// direct: two parts are copies of one place, or of a place and a
 		// part of it.
-		dk := directKind{key, x.cell, x.old, x.group}
+		dk := directKind{key, x.old, x.group}
 		seen[dk]++
 		var with []*shareLeaf
 		switch seen[dk] {
@@ -735,8 +745,10 @@ func (look *shareLookup) shares(v shareVal, emit func(sharePair)) {
 			}
 			r := sharePair{exact: a.exact && b.exact, aLong: a.dstLong || b.srcLong, bLong: b.dstLong || a.srcLong}
 			da := look.ids.id(sharePlace{path: a.dst})
-			if rest := b.src.path[len(a.src.path):]; a.exact && len(rest) > 0 {
-				da = look.ids.walk(da, rest)
+			if rest := b.src.path[len(a.src.path):]; len(rest) > 0 {
+				if a.exact {
+					da = look.ids.walk(da, rest)
+				}
 				if refSteps(rest) > 0 && b.cell {
 					r.cell = true
 				}
@@ -792,15 +804,22 @@ func (look *shareLookup) shares(v shareVal, emit func(sharePair)) {
 					}
 				}
 				da, db := at, kinds[j].dst
-				r := sharePair{exact: m.pair.exact && x.exact && y.exact, cell: m.pair.cell, param: m.pair.param,
+				r := sharePair{exact: m.pair.exact && x.exact && y.exact, cell: m.pair.cell || m.behind && x.cell, param: m.pair.param,
 					aLong: m.pair.aLong || x.dstLong || y.srcLong, bLong: m.pair.bLong || y.dstLong || x.srcLong}
 				switch {
 				case len(m.y.path) >= len(y.src.path):
 					if y.exact {
 						db = look.ids.walk(db, m.y.path[len(y.src.path):])
 					}
-				case r.exact:
-					da = look.ids.walk(da, y.src.path[len(m.y.path):])
+				default:
+					rest := y.src.path[len(m.y.path):]
+					if r.exact {
+						da = look.ids.walk(da, rest)
+					}
+					// Past a step through a reference, x has the variable.
+					if refSteps(rest) > 0 && y.cell {
+						r.cell = true
+					}
 				}
 				add(da, db, r)
 			}

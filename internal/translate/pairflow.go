@@ -802,9 +802,13 @@ func (fl *pairFlow) instance(c *ast.CallExpr, sum shareState, args []shareVal) s
 		}
 		v := args[k].part(r.b.path[1:]...)
 		for _, l := range v.leaves {
+			if !r.cell {
+				// The result is a copy of the place in the argument, but
+				// q := id(&x) still points to x.
+				l = l.copied()
+			}
 			l.dst = joinPath(r.a.path, l.dst)
 			l.exact = l.exact && r.exact
-			l.cell = l.cell && r.cell
 			l.dstLong = l.dstLong || r.aLong
 			l.srcLong = l.srcLong || r.bLong
 			l.old = kind == sumOld && fl.writesArg(c, k)
@@ -1070,13 +1074,13 @@ func (fl *pairFlow) assign(s shareState, dests map[int]pairDest, v shareVal) sha
 			if gone(m.y) {
 				continue
 			}
-			r := sharePair{a: at, b: m.y, exact: l.exact && m.pair.exact, cell: l.cell && m.pair.cell, param: m.pair.param,
+			r := sharePair{a: at, b: m.y, exact: l.exact && m.pair.exact, cell: l.cell && (m.pair.cell || m.behind), param: m.pair.param,
 				aLong: l.dstLong || m.pair.aLong, bLong: l.srcLong || m.pair.bLong}
 			if l.exact {
 				r.a = at.at(m.rest...)
 			}
-			if refSteps(m.rest) > 0 {
-				r.cell = m.pair.cell
+			if refSteps(m.rest) > 0 || !m.pair.exact {
+				r.cell = r.cell || m.pair.cell
 			}
 			add(r)
 		}
@@ -2082,10 +2086,26 @@ func (t *translator) sharedParts(ty types.Type, path []string, depth int) (out [
 	return out
 }
 
-// pairsFollow tells if a body, and those of the functions of the package that
+// sumFuncOf gives the function fn of the program and the translator of its
+// package, or nil if go2lean does not have its body.
+func (t *translator) sumFuncOf(fn *types.Func) (*translator, *sumFunc) {
+	fn = fn.Origin()
+	if !t.isDep(fn.Pkg()) {
+		return t, t.shareSums.byFn[fn]
+	}
+	t.depInOut(fn) // analyses the package
+	ss := t.opts.depPairs[fn.Pkg().Path()]
+	if ss == nil {
+		return nil, nil
+	}
+	return ss.t, ss.byKey[funcKey(fn)]
+}
+
+// pairsFollow tells if a body, and those of the functions of the program that
 // it calls, have only code whose memory the flow follows: no unsafe.Pointer,
-// channel, function value, defer or go, and no call that can put the memory of
-// one argument in another where go2lean does not see it.
+// channel, function value, defer or go, no call of a method of an interface,
+// and no call that can put the memory of one argument in another where go2lean
+// does not see it.
 func (t *translator) pairsFollow(body *ast.BlockStmt, seen map[*ast.BlockStmt]bool) bool {
 	if seen[body] {
 		return true
@@ -2117,8 +2137,10 @@ func (t *translator) pairsFollow(body *ast.BlockStmt, seen map[*ast.BlockStmt]bo
 					e = nil
 				}
 			}
-			if f := t.shareSums.byFn[fn.Origin()]; f != nil {
-				follows = follows && t.pairsFollow(f.fd.Body, seen)
+			if in, f := t.sumFuncOf(fn); f != nil {
+				follows = follows && in.pairsFollow(f.fd.Body, seen)
+			} else if r := fn.Type().(*types.Signature).Recv(); r != nil && t.isProgramFunc(fn) && types.IsInterface(r.Type()) {
+				follows = false // a method of an interface: it can be any method
 			} else if fn.Pkg() != nil && !putsNone(fn) {
 				held := 0
 				if sel, ok := ast.Unparen(n.Fun).(*ast.SelectorExpr); ok && t.info.Selections[sel] != nil {

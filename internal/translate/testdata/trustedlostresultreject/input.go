@@ -4,6 +4,7 @@
 package trustedlostresultreject
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"sync"
@@ -380,4 +381,127 @@ func Generic() byte {
 	}
 	r.p[0] = 9
 	return r.q[0]
+}
+
+func same(p *byte) *byte { return p }
+
+// byPointer has the pointer through a helper of the package (issue #1266).
+//
+//lean:trusted
+//lean:requires 0 <= i && i < len(b)
+//lean:ensures b[i] == old(b)[i] && result != nil && *result == b[i]
+func byPointer(b []byte, i int) *byte { return same(&b[i]) }
+
+//lean:requires 0 <= i && i < len(b)
+//lean:ensures result == old(b)[i]
+func ByPointer(b []byte, i int) byte {
+	p := byPointer(b, i)
+	b[i]++
+	return *p
+}
+
+type holder struct{ p *byte }
+
+func held(h holder) *byte { return h.p }
+
+//lean:trusted
+//lean:requires 0 <= i && i < len(b)
+//lean:ensures b[i] == old(b)[i] && result != nil && *result == b[i]
+func byField(b []byte, i int) *byte { return held(holder{&b[i]}) }
+
+//lean:requires 0 <= i && i < len(b)
+//lean:ensures result == old(b)[i]
+func ByField(b []byte, i int) byte {
+	p := byField(b, i)
+	b[i]++
+	return *p
+}
+
+// byOr has it from the library, which gives one of its arguments.
+//
+//lean:trusted
+//lean:requires 0 <= i && i < len(b)
+//lean:ensures b[i] == old(b)[i] && result != nil && *result == b[i]
+func byOr(b []byte, i int) *byte {
+	p := cmp.Or(&b[i], nil)
+	return p
+}
+
+//lean:requires 0 <= i && i < len(b)
+//lean:ensures result == old(b)[i]
+func ByOr(b []byte, i int) byte {
+	p := byOr(b, i)
+	b[i]++
+	return *p
+}
+
+// twoOr has two names of one element in its results.
+//
+//lean:trusted
+//lean:ensures len(r0) == 1 && r1 != nil && *r1 == 0
+func twoOr() (r0 []byte, r1 *byte) {
+	r0 = make([]byte, 1)
+	p := cmp.Or(&r0[0], nil)
+	return r0, p
+}
+
+//lean:ensures result == 0
+func TwoOr() byte {
+	r0, r1 := twoOr()
+	r0[0] = 9
+	return *r1
+}
+
+// orTwo has the slice from the library, in a variable, and a pointer to its
+// element.
+//
+//lean:trusted
+//lean:ensures len(r0) == 1 && r1 != nil && r0[0] == 0
+func orTwo() (r0 []byte, r1 *byte) {
+	b := make([]byte, 1)
+	x := *cmp.Or(&b, nil)
+	r1 = &b[0]
+	return x, r1
+}
+
+//lean:ensures result == 0
+func OrTwo() byte {
+	r0, r1 := orTwo()
+	*r1 = 9
+	return r0[0]
+}
+
+type count struct{ n int }
+
+// orPart has the struct from the library, and a pointer to its field.
+//
+//lean:trusted
+//lean:ensures r0 != nil && r1 != nil && r0.n == 0
+func orPart() (r0 *count, r1 *int) {
+	x := &count{}
+	return cmp.Or(x, nil), &x.n
+}
+
+//lean:ensures result == 0
+func OrPart() int {
+	r0, r1 := orPart()
+	*r1 = 9
+	return r0.n
+}
+
+// orVar has it in a variable.
+//
+//lean:trusted
+//lean:ensures r0 != nil && r1 != nil && r0.n == 0
+func orVar() (r0 *count, r1 *int) {
+	x := &count{}
+	r0 = cmp.Or(x, nil)
+	return r0, &x.n
+}
+
+//lean:ensures result == 0
+func OrVar() int {
+	r0, r1 := orVar()
+	*r1 = 9
+	return r0.n
 }

@@ -978,3 +978,32 @@ func SwapLoop() int {
 	r[2][0] = 5
 	return r[0][0]
 }
+
+// A result is a pointer to a field of the struct that the other result has, and
+// a is a second name of x (issue #1269).
+
+type Num struct{ n int }
+
+func partOf() (*int, *Num) {
+	x := &Num{}
+	a := x
+	return &x.n, a
+}
+
+func PartOf() int {
+	p, a := partOf()
+	*p = 9
+	return a.n
+}
+
+func ofPart() (*Num, *int) {
+	x := &Num{}
+	a := x
+	return x, &a.n
+}
+
+func OfPart() int {
+	a, p := ofPart()
+	a.n = 9
+	return *p
+}
