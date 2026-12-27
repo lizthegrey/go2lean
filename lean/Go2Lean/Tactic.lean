@@ -94,6 +94,19 @@ macro "go_defers" : tactic => `(tactic| (
     | (vcgen <;> (go_auto; done))
     | (go_auto; done)))
 
+open Lean Elab Tactic Meta in
+/-- `go_has_ret` fails if no hypothesis has a part `x = none → p`, as the
+invariant of a loop with a `return` does: the other goals do not pay for the
+steps with `go_ret`. -/
+elab "go_has_ret" : tactic => withMainContext do
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    let t ← instantiateMVars d.type
+    if (t.find? fun
+        | .forallE _ p _ _ => p.eq?.any (·.2.2.isAppOf ``Option.none)
+        | _ => false).isSome then return
+  throwError "no loop with a return in the hypotheses"
+
 /-- `go_ret` uses the fact `ret = none` of a loop that has a `return` and has not
 returned yet: an invariant `ret = none → p` becomes `p`, which `omega` reads. -/
 macro "go_ret" : tactic => `(tactic| (go_split_ands <;> (try subst_vars) <;>
@@ -108,10 +121,8 @@ macro "go_vcs" : tactic => `(tactic| (
     | go_nodeep (go_norm <;> go_divmod <;> go_square <;> go_nowrap <;> go_divmod <;> go_square <;> omega)
     | go_nodeep (go_norm <;> go_heap <;> go_fieldbounds <;> go_divmod <;> go_square <;> go_nowrap <;>
         go_tmod <;> go_divmod <;> go_clean <;> omega)
-    | go_nodeep (go_norm <;> go_ret <;> go_heap <;> go_fieldbounds <;> go_nowrap <;> go_tmod <;> go_divmod <;>
-        go_inst <;> go_nowrap <;> go_clean <;> omega)
-    | go_nodeep (go_norm <;> go_heap <;> go_fieldbounds <;> go_nowrap <;> go_tmod <;> go_divmod <;>
-        go_inst <;> go_nowrap <;> go_clean <;> omega)
+    | go_nodeep (go_norm <;> (try (go_has_ret; go_ret)) <;> go_heap <;> go_fieldbounds <;> go_nowrap <;>
+        go_tmod <;> go_divmod <;> go_inst <;> go_nowrap <;> go_clean <;> omega)
     | go_nodeep (go_norm <;> simp_all <;> go_fieldbounds <;> go_divmod <;> go_nowrap <;> omega)
     | go_nodeep (go_norm <;> go_heap <;> go_fieldbounds <;> go_divmod <;> go_nowrap <;>
         ((repeat' apply And.intro) <;> first | go_nodeep assumption | omega))
