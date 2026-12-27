@@ -997,7 +997,7 @@ func (f *funcCtx) callTerm(c *ast.CallExpr) string {
 		}
 	}
 	s = f.recCall(s, fn)
-	if t.anyRecovers(fn) && !t.trustedFunc(fn) {
+	if t.takesPanicking(fn) {
 		s += " false" // recover() is nil in a function that a defer did not call
 	}
 	if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok && fn.Type().(*types.Signature).Recv() != nil && (fn.Pkg() == t.pkg || t.isDep(fn.Pkg())) {

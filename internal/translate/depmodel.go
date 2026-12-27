@@ -41,7 +41,8 @@ type depModel struct {
 	// recTaint gives the functions that can reach a recursive function
 	// (recursion.go).
 	recTaint map[string]bool
-	// recovers gives the functions that call recover (recover.go).
+	// recovers gives the functions that call recover, and if the model of the
+	// function has the parameter panicking (recover.go).
 	recovers map[string]bool
 	// mayBlock gives the functions with //lean:may_block (mayblock.go), also
 	// if the model does not have them.

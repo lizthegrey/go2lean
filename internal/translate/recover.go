@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"go/types"
 	"go/version"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -64,7 +65,8 @@ func (t *translator) recovers(fn *types.Func) bool {
 }
 
 // recoverNames gives the functions of the package that call recover, by
-// funcKey, for the packages that use it (see depModel).
+// funcKey, for the packages that use it (see depModel). The value tells if the
+// model of the function has the parameter panicking.
 func (t *translator) recoverNames() map[string]bool {
 	out := map[string]bool{}
 	for _, f := range t.files {
@@ -74,11 +76,23 @@ func (t *translator) recoverNames() map[string]bool {
 				continue
 			}
 			if fn, ok := t.info.Defs[fd.Name].(*types.Func); ok {
-				out[funcKey(fn)] = true
+				out[funcKey(fn)] = !docHas(fd.Doc, "//lean:trusted")
 			}
 		}
 	}
 	return out
+}
+
+// takesPanicking tells if the model of fn has the parameter panicking. A method
+// has none: it calls recover only if it is //lean:trusted.
+func (t *translator) takesPanicking(fn *types.Func) bool {
+	if fn == nil || fn.Type().(*types.Signature).Recv() != nil {
+		return false
+	}
+	if fn.Pkg() != nil && t.isDep(fn.Pkg()) {
+		return t.depModelOf(fn).recovers[funcKey(fn)]
+	}
+	return t.recovers(fn) && !t.trustedFunc(fn)
 }
 
 // anyRecovers is recovers, also for a function of another package of the
@@ -102,7 +116,11 @@ func (t *translator) anyRecovers(fn *types.Func) bool {
 	if t.recovers(fn) {
 		return true
 	}
-	return fn.Pkg() != nil && t.isDep(fn.Pkg()) && t.depModelOf(fn).recovers[funcKey(fn)]
+	if fn.Pkg() == nil || !t.isDep(fn.Pkg()) {
+		return false
+	}
+	_, ok := t.depModelOf(fn).recovers[funcKey(fn)]
+	return ok
 }
 
 // findRecover finds the call of recover in the body of a function that go2lean
@@ -395,12 +413,12 @@ func (f *funcCtx) checkPanicDefers() {
 
 // panicDefers gives the defer statements in n that the model does not run after
 // a panic, and whose call can do more than change memory: not those of a
-// function that calls recover, which the model has, and not those of package
-// sync.
+// function that calls recover, which the model has, and not an unlock or a Done
+// (unlocks).
 func (t *translator) panicDefers(n ast.Node) []*ast.DeferStmt {
 	var out []*ast.DeferStmt
 	ast.Inspect(n, func(n ast.Node) bool {
-		if d, ok := n.(*ast.DeferStmt); ok && !t.usesSync(d.Call) && !t.anyRecovers(t.callee(d.Call)) {
+		if d, ok := n.(*ast.DeferStmt); ok && !t.unlocks(d.Call) && !t.anyRecovers(t.callee(d.Call)) {
 			out = append(out, d)
 		}
 		return true
@@ -466,6 +484,18 @@ func (t *translator) usesSync(n ast.Node) bool {
 	return fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "sync"
 }
 
+// unlocks tells if c is a call of Unlock, RUnlock or Done of a type of sync.
+// Other calls of sync can run code of the program (Once.Do) or wait for ever
+// (WaitGroup.Wait), and so can those of the interface sync.Locker.
+func (t *translator) unlocks(c *ast.CallExpr) bool {
+	if !t.usesSync(c) {
+		return false
+	}
+	fn := t.callee(c)
+	recv := fn.Type().(*types.Signature).Recv()
+	return recv != nil && !types.IsInterface(recv.Type()) && slices.Contains([]string{"Unlock", "RUnlock", "Done"}, fn.Name())
+}
+
 // writtenInBody tells if the function can write the named result r other than
 // in a return with values: it assigns r or a part of it, or takes its address
 // other than in the defer statement d.
@@ -512,10 +542,23 @@ func (f *funcCtx) recoverBody(body func(ind int)) {
 	params := fn.Type().(*types.Signature).Params()
 
 	// The arguments. Go evaluates them at the defer, before a panic that it
-	// recovers.
+	// recovers, so a parameter that the body changes has its first value there.
+	changed := map[types.Object]string{}
+	for p, n := range f.paramNames {
+		changed[p], f.names[p] = f.names[p], n
+	}
 	args := make([]string, len(call.Args))
 	result := make([]int, len(call.Args)) // the result whose address it gets, or -1
 	seen := map[int]bool{}
+	readsResult := func(e ast.Expr) bool {
+		found := false
+		ast.Inspect(e, func(n ast.Node) bool {
+			id, ok := n.(*ast.Ident)
+			found = found || ok && slices.Contains(f.results, t.info.Uses[id])
+			return !found
+		})
+		return found
+	}
 	ok := params.Len() == len(call.Args) && !call.Ellipsis.IsValid() && !fn.Type().(*types.Signature).Variadic()
 	for i, a := range call.Args {
 		if !ok {
@@ -530,6 +573,12 @@ func (f *funcCtx) recoverBody(body func(ind int)) {
 			seen[result[i]] = true
 			continue
 		}
+		if readsResult(a) {
+			t.unsupportedFix(a, "an argument of a deferred recover that reads a named result",
+				"an argument of a deferred call of "+fn.Name()+", which calls recover, that reads a named result (the result is still zero there)",
+				"Pass the zero value.")
+			return
+		}
 		ok = !mayHold(params.At(i).Type())
 		if ok {
 			args[i] = f.tmp("d")
@@ -542,6 +591,8 @@ func (f *funcCtx) recoverBody(body func(ind int)) {
 			"Pass &err for a named result err, and values that hold no slice, map or pointer.")
 		return
 	}
+
+	maps.Copy(f.names, changed)
 
 	recovering := "GoM.recovering"
 	if f.io {
@@ -606,7 +657,13 @@ func (f *funcCtx) recoverBody(body func(ind int)) {
 		tn := f.tmp("rv")
 		v := t.zero(ty, f.fd)
 		if i < len(f.results) && f.results[i].Name() != "_" && f.writtenInBody(d, f.results[i]) {
-			v = f.lost(f.results[i].Name())
+			f.lostLength = false
+			v = f.lostMemory(ty, fmt.Sprintf("(%s : %s)", strip(v), t.leanType(ty, f.fd)), f.results[i].Name(), 3)
+			if f.lostLength {
+				t.unsupportedFix(d, "a deferred recover: the function assigns a result with an array in it",
+					"a deferred call of "+fn.Name()+", which calls recover: the function assigns "+f.results[i].Name()+", a result with an array in it whose length the model does not know after a panic",
+					"Assign a local variable, and return it.")
+			}
 		}
 		f.line(2, fmt.Sprintf("let %s : %s := %s", tn, t.leanType(ty, f.fd), strip(v)))
 		vals = append(vals, tn)
@@ -647,7 +704,8 @@ func (f *funcCtx) lostPlace(place string) string {
 }
 
 // lostMemory gives what the caller knows after a panic of the memory of a
-// parameter that the function writes. v is its value at the call. The length
+// parameter or a result that the function writes. v is its value at the call.
+// It sets f.lostLength if it loses the length of an array. The length
 // of a slice parameter and of each array is the same, and so is a field of
 // keptFields; a pointer parameter that is nil stays nil. The rest is unknown.
 func (f *funcCtx) lostMemory(ty types.Type, v, place string, depth int) string {
@@ -658,6 +716,7 @@ func (f *funcCtx) lostMemory(ty types.Type, v, place string, depth int) string {
 			return fmt.Sprintf("(Slice.lost %s %s)", f.lostArgs(place), atom(v))
 		}
 	case *types.Array:
+		f.lostLength = f.lostLength || hasArray(u.Elem())
 		return fmt.Sprintf("(Slice.lost %s %s)", f.lostArgs(place), atom(v))
 	case *types.Pointer:
 		if strings.Contains(place, ".") {
@@ -675,6 +734,7 @@ func (f *funcCtx) lostMemory(ty types.Type, v, place string, depth int) string {
 		for i := 0; i < u.NumFields(); i++ {
 			fld := u.Field(i)
 			if fld.Embedded() || fld.Name() == "_" {
+				f.lostLength = f.lostLength || hasArray(ty)
 				return f.lost(place)
 			}
 			if f.kept[fld.Origin()] && strings.Count(place, ".") == 1 {
@@ -682,7 +742,7 @@ func (f *funcCtx) lostMemory(ty types.Type, v, place string, depth int) string {
 				fields = append(fields, leanField(fld.Name())+" := "+v+"."+leanField(fld.Name()))
 				continue
 			}
-			if _, ok := fld.Type().Underlying().(*types.Array); ok {
+			if hasArray(fld.Type()) {
 				keeps = true
 			}
 			fields = append(fields, leanField(fld.Name())+" := "+strip(f.lostMemory(fld.Type(), v+"."+leanField(fld.Name()), place+"."+fld.Name(), depth-1)))
@@ -691,6 +751,7 @@ func (f *funcCtx) lostMemory(ty types.Type, v, place string, depth int) string {
 			return fmt.Sprintf("({ %s } : %s)", strings.Join(fields, ", "), t.leanType(ty, f.fd))
 		}
 	}
+	f.lostLength = f.lostLength || hasArray(ty)
 	return f.lost(place)
 }
 

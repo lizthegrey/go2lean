@@ -2,7 +2,10 @@
 // panic (//lean:on_panic).
 package recovered
 
-import "errors"
+import (
+	"errors"
+	"sync"
+)
 
 var ErrShort = errors.New("short")
 
@@ -278,3 +281,88 @@ func All(t *tables, i int) (err error) {
 	t.hash[i] = 2
 	return nil
 }
+
+// put sets *e after a panic.
+//
+//lean:requires e != nil
+//lean:ensures e != nil
+//lean:ensures panicking() ==> *e == a
+//lean:ensures !panicking() ==> *e == old(*e)
+func put(e *int, a int) {
+	if recover() != nil {
+		*e = a
+	}
+}
+
+var i_1 = 100 // a name that the model could give the parameter i of First
+
+// First changes its parameter after the defer, which has the first value.
+//
+//lean:ensures n == old(i)
+func First(i int) (n int) {
+	defer put(&n, i)
+	i = 5
+	var z []int
+	return z[i]
+}
+
+// Hundred reads the variable.
+func Hundred() int { return i_1 }
+
+type cell struct {
+	at [2]int
+	n  int
+}
+
+type row struct {
+	c cell
+	k [3]uint8
+}
+
+// Results writes an array and a struct with arrays: after a panic they have
+// their lengths.
+//
+//lean:ensures len(a) == 2 && len(r.c.at) == 2 && len(r.k) == 3
+func Results(xs []int, i int) (a [2]int, r row, err error) {
+	defer recoverBlock(&err)
+	a[0] = 1
+	r.c.n = 2
+	r.k[1] = uint8(xs[i])
+	return
+}
+
+// Last reads the results of Results, which can not panic.
+//
+//lean:ensures true
+func Last(xs []int, i int) int {
+	a, r, _ := Results(xs, i)
+	return a[1] + r.c.at[1] + int(r.k[2])
+}
+
+// Unlocks has a deferred Unlock, which cannot end the program.
+//
+//lean:on_panic i < 0
+//lean:ensures result == i
+func Unlocks(i int) int {
+	var m sync.Mutex
+	m.Lock()
+	defer m.Unlock()
+	if i < 0 {
+		panic("negative")
+	}
+	return i
+}
+
+type noter interface{ note() }
+
+type loud struct{}
+
+func (loud) note() {}
+
+type hidden struct{}
+
+//lean:trusted
+func (hidden) note() { recover() }
+
+// Notes calls a method that can be one that recovers: a plain call.
+func Notes(n noter) { n.note() }

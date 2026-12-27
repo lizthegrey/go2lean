@@ -293,3 +293,36 @@ func Waits(xs []int) int {
 	}
 	return 0
 }
+
+func put(e *int, a int) {
+	if recover() != nil {
+		*e = a
+	}
+}
+
+// ArgResult reads its result at the defer, where it is zero.
+//
+//lean:ensures true
+func ArgResult(xs []int) (n int) {
+	defer put(&n, n+1)
+	return xs[0]
+}
+
+// Once ends the program after the panic.
+//
+//lean:on_panic true
+//lean:ensures false
+func Once() {
+	var o sync.Once
+	defer o.Do(stop)
+	panic("x")
+}
+
+// Rows would have rows of a length that the model does not know.
+//
+//lean:ensures true
+func Rows(xs []int, i int) (r [2][3]int) {
+	defer quiet()
+	r[0][1] = xs[i]
+	return
+}
