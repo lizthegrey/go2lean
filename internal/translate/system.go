@@ -51,8 +51,8 @@ type sysFunc struct {
 	nextLbl int
 }
 
-// loopLabels are the targets of break and continue in a loop. A select has
-// a target for break only (cont is 0): continue is for the loop around it.
+// loopLabels are the targets of break and continue in a loop. A select or a
+// switch has a target for break only (cont is 0): continue is for the loop around it.
 type loopLabels struct{ brk, cont int }
 
 type sysDefer struct {
@@ -1146,6 +1146,8 @@ func (sf *sysFunc) stmt(s ast.Stmt, index map[*ast.FuncDecl]int) {
 		sf.ret(s.Pos(), vals)
 	case *ast.SelectStmt:
 		sf.selectStmt(s, index)
+	case *ast.SwitchStmt:
+		sf.switchStmt(s, index)
 	case *ast.IfStmt:
 		if s.Init != nil {
 			sf.stmt(s.Init, index)
@@ -1195,10 +1197,10 @@ func (sf *sysFunc) stmt(s ast.Stmt, index map[*ast.FuncDecl]int) {
 		}
 		switch s.Tok {
 		case token.BREAK:
-			// The innermost loop or select.
+			// The innermost loop, select or switch.
 			sf.jmp(s, sf.loops[len(sf.loops)-1].brk)
 		case token.CONTINUE:
-			// The innermost loop: a select has no continue.
+			// The innermost loop: a select and a switch have no continue.
 			for i := len(sf.loops) - 1; i >= 0; i-- {
 				if sf.loops[i].cont != 0 {
 					sf.jmp(s, sf.loops[i].cont)

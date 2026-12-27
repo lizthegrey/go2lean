@@ -97,6 +97,14 @@ func (sf *sysFunc) orderCheck(s ast.Stmt) {
 		o.join(parts...)
 	case *ast.IfStmt:
 		o.expr(s.Cond)
+	case *ast.SwitchStmt:
+		// Go computes the value first, and then one case after the other.
+		o.expr(s.Tag)
+		for _, c := range s.Body.List {
+			for _, e := range c.(*ast.CaseClause).List {
+				o.expr(e)
+			}
+		}
 	case *ast.ForStmt:
 		if s.Cond != nil {
 			o.expr(s.Cond)

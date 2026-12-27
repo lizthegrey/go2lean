@@ -176,19 +176,6 @@ func (sf *sysFunc) insideStmt(s ast.Stmt) {
 		switch s := s.(type) {
 		case *ast.LabeledStmt:
 			sf.stmt(s.Stmt, sf.index)
-		case *ast.SwitchStmt:
-			if s.Init != nil {
-				sf.stmt(s.Init, sf.index)
-			}
-			if s.Tag != nil {
-				sf.inside(func() { sf.expr(s.Tag) })
-			}
-			for _, c := range s.Body.List {
-				for _, e := range c.(*ast.CaseClause).List {
-					sf.inside(func() { sf.expr(e) })
-				}
-			}
-			sf.insideCases(s.Body)
 		case *ast.TypeSwitchStmt:
 			if s.Init != nil {
 				sf.stmt(s.Init, sf.index)
