@@ -1933,8 +1933,21 @@ func (sf *sysFunc) expr(e ast.Expr) string {
 	switch e := ast.Unparen(e).(type) {
 	case *ast.CallExpr:
 		if sf.callee(e) != nil {
-			sf.errorf(e, "a call in an expression (give its result to a variable first: v := f(x))")
-			return "(.lit 0)"
+			// The call is an instruction before the one of the expression, and
+			// its result is in a new local. orderCheck has the statements
+			// where Go does not say what comes first.
+			if _, many := tv.Type.(*types.Tuple); many {
+				sf.errorf(e, "a call with more than one result in an expression (give the results to variables first)")
+				return "(.lit 0)"
+			}
+			if flatType(tv.Type) {
+				// A pointer to a struct is more than one value.
+				sf.errorf(e, "a call in an expression that gives a pointer to a struct or a struct with a lock in it")
+				return "(.lit 0)"
+			}
+			dst := sf.tmp()
+			sf.call(e, []int{dst}, e)
+			return fmt.Sprintf("(.var %d)", dst)
 		}
 		if r, ok := sf.atomicCall(e); ok {
 			return r

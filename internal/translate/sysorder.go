@@ -249,7 +249,7 @@ func (o *sysOrder) place(e ast.Expr) sysEffects {
 		}
 		// The slice or the map is a value that Go reads.
 		return o.join(o.expr(e.X), o.expr(e.Index))
-	case *ast.CompositeLit:
+	case *ast.CompositeLit, *ast.CallExpr:
 		return o.expr(e)
 	}
 	return sysEffects{}

@@ -12,8 +12,6 @@ input.go:24:5: unsupported: the atomic value a as a value (use its Load method) 
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:24:10: unsupported: the atomic value b as a value (use its Load method) in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:38:25: unsupported: a call in an expression (give its result to a variable first: v := f(x)) in a concurrent program
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:39:7: unsupported: a slice capacity that is not a constant (only len(x), with the length 0) in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:40:7: unsupported: a slice capacity that is not a constant (only len(x), with the length 0) in a concurrent program
