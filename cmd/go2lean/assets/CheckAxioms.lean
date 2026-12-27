@@ -218,7 +218,7 @@ def main (args : List String) : IO UInt32 := do
   for n in specs do
     let c := n.getPrefix ++ `correct
     -- A trusted contract has the axiom F.trusted instead of a proof.
-    unless env.contains c || env.contains (n.getPrefix ++ `trusted) do
+    unless env.contains c || isTrusted (n.getPrefix ++ `trusted) do
       IO.eprintln s!"{n} has no proof {c}"
       unproved := unproved + 1
   IO.println s!"checked {thms.length} theorems, {bad} with sorry or other axioms"

@@ -43,9 +43,11 @@ theorem bad_opaque : 1 = 1 := hidden
 def viaDef : 1 = 1 := extra
 theorem bad_def : 1 = 1 := viaDef
 
-/-! A trusted contract is permitted, but it does not permit the axiom next to it. -/
+/-! A trusted contract is permitted in a module that go2lean made (Axioms_gen in
+the test), but it does not permit the axiom next to it. -/
 
-axiom F.trusted : shared 2 = 3
+def F.spec : Prop := shared 2 = 3
+axiom F.trusted : F.spec
 theorem ok_trusted : shared 2 = 3 := F.trusted
 theorem bad_trusted : shared 2 = 3 ∧ 1 = 1 := ⟨F.trusted, extra⟩
 

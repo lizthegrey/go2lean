@@ -42,9 +42,19 @@ func TestCheckAxioms(t *testing.T) {
 			t.Fatalf("lean Axioms.lean: %v\n%s", err, out)
 		}
 	}
-	// In a file that a person wrote, F.trusted is an axiom like any other.
-	if out, err := lean("--run", script, "Axioms"); err == nil || !strings.Contains(out, "Axioms.ok_trusted uses [Axioms.F.trusted]\n") {
-		t.Errorf("the check permits a trusted contract that go2lean did not make: %v\n%s", err, out)
+	// In a file that a person wrote, F.trusted is an axiom like any other: it
+	// permits no theorem, and is not the proof of F.spec.
+	byHand, err := lean("--run", script, "Axioms")
+	if err == nil {
+		t.Errorf("the check permits a trusted contract that go2lean did not make:\n%s", byHand)
+	}
+	for _, w := range []string{
+		"Axioms.ok_trusted uses [Axioms.F.trusted]\n",
+		"Axioms.F.spec has no proof Axioms.F.correct\n",
+	} {
+		if !strings.Contains(byHand, w) {
+			t.Errorf("no %q in:\n%s", w, byHand)
+		}
 	}
 	out, err := lean("--run", script, "Axioms_gen")
 	if err == nil {
@@ -67,7 +77,7 @@ func TestCheckAxioms(t *testing.T) {
 	for _, w := range []string{
 		"the proofs trust these contracts (//lean:trusted): [Axioms.F.trusted]",
 		"Axioms.G.spec has no proof Axioms.G.correct",
-		"checked 1 contracts, 1 without a proof",
+		"checked 2 contracts, 1 without a proof",
 	} {
 		if !strings.Contains(out, w) {
 			t.Errorf("no %q in:\n%s", w, out)
