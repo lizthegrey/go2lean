@@ -72,3 +72,19 @@ func SumMax(xs []uint8) int {
 	}
 	return s
 }
+
+// Lookup returns the first i for which xs[idx[i]] is x, or -1. The bounds of i,
+// which each read needs, are in an invariant that holds only until the return.
+//
+//lean:requires forall k int :: 0 <= k && k < len(idx) ==> 0 <= idx[k] && idx[k] < len(xs)
+//lean:ensures -1 <= result && result < len(idx)
+func Lookup(xs []uint8, idx []int, x uint8) int {
+	//lean:invariant 0 <= i && i <= len(idx)
+	//lean:decreases len(idx) - i
+	for i := 0; i < len(idx); i++ {
+		if xs[idx[i]] == x {
+			return i
+		}
+	}
+	return -1
+}

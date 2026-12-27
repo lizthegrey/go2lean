@@ -49,3 +49,16 @@ func TestSumMax(t *testing.T) {
 		}
 	}
 }
+
+func TestLookup(t *testing.T) {
+	xs := []uint8{5, 6, 7}
+	for _, tc := range []struct {
+		idx  []int
+		x    uint8
+		want int
+	}{{nil, 5, -1}, {[]int{2, 1, 1}, 6, 1}, {[]int{2, 0}, 5, 1}, {[]int{2, 1}, 5, -1}} {
+		if got := Lookup(xs, tc.idx, tc.x); got != tc.want {
+			t.Errorf("Lookup(xs, %v, %d) = %d, want %d", tc.idx, tc.x, got, tc.want)
+		}
+	}
+}

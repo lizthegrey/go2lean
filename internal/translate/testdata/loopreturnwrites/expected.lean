@@ -175,4 +175,82 @@ abbrev Down.spec : Prop :=
   ∀ (n : Int64) (p : (Option Int64)),
     ⦃ (p ≠ none) ∧ (n.toInt ≥ 0) ⦄ Down n p ⦃ fun (result, p') => (result.toInt = 0) ∧ (((p'.getD default).toInt) = 1) ⦄
 
+/-- `func Mark(s []int, p *int) bool` (input.go:91) -/
+def Mark (s : (Slice Int64)) (p : (Option Int64)) : GoM (Bool × (Option Int64)) := do
+  let mut p_1 := p
+  let mut ret : Option (Bool × (Option Int64)) := none
+  let n := s.len
+  let mut i : Int64 := 0
+  while i < n
+    invariant done =>
+      (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
+        ((s.size : Int) = n.toInt) ∧
+        (¬ done → ret = none) ∧
+        (match ret with | none => True | some (result, p') => ((result = true) ∧ (p' ≠ none)) → (((p'.getD default).toInt) = 1)) ∧
+        (done → ret = none → ¬ (i < n))
+    decreasing (n.toInt - i.toInt).toNat
+  do
+    let v : Int64 := (← s.get i)
+    i := i + 1
+    if v = 0 then
+      if p_1.isSome then
+        p_1 ← Ptr.modify p_1 (fun s0 => pure 1)
+      ret := some (true, p_1)
+      break
+  match ret with
+  | some retv => return retv
+  | none => pure ()
+  return (false, p_1)
+
+/-- The contract of `Mark`. -/
+abbrev Mark.spec : Prop :=
+  ∀ (s : (Slice Int64)) (p : (Option Int64)),
+    ⦃ True ⦄ Mark s p ⦃ fun (result, p') => ((result = true) ∧ (p' ≠ none)) → (((p'.getD default).toInt) = 1) ⦄
+
+/-- `func Second(a []int, b []int, p *int) bool` (input.go:107) -/
+def Second (a : (Slice Int64)) (b : (Slice Int64)) (p : (Option Int64)) : GoM (Bool × (Option Int64)) := do
+  let mut p_1 := p
+  let mut ret : Option (Bool × (Option Int64)) := none
+  let mut n : Int64 := 0
+  let n_1 := a.len
+  let mut i : Int64 := 0
+  while i < n_1
+    invariant done =>
+      (0 ≤ i.toInt ∧ i.toInt ≤ n_1.toInt) ∧
+        ((a.size : Int) = n_1.toInt) ∧
+        (((p_1 ≠ none) ∧ (((p_1.getD default).toInt) = ((p.getD default).toInt))) ∧ (n.toInt ≥ 0)) ∧
+        (done → ¬ i < n_1) ∧
+        (match ret with | none => True | some (result, p') => (result = true) → (((p'.getD default).toInt) = 1))
+    decreasing (n_1.toInt - i.toInt).toNat
+  do
+    i := i + 1
+    n := 1
+  let n_2 := b.len
+  let mut i_1 : Int64 := 0
+  while i_1 < n_2
+    invariant done =>
+      (0 ≤ i_1.toInt ∧ i_1.toInt ≤ n_2.toInt) ∧
+        ((b.size : Int) = n_2.toInt) ∧
+        (ret = none → ((p_1 ≠ none) ∧ (n.toInt ≥ 0))) ∧
+        (¬ done → ret = none) ∧
+        (match ret with | none => True | some (result, p') => (result = true) → (((p'.getD default).toInt) = 1)) ∧
+        (done → ret = none → ¬ (i_1 < n_2))
+    decreasing (n_2.toInt - i_1.toInt).toNat
+  do
+    let v : Int64 := (← b.get i_1)
+    i_1 := i_1 + 1
+    if v = n then
+      p_1 ← Ptr.modify p_1 (fun s0 => pure 1)
+      ret := some (true, p_1)
+      break
+  match ret with
+  | some retv => return retv
+  | none => pure ()
+  return (false, p_1)
+
+/-- The contract of `Second`. -/
+abbrev Second.spec : Prop :=
+  ∀ (a : (Slice Int64)) (b : (Slice Int64)) (p : (Option Int64)),
+    ⦃ p ≠ none ⦄ Second a b p ⦃ fun (result, p') => (result = true) → (((p'.getD default).toInt) = 1) ⦄
+
 end p

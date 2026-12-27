@@ -64,4 +64,9 @@ theorem SumMax.correct : SumMax.spec := by
   go_verify [SumMax]
 go_spec SumMax.correct
 
+theorem Lookup.correct : Lookup.spec := by
+  intro xs idx x
+  go_verify [Lookup]
+go_spec Lookup.correct
+
 end examples.numbers

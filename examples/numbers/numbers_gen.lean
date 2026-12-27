@@ -110,4 +110,30 @@ abbrev SumMax.spec : Prop :=
   ∀ (xs : (Slice UInt8)),
     ⦃ True ⦄ SumMax xs ⦃ fun result => (0 ≤ result.toInt) ∧ (result.toInt ≤ 1000) ⦄
 
+/-- `func Lookup(xs []uint8, idx []int, x uint8) int` (numbers.go:81) -/
+def Lookup (xs : (Slice UInt8)) (idx : (Slice Int64)) (x : UInt8) : GoM Int64 := do
+  let mut ret : Option Int64 := none
+  let mut i : Int64 := 0
+  while i < idx.len
+    invariant done =>
+      (ret = none → ((0 ≤ i.toInt) ∧ (i.toInt ≤ (idx.size : Int)))) ∧
+        (¬ done → ret = none) ∧
+        (match ret with | none => True | some result => ((-1) ≤ result.toInt) ∧ (result.toInt < (idx.size : Int))) ∧
+        (done → ret = none → ¬ (i < idx.len))
+    decreasing ((idx.size : Int) - i.toInt).toNat
+  do
+    if (← xs.get (← idx.get i)) = x then
+      ret := some i
+      break
+    i := i + 1
+  match ret with
+  | some retv => return retv
+  | none => pure ()
+  return -1
+
+/-- The contract of `Lookup`. -/
+abbrev Lookup.spec : Prop :=
+  ∀ (xs : (Slice UInt8)) (idx : (Slice Int64)) (x : UInt8),
+    ⦃ ∀ (k : Int), ((0 ≤ k) ∧ (k < (idx.size : Int))) → ((0 ≤ ((idx.at! k.toNat).toInt)) ∧ (((idx.at! k.toNat).toInt) < (xs.size : Int))) ⦄ Lookup xs idx x ⦃ fun result => ((-1) ≤ result.toInt) ∧ (result.toInt < (idx.size : Int)) ⦄
+
 end examples.numbers

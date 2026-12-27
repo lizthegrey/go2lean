@@ -94,6 +94,11 @@ macro "go_defers" : tactic => `(tactic| (
     | (vcgen <;> (go_auto; done))
     | (go_auto; done)))
 
+/-- `go_ret` uses the fact `ret = none` of a loop that has a `return` and has not
+returned yet: an invariant `ret = none → p` becomes `p`, which `omega` reads. -/
+macro "go_ret" : tactic => `(tactic| (go_split_ands <;> (try subst_vars) <;>
+  (try simp only [forall_const, true_implies, reduceCtorEq, false_implies] at *)))
+
 /-- `go_vcs` tries the automatic steps of `go_verify` on each verification
 condition, and fails with a message on the first one that it cannot
 prove. -/
@@ -103,6 +108,8 @@ macro "go_vcs" : tactic => `(tactic| (
     | go_nodeep (go_norm <;> go_divmod <;> go_square <;> go_nowrap <;> go_divmod <;> go_square <;> omega)
     | go_nodeep (go_norm <;> go_heap <;> go_fieldbounds <;> go_divmod <;> go_square <;> go_nowrap <;>
         go_tmod <;> go_divmod <;> go_clean <;> omega)
+    | go_nodeep (go_norm <;> go_ret <;> go_heap <;> go_fieldbounds <;> go_nowrap <;> go_tmod <;> go_divmod <;>
+        go_inst <;> go_nowrap <;> go_clean <;> omega)
     | go_nodeep (go_norm <;> go_heap <;> go_fieldbounds <;> go_nowrap <;> go_tmod <;> go_divmod <;>
         go_inst <;> go_nowrap <;> go_clean <;> omega)
     | go_nodeep (go_norm <;> simp_all <;> go_fieldbounds <;> go_divmod <;> go_nowrap <;> omega)

@@ -83,3 +83,39 @@ func Down(n int, p *int) int {
 		n--
 	}
 }
+
+// With no invariant of the user, the loop still says that it has not returned
+// before the end of a pass.
+//
+//lean:ensures result && p != nil ==> *p == 1
+func Mark(s []int, p *int) bool {
+	for _, v := range s {
+		if v == 0 {
+			if p != nil {
+				*p = 1
+			}
+			return true
+		}
+	}
+	return false
+}
+
+// Two loops: the first one has no return, so its invariant holds after it.
+//
+//lean:requires p != nil
+//lean:ensures result ==> *p == 1
+func Second(a, b []int, p *int) bool {
+	n := 0
+	//lean:invariant p != nil && *p == old(*p) && n >= 0
+	for range a {
+		n = 1
+	}
+	//lean:invariant p != nil && n >= 0
+	for _, v := range b {
+		if v == n {
+			*p = 1
+			return true
+		}
+	}
+	return false
+}
