@@ -395,7 +395,9 @@ func (sf *sysFunc) contextCall(c *ast.CallExpr) (string, bool) {
 	if fn := sf.t.callee(c); fn != nil && fn.FullName() == "errors.Is" && len(c.Args) == 2 {
 		// The errors of the model have no Unwrap and no Is method.
 		ty := types.Universe.Lookup("error").Type()
-		return "(.eq " + sf.exprOf(c.Args[0], ty) + " " + sf.exprOf(c.Args[1], ty) + ")", true
+		// A built error can wrap one (%w): textEq has each of the two answers.
+		x := sf.exprOf(c.Args[0], ty)
+		return sf.textEq(x, sf.exprOf(c.Args[1], ty), sf.t.info.Types[c.Args[1]].IsNil(), c), true
 	}
 	x, name := sf.contextMethod(c)
 	switch name {

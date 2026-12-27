@@ -383,6 +383,7 @@ func (t *translator) systemDecl(entry *ast.FuncDecl, funcs []*ast.FuncDecl) stri
 	t.sysRecursion(order, byObj)
 	t.sysAnalyze(order)
 	t.ctxTypes(order)
+	t.sysText = t.sysBuildsText(order)
 	if entry.Recv != nil {
 		t.unsupported(entry, "//lean:system on a method (nothing gives it a receiver: use a function that makes the value)")
 	}
@@ -400,6 +401,15 @@ func (t *translator) systemDecl(entry *ast.FuncDecl, funcs []*ast.FuncDecl) stri
 		sf := &sysFunc{fd: fd, lit: t.sysLitOf[fd], fid: index[fd], index: index, locals: map[types.Object]int{}, params: map[types.Object]bool{}, t: t, labelAt: map[int]int{}}
 		if fd == entry {
 			invs = sf.invariants()
+			if t.sysText {
+				// Channel 0, the first one, is closed: see choice.
+				first := sf.tmp()
+				sf.emit(fd.Body, fmt.Sprintf(".makeChan %d 0", first))
+				sf.emit(fd.Body, fmt.Sprintf(".close (.var %d)", first))
+			}
+		}
+		if t.sysText {
+			sf.textCheck()
 		}
 		sf.compile(index)
 		if fd == entry {
@@ -643,6 +653,9 @@ func (sf *sysFunc) stateExpr(e ast.Expr, info *types.Info, d directive) string {
 			}
 			if sf.sameDone(info.Types[e.X], info.Types[e.Y]) {
 				return bad(sameDoneMsg)
+			}
+			if t.sysText && sysHasText(info.Types[e.X].Type) {
+				return bad("a comparison of strings or errors, in a program that builds one (fmt.Sprintf, s + t),")
 			}
 		} else if e.Op != token.LAND && e.Op != token.LOR {
 			if !sysIntBool(info.Types[e.X].Type) || !sysIntBool(info.Types[e.Y].Type) {
@@ -1856,6 +1869,9 @@ func (sf *sysFunc) callStmt(e ast.Expr, at ast.Node) {
 	if _, ok := sf.contextCall(c); ok {
 		return
 	}
+	if _, ok := sf.textCall(c, true); ok {
+		return
+	}
 	if sf.cancelValue(c.Fun) {
 		sf.emit(at, fmt.Sprintf(".cancel %s", sf.expr(c.Fun)))
 		return
@@ -1953,6 +1969,9 @@ func (sf *sysFunc) expr(e ast.Expr) string {
 			return r
 		}
 		if r, ok := sf.contextCall(e); ok {
+			return r
+		}
+		if r, ok := sf.textCall(e, false); ok {
 			return r
 		}
 		if !sf.cloneCall(e) && sf.libraryCall(e) {
@@ -2053,8 +2072,22 @@ func (sf *sysFunc) expr(e ast.Expr) string {
 		} else {
 			y = sf.expr(e.Y)
 		}
+		if e.Op == token.ADD && sysIsString(tv.Type) {
+			return unknownText // the operands are computed
+		}
 		if !sf.operands(e, t.info) {
 			return "(.lit 0)"
+		}
+		if xt, yt := t.info.Types[e.X], t.info.Types[e.Y]; (e.Op == token.EQL || e.Op == token.NEQ) && (sysHasText(xt.Type) || sysHasText(yt.Type)) {
+			if !sysIsString(xt.Type) && !sysError(xt.Type) && !xt.IsNil() && !yt.IsNil() && t.sysText {
+				sf.errorf(e, "a comparison of values with strings in them, in a program that builds a string or an error (compare the strings)")
+				return "(.lit 0)"
+			}
+			eq := sf.textEq(x, y, xt.IsNil() || yt.IsNil(), e)
+			if e.Op == token.NEQ {
+				return "(.not " + eq + ")"
+			}
+			return eq
 		}
 		switch e.Op {
 		case token.ADD:

@@ -347,7 +347,7 @@ func TestSyncRules(t *testing.T) {
 		n    int
 		race string
 	}{"waitgroup": {13, "WAITGROUP RACE"}, "defers": {4, ""}, "mainend": {5, "DATA RACE"}, "assigns": {31, "DATA RACE"},
-		"context": {31, "DATA RACE"}, "results": {9, ""}, "callexprs": {10, "DATA RACE"}} {
+		"context": {31, "DATA RACE"}, "results": {9, ""}, "callexprs": {10, "DATA RACE"}, "texts": {13, "DATA RACE"}} {
 		res, err := Run(filepath.Join("testdata", dir), lean(t))
 		if err != nil {
 			t.Fatal(err)
@@ -358,7 +358,7 @@ func TestSyncRules(t *testing.T) {
 		safeAgrees(t, filepath.Join("testdata", dir))
 		for _, r := range res {
 			want := ""
-			for suffix, w := range map[string]string{"OK": "no deadlock, no panic and no data race", "Race": c.race, "Panic": "PANIC", "Deadlock": "DEADLOCK"} {
+			for suffix, w := range map[string]string{"OK": "no deadlock, no panic and no data race", "Race": c.race, "Panic": "PANIC", "Unknown": "PANIC", "Deadlock": "DEADLOCK"} {
 				if strings.HasSuffix(r.System, suffix) {
 					want = w
 				}

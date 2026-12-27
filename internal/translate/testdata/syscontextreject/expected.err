@@ -28,8 +28,6 @@ input.go:70:6: unsupported: the name c2 in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:75:18: unsupported: the name errMine in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:76:8: unsupported: a call of errors.New in a concurrent program
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:77:6: unsupported: this expression in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:78:16: unsupported: a value of the type myErr, which can be an error or a context, in a concurrent program that has values of the type error or context.Context (the errors of the model are nil, context.Canceled and context.DeadlineExceeded)

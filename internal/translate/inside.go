@@ -123,6 +123,9 @@ func (sf *sysFunc) insideExpr(e ast.Expr) {
 				if _, ok := sf.atomicCall(n); ok {
 					return true
 				}
+				if sf.t.sysTextFunc(n) != "" {
+					return true
+				}
 				return !sf.libraryCall(n) // it looks at the arguments
 			}
 			return true

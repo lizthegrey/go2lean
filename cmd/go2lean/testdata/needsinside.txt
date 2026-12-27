@@ -53,7 +53,7 @@ Library code with no model: 13, at 23 places
        no issue: search https://github.com/kitproj/go2lean/issues?q=time.Timer or open https://github.com/kitproj/go2lean/issues/new?title=Model+for+time.Timer
        at: inside.go:20:2
 
-Unsupported constructs: 61, at 105 places
+Unsupported constructs: 56, at 100 places
 
    12  channels
        at: inside.go:19:1, inside.go:21:2, inside.go:29:14, inside.go:31:7, inside.go:58:1 and 7 more
@@ -150,12 +150,6 @@ Unsupported constructs: 61, at 105 places
     1  a call of sort.Slice in a concurrent program
        at: inside.go:136:2
 
-    1  a call of strconv.Itoa in a concurrent program
-       at: system.go:25:14
-
-    1  a call of strconv.Quote in a concurrent program
-       at: system.go:32:12
-
     1  a call of strings.Fields in a concurrent program
        at: system.go:34:12
 
@@ -165,17 +159,8 @@ Unsupported constructs: 61, at 105 places
     1  a call of strings.Title in a concurrent program
        at: system.go:31:38
 
-    1  a call of strings.ToLower in a concurrent program
-       at: system.go:31:12
-
     1  a call of strings.ToTitle in a concurrent program
        at: system.go:103:12
-
-    1  a call of strings.ToUpper in a concurrent program
-       at: system.go:25:40
-
-    1  a call of strings.TrimSpace in a concurrent program
-       at: system.go:32:26
 
     1  a call of time.After in a concurrent program
        at: inside.go:108:10

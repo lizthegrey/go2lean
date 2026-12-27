@@ -86,6 +86,8 @@ func (t *translator) systemRun(entry *ast.FuncDecl, sf *sysFunc, order []*ast.Fu
 					continue
 				}
 				end.Vars = append(end.Vars, SystemVar{Name: v.Name(), Slot: slot, Cell: true})
+			case t.sysText && sysHasText(obj.Type()):
+				// The model does not know the text.
 			case !sf.flat(obj) && sf.kind(obj.Type()) == "" && sysPrints(obj.Type()):
 				end.Vars = append(end.Vars, SystemVar{Name: v.Name(), Slot: slot})
 			}

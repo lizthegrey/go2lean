@@ -734,6 +734,7 @@ type translator struct {
 	sysGiven           map[types.Object]bool // the variables that a goroutine gets: a capture, or a slice or a map in a go statement
 	sysParamObj        map[types.Object]bool // the parameters of the functions of a system
 	sysStrings         map[string]int        // the number of each string constant
+	sysText            bool                  // the concurrent program builds text (sysunknown.go)
 	errs               []*Error
 	cur                ast.Node                   // the declaration that is translated now, for internal errors
 	scope              *scope                     // which declarations must be translated

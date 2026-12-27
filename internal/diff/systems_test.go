@@ -62,7 +62,7 @@ func TestSystems(t *testing.T) {
 				for _, m := range r.Mismatches {
 					t.Errorf("%s: the model does not have an outcome of Go: %s\nmodel: %s", r.Name, m.Go, m.Lean)
 				}
-				for suffix, want := range map[string]string{"OK": sysEnd, "Panic": sysPanic, "Deadlock": sysDeadlock, "Race": sysRace} {
+				for suffix, want := range map[string]string{"OK": sysEnd, "Unknown": sysEnd, "Panic": sysPanic, "Deadlock": sysDeadlock, "Race": sysRace} {
 					if !strings.HasSuffix(r.Name, suffix) || slices.Contains(r.Seen, want) {
 						continue
 					}
