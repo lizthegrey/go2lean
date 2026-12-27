@@ -2105,10 +2105,11 @@ func (t *translator) run() (*Result, error) {
 
 	// The functions of concurrent programs are translated to state machines.
 	sysEntries, sysMembers := t.systemFuncs(funcs)
-	structs = t.seqStructs(structs, t.files, sysMembers)
+	sysOnly := t.sysOnly(funcs, sysEntries, sysMembers)
+	structs = t.seqStructs(structs, t.files, sysOnly)
 	var seq []*ast.FuncDecl
 	for _, fd := range funcs {
-		if !sysMembers[fd] {
+		if !sysOnly[fd] {
 			seq = append(seq, fd)
 		}
 	}
@@ -2126,6 +2127,7 @@ func (t *translator) run() (*Result, error) {
 	t.findHeap(funcs)
 	t.findHeapEffects(funcs)
 	t.checkHeapSystem(allFuncs, sysMembers)
+	t.checkSysOverlap(allFuncs, sysOnly)
 	t.checkStateSync(funcs)
 	vars := t.pkgVars(varDecls, allFuncs, inits)
 	t.dropFailedUnreachable()
