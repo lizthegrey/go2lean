@@ -1,26 +1,48 @@
-input.go:19:1: unsupported: the //lean:trusted function Text can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+input.go:21:1: unsupported: the //lean:trusted function Text can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
-input.go:22:1: unsupported: the //lean:trusted function TextCast can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+input.go:24:1: unsupported: the //lean:trusted function TextCast can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
-input.go:25:1: unsupported: the //lean:trusted function TextHeader can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+input.go:27:1: unsupported: the //lean:trusted function TextHeader can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
-input.go:32:1: unsupported: the //lean:trusted function TextPart can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+input.go:34:1: unsupported: the //lean:trusted function TextPart can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
-input.go:37:1: unsupported: the //lean:trusted function TextIn can put the memory of its parameter b, with another type, in its parameter n: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+input.go:39:1: unsupported: the //lean:trusted function TextIn can put the memory of its parameter b, with another type, in its parameter n: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
-input.go:40:1: unsupported: the //lean:trusted function TextKey can put the memory of its parameter b, with another type, in its parameter m: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+input.go:42:1: unsupported: the //lean:trusted function TextKey can put the memory of its parameter b, with another type, in its parameter m: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
-input.go:43:1: unsupported: the //lean:trusted function TextPanic can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+input.go:45:1: unsupported: the //lean:trusted function TextPanic can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
-input.go:49:1: unsupported: the //lean:trusted function Bytes can put the memory of its parameter s, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+input.go:51:1: unsupported: the //lean:trusted function Bytes can put the memory of its parameter s, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
-input.go:52:1: unsupported: the //lean:trusted function BytesCast can put the memory of its parameter s, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+input.go:54:1: unsupported: the //lean:trusted function BytesCast can put the memory of its parameter s, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
-input.go:57:1: unsupported: the //lean:trusted function Reflect can put the memory of its parameter s, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+input.go:59:1: unsupported: the //lean:trusted function Reflect can put the memory of its parameter s, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
-input.go:63:1: unsupported: the //lean:trusted function ReflectNumber can put the memory of its parameter s, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+input.go:65:1: unsupported: the //lean:trusted function ReflectNumber can put the memory of its parameter s, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
-input.go:70:1: unsupported: the //lean:trusted function Convert can put the memory of its parameter s, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+input.go:72:1: unsupported: the //lean:trusted function Convert can put the memory of its parameter s, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
-input.go:73:1: unsupported: the //lean:trusted function ReflectConvert can put the memory of its parameter s, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+input.go:75:1: unsupported: the //lean:trusted function ReflectConvert can put the memory of its parameter s, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+    Give a copy, or give the numbers that the caller needs.
+input.go:82:1: unsupported: the //lean:trusted function Literal can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+    Give a copy, or give the numbers that the caller needs.
+input.go:88:1: unsupported: the //lean:trusted function LiteralNamed can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+    Give a copy, or give the numbers that the caller needs.
+input.go:96:1: unsupported: the //lean:trusted function LiteralLater can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+    Give a copy, or give the numbers that the caller needs.
+input.go:102:1: unsupported: the //lean:trusted function LiteralText can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+    Give a copy, or give the numbers that the caller needs.
+input.go:108:1: unsupported: the //lean:trusted function Bare can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+    Give a copy, or give the numbers that the caller needs.
+input.go:114:1: unsupported: the //lean:trusted function Switch can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+    Give a copy, or give the numbers that the caller needs.
+input.go:127:1: unsupported: the //lean:trusted function Unquote can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+    Give a copy, or give the numbers that the caller needs.
+input.go:133:1: unsupported: the //lean:trusted function QuotedPrefix can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+    Give a copy, or give the numbers that the caller needs.
+input.go:139:1: unsupported: the //lean:trusted function UnquoteChar can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+    Give a copy, or give the numbers that the caller needs.
+input.go:145:1: unsupported: the //lean:trusted function Errorf can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+    Give a copy, or give the numbers that the caller needs.
+input.go:154:1: unsupported: the //lean:trusted function Method can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.

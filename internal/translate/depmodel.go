@@ -272,6 +272,9 @@ type depFacts struct {
 	noMemError bool
 	// noErrorsMade is the same for translator.makesErrors.
 	noErrorsMade bool
+	// noRetypes has each function that gives no memory another type
+	// (translator.retypes).
+	noRetypes map[string]bool
 	// contextErrs says why the package can change context.Canceled or
 	// context.DeadlineExceeded, or is "" (contextErrChanges).
 	contextErrs string
@@ -293,7 +296,8 @@ func (t *translator) findFacts() (d *depFacts) {
 			d = &depFacts{leaky: true, contextErrs: "a package that go2lean cannot read"} // not known
 		}
 	}()
-	d = &depFacts{noMemError: !t.ownMemError(), noErrorsMade: !t.makesErrors(), onlyCalls: map[string][]bool{}}
+	d = &depFacts{noMemError: !t.ownMemError(), noErrorsMade: !t.makesErrors(), onlyCalls: map[string][]bool{}, noRetypes: map[string]bool{}}
+	t.eachFunc(func(_ *ast.FuncDecl, fn *types.Func) { d.noRetypes[funcKey(fn)] = !t.retypes(fn) })
 	if ws := t.ownContextErrWrites(); len(ws) > 0 {
 		d.contextErrs = "the package " + t.pkg.Path() + ", which changes context." + ws[0].name
 	}

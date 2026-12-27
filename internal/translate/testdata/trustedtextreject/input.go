@@ -4,7 +4,9 @@
 package trustedtextreject
 
 import (
+	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"unsafe"
 )
@@ -72,4 +74,84 @@ func Convert(s *S) *Item { return (*Item)(s) }
 //lean:trusted
 func ReflectConvert(s *S) *Item {
 	return reflect.ValueOf(s).Convert(reflect.TypeOf((*Item)(nil))).Interface().(*Item)
+}
+
+// The caller of a function literal gets the pointer.
+//
+//lean:trusted
+func Literal(b []byte) string {
+	f := func() *string { return (*string)(unsafe.Pointer(&b)) }
+	return *f()
+}
+
+//lean:trusted
+func LiteralNamed(b []byte) string {
+	f := func() (p *string) { p = (*string)(unsafe.Pointer(&b)); return }
+	return *f()
+}
+
+// The memory gets its new type after go2lean lost it.
+//
+//lean:trusted
+func LiteralLater(b []byte) string {
+	f := func() unsafe.Pointer { return unsafe.Pointer(&b) }
+	return *(*string)(f())
+}
+
+//lean:trusted
+func LiteralText(b []byte) string {
+	f := func() string { return unsafe.String(&b[0], len(b)) }
+	return f()
+}
+
+//lean:trusted
+func Bare(b []byte) (s string) {
+	s = unsafe.String(&b[0], len(b))
+	return
+}
+
+//lean:trusted
+func Switch(b []byte) string {
+	var x any = unsafe.String(&b[0], len(b))
+	switch s := x.(type) {
+	case string:
+		return s
+	}
+	return ""
+}
+
+// These functions of strconv give a part of the string, and Errorf keeps a format
+// with no verb.
+//
+//lean:trusted
+func Unquote(b []byte) string {
+	s, _ := strconv.Unquote(unsafe.String(&b[0], len(b)))
+	return s
+}
+
+//lean:trusted
+func QuotedPrefix(b []byte) string {
+	s, _ := strconv.QuotedPrefix(unsafe.String(&b[0], len(b)))
+	return s
+}
+
+//lean:trusted
+func UnquoteChar(b []byte) string {
+	_, _, s, _ := strconv.UnquoteChar(unsafe.String(&b[0], len(b)), 0)
+	return s
+}
+
+//lean:trusted
+func Errorf(b []byte) string { return fmt.Errorf(unsafe.String(&b[0], len(b))).Error() }
+
+type Raw []byte
+
+func (b Raw) String() string { return unsafe.String(&b[0], len(b)) }
+
+// Method calls the String method of the package through an interface.
+//
+//lean:trusted
+func Method(b []byte) string {
+	var s fmt.Stringer = Raw(b)
+	return s.String()
 }

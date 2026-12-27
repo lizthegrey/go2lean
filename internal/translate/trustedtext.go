@@ -32,6 +32,9 @@ func (b *bodyFlow) text(e ast.Expr) (use memUse) {
 		if b.results[v] {
 			use |= usedText
 		}
+		if b.litResults[v] {
+			use |= textLost
+		}
 		for _, id := range b.uses[v] {
 			todo = append(todo, id)
 		}
@@ -98,7 +101,7 @@ func (b *bodyFlow) textUse(e ast.Expr, flow func(*types.Var)) memUse {
 			if !b.textArg(p, e) {
 				return 0
 			}
-			if t.info.Types[p.Fun].IsType() && !isUnsafePointer(t.typeOf(p)) || b.givesText(p) {
+			if t.info.Types[p.Fun].IsType() && !isUnsafePointer(t.typeOf(p)) || b.givesText(p, e) {
 				e = p
 				continue
 			}
@@ -226,11 +229,23 @@ func (b *bodyFlow) textArg(c *ast.CallExpr, e ast.Expr) bool {
 		}
 	}
 	fn := t.callee(c)
-	return fn == nil || fn.Pkg() == nil || !copiesText(fn) || !isString(t.typeOf(e))
+	return fn == nil || fn.Pkg() == nil || !copiesText(fn) || keepsText(c, fn, e) || !isString(t.typeOf(e))
+}
+
+// keepsText tells if the call c of a function fn of strconv or fmt can give back a part
+// of its argument e, and not a copy: Errorf gives a format with no verb to errors.New.
+func keepsText(c *ast.CallExpr, fn *types.Func, e ast.Expr) bool {
+	switch fn.FullName() {
+	case "strconv.Unquote", "strconv.UnquoteChar", "strconv.QuotedPrefix":
+		return true
+	case "fmt.Errorf":
+		return c.Args[0] == e
+	}
+	return false
 }
 
 // copiesText tells if the function fn of the standard library copies the bytes of
-// each string that it gets.
+// each string that it gets, except where keepsText says that it does not.
 func copiesText(fn *types.Func) bool {
 	switch path := fn.Pkg().Path(); path {
 	case "strconv", "fmt":
@@ -242,8 +257,8 @@ func copiesText(fn *types.Func) bool {
 	return false
 }
 
-// givesText tells if the call c, which gets a string, can put it only in its result.
-func (b *bodyFlow) givesText(c *ast.CallExpr) bool {
+// givesText tells if the call c, which gets a string in e, can put it only in its result.
+func (b *bodyFlow) givesText(c *ast.CallExpr, e ast.Expr) bool {
 	t := b.t
 	if id := identOf(c.Fun); id != nil {
 		if bi, ok := t.info.Uses[id].(*types.Builtin); ok {
@@ -255,7 +270,7 @@ func (b *bodyFlow) givesText(c *ast.CallExpr) bool {
 	if fn == nil || fn.Pkg() == nil || fn.Type().(*types.Signature).Recv() != nil || t.otherModule(fn.Pkg()) {
 		return false
 	}
-	return slices.Contains([]string{"strings", "bytes", "unicode/utf8", "path", "path/filepath", "errors"}, fn.Pkg().Path()) && fn.Name() != "As"
+	return keepsText(c, fn, e) || slices.Contains([]string{"strings", "bytes", "unicode/utf8", "path", "path/filepath", "errors"}, fn.Pkg().Path()) && fn.Name() != "As"
 }
 
 func (b *bodyFlow) isParam(e ast.Expr) bool {
@@ -392,4 +407,80 @@ func (b *bodyFlow) textOf(c *ast.CallExpr, e ast.Expr) bool {
 		return false
 	}
 	return holdsText(b.t.typeOf(c))
+}
+
+// retypes tells if the function fn of the package, or a function that its body names,
+// directly or not, can give memory another type.
+func (t *translator) retypes(fn *types.Func) bool {
+	if t.retyping == nil {
+		t.retyping = map[*types.Func]bool{}
+		names := map[*types.Func][]*types.Func{}
+		t.eachFunc(func(fd *ast.FuncDecl, fn *types.Func) {
+			t.retyping[fn], names[fn] = t.retypesHere(fd)
+		})
+		for changed := true; changed; {
+			changed = false
+			for fn, gs := range names {
+				if !t.retyping[fn] && slices.ContainsFunc(gs, func(g *types.Func) bool { return t.retyping[g] }) {
+					t.retyping[fn], changed = true, true
+				}
+			}
+		}
+	}
+	return t.retyping[fn.Origin()]
+}
+
+// retypesHere tells if the function fd can give memory another type itself: with unsafe
+// or reflect, a conversion of a pointer to a struct to one of another type, or a
+// function of another package that can, or as it has no body. It also gives the functions of
+// the package that fd names. A call of a method of an interface names each method with
+// that name.
+func (t *translator) retypesHere(fd *ast.FuncDecl) (can bool, names []*types.Func) {
+	if fd.Body == nil {
+		return true, nil
+	}
+	name := func(fn *types.Func) {
+		if fn = fn.Origin(); fn.Pkg() == t.pkg {
+			names = append(names, fn)
+		} else if fn.Pkg() != nil && t.isDep(fn.Pkg()) {
+			can = can || !t.depFactsOf(fn.Pkg()).noRetypes[funcKey(fn)]
+		}
+	}
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.CallExpr:
+			if t.info.Types[n.Fun].IsType() && len(n.Args) == 1 {
+				p, ok := t.typeOf(n.Args[0]).Underlying().(*types.Pointer)
+				q, ok2 := t.typeOf(n.Fun).Underlying().(*types.Pointer)
+				can = can || ok && ok2 && !types.Identical(p.Elem(), q.Elem())
+			}
+		case *ast.Ident:
+			obj := t.info.Uses[n]
+			if obj == nil {
+				break
+			}
+			if p, ok := obj.(*types.PkgName); ok {
+				can = can || p.Imported() == types.Unsafe || p.Imported().Path() == "reflect"
+			}
+			can = can || obj.Pkg() != nil && obj.Pkg().Path() == "reflect"
+			switch obj := obj.(type) {
+			case *types.Func:
+				name(obj)
+				if recv := obj.Type().(*types.Signature).Recv(); recv != nil && types.IsInterface(recv.Type()) {
+					for _, m := range t.namedMethods(obj.Name()) {
+						name(m)
+					}
+				}
+			case *types.Var:
+				if isGlobalVar(obj) && (obj.Pkg() == t.pkg || t.isDep(obj.Pkg())) && (holdsCode(obj.Type()) || t.holdsInterface(obj.Type())) {
+					// Any function can be in the variable.
+					for _, p := range append(t.programImports(), t.pkg) {
+						can = can || slices.ContainsFunc(p.Imports(), func(q *types.Package) bool { return q == types.Unsafe || q.Path() == "reflect" })
+					}
+				}
+			}
+		}
+		return !can
+	})
+	return can, names
 }
