@@ -18,7 +18,7 @@ Work from the top of this list, in your areas (AGENTS.md). Skip an item that has
    - The rest of step 2: `context.WithTimeout`, `time.After`, `sync.RWMutex`.
    - Step 6: liveness with fairness, and the three open questions of section 7 of the plan.
    - A port of one of Alex's real TLA+ specs, as the review that the plan asks for after step 3.
-   - The small parts of step 4 that are left: `range` over a map, `append(a, b...)`, `cap`, value receivers, and variables of the package as cells (#134).
+   - The small parts of step 4 that are left: `append(a, b...)`, `cap`, value receivers, and variables of the package as cells (#134).
 
 ### The needs loop
 
@@ -1338,7 +1338,7 @@ The split proofs bound the advance and rule out returned errors under their prec
   - The rest of step 2: `context`, `time.After`, `sync.RWMutex`.
   - Step 6 (liveness with fairness), and the three open questions of section 7 of the plan.
   - The plan's review after step 3: port one of Alex's real TLA+ specs.
-  - Small parts of step 4: `range` over a map, `copy`, `append(a, b...)`, `cap`, value receivers, variables of the package as cells (issue #134).
+  - Small parts of step 4: `copy`, `append(a, b...)`, `cap`, value receivers, variables of the package as cells (issue #134).
 - Tests: goldens `sysvalues` and `sysvaluesreject`; `systemfieldwrite` and `syssharedreject` changed (a struct with no lock is a value, and a string field is accepted); `TestValues` and `TestReplicatedLog` in `internal/explore`.
 
 ### 8.76 `f == nil` for a function value (issue #241, part of #135)

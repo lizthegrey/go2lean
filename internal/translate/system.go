@@ -401,7 +401,7 @@ func (t *translator) systemDecl(entry *ast.FuncDecl, funcs []*ast.FuncDecl) stri
 		sf := &sysFunc{fd: fd, lit: t.sysLitOf[fd], fid: index[fd], index: index, locals: map[types.Object]int{}, params: map[types.Object]bool{}, t: t, labelAt: map[int]int{}}
 		if fd == entry {
 			invs = sf.invariants()
-			if t.sysText {
+			if t.sysText || t.sysRangesMap(order) {
 				// Channel 0, the first one, is closed: see choice.
 				first := sf.tmp()
 				sf.emit(fd.Body, fmt.Sprintf(".makeChan %d 0", first))
@@ -1445,9 +1445,7 @@ func (sf *sysFunc) rangeStmt(s *ast.RangeStmt, index map[*ast.FuncDecl]int) {
 		sf.rangeList(s, index)
 		return
 	case *types.Map:
-		// Go gives the entries in an order that is not fixed.
-		sf.errorf(s, "range over a map (the order is not fixed)")
-		sf.insideRange(s)
+		sf.rangeMap(s, index)
 		return
 	default:
 		sf.errorf(s, "range over this type")

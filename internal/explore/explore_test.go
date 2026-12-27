@@ -339,7 +339,7 @@ func safeAgrees(t *testing.T, dir string) {
 // TestSyncRules checks the rules of sync.WaitGroup (issue #933), of the
 // deferred calls, of the end of main, and of assignments and arithmetic (issues
 // #949 to #951 and #990 to #993), of named results (issue #1128) and of
-// context.WithCancel (issue #358): the end of the name of each program
+// context.WithCancel (issue #358), and of a range over a map: the end of the name of each program
 // says what the search must find, and it is what Go does (see the comments of
 // the packages).
 func TestSyncRules(t *testing.T) {
@@ -347,7 +347,7 @@ func TestSyncRules(t *testing.T) {
 		n    int
 		race string
 	}{"waitgroup": {13, "WAITGROUP RACE"}, "defers": {4, ""}, "mainend": {5, "DATA RACE"}, "assigns": {31, "DATA RACE"},
-		"context": {31, "DATA RACE"}, "results": {9, ""}, "callexprs": {10, "DATA RACE"}, "texts": {13, "DATA RACE"}} {
+		"context": {31, "DATA RACE"}, "results": {9, ""}, "callexprs": {10, "DATA RACE"}, "texts": {13, "DATA RACE"}, "maprange": {14, ""}} {
 		res, err := Run(filepath.Join("testdata", dir), lean(t))
 		if err != nil {
 			t.Fatal(err)

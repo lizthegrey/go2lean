@@ -84,7 +84,7 @@ Not as planned:
 - There is no bound and no error state for `append`. A slice grows as an integer does, and the search stops at its limit of states if the program has no bound of its own.
 - The proofs of `examples/replog` are for a log of 1 entry (544 states, about 2 minutes for the four proofs). With 2 entries the program has 6029 states: `explore` checks them in 2.5 minutes, and the kernel proof was not tried. The exit test asked for 3. This is the limit that step 5 is for.
 - Slices and maps have one owner: the translator rejects each copy, and `slices.Clone` and `maps.Clone` are the way to copy. A shared slice is one cell, so the race check is coarser than Go's for elements.
-- Not done: sets as a type (a `map[K]bool` does the job), `range` over a map, `cap`, `copy`, `append(a, b...)`, string operations other than `==`, and a struct value with a method that has a value receiver.
+- Not done: sets as a type (a `map[K]bool` does the job), `cap`, `copy`, `append(a, b...)`, string operations other than `==`, and a struct value with a method that has a value receiver.
 
 ### Step 5: scale (G5, the first half). Large
 
