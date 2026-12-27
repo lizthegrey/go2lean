@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unsafe"
 )
 
@@ -82,22 +83,22 @@ func Match(re *regexp.Regexp, b []byte) bool {
 	return re.MatchString(unsafe.String(unsafe.SliceData(b), len(b)))
 }
 
-type Rule struct{ re *regexp.Regexp }
-
-func (r Rule) match(s string) bool {
-	re := r.re
-	return re != nil && re.MatchString(s)
-}
-
-// Check does it in a method of the package.
-//
-//lean:trusted
-func Check(r Rule, b []byte) bool {
-	return r.match(unsafe.String(unsafe.SliceData(b), len(b)))
-}
-
 //lean:trusted
 func Write(f *os.File, b []byte) int {
 	n, _ := f.WriteString(unsafe.String(unsafe.SliceData(b), len(b)))
 	return n
+}
+
+type Clock struct{ t time.Time }
+
+func (c Clock) shows(layout, want string) bool {
+	t := c.t
+	return t.Format(layout) == want
+}
+
+// Shows does it in a method of the package, with the time in a field.
+//
+//lean:trusted
+func Shows(c Clock, b []byte) bool {
+	return c.shows(unsafe.String(unsafe.SliceData(b), len(b)), "12")
 }
