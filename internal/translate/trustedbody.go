@@ -677,13 +677,28 @@ func holdsMemoryIn(ty types.Type, inOpaque bool) bool {
 // neverWritten: a type of the standard library with pointers whose methods
 // write nothing that a program sees.
 func neverWritten(ty types.Type) bool {
-	if p, ok := ty.(*types.Pointer); ok {
-		ty = types.Unalias(p.Elem())
-		n, ok := ty.(*types.Named)
-		return ok && n.Obj().Pkg() != nil && slices.Contains([]string{"regexp.Regexp", "time.Location", "strings.Replacer", "os.File", "log.Logger"}, n.Obj().Pkg().Path()+"."+n.Obj().Name())
+	if _, ok := ty.(*types.Pointer); ok {
+		return isStdPointer(ty, "os.File", "log.Logger")
 	}
 	n, ok := ty.(*types.Named)
 	return ok && n.Obj().Pkg() != nil && slices.Contains([]string{"time.Time", "net/netip.Addr", "net/netip.AddrPort", "net/netip.Prefix"}, n.Obj().Pkg().Path()+"."+n.Obj().Name())
+}
+
+// isFixed: a pointer to a type of the standard library that gives the same
+// results at each call, until code writes it: re.UnmarshalText(b) (issue #1297).
+func isFixed(ty types.Type) bool {
+	return isStdPointer(ty, "regexp.Regexp", "strings.Replacer", "time.Location")
+}
+
+// isStdPointer tells if ty is a pointer to one of the types names of the
+// standard library.
+func isStdPointer(ty types.Type, names ...string) bool {
+	p, ok := ty.(*types.Pointer)
+	if !ok {
+		return false
+	}
+	n, ok := types.Unalias(p.Elem()).(*types.Named)
+	return ok && n.Obj().Pkg() != nil && slices.Contains(names, n.Obj().Pkg().Path()+"."+n.Obj().Name())
 }
 
 // use gives what the code does with the memory of the value of e, a use of a
@@ -806,13 +821,17 @@ func (b *bodyFlow) use(e ast.Expr, st flowState, flow flowTo) (use memUse) {
 			if p.Tok == token.ASSIGN && b.movesBack(p, id) {
 				return use
 			}
-			return use | b.into(p.Lhs, slices.Index(p.Rhs, e), len(p.Rhs), st, flow)
+			i := slices.Index(p.Rhs, e)
+			st.direct = st.direct && types.Identical(t.typeOf(p.Lhs[i]), t.typeOf(e))
+			return use | b.into(p.Lhs, i, len(p.Rhs), st, flow)
 		case *ast.ValueSpec:
 			var lhs []ast.Expr
 			for _, id := range p.Names {
 				lhs = append(lhs, id)
 			}
-			return use | b.into(lhs, slices.Index(p.Values, e), len(p.Values), st, flow)
+			i := slices.Index(p.Values, e)
+			st.direct = st.direct && types.Identical(t.typeOf(p.Names[i]), t.typeOf(e))
+			return use | b.into(lhs, i, len(p.Values), st, flow)
 		case *ast.KeyValueExpr:
 			lit, ok := b.parent[p].(*ast.CompositeLit)
 			if !ok {
@@ -1674,8 +1693,11 @@ func (t *translator) modelsCall(c *ast.CallExpr) bool {
 // calls a method of a value in e (fmt.Sprint calls String).
 func (b *bodyFlow) callsBack(c *ast.CallExpr, e ast.Expr, st flowState, flow flowTo) (use memUse) {
 	t := b.t
+	// re.ReplaceAllFunc(src, f) gives f parts of src, and none of re.
+	sel, isRecv := ast.Unparen(c.Fun).(*ast.SelectorExpr)
+	isRecv = isRecv && ast.Unparen(sel.X) == ast.Unparen(e) && isFixed(t.typeOf(e))
 	for _, a := range c.Args {
-		if s, ok := t.typeOf(a).Underlying().(*types.Signature); ok && a != e {
+		if s, ok := t.typeOf(a).Underlying().(*types.Signature); ok && a != e && !isRecv {
 			for i := 0; i < s.Params().Len(); i++ {
 				if holdsVisible(s.Params().At(i).Type()) {
 					use |= b.funcUse(a, -1, 0, st, flow)
@@ -1883,4 +1905,44 @@ var stdReads = map[string]readOnly{
 	"unicode/utf8.FullRune":                   {},
 	"unicode/utf8.RuneCount":                  {},
 	"unicode/utf8.Valid":                      {},
+
+	// The methods of the types of isFixed. SubexpNames gives a slice of the
+	// Regexp, and a Copy has the same slice.
+	"regexp.Regexp.AppendText":                 {to: 1},
+	"regexp.Regexp.Copy":                       {alias: true},
+	"regexp.Regexp.Expand":                     {to: 1},
+	"regexp.Regexp.ExpandString":               {to: 1},
+	"regexp.Regexp.FindAllIndex":               {},
+	"regexp.Regexp.FindAllString":              {},
+	"regexp.Regexp.FindAllStringIndex":         {},
+	"regexp.Regexp.FindAllStringSubmatch":      {},
+	"regexp.Regexp.FindAllStringSubmatchIndex": {},
+	"regexp.Regexp.FindAllSubmatch":            {alias: true},
+	"regexp.Regexp.FindAllSubmatchIndex":       {},
+	"regexp.Regexp.FindReaderIndex":            {to: 1},
+	"regexp.Regexp.FindReaderSubmatchIndex":    {to: 1},
+	"regexp.Regexp.FindString":                 {},
+	"regexp.Regexp.FindStringIndex":            {},
+	"regexp.Regexp.FindStringSubmatch":         {},
+	"regexp.Regexp.FindStringSubmatchIndex":    {},
+	"regexp.Regexp.FindSubmatchIndex":          {},
+	"regexp.Regexp.LiteralPrefix":              {},
+	"regexp.Regexp.MarshalText":                {},
+	"regexp.Regexp.MatchReader":                {to: 1},
+	"regexp.Regexp.MatchString":                {},
+	"regexp.Regexp.NumSubexp":                  {},
+	"regexp.Regexp.ReplaceAllFunc":             {},
+	"regexp.Regexp.ReplaceAllLiteral":          {},
+	"regexp.Regexp.ReplaceAllLiteralString":    {},
+	"regexp.Regexp.ReplaceAllString":           {},
+	"regexp.Regexp.ReplaceAllStringFunc":       {},
+	"regexp.Regexp.Split":                      {},
+	"regexp.Regexp.String":                     {},
+	"regexp.Regexp.SubexpIndex":                {},
+	"regexp.Regexp.SubexpNames":                {alias: true},
+	"strings.Replacer.Replace":                 {},
+	"strings.Replacer.WriteString":             {to: 1},
+	"time.*":                                   {},
+	"time.Location.String":                     {},
+	"time.Time.In":                             {},
 }

@@ -668,7 +668,7 @@ func (t *translator) takesInterface(c *ast.CallExpr) bool {
 		return true
 	}
 	sig = fn.Origin().Type().(*types.Signature)
-	if r := sig.Recv(); r != nil && t.holdsInterface(r.Type()) {
+	if r := sig.Recv(); r != nil && !isFixed(r.Type()) && t.holdsInterface(r.Type()) {
 		return true
 	}
 	for i := 0; i < sig.TypeParams().Len(); i++ {

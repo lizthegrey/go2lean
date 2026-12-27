@@ -577,7 +577,7 @@ func (b *bodyFlow) printsAddress(c *ast.CallExpr) bool {
 		typesIn(ty, func(ty types.Type) {
 			switch u := ty.Underlying().(type) {
 			case *types.Pointer:
-				found = found || !t.hasTextMethod(ty) && !neverWritten(ty)
+				found = found || !t.hasTextMethod(ty) && !neverWritten(ty) && !isFixed(ty)
 			case *types.Chan, *types.Signature:
 				found = true
 			case *types.Basic:
@@ -632,7 +632,7 @@ func (t *translator) holdsAny(ty types.Type) (found bool) {
 // a *sql.DB. The model of such a value does not change.
 func isStateful(t *translator, ty types.Type) (found bool) {
 	typesIn(ty, func(ty types.Type) {
-		if neverWritten(ty) || isContext(ty) || isError(ty) {
+		if neverWritten(ty) || isFixed(ty) || isContext(ty) || isError(ty) {
 			return
 		}
 		elem := ty

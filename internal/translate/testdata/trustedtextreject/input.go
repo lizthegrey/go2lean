@@ -4,6 +4,7 @@
 package trustedtextreject
 
 import (
+	"flag"
 	"fmt"
 	"reflect"
 	"regexp"
@@ -180,6 +181,13 @@ func Set(b []byte, re *regexp.Regexp) {
 }
 
 func set(re *regexp.Regexp, s string) { *re = *regexp.MustCompile(s) }
+
+// TextVar writes re with UnmarshalText (issue #1297).
+//
+//lean:trusted
+func TextVar(b []byte, re *regexp.Regexp) {
+	flag.NewFlagSet("f", flag.ContinueOnError).TextVar(re, "n", regexp.MustCompile(unsafe.String(&b[0], len(b))), "u")
+}
 
 // SetIn does it in a function of the package.
 //

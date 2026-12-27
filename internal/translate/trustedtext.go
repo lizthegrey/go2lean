@@ -304,11 +304,18 @@ func holdsText(ty types.Type) (holds bool) {
 	return holds
 }
 
+// mostlyAsked: a type of the standard library whose methods, but for a few
+// (asksIn), write nothing.
+func mostlyAsked(ty types.Type) bool {
+	path, name, isPtr := sysNamed(ty)
+	return neverWritten(ty) || isPtr && slices.Contains([]string{"regexp.Regexp", "strings.Replacer", "time.Location"}, path+"."+name)
+}
+
 // textPlace tells if a parameter of type ty has a place for a string that lives after
 // the call: one behind a pointer, a slice or a map. If asked is true, the body only asks
 // the values of a type that is never written (onlyAsked), so they are no such place.
 func textPlace(ty types.Type, asked bool) bool {
-	if asked && neverWritten(ty) && ty.String() != "*log.Logger" { // SetPrefix keeps a string
+	if asked && mostlyAsked(ty) && ty.String() != "*log.Logger" { // SetPrefix keeps a string
 		return false
 	}
 	switch u := ty.Underlying().(type) {
@@ -360,7 +367,7 @@ func (b *bodyFlow) asks(e ast.Expr, seen map[*types.Var]bool) bool {
 		case *types.Interface, *types.Signature:
 			reaches = reaches || !std || !isError(ty) // no error of the library has such a value
 		}
-		reaches = reaches || neverWritten(ty) || isTypeParam(ty)
+		reaches = reaches || mostlyAsked(ty) || isTypeParam(ty)
 	})
 	if !reaches {
 		return true
@@ -409,7 +416,7 @@ func (b *bodyFlow) asks(e ast.Expr, seen map[*types.Var]bool) bool {
 // asksIn is asks for a value that the call c gives to the parameter p of fn.
 func (b *bodyFlow) asksIn(c *ast.CallExpr, fn *types.Func, p *types.Var, seen map[*types.Var]bool) bool {
 	switch {
-	case fn.Pkg() == nil || isTypeParam(p.Type()):
+	case fn.Pkg() == nil || isTypeParam(p.Type()) || fn.Name() == "UnmarshalText":
 		return false
 	case fn.Pkg() == b.t.pkg:
 		if types.IsInterface(p.Type()) || !b.t.onlyAsked(fn, p, seen) {
@@ -417,9 +424,14 @@ func (b *bodyFlow) asksIn(c *ast.CallExpr, fn *types.Func, p *types.Var, seen ma
 		}
 	case !isStdPath(fn.Pkg().Path()):
 		return false
-	case !neverWritten(p.Type()):
+	case !mostlyAsked(p.Type()):
 		// reflect and encoding/json can write a value that they get as an any.
-		if it, ok := p.Type().Underlying().(*types.Interface); !ok || it.NumMethods() == 0 {
+		// flag.TextVar and others write one with UnmarshalText (issue #1297).
+		it, ok := p.Type().Underlying().(*types.Interface)
+		if !ok || it.NumMethods() == 0 {
+			return false
+		}
+		if m, _, _ := types.LookupFieldOrMethod(it, false, nil, "UnmarshalText"); m != nil {
 			return false
 		}
 	}

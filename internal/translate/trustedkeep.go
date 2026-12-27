@@ -826,7 +826,9 @@ func (t *translator) memPlaces(ty types.Type) memShape {
 			add() // the translated code makes no function that keeps an argument
 		case *types.Pointer:
 			add()
-			walk(u.Elem(), true, many, outside)
+			if !isFixed(ty) { // code can only write all of it: *re = *other
+				walk(u.Elem(), true, many, outside)
+			}
 		case *types.Slice:
 			add()
 			walk(u.Elem(), true, true, outside)
