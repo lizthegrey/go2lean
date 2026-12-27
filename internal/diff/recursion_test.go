@@ -336,3 +336,28 @@ func TestRecursionProof(t *testing.T) {
 		t.Errorf("the proofs of %v fail, want %v\n%s", got, want, out)
 	}
 }
+
+// The model has no capacity, so a call that slices past the length is unknown,
+// if Go returns or panics.
+func TestPastLength(t *testing.T) {
+	t.Parallel()
+	r, err := Run(filepath.Join("testdata", "pastlen"), Options{LeanDir: needLean(t), Cases: 20, Seed: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Mismatches)+len(r.Failed) != 0 {
+		t.Fatalf("unexpected results: %+v", r)
+	}
+	returns := 0
+	for _, u := range r.Unknown {
+		if u.Lean != "panic" || !slices.Equal(u.Placeholders, []string{sliceCapacity}) {
+			t.Errorf("unexpected unknown result: %+v", u)
+		}
+		if u.Go != "panic" {
+			returns++
+		}
+	}
+	if returns == 0 || returns == len(r.Unknown) {
+		t.Errorf("Go returned in %d of %d unknown calls, want some of them", returns, len(r.Unknown))
+	}
+}

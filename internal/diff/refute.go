@@ -257,7 +257,7 @@ func Refute(dir, name string, args []string, leanDir string, cells ...string) (*
 		// nothing about Go: Go returns, or it panics and the contract can
 		// permit that.
 		r.Holds, r.Undecided = false, true
-		r.Placeholders = append(r.Placeholders, "the capacity of a slice")
+		r.Placeholders = append(r.Placeholders, sliceCapacity)
 		return r, nil
 	}
 

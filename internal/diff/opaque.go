@@ -329,11 +329,12 @@ func (r *Report) compare(leanDir string, res *translate.Result, calls []call, go
 			// call: there is nothing to compare.
 			ph, kind = mergeNames(ph, []string{"loopBound"}), 2
 			r.Unknown = append(r.Unknown, Unknown{Call: name, Placeholders: ph, Go: g, Lean: l})
-		case !gok || !lok || len(ph) == 0 || (outcomeDiffers(g, l) && !inputStop(g, l, in) && !recursionStop(ph)):
+		case !gok || !lok || len(ph) == 0 || (outcomeDiffers(g, l) && !inputStop(g, l, in) && !recursionStop(ph) && !slices.Contains(ph, sliceCapacity)):
 			// Go panics and the model returns, or the reverse: a
 			// difference (issue #660), unless the model stopped where Go
 			// returned and this call read an input, or it reached a
-			// recursive call whose measure does not get smaller.
+			// recursive call whose measure does not get smaller or a slice
+			// expression past the length of the slice.
 			kind = 1
 			r.Mismatches = append(r.Mismatches, Mismatch{Call: name, Go: g, Lean: l})
 		default:
@@ -365,6 +366,11 @@ func (r *Report) compare(leanDir string, res *translate.Result, calls []call, go
 	}
 }
 
+// sliceCapacity is what the model does not know at a slice expression with an
+// end over the length (GoError.pastLen): Go returns if the end is not over the
+// capacity, and panics if it is.
+const sliceCapacity = "the capacity of a slice"
+
 // cutStop splits the result of the model that diffResult' printed: a panic
 // of a recursive call whose measure does not get smaller has the name of its
 // placeholder after translate.StopPrefix, which no panic of the program has,
@@ -377,6 +383,8 @@ func (r *Report) compare(leanDir string, res *translate.Result, calls []call, go
 // method that stops (see recursionStop). If Go does not return there, that
 // call is reported as a difference: run-diff does not guess that a call
 // reached the recursion, since that would hide a true difference.
+//
+// A stop at sliceCapacity has that name in the same way.
 func cutStop(l string) (string, []string) {
 	if name, ok := strings.CutPrefix(l, "panic "+translate.StopPrefix); ok {
 		return "panic", []string{name}
