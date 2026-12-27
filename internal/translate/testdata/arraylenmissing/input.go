@@ -23,15 +23,24 @@ func Element(xs [][4]int) {}
 //lean:ensures p != nil || len(old(*p)) == 0
 func Old(p *[4]int) {}
 
+// If p is nil, the condition before the ==> is true in Go and false in the model.
+//
+//lean:ensures len(*p) == 4 ==> p != nil
+func Before(p *[4]int) {}
+
+//lean:ensures !(len(*p) == 4) || p != nil
+func Not(p *[4]int) {}
+
 // len(*p) == 4 says nothing more with the constant, so the contract stays short.
 //
 //lean:requires p != nil && len(*p) == 4 && 0 <= i && i < len(*p)
 //lean:ensures result == p[i]
 func Read(p *[4]int, i int) int { return p[i] }
 
-//lean:requires p != nil
+//lean:requires p != nil && len(*p) == 4
 //lean:ensures len(*p) == len(old(*p))
-func Same(p *[4]int) { p[0] = 1 }
+//lean:ensures p[0] == 1 ==> p != nil && len(*p) == 4 || p[0] == 2
+func Implied(p *[4]int) { p[0] = 1 }
 
 // An array in a variable or in a field of one is there.
 //

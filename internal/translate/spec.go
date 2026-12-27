@@ -354,7 +354,7 @@ func (f *funcCtx) specExpr(d directive, scopePos token.Pos, resObjs map[types.Ob
 // (issue #1262). s stays, as it gives a proof the size of an array that is there.
 func (c *specCtx) andConstLen(e ast.Expr, s string) string {
 	for _, x := range conjuncts(e) {
-		if c.readsArrayLen(x, c.canMiss) && !c.isTrue(x) {
+		if !c.implied(x) {
 			c.constLen = true
 			s = "(" + atom(s) + " ∧ " + atom(c.expr(x).s) + ")"
 			c.constLen = false
@@ -363,11 +363,12 @@ func (c *specCtx) andConstLen(e ast.Expr, s string) string {
 	return s
 }
 
-// isTrue tells if Go's constants make e true, as in p == nil || len(*p) == 4 and
-// len(*p) == len(old(*p)).
-func (c *specCtx) isTrue(e ast.Expr) bool {
-	if v := c.info.Types[e].Value; v != nil {
-		return v.Kind() == constant.Bool && constant.BoolVal(v)
+// implied tells if the condition e implies e with Go's constants: each condition
+// of it that reads the len of an array that can be missing is true with them, as
+// len(*p) == 4 and len(*p) == len(old(*p)), and is not negated or before a ==>.
+func (c *specCtx) implied(e ast.Expr) bool {
+	if v := c.info.Types[e].Value; v != nil && v.Kind() == constant.Bool && constant.BoolVal(v) || !c.readsArrayLen(e, c.canMiss) {
+		return true
 	}
 	switch e := ast.Unparen(e).(type) {
 	case *ast.BinaryExpr:
@@ -375,14 +376,14 @@ func (c *specCtx) isTrue(e ast.Expr) bool {
 			x, y := c.arrayOfLen(e.X), c.arrayOfLen(e.Y)
 			return x != nil && y != nil && x.Len() == y.Len()
 		}
-		return e.Op == token.LOR && (c.isTrue(e.X) || c.isTrue(e.Y)) || e.Op == token.LAND && c.isTrue(e.X) && c.isTrue(e.Y)
+		return (e.Op == token.LAND || e.Op == token.LOR) && c.implied(e.X) && c.implied(e.Y)
 	case *ast.CallExpr:
 		id, ok := ast.Unparen(e.Fun).(*ast.Ident)
 		if ok && id.Name == "lean_implies" {
-			return c.isTrue(e.Args[1])
+			return !c.readsArrayLen(e.Args[0], c.canMiss) && c.implied(e.Args[1])
 		}
-		if ok && id.Name == "lean_forall" {
-			return c.isTrue(e.Args[0].(*ast.FuncLit).Body.List[0].(*ast.ReturnStmt).Results[0])
+		if ok && (id.Name == "lean_forall" || id.Name == "lean_exists") {
+			return c.implied(e.Args[0].(*ast.FuncLit).Body.List[0].(*ast.ReturnStmt).Results[0])
 		}
 	}
 	return false

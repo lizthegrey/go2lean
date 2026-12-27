@@ -65,7 +65,27 @@ abbrev Old.spec : Prop :=
   ∀ (p : (Option (Slice Int64))),
     ⦃ True ⦄ Old p ⦃ fun _ => ((p ≠ none) ∨ (((p.getD default).size : Int) = 0)) ∧ ((p ≠ none) ∨ (4 = 0)) ⦄
 
-/-- `func Read(p *[4]int, i int) int` (input.go:30) -/
+/-- `func Before(p *[4]int)` (input.go:29) -/
+def Before (p : (Option (Slice Int64))) : GoM Unit := do
+  pure ()
+  pure ()
+
+/-- The contract of `Before`. -/
+abbrev Before.spec : Prop :=
+  ∀ (p : (Option (Slice Int64))),
+    ⦃ True ⦄ Before p ⦃ fun _ => ((((p.getD default).size : Int) = 4) → (p ≠ none)) ∧ (True → (p ≠ none)) ⦄
+
+/-- `func Not(p *[4]int)` (input.go:32) -/
+def Not (p : (Option (Slice Int64))) : GoM Unit := do
+  pure ()
+  pure ()
+
+/-- The contract of `Not`. -/
+abbrev Not.spec : Prop :=
+  ∀ (p : (Option (Slice Int64))),
+    ⦃ True ⦄ Not p ⦃ fun _ => ((¬ (((p.getD default).size : Int) = 4)) ∨ (p ≠ none)) ∧ (False ∨ (p ≠ none)) ⦄
+
+/-- `func Read(p *[4]int, i int) int` (input.go:38) -/
 def Read (p : (Option (Slice Int64))) (i : Int64) : GoM Int64 := do
   return (← (← Ptr.get p).get i)
 
@@ -74,18 +94,18 @@ abbrev Read.spec : Prop :=
   ∀ (p : (Option (Slice Int64))) (i : Int64),
     ⦃ ((((p ≠ none) ∧ (((p.getD default).size : Int) = 4)) ∧ (0 ≤ i.toInt)) ∧ (i.toInt < ((p.getD default).size : Int))) ∧ (i.toInt < 4) ⦄ Read p i ⦃ fun result => result.toInt = (((p.getD default).at! i.toInt.toNat).toInt) ⦄
 
-/-- `func Same(p *[4]int)` (input.go:34) -/
-def Same (p : (Option (Slice Int64))) : GoM (Option (Slice Int64)) := do
+/-- `func Implied(p *[4]int)` (input.go:43) -/
+def Implied (p : (Option (Slice Int64))) : GoM (Option (Slice Int64)) := do
   let mut p_1 := p
   p_1 ← Ptr.modify p_1 (fun s0 => s0.set 0 1)
   return p_1
 
-/-- The contract of `Same`. -/
-abbrev Same.spec : Prop :=
+/-- The contract of `Implied`. -/
+abbrev Implied.spec : Prop :=
   ∀ (p : (Option (Slice Int64))),
-    ⦃ p ≠ none ⦄ Same p ⦃ fun p' => ((p'.getD default).size : Int) = ((p.getD default).size : Int) ⦄
+    ⦃ (p ≠ none) ∧ (((p.getD default).size : Int) = 4) ⦄ Implied p ⦃ fun p' => (((p'.getD default).size : Int) = ((p.getD default).size : Int)) ∧ (((((p'.getD default).at! (Int.toNat 0)).toInt) = 1) → (((p' ≠ none) ∧ (((p'.getD default).size : Int) = 4)) ∨ ((((p'.getD default).at! (Int.toNat 0)).toInt) = 2))) ⦄
 
-/-- `func Present(a [4]int, t table, i int)` (input.go:40) -/
+/-- `func Present(a [4]int, t table, i int)` (input.go:49) -/
 def Present (a : (Slice Int64)) (t : table) (i : Int64) : GoM Unit := do
   pure ()
   pure ()
@@ -95,7 +115,7 @@ abbrev Present.spec : Prop :=
   ∀ (a : (Slice Int64)) (t : table) (i : Int64),
     ⦃ (i.toInt < (a.size : Int)) ∧ (i.toInt < (t.a.size : Int)) ⦄ Present a t i ⦃ fun _ => (a.size : Int) = (a.size : Int) ⦄
 
-/-- `func TrustedPointer(p *[4]int)` (input.go:47), trusted: go2lean did not translate its body. -/
+/-- `func TrustedPointer(p *[4]int)` (input.go:56), trusted: go2lean did not translate its body. -/
 opaque TrustedPointer (p : (Option (Slice Int64))) : GoM Unit :=
   placeholder "TrustedPointer" fun _ => default
 
@@ -108,7 +128,7 @@ abbrev TrustedPointer.spec : Prop :=
 axiom TrustedPointer.trusted : TrustedPointer.spec
 go_spec TrustedPointer.trusted
 
-/-- `func TrustedField(t *table)` (input.go:51), trusted: go2lean did not translate its body. -/
+/-- `func TrustedField(t *table)` (input.go:60), trusted: go2lean did not translate its body. -/
 opaque TrustedField (t : (Option table)) : GoM Unit :=
   placeholder "TrustedField" fun _ => default
 
@@ -121,7 +141,7 @@ abbrev TrustedField.spec : Prop :=
 axiom TrustedField.trusted : TrustedField.spec
 go_spec TrustedField.trusted
 
-/-- `func TrustedElements(xs [][4]int)` (input.go:55), trusted: go2lean did not translate its body. -/
+/-- `func TrustedElements(xs [][4]int)` (input.go:64), trusted: go2lean did not translate its body. -/
 opaque TrustedElements (xs : (Slice (Slice Int64))) : GoM Unit :=
   placeholder "TrustedElements" fun _ => default
 
@@ -134,7 +154,7 @@ abbrev TrustedElements.spec : Prop :=
 axiom TrustedElements.trusted : TrustedElements.spec
 go_spec TrustedElements.trusted
 
-/-- `func TrustedOld(p *[4]int)` (input.go:59), trusted: go2lean did not translate its body. -/
+/-- `func TrustedOld(p *[4]int)` (input.go:68), trusted: go2lean did not translate its body. -/
 opaque TrustedOld (p : (Option (Slice Int64))) : GoM (Option (Slice Int64)) :=
   placeholder "TrustedOld" fun _ => default
 
@@ -147,7 +167,7 @@ abbrev TrustedOld.spec : Prop :=
 axiom TrustedOld.trusted : TrustedOld.spec
 go_spec TrustedOld.trusted
 
-/-- `func TrustedNested(p *[2][4]int)` (input.go:63), trusted: go2lean did not translate its body. -/
+/-- `func TrustedNested(p *[2][4]int)` (input.go:72), trusted: go2lean did not translate its body. -/
 opaque TrustedNested (p : (Option (Slice (Slice Int64)))) : GoM Unit :=
   placeholder "TrustedNested" fun _ => default
 
@@ -160,7 +180,7 @@ abbrev TrustedNested.spec : Prop :=
 axiom TrustedNested.trusted : TrustedNested.spec
 go_spec TrustedNested.trusted
 
-/-- `func CallTrusted() int` (input.go:68) -/
+/-- `func CallTrusted() int` (input.go:77) -/
 def CallTrusted : GoM Int64 := do
   let _ ← TrustedPointer (none : (Option (Slice Int64)))
   let _ ← TrustedField (none : (Option table))
