@@ -55,32 +55,60 @@ def Nested (n : Int64) : GoM Int64 := do
   do
     let i_1 : Int64 := i
     i := i + 1
-    let mut jump : Int64 := 0
     let n_2 : Int64 := n
     let mut j : Int64 := 0
     while j < n_2
       invariant done =>
         (0 ≤ j.toInt ∧ (j.toInt ≤ n_2.toInt ∨ j.toInt = 0)) ∧
-          (jump = 0 → ((0 ≤ s.toInt) ∧ (s.toInt ≤ 1))) ∧
-          (¬ done → jump = 0) ∧
-          (jump = 0 ∨ jump = 1) ∧
-          (done → jump = 0 → ¬ (j < n_2)) ∧
-          (jump = 1 → ((0 ≤ s.toInt) ∧ (s.toInt ≤ 1)))
+          ((0 ≤ s.toInt) ∧ (s.toInt ≤ 1))
       decreasing (n_2.toInt - j.toInt).toNat
     do
       let j_1 : Int64 := j
       j := j + 1
       if i_1 = j_1 then
         s := 1
-        jump := 1
         break
-    if jump = 1 then
-      continue
   return s
 
 /-- The contract of `Nested`. -/
 abbrev Nested.spec : Prop :=
   ∀ (n : Int64),
     ⦃ True ⦄ Nested n ⦃ fun result => 0 ≤ result.toInt ⦄
+
+/-- `func Label(a []int, x int) int` (input.go:47) -/
+def Label (a : (Slice Int64)) (x : Int64) : GoM Int64 := do
+  let mut s : Int64 := 0
+  let mut skip : Int64 := 0
+  let mut jump : Int64 := 0
+  let n := a.len
+  let mut i : Int64 := 0
+  while i < n
+    invariant done =>
+      (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
+        ((a.size : Int) = n.toInt) ∧
+        (jump = 0 → ((0 ≤ s.toInt) ∧ (s.toInt ≤ i.toInt))) ∧
+        (¬ done → jump = 0) ∧
+        (jump = 0 ∨ jump = 1) ∧
+        (done → jump = 0 → ¬ (i < n)) ∧
+        (jump = 1 → ((0 ≤ s.toInt) ∧ (s.toInt ≤ (a.size : Int))))
+    decreasing (n.toInt - i.toInt).toNat
+  do
+    let v : Int64 := (← a.get i)
+    let i_1 : Int64 := i
+    i := i + 1
+    if v = x then
+      jump := 1
+      break
+    s := i_1
+  if jump = 1 then
+    skip := 1
+  if skip = 0 then
+    return a.len
+  return s
+
+/-- The contract of `Label`. -/
+abbrev Label.spec : Prop :=
+  ∀ (a : (Slice Int64)) (x : Int64),
+    ⦃ True ⦄ Label a x ⦃ fun result => (0 ≤ result.toInt) ∧ (result.toInt ≤ (a.size : Int)) ⦄
 
 end funcinvariant

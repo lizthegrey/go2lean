@@ -22,20 +22,38 @@ func Fill(b []byte, n int) {
 	}
 }
 
-// Nested has the line for a loop in a loop, and for one with a label.
+// Nested has the line for a loop in a loop.
 //
 //lean:ensures 0 <= result
 //lean:invariant 0 <= s && s <= 1
 func Nested(n int) int {
 	s := 0
-outer:
 	for i := range n {
 		for j := range n {
 			if i == j {
 				s = 1
-				continue outer
+				break
 			}
 		}
 	}
+	return s
+}
+
+// Label has the line for its loop. The label, where i has no meaning, has a
+// line of its own.
+//
+//lean:ensures 0 <= result && result <= len(a)
+//lean:invariant 0 <= s && s <= i
+func Label(a []int, x int) int {
+	s := 0
+	for i, v := range a {
+		if v == x {
+			goto found
+		}
+		s = i
+	}
+	return len(a)
+	//lean:invariant 0 <= s && s <= len(a)
+found:
 	return s
 }

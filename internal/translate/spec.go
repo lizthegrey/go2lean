@@ -124,8 +124,10 @@ func (f *funcCtx) contracts() (requires, ensures []string) {
 			// loopContracts reads it.
 			loop := false
 			ast.Inspect(f.fd.Body, func(n ast.Node) bool {
-				switch n.(type) {
-				case *ast.ForStmt, *ast.RangeStmt:
+				switch n := n.(type) {
+				case *ast.ForStmt:
+					loop = loop || t.jumps.regions[n] == nil // not the loop that lowerJumps makes for labels
+				case *ast.RangeStmt:
 					loop = true
 				}
 				return !loop
@@ -214,14 +216,15 @@ func (c *specCtx) sliceNil(e ast.Expr, not bool) specVal {
 
 // loopContracts reads the //lean:invariant and //lean:decreases lines
 // directly before a for loop, after the //lean:invariant lines of the
-// function's doc comment, which are for each of its loops. dec is "" for a loop
-// with no measure, if optionalDec is true or the loop can have an unknown bound
-// (mayblock.go).
+// function's doc comment, which are for each of its loops, but not for its
+// labels. dec is "" for a loop with no measure, if optionalDec is true or the
+// loop can have an unknown bound (mayblock.go).
 func (f *funcCtx) loopContracts(s ast.Node, pos token.Pos, optionalDec bool) (invs []string, dec string) {
 	t := f.t
 	f.curLoop = s
 	defer func() { f.curLoop = nil }()
-	if f.fd.Recv != nil || f.fd.Name.Name != "init" { // init has no contract: checkUnusedDirectives reports its lines
+	_, label := s.(*ast.LabeledStmt)
+	if !label && (f.fd.Recv != nil || f.fd.Name.Name != "init") { // init has no contract: checkUnusedDirectives reports its lines
 		for _, d := range t.directives(f.fd.Doc) {
 			if d.kind == "invariant" {
 				invs = append(invs, f.specExpr(d, pos, nil, false))
@@ -242,7 +245,6 @@ func (f *funcCtx) loopContracts(s ast.Node, pos token.Pos, optionalDec bool) (in
 			t.errorf(d.pos, "//lean:%s is not permitted on a loop; use invariant or decreases", d.kind)
 		}
 	}
-	_, label := s.(*ast.LabeledStmt)
 	// A function literal has a context of its own, with no directive.
 	if dec == "" && !optionalDec && (label || !f.mayBlock) {
 		what := "a for loop"
