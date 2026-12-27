@@ -100,7 +100,7 @@ theorem caseRanges_delta : ∀ k, k < _CaseRanges.data.size → (_CaseRanges.dat
 theorem is16.correct : is16.spec := by
   intro ranges r
   vcgen [is16]
-  all_goals (try (go_norm <;> go_divmod <;> go_square <;> go_nowrap <;> go_divmod <;> go_square <;> omega))
+  all_goals go_auto
   all_goals go_norm
   all_goals go_inst_ne
 go_spec is16.correct
@@ -108,7 +108,7 @@ go_spec is16.correct
 theorem is32.correct : is32.spec := by
   intro ranges r
   vcgen [is32]
-  all_goals (try (go_norm <;> go_divmod <;> go_square <;> go_nowrap <;> go_divmod <;> go_square <;> omega))
+  all_goals go_auto
   all_goals go_norm
   all_goals go_inst_ne
 go_spec is32.correct

@@ -4,6 +4,7 @@
 package trustedlostresult
 
 import (
+	"bytes"
 	"sort"
 	"unsafe"
 )
@@ -50,4 +51,48 @@ func WriteCopied(b []int) int {
 	r := sorted(b)
 	b[0]++
 	return r[0]
+}
+
+// twoEqual calls a function of the library that keeps none of its arguments.
+//
+//lean:trusted
+//lean:ensures len(r0) == 1 && len(r1) == 1 && r1[0] == 0
+func twoEqual() (r0, r1 []byte) {
+	r0 = make([]byte, 1)
+	r1 = make([]byte, 1)
+	if !bytes.Equal(r0, r1) {
+		panic("not equal")
+	}
+	return r0, r1
+}
+
+//lean:ensures result == 0
+func WriteEqual() byte {
+	r0, r1 := twoEqual()
+	r0[0] = 9
+	return r1[0]
+}
+
+type inner struct {
+	p []byte
+	n int
+}
+type inner1 struct{ d inner }
+type inner2 struct{ c inner1 }
+type inner3 struct{ b inner2 }
+
+// deep has one slice, more than three fields down.
+//
+//lean:trusted
+//lean:ensures len(r.b.c.d.p) == 1 && r.b.c.d.p[0] == 0
+func deep() (r inner3) {
+	func() { r.b.c.d.p = make([]byte, 1) }()
+	return r
+}
+
+//lean:ensures result == 9
+func WriteDeep() byte {
+	r := deep()
+	r.b.c.d.p[0] = 9
+	return r.b.c.d.p[0]
 }

@@ -4,6 +4,8 @@
 package trustedlostresultreject
 
 import (
+	"maps"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"unsafe"
@@ -160,4 +162,222 @@ func Both() int {
 	r := both()
 	*r.a = 9
 	return *r.b
+}
+
+// byMethodValue calls a method value.
+//
+//lean:trusted
+//lean:requires 0 <= i && i < len(b)
+//lean:ensures b[i] == old(b)[i] && result != nil && *result == b[i]
+func byMethodValue(b []byte, i int) *byte {
+	var m sync.Map
+	st := m.Store
+	st(0, &b[i])
+	p, _ := m.Load(0)
+	return p.(*byte)
+}
+
+//lean:requires 0 <= i && i < len(b)
+//lean:ensures result == old(b)[i]
+func ByMethodValue(b []byte, i int) byte {
+	p := byMethodValue(b, i)
+	b[i]++
+	return *p
+}
+
+// byMethodExpr calls a method expression.
+//
+//lean:trusted
+//lean:requires 0 <= i && i < len(b)
+//lean:ensures b[i] == old(b)[i] && result != nil && *result == b[i]
+func byMethodExpr(b []byte, i int) *byte {
+	var a atomic.Pointer[byte]
+	(*atomic.Pointer[byte]).Store(&a, &b[i])
+	return a.Load()
+}
+
+//lean:requires 0 <= i && i < len(b)
+//lean:ensures result == old(b)[i]
+func ByMethodExpr(b []byte, i int) byte {
+	p := byMethodExpr(b, i)
+	b[i]++
+	return *p
+}
+
+type storer interface{ Store(p *byte) }
+
+// byInterface calls a method of the library through an interface.
+//
+//lean:trusted
+//lean:requires 0 <= i && i < len(b)
+//lean:ensures b[i] == old(b)[i] && result != nil && *result == b[i]
+func byInterface(b []byte, i int) *byte {
+	var a atomic.Pointer[byte]
+	var s storer = &a
+	s.Store(&b[i])
+	return a.Load()
+}
+
+//lean:requires 0 <= i && i < len(b)
+//lean:ensures result == old(b)[i]
+func ByInterface(b []byte, i int) byte {
+	p := byInterface(b, i)
+	b[i]++
+	return *p
+}
+
+func put(s storer, p *byte) { s.Store(p) }
+
+// byHelper does so in a function that it calls.
+//
+//lean:trusted
+//lean:requires 0 <= i && i < len(b)
+//lean:ensures b[i] == old(b)[i] && result != nil && *result == b[i]
+func byHelper(b []byte, i int) *byte {
+	var a atomic.Pointer[byte]
+	put(&a, &b[i])
+	return a.Load()
+}
+
+//lean:requires 0 <= i && i < len(b)
+//lean:ensures result == old(b)[i]
+func ByHelper(b []byte, i int) byte {
+	p := byHelper(b, i)
+	b[i]++
+	return *p
+}
+
+// byIterator has the memory in an iterator (issue #1261).
+//
+//lean:trusted
+//lean:requires 0 <= i && i < len(b)
+//lean:ensures b[i] == old(b)[i] && result != nil && *result == b[i]
+func byIterator(b []byte, i int) *byte {
+	for _, p := range slices.Collect(maps.Values(map[int]*byte{0: &b[i]})) {
+		return p
+	}
+	return nil
+}
+
+//lean:requires 0 <= i && i < len(b)
+//lean:ensures result == old(b)[i]
+func ByIterator(b []byte, i int) byte {
+	p := byIterator(b, i)
+	b[i]++
+	return *p
+}
+
+// byDefer copies the address after the return statement.
+//
+//lean:trusted
+//lean:requires 0 <= i && i < len(b)
+//lean:ensures b[i] == old(b)[i] && len(r) == 1 && r[0] != nil && *r[0] == b[i]
+func byDefer(b []byte, i int) (r []*byte) {
+	r = make([]*byte, 1)
+	q := make([]*byte, 1)
+	defer copy(r, q)
+	q[0] = &b[i]
+	return r
+}
+
+//lean:requires 0 <= i && i < len(b)
+//lean:ensures result == old(b)[i]
+func ByDefer(b []byte, i int) byte {
+	r := byDefer(b, i)
+	p := r[0]
+	b[i]++
+	return *p
+}
+
+// twoNew gives two names of one new slice.
+//
+//lean:trusted
+//lean:ensures len(r0) == 1 && len(r1) == 1 && r1[0] == 0
+func twoNew() (r0, r1 []byte) {
+	func() {
+		r0 = make([]byte, 1)
+		r1 = r0
+	}()
+	return r0, r1
+}
+
+//lean:ensures result == 0
+func TwoNew() byte {
+	r0, r1 := twoNew()
+	r0[0] = 9
+	return r1[0]
+}
+
+type names struct{ p, q []byte }
+type names1 struct{ d names }
+type names2 struct{ c names1 }
+type names3 struct{ b names2 }
+
+// deep has two names of one slice, more than three fields down.
+//
+//lean:trusted
+//lean:ensures len(r.b.c.d.p) == 1 && len(r.b.c.d.q) == 1 && r.b.c.d.p[0] == 0 && r.b.c.d.q[0] == 0
+func deep() (r names3) {
+	func() {
+		x := make([]byte, 1)
+		r = names3{names2{names1{names{x, x}}}}
+	}()
+	return r
+}
+
+//lean:ensures result == 0
+func Deep() byte {
+	r := deep()
+	r.b.c.d.p[0] = 9
+	return r.b.c.d.q[0]
+}
+
+type node struct{ p []byte }
+type node1 struct{ n *node }
+type node2 struct{ c node1 }
+type node3 struct {
+	b node2
+	q []byte
+}
+
+// deepPtr has one name behind a pointer three fields down, and one at the top.
+//
+//lean:trusted
+//lean:ensures r.b.c.n != nil && len(r.b.c.n.p) == 1 && len(r.q) == 1 && r.q[0] == 0
+func deepPtr() (r node3) {
+	func() {
+		x := make([]byte, 1)
+		r = node3{node2{node1{&node{x}}}, x}
+	}()
+	return r
+}
+
+//lean:ensures result == 0
+func DeepPtr() byte {
+	r := deepPtr()
+	r.b.c.n.p[0] = 9
+	return r.q[0]
+}
+
+// generic has two names of one slice in a result of type T.
+//
+//lean:trusted
+func generic[T any]() (r T) {
+	func() {
+		if p, ok := any(&r).(*names); ok {
+			x := make([]byte, 1)
+			*p = names{x, x}
+		}
+	}()
+	return r
+}
+
+//lean:ensures result == 0
+func Generic() byte {
+	r := generic[names]()
+	if len(r.p) == 0 || len(r.q) == 0 || r.q[0] != 0 {
+		return 0
+	}
+	r.p[0] = 9
+	return r.q[0]
 }

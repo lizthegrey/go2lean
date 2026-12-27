@@ -7,7 +7,28 @@ set_option linter.unusedVariables false
 
 namespace trustedlostresult
 
-/-- `func at(b []byte, i int, c []byte) *byte` (input.go:15), trusted: go2lean did not translate its body. -/
+/-- `type inner struct` -/
+structure inner where
+  p : (Slice UInt8) := default
+  n : Int64 := 0
+  deriving Repr, DecidableEq, Inhabited
+
+/-- `type inner1 struct` -/
+structure inner1 where
+  d : inner := {}
+  deriving Repr, DecidableEq, Inhabited
+
+/-- `type inner2 struct` -/
+structure inner2 where
+  c : inner1 := {}
+  deriving Repr, DecidableEq, Inhabited
+
+/-- `type inner3 struct` -/
+structure inner3 where
+  b : inner2 := {}
+  deriving Repr, DecidableEq, Inhabited
+
+/-- `func at(b []byte, i int, c []byte) *byte` (input.go:16), trusted: go2lean did not translate its body. -/
 opaque «at» (b : (Slice UInt8)) (i : Int64) (c : (Slice UInt8)) : GoM (Option UInt8) :=
   placeholder "«at»" fun _ => default
 
@@ -20,7 +41,7 @@ abbrev «at».spec : Prop :=
 axiom «at».trusted : «at».spec
 go_spec «at».trusted
 
-/-- `func Read(b []byte, i int, c []byte) byte` (input.go:19) -/
+/-- `func Read(b []byte, i int, c []byte) byte` (input.go:20) -/
 def Read (b : (Slice UInt8)) (i : Int64) (c : (Slice UInt8)) : GoM UInt8 := do
   let p : (Option UInt8) := (← «at» b i c)
   return (← Ptr.get p)
@@ -30,7 +51,7 @@ abbrev Read.spec : Prop :=
   ∀ (b : (Slice UInt8)) (i : Int64) (c : (Slice UInt8)),
     ⦃ (0 ≤ i.toInt) ∧ (i.toInt < (b.size : Int)) ⦄ Read b i c ⦃ fun result => (result.toNat : Int) = ((b.at! i.toInt.toNat).toNat : Int) ⦄
 
-/-- `func WriteBefore(b []byte, i int, c []byte) byte` (input.go:25) -/
+/-- `func WriteBefore(b []byte, i int, c []byte) byte` (input.go:26) -/
 def WriteBefore (b : (Slice UInt8)) (i : Int64) (c : (Slice UInt8)) : GoM (UInt8 × (Slice UInt8)) := do
   let mut b_1 := b
   let v := (← b_1.get i) + 1
@@ -43,7 +64,7 @@ abbrev WriteBefore.spec : Prop :=
   ∀ (b : (Slice UInt8)) (i : Int64) (c : (Slice UInt8)),
     ⦃ (0 ≤ i.toInt) ∧ (i.toInt < (b.size : Int)) ⦄ WriteBefore b i c ⦃ fun _ => True ⦄
 
-/-- `func WriteOther(b []byte, i int, c []byte) byte` (input.go:32) -/
+/-- `func WriteOther(b []byte, i int, c []byte) byte` (input.go:33) -/
 def WriteOther (b : (Slice UInt8)) (i : Int64) (c : (Slice UInt8)) : GoM (UInt8 × (Slice UInt8)) := do
   let mut c_1 := c
   let p : (Option UInt8) := (← «at» b i c_1)
@@ -56,7 +77,7 @@ abbrev WriteOther.spec : Prop :=
   ∀ (b : (Slice UInt8)) (i : Int64) (c : (Slice UInt8)),
     ⦃ ((0 ≤ i.toInt) ∧ (i.toInt < (b.size : Int))) ∧ (i.toInt < (c.size : Int)) ⦄ WriteOther b i c ⦃ fun _ => True ⦄
 
-/-- `func sorted(b []int) []int` (input.go:42), trusted: go2lean did not translate its body. -/
+/-- `func sorted(b []int) []int` (input.go:43), trusted: go2lean did not translate its body. -/
 opaque sorted (b : (Slice Int64)) : GoM (Slice Int64) :=
   placeholder "sorted" fun _ => default
 
@@ -69,7 +90,7 @@ abbrev sorted.spec : Prop :=
 axiom sorted.trusted : sorted.spec
 go_spec sorted.trusted
 
-/-- `func WriteCopied(b []int) int` (input.go:49) -/
+/-- `func WriteCopied(b []int) int` (input.go:50) -/
 def WriteCopied (b : (Slice Int64)) : GoM (Int64 × (Slice Int64)) := do
   let mut b_1 := b
   let r : (Slice Int64) := (← sorted b_1)
@@ -81,5 +102,51 @@ def WriteCopied (b : (Slice Int64)) : GoM (Int64 × (Slice Int64)) := do
 abbrev WriteCopied.spec : Prop :=
   ∀ (b : (Slice Int64)),
     ⦃ (b.size : Int) > 0 ⦄ WriteCopied b ⦃ fun _ => True ⦄
+
+/-- `func twoEqual() (r0 []byte, r1 []byte)` (input.go:60), trusted: go2lean did not translate its body. -/
+opaque twoEqual : GoM ((Slice UInt8) × (Slice UInt8)) :=
+  placeholder "twoEqual" fun _ => default
+
+/-- The contract of `twoEqual`. -/
+abbrev twoEqual.spec : Prop :=
+  ⦃ True ⦄ twoEqual ⦃ fun (r0, r1) => (((r0.size : Int) = 1) ∧ ((r1.size : Int) = 1)) ∧ (((r1.at! (Int.toNat 0)).toNat : Int) = 0) ⦄
+
+/-- The contract of `twoEqual` is trusted (//lean:trusted). -/
+axiom twoEqual.trusted : twoEqual.spec
+go_spec twoEqual.trusted
+
+/-- `func WriteEqual() byte` (input.go:70) -/
+def WriteEqual : GoM UInt8 := do
+  let r ← twoEqual
+  let mut r0 : (Slice UInt8) := r.1
+  let r1 : (Slice UInt8) := r.2
+  r0 ← r0.set 0 9
+  return (← r1.get 0)
+
+/-- The contract of `WriteEqual`. -/
+abbrev WriteEqual.spec : Prop :=
+  ⦃ True ⦄ WriteEqual ⦃ fun result => (result.toNat : Int) = 0 ⦄
+
+/-- `func deep() (r inner3)` (input.go:88), trusted: go2lean did not translate its body. -/
+opaque deep : GoM inner3 :=
+  placeholder "deep" fun _ => default
+
+/-- The contract of `deep`. -/
+abbrev deep.spec : Prop :=
+  ⦃ True ⦄ deep ⦃ fun r => ((r.b.c.d.p.size : Int) = 1) ∧ (((r.b.c.d.p.at! (Int.toNat 0)).toNat : Int) = 0) ⦄
+
+/-- The contract of `deep` is trusted (//lean:trusted). -/
+axiom deep.trusted : deep.spec
+go_spec deep.trusted
+
+/-- `func WriteDeep() byte` (input.go:94) -/
+def WriteDeep : GoM UInt8 := do
+  let mut r : inner3 := (← deep)
+  r ← (do return { r with b := (← (do return { r.b with c := (← (do return { r.b.c with d := (← (do return { r.b.c.d with p := (← r.b.c.d.p.set 0 9) })) })) })) })
+  return (← r.b.c.d.p.get 0)
+
+/-- The contract of `WriteDeep`. -/
+abbrev WriteDeep.spec : Prop :=
+  ⦃ True ⦄ WriteDeep ⦃ fun result => (result.toNat : Int) = 9 ⦄
 
 end trustedlostresult
