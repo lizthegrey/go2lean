@@ -1,6 +1,6 @@
 ---
 name: pr-review
-description: Review a go2lean pull request as an independent, adversarial reviewer, and hand back a verdict, a behaviour report and comment text. Use when asked to review, check or vet a PR (from an agent or from a fork), before any PR is merged, and to fix and land a contributor's PR.
+description: Review a go2lean pull request as an independent, adversarial reviewer, and hand back a verdict, a behaviour report and comment text. Use when asked to review, check or vet a PR (from an agent or from a fork), before any PR is merged, and to land a contributor's PR.
 ---
 
 # Review a pull request
@@ -10,7 +10,7 @@ Nobody reads the code by hand in this project. Your report is what the maintaine
 Two roles:
 
 - The **reviewer** follows sections 1 to 8 and hands back a report.
-- The **orchestrator** started the reviewer. It posts the comments, and does the merge or the replacement PR (sections 9 to 11).
+- The **orchestrator** started the reviewer. It posts the comments, requests changes or merges, and files follow-up issues (sections 9 to 11).
 
 Use this file and `.github/CODEOWNERS` from `main`, not from the PR.
 
@@ -158,7 +158,10 @@ Check the PR against [AGENTS.md](../../../AGENTS.md):
 
 Start with the verdict. Leave out praise and a summary of the code.
 
-1. **Verdict**: `Merge`, `Merge after small changes` or `Fix first`, and one sentence of why.
+1. **Verdict**, and one sentence of why:
+   - `Merge`: nothing is left to do.
+   - `Merge after small changes`: only minor items are left, such as a missing test, a nit, a message or a doc row. It can land now, and they become a follow-up issue.
+   - `Fix first`: a major problem. A false acceptance, a proof that can be false, a good program that is newly rejected without a reason, a broken build or test, or anything unsafe is always major.
 2. **Head**: the full SHA that you reviewed, CI on it, and `mergeable_state`.
 3. **Protected paths**: each file and what changed in it, or "none". With a hit, write "needs the maintainer" next to the verdict.
 4. **Anything outside the stated change**, or "none".
@@ -166,7 +169,7 @@ Start with the verdict. Leave out praise and a summary of the code.
 6. **Behaviour report**.
 7. **Mutants**: run, killed, survived (name each).
 8. **Not run**: each step of this file that you skipped or cut short, and why.
-9. **Comment text** for the PR, ready to post.
+9. **Comment text** for the PR, ready to post, and for `Merge after small changes` the text of the follow-up issue.
 
 The comment thanks the author, is friendly and specific, and keeps **Blocking** items apart from **Optional** nits. Each blocking item has its reproducer and says what would fix it. Leave out machine paths and other private details. End it with:
 
@@ -181,40 +184,43 @@ Before you hand back, remove what you made and only that: `git worktree remove -
 
 Other agents work on this machine at the same time. Keep scratch in your own uniquely named directory in `/dev/shm`. Don't copy trees with an option that follows symlinks (`cp -L`): `testdata/` has symlink loops. Never delete a shared cache (the Go build cache, the Lean toolchains, another agent's directory). Stop only processes that you started, by their pid.
 
-## 9. The orchestrator: post the problems
+## 9. The orchestrator: comment on every PR
 
-Problems go on the PR, where the author can see them. Read the reviewer's text, check that the head hasn't moved, and post it:
+The orchestrator does not fix the PR, and does not ask the maintainer before it comments, requests changes, files a follow-up issue or merges. Review open PRs in order, oldest first, unless the maintainer names one.
+
+Read the reviewer's text and check that the head hasn't moved. Then act on the verdict:
+
+| Verdict | Action |
+|---|---|
+| `Merge` | Post the comment, then merge (section 10). |
+| `Merge after small changes` | File the follow-up issue (section 11), post a comment that links it, then merge. |
+| `Fix first` | Request changes. Don't merge. |
 
 ```sh
 gh api repos/kitproj/go2lean/issues/<n>/comments -F body=@comment.md
+gh api repos/kitproj/go2lean/pulls/<n>/reviews -f event=REQUEST_CHANGES -f commit_id=<sha> -F body=@comment.md
 ```
 
-For problems at particular lines, you can post a review through `repos/kitproj/go2lean/pulls/<n>/reviews`, with `event=COMMENT` and never `APPROVE`. Each comment ends with the footer above. Report a possible attack to the maintainer first, and not on the PR.
+The body of a `REQUEST_CHANGES` review is the whole comment, with each blocking item and its reproducer. Never use `event=APPROVE`. When a later head fixes the problems, dismiss the review: `gh api -X PUT repos/kitproj/go2lean/pulls/<n>/reviews/<id>/dismissals -f message='Fixed in <sha>.'`.
+
+Each comment ends with the footer above. Report a possible attack to the maintainer first, and not on the PR.
 
 ## 10. The orchestrator: merge
 
 Merge only if all of these are true:
 
-- the verdict is `Merge`, from an independent review of this exact head
+- the verdict is `Merge` or `Merge after small changes`, from an independent review of this exact head
 - `go`, `lean` and `unicode-target` succeeded on this exact head
-- `mergeable_state` is `clean`
-- no protected path changed, or the maintainer approved this change
+- it has no conflict with `main`, and if `main` moved since CI ran, the tests pass on a merge of the two
+- no protected path changed, or the maintainer approved this change, which they can do in advance
+- the maintainer has not said to hold it
 
 Pass the reviewed SHA, so that GitHub refuses if the head moved: `gh api -X PUT repos/kitproj/go2lean/pulls/<n>/merge -f merge_method=squash -f sha=<sha>`.
 
 Agents use the maintainer's GitHub account. So GitHub can't tell an agent's approval from the maintainer's, and a CODEOWNERS review can only hold back other contributors, until the agents have an account of their own or a status check does this job. Until then, an agent keeps to this rule because it is written here. "The maintainer approved" means that the maintainer said so to you, not that the account did.
 
-## 11. The orchestrator: fix and land a contributor's PR
+## 11. The orchestrator: follow-up issues
 
-Fix small things yourself: a missing test or golden file, a nit, a missed README row. Send a change of design back to the author as a comment.
+For `Merge after small changes`, open one issue with a checklist of the minor items, each clear enough to do without the review, with the label of the agent whose area it is ([AGENTS.md](../../../AGENTS.md)). Link the PR. A soundness bug that the review found on `main` gets an issue of its own.
 
-Don't push to a fork's branch. Make a replacement PR:
-
-1. Branch from `main`, and `git cherry-pick` the contributor's commits. This keeps them as the author.
-2. Add the fixes as commits of their own.
-3. Open the PR as usual (claim, label), and link the original. The squash merge makes one commit, so its message needs a `Co-authored-by: <name> <email>` line for the contributor, with the name and email of their commits.
-4. Run the full checks, and get an independent review of the exact head. Whoever wrote the fixes doesn't review them.
-5. Merge by the rule in section 10. A protected path still needs the maintainer.
-6. Only after the merge, comment on the original PR with thanks, the link and what you changed, and close it as superseded.
-
-If the replacement doesn't merge, leave the original open. Never rewrite or force-push the contributor's branch.
+Don't push to a fork's branch, and never rewrite or force-push it.
