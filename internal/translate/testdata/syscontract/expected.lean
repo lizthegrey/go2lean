@@ -28,8 +28,8 @@ def allSmall (xs : (Slice item)) (max' : Int64) : GoM Bool := do
   let mut i : Int64 := 0
   while i < xs.len
     invariant done =>
-      ((0 ≤ i.toInt) ∧ (i.toInt ≤ (xs.size : Int))) ∧
-        (∀ (j : Int), ((0 ≤ j) ∧ (j < i.toInt)) → (((xs.at! j.toNat).n.toInt) ≤ max'.toInt)) ∧
+      (ret = none → (((0 ≤ i.toInt) ∧ (i.toInt ≤ (xs.size : Int))) ∧ (∀ (j : Int), ((0 ≤ j) ∧ (j < i.toInt)) → (((xs.at! j.toNat).n.toInt) ≤ max'.toInt)))) ∧
+        (¬ done → ret = none) ∧
         (match ret with | none => True | some result => (result = true) ↔ (∀ (i : Int), ((0 ≤ i) ∧ (i < (xs.size : Int))) → (((xs.at! i.toNat).n.toInt) ≤ max'.toInt))) ∧
         (done → ret = none → ¬ (i < xs.len))
     decreasing ((xs.size : Int) - i.toInt).toNat
