@@ -51,6 +51,33 @@ read them. -/
 macro "go_clean" : tactic => `(tactic| (try simp only [and_true, true_and, iff_true, true_iff,
   not_false_eq_true, iff_self] at *))
 
+open Lean Elab Tactic Meta in
+/-- `go_has_ret` fails if no hypothesis has a part `x = none → p`, as the
+invariant of a loop with a `return` does: the other goals do not pay for the
+steps with `go_ret`. -/
+elab "go_has_ret" : tactic => withMainContext do
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    let t ← instantiateMVars d.type
+    if (t.find? fun
+        | .forallE _ p _ _ => p.eq?.any (·.2.2.isAppOf ``Option.none)
+        | _ => false).isSome then return
+  throwError "no loop with a return in the hypotheses"
+
+/-- `go_ret` uses the fact `ret = none` of a loop that has a `return` and has not
+returned yet: an invariant `ret = none → p` becomes `p`, which `omega` reads. -/
+macro "go_ret" : tactic => `(tactic| (go_split_ands <;> (try subst_vars) <;>
+  (try simp only [forall_const, true_implies, reduceCtorEq, false_implies] at *)))
+
+/-- `go_after_ret` proves a condition of such a loop after `go_ret`, with the
+steps of `go_verify`. `go_auto` does not have it: it is slow on a goal that is
+left for a proof by hand. -/
+macro "go_after_ret" : tactic => `(tactic| (go_has_ret; go_norm <;> go_ret <;> first
+  | go_nodeep (go_heap <;> go_fieldbounds <;> go_divmod <;> go_square <;> go_nowrap <;>
+      go_tmod <;> go_divmod <;> go_clean <;> omega)
+  | go_nodeep (simp_all <;> done)
+  | go_nodeep (go_subst_toInt <;> grind)))
+
 /-- `go_auto` tries the automatic steps of `go_verify` on the main goal. If
 they do not prove it, the goal stays as it was, for a proof by hand. -/
 macro "go_auto" : tactic => `(tactic| (
@@ -94,24 +121,6 @@ macro "go_defers" : tactic => `(tactic| (
     | (vcgen <;> (go_auto; done))
     | (go_auto; done)))
 
-open Lean Elab Tactic Meta in
-/-- `go_has_ret` fails if no hypothesis has a part `x = none → p`, as the
-invariant of a loop with a `return` does: the other goals do not pay for the
-steps with `go_ret`. -/
-elab "go_has_ret" : tactic => withMainContext do
-  for d in ← getLCtx do
-    if d.isImplementationDetail then continue
-    let t ← instantiateMVars d.type
-    if (t.find? fun
-        | .forallE _ p _ _ => p.eq?.any (·.2.2.isAppOf ``Option.none)
-        | _ => false).isSome then return
-  throwError "no loop with a return in the hypotheses"
-
-/-- `go_ret` uses the fact `ret = none` of a loop that has a `return` and has not
-returned yet: an invariant `ret = none → p` becomes `p`, which `omega` reads. -/
-macro "go_ret" : tactic => `(tactic| (go_split_ands <;> (try subst_vars) <;>
-  (try simp only [forall_const, true_implies, reduceCtorEq, false_implies] at *)))
-
 /-- `go_vcs` tries the automatic steps of `go_verify` on each verification
 condition, and fails with a message on the first one that it cannot
 prove. -/
@@ -130,6 +139,7 @@ macro "go_vcs" : tactic => `(tactic| (
     | go_nodeep (go_norm <;> go_cases_or <;> simp_all <;> done)
     | go_nodeep (go_norm <;> go_subst_toInt <;> grind)
     | go_nodeep grind
+    | go_nodeep go_after_ret
     | go_nodeep bv_decide
     | ((first | go_nodeep go_norm | skip) <;> fail "go_verify could not prove this condition. \
         Write its proof by hand in the proof file, or correct the contract or the code.")))

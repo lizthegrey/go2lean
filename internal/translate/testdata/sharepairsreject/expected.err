@@ -168,37 +168,37 @@ input.go:832:17: unsupported: a write to memory that has a second name, t: in Go
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:837:15: unsupported: a write to memory that has a second name, t: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:850:2: unsupported: a write to memory that has a second name, b: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+input.go:853:2: unsupported: a write to memory that has a second name, a.n: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:858:2: unsupported: a write to memory that has a second name, b: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+input.go:865:2: unsupported: a write to memory that has a second name, p: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:868:2: unsupported: a write to memory that has a second name, a[…]: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+input.go:875:2: unsupported: a write to memory that has a second name, a[…]: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:876:2: unsupported: a write to memory that has a second name, a[…]: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+input.go:883:2: unsupported: a write to memory that has a second name, a[…]: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:884:3: unsupported: a write to memory that has a second name, a[…]: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+input.go:891:3: unsupported: a write to memory that has a second name, a[…]: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:899:3: unsupported: a write to memory that has a second name, the range value[…]: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+input.go:906:3: unsupported: a write to memory that has a second name, the range value[…]: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:909:8: unsupported: a write to memory that has a second name, the range value[…]: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+input.go:916:8: unsupported: a write to memory that has a second name, the range value[…]: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:922:3: unsupported: a write to memory that has a second name, the range value[…]: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+input.go:929:3: unsupported: a write to memory that has a second name, the range value[…]: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:934:2: unsupported: a write to memory that has a second name, p.b: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+input.go:941:2: unsupported: a write to memory that has a second name, p.b: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:941:2: unsupported: a write to memory that has a second name, ps[…].b: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+input.go:948:2: unsupported: a write to memory that has a second name, ps[…].b: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:950:11: unsupported: a write to memory that has a second name, p.b: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+input.go:957:11: unsupported: a write to memory that has a second name, p.b: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:960:2: unsupported: a write to memory that has a second name, h.in.b: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+input.go:967:2: unsupported: a write to memory that has a second name, h.in.b: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:968:2: unsupported: a write to memory that has a second name, r[…]: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+input.go:981:2: unsupported: a write to memory that has a second name, b: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:978:2: unsupported: a write to memory that has a second name, r[…]: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+input.go:989:2: unsupported: a write to memory that has a second name, b: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:995:2: unsupported: a write to memory that has a second name, a.n: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+input.go:997:2: unsupported: a write to memory that has a second name, r[…]: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:1007:2: unsupported: a write to memory that has a second name, p: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+input.go:1007:2: unsupported: a write to memory that has a second name, r[…]: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:1019:2: unsupported: a write to memory that has a second name, q: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

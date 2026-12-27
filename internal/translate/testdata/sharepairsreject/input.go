@@ -837,26 +837,33 @@ func (x *Buf) Blank() {
 	_ = shift(t, x.b)
 }
 
-// A swap moves the memory: after it, y is the second name of b and not of a.
+// A result is a pointer to a field of the struct that the other result has, and
+// a is a second name of x (issue #1269).
 
-func reuseThree() ([]int, []int, []int) {
-	s := []int{1, 2}
-	return s, s, []int{3, 4}
+type Num struct{ n int }
+
+func partOf() (*int, *Num) {
+	x := &Num{}
+	a := x
+	return &x.n, a
 }
 
-func SwapRead() int {
-	a, y, b := reuseThree()
-	a, b = b, a
-	y[0] = 5
-	return b[0]
+func PartOf() int {
+	p, a := partOf()
+	*p = 9
+	return a.n
 }
 
-func RotateRead() int {
-	a, y, b := reuseThree()
-	c := []int{6, 7}
-	a, b, c = c, a, b
-	y[0] = 5
-	return b[0]
+func ofPart() (*Num, *int) {
+	x := &Num{}
+	a := x
+	return x, &a.n
+}
+
+func OfPart() int {
+	a, p := ofPart()
+	a.n = 9
+	return *p
 }
 
 // copy in an assignment (issue #965).
@@ -961,6 +968,28 @@ func PointerField() int {
 	return h.in.b[0]
 }
 
+// A swap moves the memory: after it, y is the second name of b and not of a.
+
+func reuseThree() ([]int, []int, []int) {
+	s := []int{1, 2}
+	return s, s, []int{3, 4}
+}
+
+func SwapRead() int {
+	a, y, b := reuseThree()
+	a, b = b, a
+	y[0] = 5
+	return b[0]
+}
+
+func RotateRead() int {
+	a, y, b := reuseThree()
+	c := []int{6, 7}
+	a, b, c = c, a, b
+	y[0] = 5
+	return b[0]
+}
+
 // If a and b are the same, r[a] and r[c] get one element.
 func RotateSame(a, b, c int) int {
 	r := [][]int{{3}, {1}, {2}}
@@ -977,35 +1006,6 @@ func SwapLoop() int {
 	}
 	r[2][0] = 5
 	return r[0][0]
-}
-
-// A result is a pointer to a field of the struct that the other result has, and
-// a is a second name of x (issue #1269).
-
-type Num struct{ n int }
-
-func partOf() (*int, *Num) {
-	x := &Num{}
-	a := x
-	return &x.n, a
-}
-
-func PartOf() int {
-	p, a := partOf()
-	*p = 9
-	return a.n
-}
-
-func ofPart() (*Num, *int) {
-	x := &Num{}
-	a := x
-	return x, &a.n
-}
-
-func OfPart() int {
-	a, p := ofPart()
-	a.n = 9
-	return *p
 }
 
 // The same with a result of a function (issue #963).
