@@ -2,6 +2,7 @@ package translate
 
 import (
 	"go/ast"
+	"go/constant"
 	"go/token"
 	"go/types"
 	"slices"
@@ -57,7 +58,6 @@ type pairFlow struct {
 	// around has not reached its last pass.
 	check *pairCheck
 	quiet int
-	moves bool       // the assignment only moves values between its targets (permute)
 	group int        // the last group of a call (shareLeaf)
 	sum   shareState // the summary: places with no variable (see record)
 	used  map[*types.Func]bool
@@ -1063,7 +1063,7 @@ func (fl *pairFlow) assign(s shareState, dests map[int]pairDest, v shareVal) sha
 		// rows[i] = append(rows[i], x), t.kids[i] = t.kids[i].next: the old
 		// value of the target moves.
 		self := d.text != "" && (l.text == d.text || strings.HasPrefix(l.text, d.text+".") || strings.HasPrefix(l.text, d.text+"["))
-		if !l.old && !self && !fl.moves && !gone(l.src) {
+		if !l.old && !self && !gone(l.src) {
 			add(sharePair{a: at, b: l.src, exact: l.exact, cell: l.cell, aLong: l.dstLong, bLong: l.srcLong})
 		}
 		for _, m := range look.of(l.src) {
@@ -1242,12 +1242,16 @@ func (fl *pairFlow) set(s shareState, lhs, rhs []ast.Expr, at ast.Node) shareSta
 			v = v.under(sumRes + "0") // v, ok := m[k]
 		}
 	}
-	if x, y := dests[0].at, dests[1].at; fl.moves && len(dests) == 2 && x.v == y.v && slices.Equal(x.path, y.path) {
-		// a[i], a[j] = a[j], a[i]: two values, or i == j and each is the one
-		// that was there.
-		fl.group++
+	if st, ok := at.(*ast.AssignStmt); ok && fl.t.permutes(st) {
+		// a, b = b, a: each target has the pairs of the value that it takes. No
+		// value stays where it was, so it is not a pair with its old place.
+		group := 0
+		if fl.oneEach(st, dests) {
+			fl.group++
+			group = fl.group
+		}
 		for i := range v.leaves {
-			v.leaves[i].group = fl.group
+			v.leaves[i].old, v.leaves[i].group = true, group
 		}
 	}
 	out := fl.assign(s, dests, v)
@@ -1256,14 +1260,58 @@ func (fl *pairFlow) set(s shareState, lhs, rhs []ast.Expr, at ast.Node) shareSta
 	return out
 }
 
-// permute gives the state after a, b = b, a, or another assignment that only
-// moves values between its targets: each target has the pairs of the value that it
-// takes. No value stays where it was, so a value and its old place are not a pair,
-// also when the index is not known, as in a[i], a[j] = a[j], a[i].
-func (fl *pairFlow) permute(s shareState, st *ast.AssignStmt) shareState {
-	fl.moves = true
-	defer func() { fl.moves = false }()
-	return fl.set(s, st.Lhs, st.Rhs, st)
+// oneEach tells if no value gets into two places in st, which permutes its
+// targets, also where two targets are one place: each two targets that can be
+// one place swap, as in a[i], a[j] = a[j], a[i], or have indexes that differ, as
+// a[i] and a[i+1]. In a[i], a[j], a[k] = a[k], a[i], a[j] with i == j, the value
+// of a[i] gets into a[i] and a[k].
+func (fl *pairFlow) oneEach(st *ast.AssignStmt, dests map[int]pairDest) bool {
+	if len(dests) != len(st.Lhs) {
+		return false
+	}
+	for i, x := range st.Lhs {
+		for j, y := range st.Lhs[:i] {
+			a, b := dests[i].at, dests[j].at
+			if a.v != b.v || !comparablePaths(a.path, b.path) {
+				continue
+			}
+			swap := types.ExprString(st.Rhs[i]) == types.ExprString(y) && types.ExprString(st.Rhs[j]) == types.ExprString(x)
+			if len(a.path) != len(b.path) || !swap && !fl.t.indexesDiffer(x, y) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// indexesDiffer tells if x and y are two elements of one value, a[i+c] and
+// a[i+d] with constants c and d that are not equal. The constants are small, so
+// i+c and i+d differ also if they wrap.
+func (t *translator) indexesDiffer(x, y ast.Expr) bool {
+	split := func(e ast.Expr) (base string, off int64, ok bool) {
+		ix, ok := ast.Unparen(e).(*ast.IndexExpr)
+		if !ok || hasCall(t.info, e) {
+			return "", 0, false
+		}
+		i := ast.Unparen(ix.Index)
+		if b, isSum := i.(*ast.BinaryExpr); isSum && (b.Op == token.ADD || b.Op == token.SUB) {
+			c := t.info.Types[b.Y].Value
+			if c == nil {
+				return "", 0, false
+			}
+			if off, ok = constant.Int64Val(constant.ToInt(c)); !ok || off < -32 || off > 32 {
+				return "", 0, false
+			}
+			if b.Op == token.SUB {
+				off = -off
+			}
+			i = ast.Unparen(b.X)
+		}
+		return types.ExprString(ix.X) + "[" + types.ExprString(i), off, true
+	}
+	a, c, ok := split(x)
+	b, d, ok2 := split(y)
+	return ok && ok2 && a == b && c != d
 }
 
 // block runs a list of statements. The variables that it declares end with
@@ -1450,9 +1498,6 @@ func (fl *pairFlow) stmt(st ast.Stmt, s shareState, label string) shareState {
 		s = fl.calls(st, s)
 		if st.Tok != token.ASSIGN && st.Tok != token.DEFINE {
 			return s
-		}
-		if fl.t.permutes(st) {
-			return fl.permute(s, st)
 		}
 		return fl.set(s, st.Lhs, st.Rhs, st)
 	case *ast.DeclStmt:

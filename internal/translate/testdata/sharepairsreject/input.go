@@ -960,3 +960,21 @@ func PointerField() int {
 	v.a[0] = 5
 	return h.in.b[0]
 }
+
+// If a and b are the same, r[a] and r[c] get one element.
+func RotateSame(a, b, c int) int {
+	r := [][]int{{3}, {1}, {2}}
+	r[a], r[b], r[c] = r[c], r[a], r[b]
+	r[a][0] = 9
+	return r[c][0]
+}
+
+func SwapLoop() int {
+	a, y, b := reuseThree()
+	r := [][]int{a, y, b}
+	for i := range 3 {
+		r[0], r[i] = r[i], r[0]
+	}
+	r[2][0] = 5
+	return r[0][0]
+}
