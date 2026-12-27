@@ -502,6 +502,7 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 		derefArrayIndexes(f, info)
 	}
 	// A trusted function with no body calls the assembly (asm.go).
+	memory := asmMemory(info, files)
 	var asmErrs []*asmError
 	if !opts.source {
 		undo, errs := lowerAsm(info, files)
@@ -592,6 +593,11 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 	}
 	for _, e := range asmErrs {
 		t.errorf(e.pos, "%s", e.msg)
+	}
+	for _, e := range memory {
+		t.unsupportedFix(e, "memory that a function with no body returns",
+			"memory that a function with no body returns: another result, or a variable, can hold the same memory, and the model does not know that they share it",
+			"Have it write a slice that it gets, or call it in a //lean:trusted function that returns a copy.")
 	}
 	// The types marked //lean:heap (issue #90): a pointer to one is an
 	// address, which no rule of the value model follows.
@@ -2029,6 +2035,7 @@ func (t *translator) run() (*Result, error) {
 	t.checkStdBuild()
 	t.checkFlagMut()
 	t.checkUrlValues()
+	t.checkAsmVars()
 
 	var structs, ifaces []*ast.TypeSpec
 	var funcs []*ast.FuncDecl

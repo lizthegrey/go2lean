@@ -97,6 +97,7 @@ type listedPackage struct {
 	ImportPath, Export, Dir, Name string
 	Imports                       []string
 	GoFiles, CgoFiles             []string
+	SFiles, HFiles                []string
 	DepOnly, Standard             bool
 	Module                        *struct{ Path, GoVersion string }
 	Error                         *struct{ Err string }
@@ -106,7 +107,7 @@ type listedPackage struct {
 // files, export data files and modules, with cgo off (see buildctx.go).
 // GOFLAGS can have -e, which hides an error of a package.
 func listPackages(dir string) ([]listedPackage, error) {
-	return runGoList(dir, cgoOff(), "-e=false", "-export", "-deps", "-json=ImportPath,Export,Dir,Name,Imports,GoFiles,DepOnly,Standard,Module", ".")
+	return runGoList(dir, cgoOff(), "-e=false", "-export", "-deps", "-json=ImportPath,Export,Dir,Name,Imports,GoFiles,SFiles,HFiles,DepOnly,Standard,Module", ".")
 }
 
 // listError is the error of go list: its output, with no line twice (go

@@ -17,6 +17,8 @@ var pool sync.Pool
 
 var last []byte
 
+var lastNames []string
+
 // keep has no //go:noescape line.
 func keep(dst []byte)
 
@@ -44,6 +46,12 @@ func rows(a [][]byte)
 
 //lean:trusted
 func Rows(a [][]byte) { rows(a) }
+
+//go:noescape
+func names(a []string)
+
+//lean:trusted
+func Names(a []string) { names(a) }
 
 // number gets the address as a number.
 //

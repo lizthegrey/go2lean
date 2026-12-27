@@ -36,3 +36,11 @@ func (t *table) Compress(src, dst []byte) int {
 	t.n = block(src, dst, &t.table)
 	return t.n
 }
+
+// cleanAsm and cleanAsm_ have the names that go2lean gives to the assembly of clean.
+//
+//lean:ensures result == 1
+func cleanAsm() int { return 1 }
+
+//lean:ensures result == 2
+func cleanAsm_() int { return cleanAsm() + 1 }

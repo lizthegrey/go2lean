@@ -61,4 +61,20 @@ abbrev table.Compress.spec : Prop :=
   ∀ (t : (Option _root_.trustedasmdecl.table)) (src : (Slice UInt8)) (dst : (Slice UInt8)),
     ⦃ fun _ => t ≠ none ⦄ table.Compress t src dst ⦃ fun (result, t', src', dst') _ => ((t' ≠ none) ∧ (((t'.getD default).n.toInt) = result.toInt)) ∧ (result.toInt ≤ (dst'.size : Int)) ⦄
 
+/-- `func cleanAsm() int` (input.go:43) -/
+def cleanAsm : GoM Int64 := do
+  return 1
+
+/-- The contract of `cleanAsm`. -/
+abbrev cleanAsm.spec : Prop :=
+  ⦃ True ⦄ cleanAsm ⦃ fun result => result.toInt = 1 ⦄
+
+/-- `func cleanAsm_() int` (input.go:46) -/
+def cleanAsm_ : GoM Int64 := do
+  return (← cleanAsm) + (1 : Int64)
+
+/-- The contract of `cleanAsm_`. -/
+abbrev cleanAsm_.spec : Prop :=
+  ⦃ True ⦄ cleanAsm_ ⦃ fun result => result.toInt = 2 ⦄
+
 end trustedasmdecl

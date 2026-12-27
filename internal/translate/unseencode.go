@@ -813,6 +813,13 @@ func (t *translator) checkUnseenCode(fd *ast.FuncDecl) {
 		}
 		if (u.open || len(u.params) > 0) && !slices.Contains(at, n) {
 			at = append(at, n)
+			if c, ok := n.(*ast.CallExpr); ok && t.runsAsm(t.callee(c)) {
+				name := t.callee(c).Name()
+				t.unsupportedFix(n, "a call of assembly in a function that uses the heap or a package-level variable that changes",
+					"a call of "+name+", which runs assembly, in a function that uses the heap or a package-level variable that changes: go2lean does not know if the assembly writes them",
+					"Call "+name+" in a function that does not use them, and give this function the result.")
+				return
+			}
 			const what = "a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes"
 			t.unsupportedFix(n, what,
 				what+": a caller can give a function that writes them, and the model does not have the write (issue #1151)",

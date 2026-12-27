@@ -5,6 +5,9 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -566,4 +569,157 @@ func copyPlace(x ast.Expr) ast.Expr {
 		return &ast.Ident{NamePos: x.NamePos, Name: x.Name}
 	}
 	return x
+}
+
+// asmMemory gives the results of the //lean:trusted functions with no body that
+// can hold memory. Another result, or a variable of the program, can hold the same
+// memory, and the model has each result as new memory.
+func asmMemory(info *types.Info, files []*ast.File) (at []ast.Expr) {
+	for _, file := range files {
+		for _, d := range file.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Body != nil || fd.Type.Results == nil || !docHas(fd.Doc, "//lean:trusted") {
+				continue
+			}
+			for _, field := range fd.Type.Results.List {
+				ty := info.TypeOf(field.Type)
+				if b, ok := ty.Underlying().(*types.Basic); ok && b.Kind() != types.UnsafePointer || noPointer(ty) {
+					continue
+				}
+				at = append(at, field.Type)
+			}
+		}
+	}
+	return at
+}
+
+// runsAsm tells if fn is a //lean:trusted function that names one with no body.
+func (t *translator) runsAsm(fn *types.Func) (found bool) {
+	if fn == nil {
+		return false
+	}
+	fd := t.declOf(fn.Origin())
+	if fd == nil || fd.Body == nil || !docHas(fd.Doc, "//lean:trusted") {
+		return false
+	}
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok {
+			if g, ok := t.info.Uses[id].(*types.Func); ok {
+				d := t.declOf(g)
+				found = found || d != nil && d.Body == nil
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+// checkAsmVars rejects each package-level variable that an assembly file of the
+// package writes: the model takes a variable that no Go code changes as a
+// constant. It does not follow an address, so it does not see a write through
+// one (LEAQ ·v(SB), AX).
+func (t *translator) checkAsmVars() {
+	p := t.opts.goPackages[t.opts.sourcePkgPath]
+	seen := map[*types.Var]bool{}
+	for _, name := range slices.Concat(p.SFiles, p.HFiles) {
+		src, err := os.ReadFile(filepath.Join(p.Dir, name))
+		if err != nil {
+			t.errorf(t.files[0].Pos(), "%v", err)
+			continue
+		}
+		for _, w := range asmWrites(string(src)) {
+			v, ok := t.pkg.Scope().Lookup(w.name).(*types.Var)
+			if !ok || seen[v] {
+				continue
+			}
+			seen[v] = true
+			detail := fmt.Sprintf("the package-level variable %s, which assembly can write (%s:%d): the model does not have the write", w.name, name, w.line)
+			if t.scope.skippable(v) {
+				t.drop(v, t.fset.Position(v.Pos()), "unsupported: "+detail)
+				continue
+			}
+			t.record(&Error{Pos: t.fset.Position(v.Pos()), Kind: Unsupported, Name: "a package-level variable that assembly can write",
+				Msg: "unsupported: " + detail + "\n    Give the assembly a pointer to the value, or have it return the value."})
+		}
+	}
+}
+
+// asmWrite is a name that an instruction can write, and its line.
+type asmWrite struct {
+	name string
+	line int
+}
+
+var (
+	asmSkip   = regexp.MustCompile(`(?s)/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])+'`)
+	asmDefine = regexp.MustCompile(`^\s*#\s*define\s+[\pL_][\pL\pN_]*(\([^)]*\))?`)
+	asmLabel  = regexp.MustCompile(`^\s*[\pL_][\pL\pN_]*:`)
+	asmStmt   = regexp.MustCompile(`^\s*([A-Z][A-Z0-9.]*)\s+(.*?)[\s\\]*$`)
+	asmName   = regexp.MustCompile(`·([\pL_][\pL\pN_]*)(<)?`)
+	asmPlace  = regexp.MustCompile(`^\$?[\pL\pN_∕·]+([+-][\pL\pN_]+)*\(SB\)$`)
+)
+
+// asmWrites gives the names in an assembly file, other than the static ones
+// (name<>), that an instruction can write.
+func asmWrites(src string) (out []asmWrite) {
+	src = asmSkip.ReplaceAllStringFunc(src, func(s string) string {
+		if s[0] == '/' {
+			return " " + strings.Repeat("\n", strings.Count(s, "\n"))
+		}
+		return "0"
+	})
+	for i, line := range strings.Split(src, "\n") {
+		for _, stmt := range strings.Split(asmDefine.ReplaceAllString(line, ""), ";") {
+			stmt = asmLabel.ReplaceAllString(stmt, "")
+			op, operands := "", []string{stmt}
+			if m := asmStmt.FindStringSubmatch(stmt); m != nil {
+				op, operands = m[1], asmOperands(m[2])
+			}
+			for j, o := range operands {
+				if op != "" && asmReads(op, o, j == len(operands)-1) {
+					continue
+				}
+				for _, m := range asmName.FindAllStringSubmatch(o, -1) {
+					if m[2] == "" {
+						out = append(out, asmWrite{m[1], i + 1})
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+// asmReads tells if the instruction op only reads its operand, or takes its
+// address. The assembler of Go has the place that an instruction writes last. A
+// form that the function does not know, such as the argument of a macro, is a
+// write.
+func asmReads(op, operand string, last bool) bool {
+	switch {
+	case !asmPlace.MatchString(operand):
+		return false
+	case operand[0] == '$':
+		return true
+	case op == "DATA" || op == "GLOBL" || strings.HasPrefix(op, "XCHG") || strings.HasPrefix(op, "CMPXCHG"):
+		return false
+	}
+	return !last || strings.HasPrefix(op, "CMP") || strings.HasPrefix(op, "TEST")
+}
+
+// asmOperands splits the operands of an instruction.
+func asmOperands(s string) (out []string) {
+	depth, start := 0, 0
+	for i, c := range s {
+		switch c {
+		case '(', '[':
+			depth++
+		case ')', ']':
+			depth--
+		case ',':
+			if depth == 0 {
+				out, start = append(out, strings.TrimSpace(s[start:i])), i+1
+			}
+		}
+	}
+	return append(out, strings.TrimSpace(s[start:]))
 }
