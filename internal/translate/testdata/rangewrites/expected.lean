@@ -30,6 +30,17 @@ structure T where
 /-- The zero value of `T`: its fields have the zero values of Go, which `default` of a fixed array does not give (issue #388). -/
 instance : Inhabited T := ⟨{}⟩
 
+/-- `type V struct` -/
+structure V where
+  n : Int64 := 0
+  deriving Repr, DecidableEq, Inhabited
+
+/-- `type S struct` -/
+structure S where
+  vs : (Slice V) := default
+  count : Int64 := 0
+  deriving Repr, DecidableEq, Inhabited
+
 /-- `func OtherField(t *T) int` (input.go:18) -/
 def OtherField (t : (Option T)) : GoM (Int64 × (Option T)) := do
   let mut t_1 := t
@@ -294,5 +305,66 @@ def SetAfter (t : (Option T)) : GoM (Option T) := do
 abbrev SetAfter.spec : Prop :=
   ∀ (t : (Option T)),
     ⦃ True ⦄ SetAfter t ⦃ fun _ => True ⦄
+
+/-- `func (s *S) all() []V` (input.go:137) -/
+def S.all (s : (Option S)) : GoM (Slice V) := do
+  return (← Ptr.get s).vs
+
+/-- The contract of `all`. -/
+abbrev S.all.spec : Prop :=
+  ∀ (s : (Option S)),
+    ⦃ True ⦄ S.all s ⦃ fun _ => True ⦄
+
+/-- `func ThisElem(s *S) int` (input.go:140) -/
+def ThisElem (s : (Option S)) : GoM (Int64 × (Option S)) := do
+  let mut s_1 := s
+  let mut sum : Int64 := 0
+  let xs := (← Ptr.get s_1).vs
+  let n := xs.len
+  let mut i : Int64 := 0
+  while i < n
+    invariant done =>
+      (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
+        ((xs.size : Int) = n.toInt) ∧
+        (done → ¬ i < n)
+    decreasing (n.toInt - i.toInt).toNat
+  do
+    let v : V := (← xs.get i)
+    let i_1 : Int64 := i
+    i := i + 1
+    s_1 ← Ptr.modify s_1 (fun s0 => (do return { s0 with vs := (← Slice.modify s0.vs i_1 (fun s2 => pure { s2 with n := 0 })) }))
+    sum := sum + v.n
+  return (sum, s_1)
+
+/-- The contract of `ThisElem`. -/
+abbrev ThisElem.spec : Prop :=
+  ∀ (s : (Option S)),
+    ⦃ True ⦄ ThisElem s ⦃ fun _ => True ⦄
+
+/-- `func Count(s *S) int` (input.go:150) -/
+def Count (s : (Option S)) : GoM (Int64 × (Option S)) := do
+  let mut s_1 := s
+  let mut sum : Int64 := 0
+  let xs := (← S.all s_1)
+  let n := xs.len
+  let mut i : Int64 := 0
+  while i < n
+    invariant done =>
+      (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
+        ((xs.size : Int) = n.toInt) ∧
+        (done → ¬ i < n)
+    decreasing (n.toInt - i.toInt).toNat
+  do
+    let v : V := (← xs.get i)
+    i := i + 1
+    let v_1 := ((← Ptr.get s_1).count) + 1
+    s_1 ← Ptr.modify s_1 (fun s0 => pure { s0 with count := v_1 })
+    sum := sum + v.n
+  return (sum, s_1)
+
+/-- The contract of `Count`. -/
+abbrev Count.spec : Prop :=
+  ∀ (s : (Option S)),
+    ⦃ True ⦄ Count s ⦃ fun _ => True ⦄
 
 end rangewrites
