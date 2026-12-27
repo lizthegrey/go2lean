@@ -505,3 +505,36 @@ func OrVar() int {
 	*r1 = 9
 	return r0.n
 }
+
+// byOrSame has the pointer from the library, through a helper.
+//
+//lean:trusted
+//lean:requires 0 <= i && i < len(b)
+//lean:ensures b[i] == old(b)[i] && result != nil && *result == b[i]
+func byOrSame(b []byte, i int) *byte { return same(cmp.Or(&b[i], nil)) }
+
+//lean:requires 0 <= i && i < len(b)
+//lean:ensures result == old(b)[i]
+func ByOrSame(b []byte, i int) byte {
+	p := byOrSame(b, i)
+	b[i]++
+	return *p
+}
+
+// orLater takes the pointer to the field after the library gave the struct.
+//
+//lean:trusted
+//lean:ensures r0 != nil && r1 != nil && r1.n == 0
+func orLater() (r0 *int, r1 *count) {
+	x := &count{}
+	r1 = cmp.Or(x, nil)
+	r0 = &x.n
+	return
+}
+
+//lean:ensures result == 0
+func OrLater() int {
+	r0, r1 := orLater()
+	*r0 = 9
+	return r1.n
+}
