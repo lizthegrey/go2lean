@@ -3,6 +3,8 @@
 package trustedretyped
 
 import (
+	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"unsafe"
@@ -70,5 +72,32 @@ func Sum(s string) (n int) {
 	for _, c := range unsafe.Slice(unsafe.StringData(s), len(s)) {
 		n += int(c)
 	}
+	return n
+}
+
+// Match gives the string to a method of a Regexp, which does not keep it.
+//
+//lean:trusted
+func Match(re *regexp.Regexp, b []byte) bool {
+	return re.MatchString(unsafe.String(unsafe.SliceData(b), len(b)))
+}
+
+type Rule struct{ re *regexp.Regexp }
+
+func (r Rule) match(s string) bool {
+	re := r.re
+	return re != nil && re.MatchString(s)
+}
+
+// Check does it in a method of the package.
+//
+//lean:trusted
+func Check(r Rule, b []byte) bool {
+	return r.match(unsafe.String(unsafe.SliceData(b), len(b)))
+}
+
+//lean:trusted
+func Write(f *os.File, b []byte) int {
+	n, _ := f.WriteString(unsafe.String(unsafe.SliceData(b), len(b)))
 	return n
 }

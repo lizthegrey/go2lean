@@ -337,7 +337,7 @@ func (f *funcCtx) checkTrustedWrites() {
 				return
 			}
 		}
-		if where := retypedIn(f.sig, use); where != "" {
+		if where := t.retypedIn(fn, use); where != "" {
 			what := "the //lean:trusted function " + f.fd.Name.Name + " can put the memory of its parameter " + p.Name() + ", with another type, in " + where
 			t.unsupportedFix(f.fd, what,
 				what+": the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe",
@@ -355,15 +355,16 @@ func (f *funcCtx) checkTrustedWrites() {
 	}
 }
 
-// retypedIn tells where a function with the signature sig can put memory of a
+// retypedIn tells where the function fn can put memory of a
 // parameter with another type (usedRetyped, usedText): "its result", or a parameter
 // that has a place for it. It is "" if there is no such place.
-func retypedIn(sig *types.Signature, use memUse) string {
+func (t *translator) retypedIn(fn *types.Func, use memUse) string {
+	sig := fn.Type().(*types.Signature)
 	if use&usedRetyped != 0 && !opaque(sig.Results()) || use&usedText != 0 && holdsText(sig.Results()) {
 		return "its result"
 	}
 	for _, q := range allParams(sig) {
-		if use&usedTextKeep != 0 && textPlace(q.Type()) {
+		if use&usedTextKeep != 0 && textPlace(q.Type(), false) && textPlace(q.Type(), t.onlyAsked(fn, q, map[*types.Var]bool{})) {
 			return "its parameter " + q.Name()
 		}
 		if use&usedRetyped == 0 || use&(usedKeep|usedTextKeep) == 0 {

@@ -169,3 +169,23 @@ func Pattern(b []byte) *regexp.Regexp {
 func Zone(b []byte) time.Time {
 	return time.Unix(0, 0).In(time.FixedZone(unsafe.String(&b[0], len(b)), 0))
 }
+
+// Set writes the Regexp of the caller, which then keeps the string.
+//
+//lean:trusted
+//lean:requires re != nil
+func Set(b []byte, re *regexp.Regexp) {
+	n := regexp.MustCompile(unsafe.String(&b[0], len(b)))
+	*n, *re = *re, *n
+}
+
+func set(re *regexp.Regexp, s string) { *re = *regexp.MustCompile(s) }
+
+// SetIn does it in a function of the package.
+//
+//lean:trusted
+//lean:requires re != nil
+func SetIn(b []byte, re *regexp.Regexp) {
+	q := re
+	set(q, unsafe.String(&b[0], len(b)))
+}

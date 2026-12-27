@@ -2,6 +2,7 @@ package translate
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 	"slices"
 	"strings"
@@ -304,22 +305,125 @@ func holdsText(ty types.Type) (holds bool) {
 }
 
 // textPlace tells if a parameter of type ty has a place for a string that lives after
-// the call: one behind a pointer, a slice or a map.
-func textPlace(ty types.Type) bool {
+// the call: one behind a pointer, a slice or a map. If asked is true, the body only asks
+// the values of a type that is never written (onlyAsked), so they are no such place.
+func textPlace(ty types.Type, asked bool) bool {
+	if asked && neverWritten(ty) && ty.String() != "*log.Logger" { // SetPrefix keeps a string
+		return false
+	}
 	switch u := ty.Underlying().(type) {
 	case *types.Basic:
 		return u.Kind() == types.UnsafePointer
 	case *types.Struct:
 		for i := 0; i < u.NumFields(); i++ {
-			if textPlace(u.Field(i).Type()) {
+			if textPlace(u.Field(i).Type(), asked) {
 				return true
 			}
 		}
 		return false
 	case *types.Array:
-		return textPlace(u.Elem())
+		return textPlace(u.Elem(), asked)
 	}
 	return holdsText(ty)
+}
+
+// onlyAsked tells if the function fn, and each function of the package that gets the
+// value from it, uses its parameter p only to read it, to compare it and to give it to
+// the standard library. So no code writes a *regexp.Regexp in p: *p = *q.
+func (t *translator) onlyAsked(fn *types.Func, p *types.Var, seen map[*types.Var]bool) bool {
+	if seen[p] {
+		return true
+	}
+	fd := t.declOf(fn)
+	if fd == nil || fd.Body == nil {
+		return false
+	}
+	return t.newBodyFlow(fd).asksVar(p, seen)
+}
+
+// asksVar tells if each use of the variable v is one that onlyAsked permits.
+func (b *bodyFlow) asksVar(v *types.Var, seen map[*types.Var]bool) bool {
+	seen[v] = true
+	return !slices.ContainsFunc(b.uses[v], func(id *ast.Ident) bool { return !b.asks(id, seen) })
+}
+
+// asks tells if the code around e, a part of a parameter, is a use that onlyAsked permits.
+func (b *bodyFlow) asks(e ast.Expr, seen map[*types.Var]bool) bool {
+	t := b.t
+	c, _ := e.(*ast.CallExpr)
+	std := c != nil && t.callee(c) != nil && t.callee(c).Pkg() != nil && isStdPath(t.callee(c).Pkg().Path())
+	reaches := false
+	typesIn(t.typeOf(e), func(ty types.Type) {
+		switch u := ty.Underlying().(type) {
+		case *types.Basic:
+			reaches = reaches || u.Kind() == types.UnsafePointer || u.Kind() == types.Uintptr
+		case *types.Interface, *types.Signature:
+			reaches = reaches || !std || !isError(ty) // no error of the library has such a value
+		}
+		reaches = reaches || neverWritten(ty) || isTypeParam(ty)
+	})
+	if !reaches {
+		return true
+	}
+	switch p := b.parent[e].(type) {
+	case *ast.ParenExpr:
+		return b.asks(p, seen)
+	case *ast.ExprStmt:
+		return true
+	case *ast.BinaryExpr:
+		return true // a comparison
+	case *ast.AssignStmt:
+		if p.Tok != token.DEFINE || !slices.Contains(p.Rhs, e) {
+			return false
+		}
+		for _, x := range p.Lhs {
+			if x.(*ast.Ident).Name == "_" {
+				continue
+			}
+			v, ok := t.info.Defs[x.(*ast.Ident)].(*types.Var)
+			if !ok || !seen[v] && !b.asksVar(v, seen) {
+				return false
+			}
+		}
+		return true
+	case *ast.SelectorExpr:
+		if s := t.info.Selections[p]; s == nil || s.Kind() == types.FieldVal {
+			return s != nil && b.asks(p, seen)
+		}
+		c, ok := b.parent[p].(*ast.CallExpr)
+		fn := t.info.Uses[p.Sel].(*types.Func).Origin()
+		return ok && c.Fun == p && b.asksIn(c, fn, fn.Type().(*types.Signature).Recv(), seen)
+	case *ast.CallExpr:
+		fn := t.callee(p)
+		i := slices.Index(p.Args, e)
+		if fn == nil || i < 0 {
+			return false
+		}
+		fn = fn.Origin()
+		sig := fn.Type().(*types.Signature)
+		return (!sig.Variadic() || i < sig.Params().Len()-1) && b.asksIn(p, fn, sig.Params().At(i), seen)
+	}
+	return false
+}
+
+// asksIn is asks for a value that the call c gives to the parameter p of fn.
+func (b *bodyFlow) asksIn(c *ast.CallExpr, fn *types.Func, p *types.Var, seen map[*types.Var]bool) bool {
+	switch {
+	case fn.Pkg() == nil || isTypeParam(p.Type()):
+		return false
+	case fn.Pkg() == b.t.pkg:
+		if types.IsInterface(p.Type()) || !b.t.onlyAsked(fn, p, seen) {
+			return false
+		}
+	case !isStdPath(fn.Pkg().Path()):
+		return false
+	case !neverWritten(p.Type()):
+		// reflect and encoding/json can write a value that they get as an any.
+		if it, ok := p.Type().Underlying().(*types.Interface); !ok || it.NumMethods() == 0 {
+			return false
+		}
+	}
+	return b.asks(c, seen)
 }
 
 // dataUse gives usedRetyped if the bytes of a string that the body reads through
