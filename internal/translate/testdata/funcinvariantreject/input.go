@@ -32,18 +32,3 @@ func Scope(n int) int {
 	}
 	return s
 }
-
-// Label has a loop that a goto makes, and no for loop. The label has its own
-// lines.
-//
-//lean:invariant 0 <= i
-func Label(n int) int {
-	i := 0
-	//lean:decreases n - i
-again:
-	if i < n {
-		i++
-		goto again
-	}
-	return i
-}

@@ -111,4 +111,30 @@ abbrev Label.spec : Prop :=
   ∀ (a : (Slice Int64)) (x : Int64),
     ⦃ True ⦄ Label a x ⦃ fun result => (0 ≤ result.toInt) ∧ (result.toInt ≤ (a.size : Int)) ⦄
 
+/-- `func Again(n int) int` (input.go:66) -/
+def Again (n : Int64) : GoM Int64 := do
+  let mut ret : Option Int64 := none
+  let mut i : Int64 := 0
+  while true
+    invariant done =>
+      (¬ done → ((0 ≤ i.toInt) ∧ (i.toInt ≤ n.toInt))) ∧
+        (match ret with | none => True | some result => result.toInt = n.toInt) ∧
+        (done → ret = none → ¬ true)
+    decreasing (n.toInt - i.toInt).toNat
+  do
+    if i < n then
+      i := i + 1
+      continue
+    ret := some i
+    break
+  match ret with
+  | some retv => return retv
+  | none => pure ()
+  throw (.panic "unreachable")
+
+/-- The contract of `Again`. -/
+abbrev Again.spec : Prop :=
+  ∀ (n : Int64),
+    ⦃ 0 ≤ n.toInt ⦄ Again n ⦃ fun result => result.toInt = n.toInt ⦄
+
 end funcinvariant
