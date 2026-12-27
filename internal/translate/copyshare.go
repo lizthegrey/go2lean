@@ -104,9 +104,10 @@ func (f *funcCtx) readParam(v *types.Var) bool {
 
 // writesFields tells whether the call writes only fields of the struct that its
 // in-out argument a gives: no element of a slice or a map, and no array, whose
-// memory a slice can share.
+// memory a slice can share. The struct is not an element itself: another name of
+// the slice has its fields too, as a range over it does.
 func (t *translator) writesFields(call *ast.CallExpr, a ast.Expr) bool {
-	if t.argLevel(call, a) >= deepLevels {
+	if t.argLevel(call, a) >= deepLevels || hasIndex(a) {
 		return false
 	}
 	ty := t.typeOf(a)
@@ -115,6 +116,16 @@ func (t *translator) writesFields(call *ast.CallExpr, a ast.Expr) bool {
 	}
 	st, ok := ty.Underlying().(*types.Struct)
 	return ok && !hasArray(st)
+}
+
+// hasIndex tells whether the expression has an index expression in it.
+func hasIndex(e ast.Expr) (has bool) {
+	ast.Inspect(e, func(n ast.Node) bool {
+		_, ok := n.(*ast.IndexExpr)
+		has = has || ok
+		return !has
+	})
+	return has
 }
 
 // hasArray tells whether a value of the type has an array in its own memory.

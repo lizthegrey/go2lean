@@ -102,6 +102,49 @@ func (s *S) Item() int {
 	return x[0].n
 }
 
+// Range calls a method that writes a field of an element, in a range over the
+// slice: in Go v is 9 in the second round.
+//
+//lean:requires s != nil && len(s.items) == 2
+//lean:ensures true
+func (s *S) Range() int {
+	sum := 0
+	for _, v := range s.items {
+		s.items[1].set()
+		sum += v.n
+	}
+	return sum
+}
+
+// RangePointer does it through a pointer to the element.
+//
+//lean:requires s != nil && len(s.items) == 2
+//lean:ensures true
+func (s *S) RangePointer() int {
+	sum := 0
+	for _, v := range s.items {
+		p := &s.items[1]
+		p.set()
+		sum += v.n
+	}
+	return sum
+}
+
+func setT(t *T) { t.n = 9 }
+
+// RangeArgument gives the element to a function.
+//
+//lean:requires s != nil && len(s.items) == 2
+//lean:ensures true
+func (s *S) RangeArgument() int {
+	sum := 0
+	for _, v := range s.items {
+		setT(&s.items[1])
+		sum += v.n
+	}
+	return sum
+}
+
 // Number gives a slice with the field n as its element.
 //
 //lean:trusted

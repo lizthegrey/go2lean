@@ -2,10 +2,17 @@
 // elements of a slice in a struct, and a call that gets a second name of it.
 package trustedfieldsreject
 
+import "unsafe"
+
 type decoder struct {
 	dict []byte
 	size int
+	br   *reader
 }
+
+type reader struct{ n int }
+
+func set(b []byte) { b[0] = 1 }
 
 //lean:trusted
 //lean:requires s != nil && len(s.dict) > 0
@@ -85,5 +92,69 @@ func (s *decoder) Literal() byte {
 func (s *decoder) Builtin() byte {
 	hist := s.dict
 	r := s.builtin(hist)
+	return r
+}
+
+//lean:trusted
+//lean:requires s != nil && len(s.dict) > 0
+//lean:ensures s != nil && result == old(hist)[0]
+func (s *decoder) given(hist []byte) byte {
+	s.size = 1
+	w := set
+	w(s.dict)
+	return hist[0]
+}
+
+//lean:requires s != nil && len(s.dict) > 0
+func (s *decoder) Given() byte {
+	hist := s.dict
+	r := s.given(hist)
+	return r
+}
+
+//lean:trusted
+//lean:requires s != nil && len(s.dict) > 0
+//lean:ensures s != nil && result == old(hist)[0]
+func (s *decoder) before(hist []byte) byte {
+	d := (*[]byte)(unsafe.Add(unsafe.Pointer(&s.size), -int(unsafe.Offsetof(s.size))))
+	(*d)[0] = 1
+	return hist[0]
+}
+
+//lean:requires s != nil && len(s.dict) > 0
+func (s *decoder) Before() byte {
+	hist := s.dict
+	r := s.before(hist)
+	return r
+}
+
+//lean:trusted
+//lean:requires s != nil && len(s.dict) > 0
+//lean:ensures s != nil && result == old(hist)[0]
+func (s *decoder) later(hist []byte) byte {
+	f := func() { s.size = 1 }
+	f()
+	return hist[0]
+}
+
+//lean:requires s != nil && len(s.dict) > 0
+func (s *decoder) Later() byte {
+	hist := s.dict
+	r := s.later(hist)
+	return r
+}
+
+//lean:trusted
+//lean:requires s != nil && len(s.dict) > 0
+//lean:ensures s != nil && result == old(hist)[0]
+func (s *decoder) past(hist []byte) byte {
+	s.br.n = 1
+	return hist[0]
+}
+
+//lean:requires s != nil && len(s.dict) > 0
+func (s *decoder) Past() byte {
+	hist := s.dict
+	r := s.past(hist)
 	return r
 }
