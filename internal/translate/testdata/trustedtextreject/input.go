@@ -6,8 +6,10 @@ package trustedtextreject
 import (
 	"fmt"
 	"reflect"
+	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unsafe"
 )
 
@@ -154,4 +156,16 @@ func (b Raw) String() string { return unsafe.String(&b[0], len(b)) }
 func Method(b []byte) string {
 	var s fmt.Stringer = Raw(b)
 	return s.String()
+}
+
+// Pattern gives a value that keeps the string, and String gives it back.
+//
+//lean:trusted
+func Pattern(b []byte) *regexp.Regexp {
+	return regexp.MustCompile(unsafe.String(&b[0], len(b)))
+}
+
+//lean:trusted
+func Zone(b []byte) time.Time {
+	return time.Unix(0, 0).In(time.FixedZone(unsafe.String(&b[0], len(b)), 0))
 }

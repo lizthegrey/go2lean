@@ -279,7 +279,8 @@ func (b *bodyFlow) isParam(e ast.Expr) bool {
 }
 
 // holdsText tells if a value of type ty can have a string in it, or in memory that it
-// reaches. An error can: Error gives it.
+// reaches. An error can: Error gives it. So can a type of the standard library that
+// is never written, such as a *regexp.Regexp, which keeps its pattern.
 func holdsText(ty types.Type) (holds bool) {
 	if tup, ok := ty.(*types.Tuple); ok {
 		for i := 0; i < tup.Len(); i++ {
@@ -287,8 +288,8 @@ func holdsText(ty types.Type) (holds bool) {
 		}
 		return holds
 	}
-	if ty == nil || neverWritten(ty) {
-		return ty == nil
+	if ty == nil {
+		return true
 	}
 	typesIn(ty, func(ty types.Type) {
 		switch u := ty.Underlying().(type) {
@@ -462,7 +463,7 @@ func (t *translator) retypesHere(fd *ast.FuncDecl) (can bool, names []*types.Fun
 			if p, ok := obj.(*types.PkgName); ok {
 				can = can || p.Imported() == types.Unsafe || p.Imported().Path() == "reflect"
 			}
-			can = can || obj.Pkg() != nil && obj.Pkg().Path() == "reflect"
+			can = can || obj.Pkg() == types.Unsafe || obj.Pkg() != nil && obj.Pkg().Path() == "reflect"
 			switch obj := obj.(type) {
 			case *types.Func:
 				name(obj)

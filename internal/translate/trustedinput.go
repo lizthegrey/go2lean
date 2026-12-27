@@ -243,12 +243,16 @@ func isArrayOf(ty types.Type, n int64) bool {
 
 // isUnsafeCall tells if c calls the function name of the package unsafe.
 func (t *translator) isUnsafeCall(c *ast.CallExpr, name string) bool {
-	sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr)
+	fun := ast.Unparen(c.Fun)
+	if sel, ok := fun.(*ast.SelectorExpr); ok {
+		fun = sel.Sel
+	}
+	id, ok := fun.(*ast.Ident) // unsafe can have a dot import
 	if !ok {
 		return false
 	}
-	b, ok := t.info.Uses[sel.Sel].(*types.Builtin)
-	return ok && b.Name() == name
+	b, ok := t.info.Uses[id].(*types.Builtin)
+	return ok && b.Pkg() == types.Unsafe && b.Name() == name
 }
 
 // keepsPointer tells if the pointer that c gives is only the first argument of
