@@ -1480,6 +1480,9 @@ func (f *funcCtx) keyInPlace(x *ast.IndexExpr) bool {
 	if !ok || f.pre[ast.Unparen(x.Index)] != "" || f.t.info.Types[x.Index].Value != nil {
 		return true
 	}
+	if holdsTypeParam(m.Elem()) {
+		return false // the size of the elements is not known
+	}
 	k, ok := m.Key().Underlying().(*types.Basic)
 	size := types.SizesFor("gc", "amd64").Sizeof
 	return ok && (k.Info()&types.IsString != 0 || k.Info()&types.IsInteger != 0 && size(k) == 8) && size(m.Elem()) <= 128

@@ -97,3 +97,17 @@ func Closure(m map[uint8]int) {
 	f := func() int { k = 2; return 5 }
 	m[k] = f()
 }
+
+// Generic has elements of a size that is not known.
+//
+//lean:requires 0 < len(w) && m != nil
+//lean:ensures true
+func Generic[T any](m map[int]T, w []int, x T) { m[w[0]] = give(w, x) }
+
+//lean:ensures true
+func give[T any](w []int, x T) T {
+	if len(w) > 0 {
+		w[0] = 2
+	}
+	return x
+}

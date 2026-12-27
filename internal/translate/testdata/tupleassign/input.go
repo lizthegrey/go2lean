@@ -99,3 +99,6 @@ func Ptr(p, q *int) {
 func Header(dst []uint8, n int) {
 	dst[0], dst[1] = 21<<3|4, uint8(n+3)<<3|4
 }
+
+// The size of the elements is not known, which matters only for a call that writes k.
+func Generic[T any](m map[int]T, k int, x T) { m[k+1] = x }

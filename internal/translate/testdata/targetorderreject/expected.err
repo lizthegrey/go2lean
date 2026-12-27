@@ -18,3 +18,5 @@ input.go:87:4: unsupported: an index that reads what a call on the right side wr
     Write the index to a variable before the statement.
 input.go:98:4: unsupported: an index that reads what a call on the right side writes: Go does not say if it reads the index before the call or after it
     Write the index to a variable before the statement.
+input.go:105:52: unsupported: an index that reads what a call on the right side writes: Go does not say if it reads the index before the call or after it
+    Write the index to a variable before the statement.
