@@ -43,8 +43,8 @@ func TestDepAsm(t *testing.T) {
 }
 
 // TestDepReads translates the packages of testdata/depreads: package p reaches the
-// assembly of package q, which has a //lean:reads line. The three contracts of p are
-// false, and its model must not have a proof of them.
+// assembly of package q, which has a //lean:reads line, in a trusted function and in a
+// function value. Both are errors.
 func TestDepReads(t *testing.T) {
 	for _, pkg := range []string{"p", "q"} {
 		t.Run(pkg, func(t *testing.T) {

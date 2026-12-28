@@ -29,17 +29,4 @@ abbrev Helper.spec : Prop :=
   ∀ (src : (Slice UInt8)) (i : Int64),
     ⦃ fun _ => True ⦄ Helper src i ⦃ fun _ _ => True ⦄
 
-/-- `func Wrap(src []byte)` (q.go:17), trusted: go2lean did not translate its body. -/
-opaque Wrap (src : (Slice UInt8)) : GoIO (Slice UInt8) :=
-  placeholder "Wrap" fun _ => default
-
-/-- The contract of `Wrap`. -/
-abbrev Wrap.spec : Prop :=
-  ∀ (src : (Slice UInt8)),
-    ⦃ fun _ => 0 < (src.size : Int) ⦄ Wrap src ⦃ fun _ _ => True ⦄
-
-/-- The contract of `Wrap` is trusted (//lean:trusted). -/
-axiom Wrap.trusted : Wrap.spec
-go_spec Wrap.trusted
-
 end q

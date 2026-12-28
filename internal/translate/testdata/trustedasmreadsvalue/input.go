@@ -1,27 +1,106 @@
-// Package trustedasmreadsvalue uses a function with a //lean:reads line where the model
-// can lose the error of a call that breaks its requires lines.
+// Package trustedasmreadsvalue has code that can run a function with a //lean:reads
+// line where no proof shows that the call keeps to its requires lines. next can write
+// src in each of these calls.
 package trustedasmreadsvalue
 
 //lean:trusted
 //lean:reads src
 //lean:requires 0 <= i && i <= len(src)
 //go:noescape
-func next(src []byte, i int) (n int)
+func next(src []byte, i int)
 
-//lean:may_panic
+//lean:requires 0 <= i && i <= len(src)
+func helper(src []byte, i int) { next(src, i) }
+
+//lean:trusted
+//lean:requires 0 < len(src)
+func wrap(src []byte) { next(src, -1) }
+
 //lean:requires 0 < len(src)
 //lean:ensures src[0] == old(src)[0]
-func Value(src []byte) int {
-	f := next
-	return f(src, -1)
+func Wrap(src []byte) { wrap(src) }
+
+//lean:trusted
+//lean:requires 0 < len(src)
+func wrapHelper(src []byte) { helper(src[:1], -1) }
+
+//lean:requires 0 < len(src)
+//lean:ensures src[0] == old(src)[0]
+func WrapHelper(src []byte) { wrapHelper(src) }
+
+//lean:trusted
+func call(f func(i int)) { f(-1) }
+
+//lean:requires 0 < len(src)
+//lean:ensures src[0] == old(src)[0]
+func Literal(src []byte) { call(func(i int) { helper(src, i) }) }
+
+//lean:trusted
+//lean:requires 0 < len(src)
+func callWith(f func(src []byte, i int), src []byte) { f(src, -1) }
+
+//lean:requires 0 < len(src)
+//lean:ensures src[0] == old(src)[0]
+func Value(src []byte) { callWith(next, src) }
+
+type reader interface{ read(src []byte, i int) }
+
+type part struct{ n int }
+
+//lean:requires 0 <= i && i <= len(src)
+func (p part) read(src []byte, i int) { next(src, i) }
+
+//lean:trusted
+//lean:requires 0 < len(src)
+func callRead(r reader, src []byte) { r.read(src, -1) }
+
+//lean:requires 0 < len(src)
+//lean:ensures src[0] == old(src)[0]
+func Interface(src []byte) { callRead(part{1}, src) }
+
+var table [1]byte
+
+var marks [1]byte
+
+var plain [1]byte
+
+//lean:requires 0 <= i && i <= 1
+func useTable(i int) { next(table[:], i) }
+
+//lean:trusted
+func spoil() { useTable(-1) }
+
+// Table has a false contract if spoil writes table.
+//
+//lean:ensures result == 0
+func Table() byte {
+	spoil()
+	return table[0]
 }
 
-func helper(src []byte) int { return next(src, -1) }
+//lean:requires 0 <= i && i <= 1
+func useMarks(i int) int {
+	next(marks[:], i)
+	return 1
+}
 
+// The first value of a variable that no contract reaches is code too.
+var _ = useMarks(-1)
+
+//lean:ensures result == 0
+func Marks() byte { return marks[0] }
+
+// Plain is fine: no other code gives plain to next.
+//
+//lean:ensures result == 0
+func Plain() byte { return plain[0] }
+
+// Panics has the error one time.
+//
 //lean:may_panic
 //lean:requires 0 < len(src)
 //lean:ensures src[0] == old(src)[0]
-func Literal(src []byte) int {
-	f := func() int { return helper(src) }
-	return f()
+func Panics(src []byte) {
+	f := next
+	f(src, -1)
 }

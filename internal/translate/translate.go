@@ -2132,6 +2132,7 @@ func (t *translator) run() (*Result, error) {
 	t.checkHeapSystem(allFuncs, sysMembers)
 	t.checkSysOverlap(allFuncs, sysOnly)
 	t.checkStateSync(funcs)
+	t.checkOmittedReads(varDecls, allFuncs)
 	vars := t.pkgVars(varDecls, allFuncs, inits)
 	t.dropFailedUnreachable()
 	t.findPackageViews(funcs)

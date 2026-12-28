@@ -11,22 +11,16 @@ import "example.com/depreads/q"
 //lean:ensures src[0] == old(src)[0]
 func Any(src []byte) int { return q.Helper(src, -1) }
 
-//lean:requires 0 < len(src)
-//lean:ensures src[0] == old(src)[0]
-func CallsWrap(src []byte) { q.Wrap(src) }
-
 //lean:trusted
 //lean:requires 0 < len(src)
-func wrap(src []byte) { q.Next(src, -1) }
+func wrap(src []byte) { q.Helper(src, -1) }
 
 //lean:requires 0 < len(src)
 //lean:ensures src[0] == old(src)[0]
 func CallsNext(src []byte) { wrap(src) }
 
-// AnyWrap reaches Next through a trusted function of this package, so its contract
-// excludes the same calls as the one of Any.
-//
-//lean:may_panic
-//lean:requires 0 < len(src)
-//lean:ensures 0 < len(src)
-func AnyWrap(src []byte) { wrap(src) }
+//lean:trusted
+func call(f func(src []byte, i int) int) { f(make([]byte, 1), -1) }
+
+//lean:ensures true
+func Value() { call(q.Next) }

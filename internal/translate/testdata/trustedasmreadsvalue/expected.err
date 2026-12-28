@@ -1,8 +1,18 @@
-input.go:15:7: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and the model can lose the error of such a call in a function literal, a goroutine or a function value, so //lean:may_panic would let a contract prove a false postcondition
+input.go:17:6: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in the body of the //lean:trusted function wrap, which can run it
+    Remove //lean:trusted from this function, or //lean:reads from the assembly
+input.go:25:6: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in the body of the //lean:trusted function wrapHelper, which can run it
+    Remove //lean:trusted from this function, or //lean:reads from the assembly
+input.go:36:47: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in a function value, a goroutine or a call through an interface, and helper can run it there
     Call the function directly
-input.go:15:7: unsupported: the function next as a value: it reads an input (the clock, a file, a reader, or s == nil for a slice s that can be empty), and a function value cannot read one in the model (issue #138)
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:25:27: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and the model can lose the error of such a call in a function literal, a goroutine or a function value, so //lean:may_panic would let a contract prove a false postcondition
+input.go:44:35: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in a function value, a goroutine or a call through an interface, and next can run it there
     Call the function directly
-input.go:25:27: unsupported: a call that reads an input (the clock, a file or a reader: trustedasmreadsvalue.helper) in a function literal: the model reads an input only in a function or a method that it calls directly (issue #138)
+input.go:55:6: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in the body of the //lean:trusted function callRead, which can run it
+    Remove //lean:trusted from this function, or //lean:reads from the assembly
+input.go:61:5: unsupported: the package-level variable table in a function that runs assembly with a //lean:reads line, because _ can run it too and is left out of the model: no proof shows that its call keeps to the requires lines
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:63:5: unsupported: the package-level variable marks in a function that runs assembly with a //lean:reads line, because _ can run it too and is left out of the model: no proof shows that its call keeps to the requires lines
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:71:6: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in the body of the //lean:trusted function spoil, which can run it
+    Remove //lean:trusted from this function, or //lean:reads from the assembly
+input.go:104:7: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in a function value, a goroutine or a call through an interface, and next can run it there
+    Call the function directly

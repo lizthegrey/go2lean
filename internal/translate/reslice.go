@@ -28,6 +28,7 @@ import (
 // can lose.
 func (f *funcCtx) checkReslice() {
 	t := f.t
+	reads := f.checkReads()
 	why := t.toleratesPanic(f.fd)
 	if why == "" {
 		return
@@ -35,10 +36,7 @@ func (f *funcCtx) checkReslice() {
 	t.capTainted()
 	bad := t.hiddenReslices(f.fd.Body, func(u types.Object) bool { return t.capHidden[u] || t.capDepHidden(u) })
 	for _, h := range bad {
-		if h.obj != nil && t.reachesReads(h.obj) {
-			t.unsupportedFix(h.node, "a use of "+h.obj.Name()+" in a function with "+why+", which reaches assembly with a //lean:reads line",
-				"//lean:reads says nothing of a call that breaks the requires lines of the assembly, and the model can lose the error of such a call in a function literal, a goroutine or a function value, so "+why+" would let a contract prove a false postcondition",
-				"Call the function directly")
+		if reads[h.node] {
 			continue
 		}
 		if h.obj == nil {
@@ -154,27 +152,97 @@ func (t *translator) capTainted() {
 }
 
 // findReadTaint computes readTaint: the functions that reach assembly with a
-// //lean:reads line, also in the body of a //lean:trusted function. A call that
-// breaks the requires lines of the assembly can write the parameter, and the
-// model of it does not say so. It can be GoError.pastLen (lowerAsm), so a proof
-// must show that there is no such call, also with //lean:may_panic.
+// //lean:reads line. A call that breaks the requires lines of the assembly can
+// write the parameter, and the model of it does not say so. It can be
+// GoError.pastLen (lowerAsm), so a proof must show that there is no such call, also
+// with //lean:may_panic. checkReads rejects the calls that have no proof.
 func (t *translator) findReadTaint() {
-	t.readTaint = map[types.Object]bool{}
-	reaches := func(n ast.Node) (found bool) {
-		ast.Inspect(n, func(n ast.Node) bool {
-			found = found || slices.ContainsFunc(t.capUsesIn(n), t.reachesReads)
-			return !found
-		})
-		return found
+	asm := map[types.Object]bool{}
+	t.eachFunc(func(fd *ast.FuncDecl, fn *types.Func) {
+		asm[fn] = len(namesIn(fd, "reads")) > 0
+	})
+	reaches := func(u types.Object) bool { return asm[u] || u.Pkg() != t.pkg && t.reachesReads(u) }
+	t.readTaint = t.taintFrom(func(n ast.Node) bool { return t.usesOne(n, reaches) }, reaches)
+	for fn, ok := range asm {
+		if ok {
+			t.readTaint[fn] = true
+		}
 	}
-	for grew := true; grew; {
-		grew = false
-		maps.Copy(t.readTaint, t.taintFrom(reaches, t.reachesReads))
-		t.eachFunc(func(fd *ast.FuncDecl, fn *types.Func) {
-			if !t.readTaint[fn] && docHas(fd.Doc, "//lean:trusted") && (docHas(fd.Doc, "//lean:reads") || fd.Body != nil && reaches(fd.Body)) {
-				t.readTaint[fn], grew = true, true
+}
+
+// usesOne tells if the code n uses a declaration for which is is true.
+func (t *translator) usesOne(n ast.Node, is func(types.Object) bool) (found bool) {
+	ast.Inspect(n, func(n ast.Node) bool {
+		found = found || slices.ContainsFunc(t.capUsesIn(n), is)
+		return !found
+	})
+	return found
+}
+
+// checkReads rejects code that can run assembly with a //lean:reads line where no
+// proof shows that the call keeps to its requires lines: the body of a
+// //lean:trusted function, and a function value, which such a body can call. It gives
+// the uses that it rejects.
+func (f *funcCtx) checkReads() map[ast.Node]bool {
+	t := f.t
+	bad := map[ast.Node]bool{}
+	const why = "//lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none "
+	if u := t.trustedState(f.fd); u != nil {
+		if u.reads && len(namesIn(f.fd, "reads")) == 0 {
+			t.unsupportedFix(f.fd.Name, "the //lean:trusted function "+f.fd.Name.Name+", which can run assembly with a //lean:reads line",
+				why+"in the body of the //lean:trusted function "+f.fd.Name.Name+", which can run it",
+				"Remove //lean:trusted from this function, or //lean:reads from the assembly")
+		}
+		return bad
+	}
+	t.capTainted()
+	for _, h := range t.hiddenReslices(f.fd.Body, func(types.Object) bool { return false }) {
+		if h.obj != nil && slices.ContainsFunc(t.capUsesIn(h.node), t.reachesReads) {
+			bad[h.node] = true
+			t.unsupportedFix(h.node, "a use of "+h.obj.Name()+" in a function value, a goroutine or a call through an interface, which can run assembly with a //lean:reads line",
+				why+"in a function value, a goroutine or a call through an interface, and "+h.obj.Name()+" can run it there",
+				"Call the function directly")
+		}
+	}
+	return bad
+}
+
+// checkOmittedReads rejects the package-level variables that a function can give to
+// assembly with a //lean:reads line, if code that is left out of the model can run
+// it: no proof shows that such a call keeps to the requires lines (checkReads).
+func (t *translator) checkOmittedReads(decls []*ast.GenDecl, funcs []*ast.FuncDecl) {
+	t.findReadTaint()
+	i := slices.IndexFunc(t.scope.decls, func(d scopeDecl) bool {
+		fd, ok := d.node.(*ast.FuncDecl)
+		return (t.scope.skippable(d.obj) || ok && !slices.Contains(funcs, fd)) && t.usesOne(d.node, t.reachesReads)
+	})
+	if i < 0 {
+		return
+	}
+	given := map[types.Object]bool{}
+	t.eachFunc(func(fd *ast.FuncDecl, fn *types.Func) {
+		if fd.Body == nil || !t.usesOne(fd.Body, t.reachesReads) {
+			return
+		}
+		ast.Inspect(fd.Body, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok {
+				if v, ok := t.info.Uses[id].(*types.Var); ok && isGlobalVar(v) && !types.IsInterface(v.Type()) {
+					given[v] = true
+				}
 			}
+			return true
 		})
+	})
+	for _, d := range decls {
+		for _, s := range d.Specs {
+			vs := s.(*ast.ValueSpec)
+			for _, id := range vs.Names {
+				if given[t.info.Defs[id]] && !t.stateRejected[vs] {
+					t.unsupportedIn(vs, "the package-level variable "+id.Name+" in a function that runs assembly with a //lean:reads line, because "+t.scope.decls[i].obj.Name()+" can run it too and is left out of the model: no proof shows that its call keeps to the requires lines", 0)
+					t.stateRejected[vs] = true
+				}
+			}
+		}
 	}
 }
 

@@ -11,7 +11,3 @@ func Next(src []byte, i int) (n int)
 
 // Helper reaches Next.
 func Helper(src []byte, i int) int { return Next(src, i) }
-
-//lean:trusted
-//lean:requires 0 < len(src)
-func Wrap(src []byte) { Next(src, -1) }

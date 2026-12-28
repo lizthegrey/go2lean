@@ -75,32 +75,16 @@ func (s *state) Sum(src []byte) int {
 //lean:ensures forall i int :: 0 <= i && i < len(src) ==> src[i] == old(src)[i]
 func Any(src, dst []byte, i int) int { return next(src, dst, i) }
 
-// wrap can write src: go2lean does not translate it, so nothing shows that its call
-// meets the requires lines of next. This one does not.
+var primes = [4]uint8{2, 3, 5, 7}
+
+// Prime gives a package-level variable to assembly that only reads it.
 //
-//lean:trusted
-//lean:requires 0 < len(src) && 0 < len(dst)
-func wrap(src, dst []byte) { next(src, dst, -1) }
-
-// CallsWrap has a contract that is false: src is a result of the model of wrap.
-//
-//lean:requires 0 < len(src) && 0 < len(dst)
-//lean:ensures src[0] == old(src)[0]
-func CallsWrap(src, dst []byte) { wrap(src, dst) }
-
-// helper only reads src in its own model, and writes it for wrapHelper.
-func helper(src, dst []byte) { next(src, dst, -1) }
-
-//lean:trusted
-//lean:requires s != nil && 0 < len(dst)
-//lean:ensures s != nil && s.n == old(s.n)
-func wrapHelper(s *state, src, dst []byte) { helper(src[:1], dst) }
-
-// CallsHelper has a contract that is false too.
-//
-//lean:requires s != nil && 0 < len(src) && 0 < len(dst)
-//lean:ensures s != nil && src[0] == old(src)[0]
-func CallsHelper(s *state, src, dst []byte) { wrapHelper(s, src, dst) }
+//lean:requires len(dst) > 0
+//lean:ensures result == 5
+func Prime(dst []byte) uint8 {
+	next(primes[:], dst, 1)
+	return primes[2]
+}
 
 // rest reads its ... parameter.
 //
