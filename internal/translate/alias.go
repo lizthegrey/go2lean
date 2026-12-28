@@ -547,12 +547,64 @@ func (t *translator) rewriteAliases() {
 	for pass := 0; pass < 2; pass++ {
 		t.findInOut(funcs)
 		for _, fd := range funcs {
+			t.dropSelfSlices(fd)
 			for t.rewriteOneAlias(fd) {
 			}
 		}
 	}
 	t.inout = nil
 	t.shared = nil
+}
+
+// dropSelfSlices removes s = s[:len(s)] and s = s[:len(s):len(s)] for a parameter s
+// of a function that writes a slice (issue #1385). The statement keeps the memory, the start and the
+// length of s, and never panics. It can only make the capacity smaller, so that a later
+// append does not write behind s. The model has no capacity, and the checks take each
+// append as one that can write there or can make new memory.
+func (t *translator) dropSelfSlices(fd *ast.FuncDecl) {
+	f := t.newAliasCtx(fd)
+	self := func(st ast.Stmt) bool {
+		as, ok := st.(*ast.AssignStmt)
+		if !ok || as.Tok != token.ASSIGN || len(as.Lhs) != 1 || len(as.Rhs) != 1 {
+			return false
+		}
+		id, ok := ast.Unparen(as.Lhs[0]).(*ast.Ident)
+		se, ok2 := ast.Unparen(as.Rhs[0]).(*ast.SliceExpr)
+		if !ok || !ok2 || se.High == nil || !isSliceType(t.typeOf(id)) {
+			return false
+		}
+		v := t.info.Uses[id]
+		is := func(e ast.Expr) bool {
+			x, ok := ast.Unparen(e).(*ast.Ident)
+			return ok && v != nil && t.info.Uses[x] == v
+		}
+		length := func(e ast.Expr) bool {
+			c, ok := ast.Unparen(e).(*ast.CallExpr)
+			return ok && isBuiltinCall(t.info, c, "len") && is(c.Args[0])
+		}
+		_, param := f.paramNames[v]
+		return param && is(se.X) && se.Low == nil && length(se.High) && (se.Max == nil || length(se.Max))
+	}
+	var lists []*[]ast.Stmt
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.BlockStmt:
+			lists = append(lists, &n.List)
+		case *ast.CaseClause:
+			lists = append(lists, &n.Body)
+		case *ast.CommClause:
+			lists = append(lists, &n.Body)
+		}
+		return true
+	})
+	for _, l := range lists {
+		if slices.ContainsFunc(*l, self) {
+			if writes, _ := f.writesSliceOrArrayMem(); !writes {
+				return
+			}
+			*l = slices.DeleteFunc(slices.Clone(*l), self)
+		}
+	}
 }
 
 // newAliasCtx makes the context of a function for the checks of
