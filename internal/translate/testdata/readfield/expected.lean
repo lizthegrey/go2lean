@@ -447,4 +447,42 @@ abbrev DropWithBuffer.spec : Prop :=
   ∀ (src : (Slice UInt8)),
     ⦃ 0 < (src.size : Int) ⦄ DropWithBuffer src ⦃ fun result => (result.toNat : Int) = ((src.at! (Int.toNat 0)).toNat : Int) ⦄
 
+/-- `func scan(p []byte, n int) uint64` (input.go:299), trusted: go2lean did not translate its body. -/
+opaque scan (p : (Slice UInt8)) (n : Int64) : GoIO UInt64 :=
+  placeholder "scan" fun _ => default
+
+/-- The contract of `scan`. -/
+abbrev scan.spec : Prop :=
+  ∀ (p : (Slice UInt8)) (n : Int64),
+    ⦃ fun _ => (0 ≤ n.toInt) ∧ (n.toInt ≤ (p.size : Int)) ⦄ scan p n ⦃ fun _ _ => True ⦄
+
+/-- The contract of `scan` is trusted (//lean:trusted). -/
+axiom scan.trusted : scan.spec
+go_spec scan.trusted
+
+/-- `func Scan(src []byte) uint64` (input.go:305) -/
+def Scan (src : (Slice UInt8)) : GoIO UInt64 := do
+  let mut b : reader := {}
+  let r ← reader.init (some b) src
+  b := r.2.getD default
+  let n : UInt64 := (← scan b.«in» src.len)
+  return (n + (conv (← src.get 0) : UInt64)) + (conv (← b.«in».get 0) : UInt64)
+
+/-- The contract of `Scan`. -/
+abbrev Scan.spec : Prop :=
+  ∀ (src : (Slice UInt8)),
+    ⦃ fun _ => 0 < (src.size : Int) ⦄ Scan src ⦃ fun result _ => ((src.at! (Int.toNat 0)).toNat : Int) = ((src.at! (Int.toNat 0)).toNat : Int) ⦄
+
+/-- `func ScanPast(src []byte) uint64` (input.go:318) -/
+def ScanPast (src : (Slice UInt8)) : GoIO UInt64 := do
+  let mut b : reader := {}
+  let r ← reader.init (some b) src
+  b := r.2.getD default
+  return (← scan b.«in» (src.len + (1 : Int64)))
+
+/-- The contract of `ScanPast`. -/
+abbrev ScanPast.spec : Prop :=
+  ∀ (src : (Slice UInt8)),
+    ⦃ fun _ => 0 < (src.size : Int) ⦄ ScanPast src ⦃ fun result _ => ((src.at! (Int.toNat 0)).toNat : Int) = ((src.at! (Int.toNat 0)).toNat : Int); GoError.mayPanic ⦄
+
 end readfield

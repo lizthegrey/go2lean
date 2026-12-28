@@ -150,3 +150,9 @@ input.go:444:41: unsupported: a value with a //lean:reads field in a function li
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:470:2: unsupported: a write to memory that has a second name, src: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:489:45: unsupported: the elements of a //lean:reads field in a call of a function that can write or keep them, or give them back
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:497:12: unsupported: a write to memory that has a second name, b.in: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:507:18: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in the body of the //lean:trusted function mixTrusted, which can run it
+    Remove //lean:trusted from this function, or //lean:reads from the assembly

@@ -289,3 +289,34 @@ func DropWithBuffer(src []byte) byte {
 	b.in = nil
 	return src[0]
 }
+
+// scan reads p[:n]. Its line is only about the calls that its requires line permits.
+//
+//lean:trusted
+//lean:reads p
+//lean:requires 0 <= n && n <= len(p)
+//go:noescape
+func scan(p []byte, n int) uint64
+
+// Scan gives the field to assembly that only reads it.
+//
+//lean:requires 0 < len(src)
+//lean:ensures src[0] == old(src)[0]
+func Scan(src []byte) uint64 {
+	var b reader
+	b.init(src)
+	n := scan(b.in, len(src))
+	return n + uint64(src[0]) + uint64(b.in[0])
+}
+
+// ScanPast breaks the requires line of scan, which can then write src. The model of
+// that call can be an error that the contract does not permit, so this has no proof.
+//
+//lean:may_panic
+//lean:requires 0 < len(src)
+//lean:ensures src[0] == old(src)[0]
+func ScanPast(src []byte) uint64 {
+	var b reader
+	b.init(src)
+	return scan(b.in, len(src)+1)
+}

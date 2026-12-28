@@ -473,3 +473,35 @@ func WriteTable(src []byte) byte {
 	}
 	return 0
 }
+
+// mix reads p, and writes q.
+//
+//lean:trusted
+//lean:reads p
+//lean:requires len(p) == len(q)
+//go:noescape
+func mix(p, q []byte)
+
+// The field is the argument that mix writes.
+//
+//lean:requires b != nil && len(b.in) == len(p)
+//lean:ensures true
+func (b *reader) mixInto(p []byte) { mix(p, b.in) }
+
+// The write through src is seen through the field.
+//
+//lean:ensures true
+func MixSource(src []byte) byte {
+	var b reader
+	b.init(src)
+	mix(b.in, src)
+	return b.next()
+}
+
+// The field promises that no call writes it, and mix only that the calls that its
+// requires line permits do not. No proof shows that this one is permitted.
+//
+//lean:trusted
+//lean:requires b != nil
+//lean:ensures b != nil
+func (b *reader) mixTrusted(q []byte) { mix(b.in, q) }
