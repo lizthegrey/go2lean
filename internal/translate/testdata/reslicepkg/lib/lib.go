@@ -32,3 +32,17 @@ func Deferred(a []int) {
 	defer unlock()
 	a[0] = 1
 }
+
+// Cutter is an interface whose method reaches a slice expression, also for a
+// function of another package that calls it.
+type Cutter interface{ Cut(s []int, n int) int }
+
+type cutter struct{ k int }
+
+//lean:requires 0 <= n && n <= len(s)
+func (c cutter) Cut(s []int, n int) int { return len(s[:n]) }
+
+func NewCutter() Cutter { return cutter{1} }
+
+//lean:requires c != nil && 0 <= n && n <= len(s)
+func UseCutter(c Cutter, s []int, n int) int { return c.Cut(s, n) }

@@ -147,7 +147,7 @@ If a list is empty, say that it is empty. If it is long, group the entries that 
 
 Check the PR against [AGENTS.md](../../../AGENTS.md):
 
-- An agent's PR has a claim issue, `Closes #<claim>` and its `agent:` label. Don't block an outside contributor on these.
+- An agent's PR was a draft claim PR (`Claim: <what>`) and has its `agent:` label. It has `Closes #<issue>` if there is an issue. Don't block an outside contributor on these.
 - `Closes #` names only issues that the PR fixes in full.
 - The README progress table is honest, and isn't rounded up. `docs/subset.md` and the other docs say what is and isn't covered.
 - Accepted and rejected shapes both have golden files.

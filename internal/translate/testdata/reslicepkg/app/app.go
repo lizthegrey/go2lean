@@ -25,3 +25,33 @@ func OnPanic(a []int) { lib.Deferred(a) }
 
 //lean:requires len(a) > 0
 func DeferredNoPanic(a []int) { lib.Deferred(a) }
+
+// Go returns 3.
+//
+//lean:may_panic
+//lean:ensures result == 99
+func Method() int {
+	s := make([]int, 1, 4)
+	return lib.NewCutter().Cut(s, 3)
+}
+
+//lean:requires len(s) == 1
+func MethodNoPanic(s []int) int { return lib.NewCutter().Cut(s, 1) }
+
+type embeds interface{ lib.Cutter }
+
+type half struct{ k int }
+
+//lean:requires 0 <= n && n <= len(s)
+func (h half) Cut(s []int, n int) int { return len(s[:n]) }
+
+func newHalf() embeds { return half{1} }
+
+// Go returns 3.
+//
+//lean:may_panic
+//lean:ensures result == 99
+func Embedded() int {
+	s := make([]int, 1, 4)
+	return newHalf().Cut(s, 3)
+}

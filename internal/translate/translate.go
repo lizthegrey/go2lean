@@ -711,8 +711,7 @@ type translator struct {
 	// reslice, and capHidden of those where the model can lose its error
 	// (reslice.go), once they are computed.
 	capTaint, capHidden map[types.Object]bool
-	// capByName gives the methods of the package by name.
-	capByName      map[string][]types.Object
+	// capTypeMethods gives the methods of each type of the package.
 	capTypeMethods map[types.Object][]types.Object
 	fset           *token.FileSet
 	files          []*ast.File

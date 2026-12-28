@@ -153,7 +153,6 @@ func (t *translator) declGraph() {
 		return
 	}
 	nodes := map[types.Object]ast.Node{}
-	byName := map[string][]types.Object{} // method name -> methods of the package
 	typeMethods := map[types.Object][]types.Object{}
 	for _, f := range t.files {
 		if t.fset.Position(f.Pos()).Filename == builtinsFile {
@@ -168,7 +167,6 @@ func (t *translator) declGraph() {
 				}
 				nodes[obj] = d
 				if d.Recv != nil {
-					byName[d.Name.Name] = append(byName[d.Name.Name], obj)
 					if sig, ok := obj.Type().(*types.Signature); ok && sig.Recv() != nil {
 						rt := sig.Recv().Type()
 						if p, ok := rt.(*types.Pointer); ok {
@@ -192,7 +190,7 @@ func (t *translator) declGraph() {
 			}
 		}
 	}
-	t.capByName, t.capTypeMethods = byName, typeMethods
+	t.capTypeMethods = typeMethods
 	users := map[types.Object][]types.Object{}   // used -> the declarations that use it
 	depUses := map[types.Object][]types.Object{} // declaration -> the functions of other packages that it uses
 	for obj, node := range nodes {
@@ -249,40 +247,6 @@ func (t *translator) taintFrom(seed func(ast.Node) bool, dep func(types.Object) 
 	return taint
 }
 
-// depErrorMethods gives the Error methods of the types of the other packages
-// of the program that the package imports, also through another package.
-func (t *translator) depErrorMethods() []types.Object {
-	var out []types.Object
-	seen := map[*types.Package]bool{}
-	var walk func(p *types.Package)
-	walk = func(p *types.Package) {
-		for _, im := range p.Imports() {
-			if seen[im] || !t.isDep(im) {
-				continue
-			}
-			seen[im] = true
-			walk(im)
-			for _, name := range im.Scope().Names() {
-				tn, ok := im.Scope().Lookup(name).(*types.TypeName)
-				if !ok || tn.IsAlias() {
-					continue
-				}
-				named, ok := tn.Type().(*types.Named)
-				if !ok {
-					continue
-				}
-				for i := range named.NumMethods() {
-					if m := named.Method(i); m.Name() == "Error" {
-						out = append(out, m)
-					}
-				}
-			}
-		}
-	}
-	walk(t.pkg)
-	return out
-}
-
 // stdCalled are the methods that a function of the standard library can call
 // on a value that it is given.
 var stdCalled = map[string]bool{"Less": true, "Swap": true, "Len": true, "Error": true, "String": true,
@@ -290,26 +254,21 @@ var stdCalled = map[string]bool{"Less": true, "Swap": true, "Len": true, "Error"
 	"WriteByte": true, "WriteString": true, "Format": true}
 
 // capUses gives the declarations of the package that the identifier id uses:
-// a function, a method (each method of that name for an interface), or a
-// variable; or a function of another package of the program. A use of the
-// Error method of the type error is a use of each Error method of the program.
+// a function, a method, or a variable; or a function of another package of the
+// program. A use of a method of an interface is a use of each method of that
+// name in the program: another package can declare the interface, or the type.
+// So is a use of the Error method of the type error.
 func (t *translator) capUses(id *ast.Ident) []types.Object {
 	switch u := t.info.Uses[id].(type) {
 	case *types.Func:
 		u = u.Origin()
-		if u.Pkg() != t.pkg {
-			if t.isDep(u.Pkg()) {
-				return []types.Object{u}
-			}
-			if u.Pkg() == nil && u.Name() == "Error" {
-				return append(t.depErrorMethods(), t.capByName["Error"]...)
-			}
-			return nil
+		own := u.Pkg() == t.pkg || t.isDep(u.Pkg())
+		if recv := u.Signature().Recv(); recv != nil && types.IsInterface(recv.Type()) && (own || u.Pkg() == nil) {
+			return t.anyMethod(u.Name())
 		}
-		if sig, ok := u.Type().(*types.Signature); ok && sig.Recv() != nil && types.IsInterface(sig.Recv().Type()) {
-			return t.capByName[u.Name()]
+		if own {
+			return []types.Object{u}
 		}
-		return []types.Object{u}
 	case *types.Var:
 		if u.Pkg() == t.pkg {
 			return []types.Object{u.Origin()}
@@ -318,8 +277,19 @@ func (t *translator) capUses(id *ast.Ident) []types.Object {
 	return nil
 }
 
-// capUsesIn is capUses for a node of a body: an identifier, or a call of a
-// function of the standard library, which can call the methods that the
+// anyMethod gives the methods that a call of the method with the name of an
+// interface can run.
+func (t *translator) anyMethod(name string) (out []types.Object) {
+	for _, m := range t.namedMethods(name) {
+		out = append(out, m)
+	}
+	return out
+}
+
+// capUsesIn is capUses for a node of a body: an identifier; a method that an
+// interface of the program has from one of the standard library, as in
+// interface{ fmt.Stringer }; or a call of a function of the standard library,
+// which can call the methods that the
 // standard library calls (stdCalled) on its arguments: sort.Sort(byLen(x))
 // calls Less, fmt.Sprintf("%v", x) calls String, and json.Marshal(x) calls
 // MarshalText.
@@ -327,6 +297,15 @@ func (t *translator) capUsesIn(n ast.Node) []types.Object {
 	switch n := n.(type) {
 	case *ast.Ident:
 		return t.capUses(n)
+	case *ast.SelectorExpr:
+		m, ok := t.info.Uses[n.Sel].(*types.Func)
+		if !ok || m.Pkg() == nil || m.Pkg() == t.pkg || t.isDep(m.Pkg()) || m.Signature().Recv() == nil || !types.IsInterface(m.Signature().Recv().Type()) {
+			return nil
+		}
+		// The model has no methods for a value of an interface of the library.
+		if nm, ok := types.Unalias(t.typeOf(n.X)).(*types.Named); !ok || nm.Obj().Pkg() == t.pkg || t.isDep(nm.Obj().Pkg()) {
+			return t.anyMethod(m.Name())
+		}
 	case *ast.CallExpr:
 		fn := t.callee(n)
 		if fn == nil || fn.Pkg() == nil || fn.Pkg() == t.pkg || t.isDep(fn.Pkg()) {

@@ -7,7 +7,7 @@ metadata:
 
 Until 2026-12-19, agents worked only on standard library models plus the #62 shared-memory steps (Alex, 2026-12-09).
 
-Since 2026-12-19 (#260, AGENTS.md "Claude and Codex"), the README table areas are split: Codex owns Pointers and shared state, and Standard library; Claude owns Core language, Errors, Functions as values, Concurrency, Multi-package programs, and Tooling. Claim an issue (`Claim: …`, labels `claim` and `agent:<you>`) before work, and only a release PR changes `version` in `lean/lakefile.toml`.
+Since 2026-12-19 (#260, AGENTS.md "Claude and Codex"), the README table areas are split: Codex owns Pointers and shared state, and Standard library; Claude owns Core language, Errors, Functions as values, Concurrency, Multi-package programs, and Tooling. Claim work with a draft PR (`Claim: …`, label `agent:<you>`, one empty `[skip ci]` commit) before work, and only a release PR changes `version` in `lean/lakefile.toml`.
 
 **Why:** the stdlib-only rule from 2026-12-09 was stale; the daily run on 2026-12-21 found that AGENTS.md on main had replaced it.
 

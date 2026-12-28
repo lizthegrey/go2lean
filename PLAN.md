@@ -4,7 +4,7 @@ Status: draft 12, 2026-12-19. Milestones M0 to M7 are done, and section 8 record
 
 ## 0. What to work on next
 
-Work from the top of this list, in your areas (AGENTS.md). Skip an item that has an open claim, and take the next one. Each step links its issues.
+Work from the top of this list, in your areas (AGENTS.md). Skip an item that has an open claim (a draft PR titled `Claim:`), and take the next one. Each step links its issues.
 
 1. **Unsound translations.** An open `bug` issue for a translation that proves something false about the Go code comes before everything else.
 2. **Soundness tests from outside corpora** (section 3.4): done. The programs of `OathTech/golean` (#301: the runner is `make golean-corpus`; first run: 417 of 1,903 agree, 13 differ, (since then `maps/range-first-key` is classified `nondeterministic`: Go admits several results and the model is sound for each order), 1,473 are not translated; on main after #424: 425 agree, 14 agree-unknown (no difference, but some results are of an opaque model and are not compared), 1 differs, 1,463 are not translated; the differences are issues #335 to #338, and the translations whose Lean does not compile #339 to #345) and Goose's semantics tests (#302: `make goose-semantics`; 16 of 32 files agree, none differs, 16 are not translated). The nightly job (`.github/workflows/nightly-corpus.yml`, #414) runs them and `make corpus`, and fails if a listed program regresses; run them again after a change to the translator or the model; each difference they find is a step 1 issue.
