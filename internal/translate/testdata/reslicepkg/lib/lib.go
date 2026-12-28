@@ -53,3 +53,18 @@ type Holder struct{ K int }
 
 //lean:requires 0 <= n && n <= len(s)
 func (h Holder) Get(s []int, n int) int { return len(s[:n]) }
+
+// Read makes Holder an io.Reader.
+//
+//lean:requires len(b) >= 3
+func (h Holder) Read(b []byte) (int, error) { return len(b[:3]), nil }
+
+// Peeker has a method with a name that no method of package app has.
+type Peeker interface{ Peek(s []int, n int) int }
+
+type peeker struct{ k int }
+
+//lean:requires 0 <= n && n <= len(s)
+func (p peeker) Peek(s []int, n int) int { return len(s[:n]) }
+
+func NewPeeker() Peeker { return peeker{1} }

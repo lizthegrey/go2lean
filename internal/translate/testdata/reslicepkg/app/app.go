@@ -1,6 +1,10 @@
 package app
 
-import "example.com/reslicepkg/lib"
+import (
+	"io"
+
+	"example.com/reslicepkg/lib"
+)
 
 //lean:may_panic
 //lean:ensures result == 99
@@ -82,3 +86,27 @@ func Converted() int {
 
 //lean:ensures true
 func ToLib() lib.Cutter { return lib.Cutter(newHalf()) }
+
+// source has its method from io.Reader, but it is an interface of this package, so
+// lib.Holder is not a value of it.
+type source interface{ io.Reader }
+
+func (three) Read(b []byte) (int, error) { return 3, nil }
+
+func newSource() source { return three{1} }
+
+//lean:may_panic
+//lean:ensures result == 3
+func OwnSource(b []byte) int {
+	n, _ := newSource().Read(b)
+	return n
+}
+
+// Go returns 3.
+//
+//lean:may_panic
+//lean:ensures result == 99
+func Peeked() int {
+	s := make([]int, 1, 4)
+	return lib.NewPeeker().Peek(s, 3)
+}

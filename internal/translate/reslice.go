@@ -311,12 +311,7 @@ func (t *translator) capUses(id *ast.Ident) []types.Object {
 		u = u.Origin()
 		own := u.Pkg() == t.pkg || t.isDep(u.Pkg())
 		if recv := u.Signature().Recv(); recv != nil && types.IsInterface(recv.Type()) && (own || u.Pkg() == nil) {
-			ms := t.anyMethod(u.Name())
-			if u.Pkg() == t.pkg {
-				// Only a struct of the package can be a value of it.
-				ms = slices.DeleteFunc(ms, func(m types.Object) bool { return m.Pkg() != t.pkg })
-			}
-			return ms
+			return t.interfaceMethods(u.Name(), u.Pkg() == t.pkg)
 		}
 		if own {
 			return []types.Object{u}
@@ -329,11 +324,12 @@ func (t *translator) capUses(id *ast.Ident) []types.Object {
 	return nil
 }
 
-// anyMethod gives the methods of the program that a call of the method with the
-// name of an interface can run.
-func (t *translator) anyMethod(name string) (out []types.Object) {
+// interfaceMethods gives the methods of the program that a call of the method with
+// the name of an interface can run. With own the interface is one of this package:
+// only a struct of the package can be a value of it.
+func (t *translator) interfaceMethods(name string, own bool) (out []types.Object) {
 	for _, m := range t.namedMethods(name) {
-		if m.Pkg() == t.pkg || t.isDep(m.Pkg()) {
+		if m.Pkg() == t.pkg || !own && t.isDep(m.Pkg()) {
 			out = append(out, m)
 		}
 	}
@@ -356,10 +352,11 @@ func (t *translator) capUsesIn(n ast.Node) []types.Object {
 		if !ok || m.Pkg() == nil || m.Pkg() == t.pkg || t.isDep(m.Pkg()) || m.Signature().Recv() == nil || !types.IsInterface(m.Signature().Recv().Type()) {
 			return nil
 		}
-		// The model has no methods for a value of an interface of the library.
-		if nm, ok := types.Unalias(t.typeOf(n.X)).(*types.Named); !ok || nm.Obj().Pkg() == t.pkg || t.isDep(nm.Obj().Pkg()) {
-			return t.anyMethod(m.Name())
+		nm, ok := types.Unalias(t.typeOf(n.X)).(*types.Named)
+		if ok && nm.Obj().Pkg() != t.pkg && !t.isDep(nm.Obj().Pkg()) {
+			return nil // the model has no methods for a value of an interface of the library
 		}
+		return t.interfaceMethods(m.Name(), ok && nm.Obj().Pkg() == t.pkg && types.IsInterface(nm))
 	case *ast.CallExpr:
 		fn := t.callee(n)
 		if fn == nil || fn.Pkg() == nil || fn.Pkg() == t.pkg || t.isDep(fn.Pkg()) {
