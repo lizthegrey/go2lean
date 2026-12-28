@@ -268,31 +268,111 @@ func (t *translator) hasTrusted() (found bool) {
 	return found
 }
 
-// onlyTrustedUses tells if the package uses fn, a function with no body such
-// as one in assembly, and only in the bodies of //lean:trusted functions. They
-// are not translated, and a call of fn there counts as one that go2lean cannot
-// follow: it writes its arguments and reads inputs (paramUse, findStateUses). It
-// can keep an argument too, if it has no //go:noescape line (noEscape).
-func (t *translator) onlyTrustedUses(fn types.Object) bool {
+// trustedUses tells if the bodies of //lean:trusted functions use fn, a function
+// with no body such as one in assembly, and no other code that a contract
+// reaches does. They are not translated, and a call of fn there counts as one
+// that go2lean cannot follow: it writes its arguments and reads inputs (paramUse,
+// findStateUses). It can keep an argument too, if it has no //go:noescape line
+// (noEscape). Other functions that use fn are left out, but not one that runs
+// before the functions of the package do (runsFirst): initVars would lose what
+// it writes.
+func (t *translator) trustedUses(fn types.Object) bool {
 	uses := 0
 	for _, o := range t.info.Uses {
 		if o == fn {
 			uses++
 		}
 	}
-	trusted := 0
-	t.eachFunc(func(fd *ast.FuncDecl, _ *types.Func) {
-		if fd.Body == nil || !docHas(fd.Doc, "//lean:trusted") {
+	trusted, seen := 0, 0
+	others := map[types.Object]*ast.Ident{}
+	t.eachFunc(func(fd *ast.FuncDecl, user *types.Func) {
+		if fd.Body == nil {
 			return
 		}
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			if id, ok := n.(*ast.Ident); ok && t.info.Uses[id] == fn {
-				trusted++
+				switch {
+				case docHas(fd.Doc, "//lean:trusted"):
+					trusted, seen = trusted+1, seen+1
+				case t.scope.skippable(user):
+					others[user], seen = id, seen+1
+				}
 			}
 			return true
 		})
 	})
-	return uses > 0 && uses == trusted
+	if trusted == 0 || seen != uses {
+		return false
+	}
+	if len(others) == 0 {
+		return true
+	}
+	first := t.runsFirst()
+	for user := range others {
+		if first[user] {
+			return false
+		}
+	}
+	for user, id := range others {
+		t.drop(user, t.fset.Position(id.Pos()), "it uses "+id.Name+", which has no body")
+	}
+	return true
+}
+
+// runsFirst gives the init functions, and the declarations that they and the
+// initial values of the package-level variables name, directly or through other
+// declarations. A type that they name counts with all its methods, because an
+// interface or a function of another package can call them.
+func (t *translator) runsFirst() map[types.Object]bool {
+	nodes, methods := map[types.Object]ast.Node{}, map[string][]types.Object{}
+	first := map[types.Object]bool{}
+	var walk func(n ast.Node)
+	mark := func(obj types.Object) {
+		if n := nodes[obj]; n != nil && !first[obj] {
+			first[obj] = true
+			walk(n)
+		}
+	}
+	walk = func(n ast.Node) {
+		ast.Inspect(n, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok {
+				switch o := t.info.Uses[id].(type) {
+				case *types.Func:
+					mark(o.Origin())
+				case *types.Var:
+					mark(o)
+				case *types.TypeName:
+					if nodes[o] != nil && !first[o] {
+						mark(o)
+						for _, m := range methods[o.Name()] {
+							mark(m)
+						}
+					}
+				}
+			}
+			return true
+		})
+	}
+	var roots []types.Object
+	for _, d := range t.scope.decls {
+		nodes[d.obj] = d.node
+		switch n := d.node.(type) {
+		case *ast.FuncDecl:
+			if n.Recv != nil {
+				methods[recvTypeName(d.obj)] = append(methods[recvTypeName(d.obj)], d.obj)
+			} else if n.Name.Name == "init" {
+				roots = append(roots, d.obj)
+			}
+		case *ast.ValueSpec:
+			if len(n.Values) > 0 {
+				roots = append(roots, d.obj)
+			}
+		}
+	}
+	for _, r := range roots {
+		mark(r)
+	}
+	return first
 }
 
 // checkTrustedWrites rejects a trusted function that can write memory in a
