@@ -62,6 +62,10 @@ var table [1]byte
 
 var marks [1]byte
 
+var known [1]byte
+
+var first [1]byte
+
 var plain [1]byte
 
 //lean:requires 0 <= i && i <= 1
@@ -90,7 +94,57 @@ var _ = useMarks(-1)
 //lean:ensures result == 0
 func Marks() byte { return marks[0] }
 
-// Plain is fine: no other code gives plain to next.
+//lean:requires 0 <= i && i <= 1
+func useKnown(i int) { next(known[:], i) }
+
+// Known has no such call in this package, but code that go2lean does not see can make it.
+//
+//lean:ensures result == 0
+func Known() byte {
+	useKnown(1)
+	return known[0]
+}
+
+// Only the first value names first.
+var _ = func() int {
+	helper(first[:], -1)
+	return 0
+}()
+
+//lean:ensures result == 0
+func First() byte { return first[0] }
+
+var made int
+
+func setMade(n int) { made = n }
+
+// The write of helper gets into made with no name of its memory.
+func init() {
+	b := []byte{0}
+	helper(b, -1)
+	setMade(int(b[0]))
+}
+
+//lean:trusted
+//lean:requires 0 < len(src)
+func wrapFar(src []byte) { tick(); far(src) }
+
+// tick is in each function of the chain, so that only next is new to its callers.
+//
+//go:noescape
+func tick()
+
+func far(src []byte) { tick(); farther(src) }
+
+func farther(src []byte) { tick(); farthest(src) }
+
+func farthest(src []byte) { tick(); next(src, -1) }
+
+//lean:requires 0 < len(src)
+//lean:ensures src[0] == old(src)[0]
+func WrapFar(src []byte) { wrapFar(src) }
+
+// Plain is fine: nothing gives plain to next.
 //
 //lean:ensures result == 0
 func Plain() byte { return plain[0] }

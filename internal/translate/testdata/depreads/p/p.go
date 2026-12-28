@@ -24,3 +24,8 @@ func call(f func(src []byte, i int) int) { f(make([]byte, 1), -1) }
 
 //lean:ensures true
 func Value() { call(q.Next) }
+
+func step(src []byte, i int) int { return q.Helper(src, i) }
+
+//lean:ensures true
+func ValueStep() { call(step) }

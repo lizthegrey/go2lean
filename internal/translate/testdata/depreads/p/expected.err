@@ -4,3 +4,7 @@ p.go:26:21: unsupported: this selector
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 p.go:26:23: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in a function value, a goroutine or a call through an interface, and Next can run it there
     Call the function directly
+p.go:31:25: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in a function value, a goroutine or a call through an interface, and step can run it there
+    Call the function directly
+p.go:31:25: unsupported: the function step as a value: it reads an input (the clock, a file, a reader, or s == nil for a slice s that can be empty), and a function value cannot read one in the model (issue #138)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

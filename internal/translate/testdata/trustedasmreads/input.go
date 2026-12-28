@@ -77,13 +77,34 @@ func Any(src, dst []byte, i int) int { return next(src, dst, i) }
 
 var primes = [4]uint8{2, 3, 5, 7}
 
-// Prime gives a package-level variable to assembly that only reads it.
+// Prime gives a copy of a package-level variable to the assembly.
 //
 //lean:requires len(dst) > 0
 //lean:ensures result == 5
 func Prime(dst []byte) uint8 {
-	next(primes[:], dst, 1)
+	local := primes
+	next(local[:], dst, 1)
 	return primes[2]
+}
+
+// total has a loop, so that Weigh gives primes to a function that only reads it.
+//
+//lean:requires len(xs) < 100
+func total(xs []uint8) int {
+	n := 0
+	for i := range xs {
+		n += int(xs[i])
+	}
+	return n
+}
+
+// Weigh reads primes, and gives next only src.
+//
+//lean:ensures result == 2
+func Weigh(src, dst []byte) int {
+	next(src, dst, 0)
+	total(primes[:])
+	return int(primes[0])
 }
 
 // rest reads its ... parameter.
@@ -97,3 +118,17 @@ func rest(n int, xs ...byte)
 //lean:requires 0 < len(xs)
 //lean:ensures xs[0] == old(xs)[0]
 func Rest(xs []byte) { rest(len(xs), xs...) }
+
+// fill gets only numbers, so it cannot call the method walk, which runs next.
+//
+//lean:trusted
+//lean:ensures len(dst) == len(old(dst))
+//go:noescape
+func fill(dst []byte)
+
+//lean:requires s != nil
+//lean:ensures s != nil
+func (s *state) walk(src, dst []byte) { s.n = next(src, dst, 0) }
+
+//lean:ensures len(dst) == len(old(dst))
+func Fill(dst []byte) { fill(dst) }

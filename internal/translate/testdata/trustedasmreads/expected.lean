@@ -131,7 +131,8 @@ abbrev Any.spec : Prop :=
 /-- `func Prime(dst []byte) uint8` (input.go:84) -/
 def Prime (dst : (Slice UInt8)) : GoIO (UInt8 × (Slice UInt8)) := do
   let mut dst_1 := dst
-  let r ← next (← primes.slice 0 primes.len) dst_1 1
+  let «local» : (Slice UInt8) := primes
+  let r ← next (← «local».slice 0 «local».len) dst_1 1
   dst_1 := r.2
   return ((← primes.get 2), dst_1)
 
@@ -140,7 +141,42 @@ abbrev Prime.spec : Prop :=
   ∀ (dst : (Slice UInt8)),
     ⦃ fun _ => (dst.size : Int) > 0 ⦄ Prime dst ⦃ fun (result, dst') _ => (result.toNat : Int) = 5 ⦄
 
-/-- `func rest(n int, xs ...byte)` (input.go:95), trusted: go2lean did not translate its body. -/
+/-- `func total(xs []uint8) int` (input.go:93) -/
+def total (xs : (Slice UInt8)) : GoM Int64 := do
+  let mut n : Int64 := 0
+  let n_1 := xs.len
+  let mut i : Int64 := 0
+  while i < n_1
+    invariant done =>
+      (0 ≤ i.toInt ∧ i.toInt ≤ n_1.toInt) ∧
+        ((xs.size : Int) = n_1.toInt) ∧
+        (done → ¬ i < n_1)
+    decreasing (n_1.toInt - i.toInt).toNat
+  do
+    let i_1 : Int64 := i
+    i := i + 1
+    n := n + (conv (← xs.get i_1) : Int64)
+  return n
+
+/-- The contract of `total`. -/
+abbrev total.spec : Prop :=
+  ∀ (xs : (Slice UInt8)),
+    ⦃ (xs.size : Int) < 100 ⦄ total xs ⦃ fun _ => True ⦄
+
+/-- `func Weigh(src []byte, dst []byte) int` (input.go:104) -/
+def Weigh (src : (Slice UInt8)) (dst : (Slice UInt8)) : GoIO (Int64 × (Slice UInt8)) := do
+  let mut dst_1 := dst
+  let r ← next src dst_1 0
+  dst_1 := r.2
+  let _ ← total (← primes.slice 0 primes.len)
+  return ((conv (← primes.get 0) : Int64), dst_1)
+
+/-- The contract of `Weigh`. -/
+abbrev Weigh.spec : Prop :=
+  ∀ (src : (Slice UInt8)) (dst : (Slice UInt8)),
+    ⦃ fun _ => True ⦄ Weigh src dst ⦃ fun (result, dst') _ => result.toInt = 2 ⦄
+
+/-- `func rest(n int, xs ...byte)` (input.go:116), trusted: go2lean did not translate its body. -/
 opaque rest (n : Int64) (xs : (Slice UInt8)) : GoM Unit :=
   placeholder "rest" fun _ => default
 
@@ -153,7 +189,7 @@ abbrev rest.spec : Prop :=
 axiom rest.trusted : rest.spec
 go_spec rest.trusted
 
-/-- `func Rest(xs []byte)` (input.go:99) -/
+/-- `func Rest(xs []byte)` (input.go:120) -/
 def Rest (xs : (Slice UInt8)) : GoM Unit := do
   let _ ← rest xs.len xs
   pure ()
@@ -162,5 +198,44 @@ def Rest (xs : (Slice UInt8)) : GoM Unit := do
 abbrev Rest.spec : Prop :=
   ∀ (xs : (Slice UInt8)),
     ⦃ 0 < (xs.size : Int) ⦄ Rest xs ⦃ fun _ => ((xs.at! (Int.toNat 0)).toNat : Int) = ((xs.at! (Int.toNat 0)).toNat : Int) ⦄
+
+/-- `func fill(dst []byte)` (input.go:127), trusted: go2lean did not translate its body. -/
+opaque fill (dst : (Slice UInt8)) : GoIO (Slice UInt8) :=
+  placeholder "fill" fun _ => default
+
+/-- The contract of `fill`. -/
+abbrev fill.spec : Prop :=
+  ∀ (dst : (Slice UInt8)),
+    ⦃ fun _ => True ⦄ fill dst ⦃ fun dst' _ => (dst'.size : Int) = (dst.size : Int) ⦄
+
+/-- The contract of `fill` is trusted (//lean:trusted). -/
+axiom fill.trusted : fill.spec
+go_spec fill.trusted
+
+/-- `func (s *state) walk(src []byte, dst []byte)` (input.go:131) -/
+def state.walk (s : (Option state)) (src : (Slice UInt8)) (dst : (Slice UInt8)) : GoIO ((Option state) × (Slice UInt8)) := do
+  let mut s_1 := s
+  let mut dst_1 := dst
+  let r ← next src dst_1 0
+  dst_1 := r.2
+  s_1 ← Ptr.modify s_1 (fun s0 => pure { s0 with n := r.1 })
+  return (s_1, dst_1)
+
+/-- The contract of `walk`. -/
+abbrev state.walk.spec : Prop :=
+  ∀ (s : (Option state)) (src : (Slice UInt8)) (dst : (Slice UInt8)),
+    ⦃ fun _ => s ≠ none ⦄ state.walk s src dst ⦃ fun (s', dst') _ => s' ≠ none ⦄
+
+/-- `func Fill(dst []byte)` (input.go:134) -/
+def Fill (dst : (Slice UInt8)) : GoIO (Slice UInt8) := do
+  let mut dst_1 := dst
+  let r ← fill dst_1
+  dst_1 := r
+  return dst_1
+
+/-- The contract of `Fill`. -/
+abbrev Fill.spec : Prop :=
+  ∀ (dst : (Slice UInt8)),
+    ⦃ fun _ => True ⦄ Fill dst ⦃ fun dst' _ => (dst'.size : Int) = (dst.size : Int) ⦄
 
 end trustedasmreads

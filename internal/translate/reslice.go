@@ -207,41 +207,65 @@ func (f *funcCtx) checkReads() map[ast.Node]bool {
 	return bad
 }
 
-// checkOmittedReads rejects the package-level variables that a function can give to
-// assembly with a //lean:reads line, if code that is left out of the model can run
-// it: no proof shows that such a call keeps to the requires lines (checkReads).
-func (t *translator) checkOmittedReads(decls []*ast.GenDecl, funcs []*ast.FuncDecl) {
+// checkReadVars rejects the package-level variables of which a function that can run
+// assembly with a //lean:reads line, or code that it names, can give the memory away. Code
+// that has no proof can call the function too, with an argument that breaks its requires
+// lines: code that is left out of the model, or of a package that imports this one. The
+// assembly could then write the variable, and the model has one value for it.
+func (t *translator) checkReadVars(decls []*ast.GenDecl) {
 	t.findReadTaint()
-	i := slices.IndexFunc(t.scope.decls, func(d scopeDecl) bool {
-		fd, ok := d.node.(*ast.FuncDecl)
-		return (t.scope.skippable(d.obj) || ok && !slices.Contains(funcs, fd)) && t.usesOne(d.node, t.reachesReads)
-	})
-	if i < 0 {
-		return
-	}
-	given := map[types.Object]bool{}
-	t.eachFunc(func(fd *ast.FuncDecl, fn *types.Func) {
-		if fd.Body == nil || !t.usesOne(fd.Body, t.reachesReads) {
-			return
+	// These can only read the variable, if they do not keep it (mayExposeStorage).
+	reads := map[types.Object]bool{}
+	t.eachFunc(func(_ *ast.FuncDecl, fn *types.Func) { reads[fn] = !t.reachesReads(fn) })
+	given := map[types.Object]string{}
+	named := t.namedFrom(func(d scopeDecl) bool { return t.usesOne(d.node, t.reachesReads) })
+	for _, d := range t.scope.decls {
+		if !named[d.obj] {
+			continue
 		}
-		ast.Inspect(fd.Body, func(n ast.Node) bool {
+		var stack []ast.Node
+		ast.Inspect(d.node, func(n ast.Node) bool {
+			if n == nil {
+				stack = stack[:len(stack)-1]
+				return true
+			}
 			if id, ok := n.(*ast.Ident); ok {
-				if v, ok := t.info.Uses[id].(*types.Var); ok && isGlobalVar(v) && !types.IsInterface(v.Type()) {
-					given[v] = true
+				if v, ok := t.info.Uses[id].(*types.Var); ok && isGlobalVar(v) && given[v] == "" && t.mayExposeStorage(id, stack, reads, nil) {
+					given[v] = d.obj.Name()
 				}
 			}
+			stack = append(stack, n)
 			return true
 		})
-	})
+	}
 	for _, d := range decls {
 		for _, s := range d.Specs {
 			vs := s.(*ast.ValueSpec)
 			for _, id := range vs.Names {
-				if given[t.info.Defs[id]] && !t.stateRejected[vs] {
-					t.unsupportedIn(vs, "the package-level variable "+id.Name+" in a function that runs assembly with a //lean:reads line, because "+t.scope.decls[i].obj.Name()+" can run it too and is left out of the model: no proof shows that its call keeps to the requires lines", 0)
+				if by := given[t.info.Defs[id]]; by != "" && !t.stateRejected[vs] {
+					t.unsupportedFix(vs, "a package-level variable that assembly with a //lean:reads line can get",
+						"the package-level variable "+id.Name+", whose memory "+by+" can give to assembly with a //lean:reads line: a call with no proof can break the requires lines, and then the assembly can write it",
+						"Give the assembly a copy in a local variable")
 					t.stateRejected[vs] = true
 				}
 			}
+		}
+	}
+}
+
+// checkFirstReads rejects init functions and first values of package-level variables that
+// can run assembly with a //lean:reads line. No proof covers them (checkReads). The error
+// is for the package: the write of such a call can reach a variable in any way.
+func (t *translator) checkFirstReads() {
+	for _, d := range t.scope.decls {
+		if isInit(d) && t.usesOne(d.node, t.reachesReads) {
+			what := "the first value of " + d.obj.Name()
+			if _, ok := d.node.(*ast.FuncDecl); ok {
+				what = "an init function"
+			}
+			t.unsupportedFix(d.node, "assembly with a //lean:reads line in an init function or a first value",
+				"//lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in "+what+", which can run it",
+				"Remove //lean:reads from the assembly, or call it later")
 		}
 	}
 }

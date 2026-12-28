@@ -8,11 +8,29 @@ input.go:44:35: unsupported: //lean:reads says nothing of a call that breaks the
     Call the function directly
 input.go:55:6: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in the body of the //lean:trusted function callRead, which can run it
     Remove //lean:trusted from this function, or //lean:reads from the assembly
-input.go:61:5: unsupported: the package-level variable table in a function that runs assembly with a //lean:reads line, because _ can run it too and is left out of the model: no proof shows that its call keeps to the requires lines
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:63:5: unsupported: the package-level variable marks in a function that runs assembly with a //lean:reads line, because _ can run it too and is left out of the model: no proof shows that its call keeps to the requires lines
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:71:6: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in the body of the //lean:trusted function spoil, which can run it
+input.go:61:5: unsupported: the package-level variable table, whose memory useTable can give to assembly with a //lean:reads line: a call with no proof can break the requires lines, and then the assembly can write it
+    Give the assembly a copy in a local variable
+input.go:63:5: unsupported: the package-level variable marks, whose memory useMarks can give to assembly with a //lean:reads line: a call with no proof can break the requires lines, and then the assembly can write it
+    Give the assembly a copy in a local variable
+input.go:65:5: unsupported: the package-level variable known, whose memory useKnown can give to assembly with a //lean:reads line: a call with no proof can break the requires lines, and then the assembly can write it
+    Give the assembly a copy in a local variable
+input.go:67:5: unsupported: the package-level variable first, whose memory _ can give to assembly with a //lean:reads line: a call with no proof can break the requires lines, and then the assembly can write it
+    Give the assembly a copy in a local variable
+input.go:75:6: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in the body of the //lean:trusted function spoil, which can run it
     Remove //lean:trusted from this function, or //lean:reads from the assembly
-input.go:104:7: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in a function value, a goroutine or a call through an interface, and next can run it there
+input.go:92:5: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in the first value of _, which can run it
+    Remove //lean:reads from the assembly, or call it later
+input.go:109:5: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in the first value of _, which can run it
+    Remove //lean:reads from the assembly, or call it later
+input.go:122:1: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in an init function, which can run it
+    Remove //lean:reads from the assembly, or call it later
+input.go:124:2: unsupported: an init function that uses a function or a method of the package
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/69
+input.go:125:2: unsupported: an init function that uses a function or a method of the package
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/69
+input.go:130:6: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in the body of the //lean:trusted function wrapFar, which can run it
+    Remove //lean:trusted from this function, or //lean:reads from the assembly
+input.go:135:1: unsupported: functions without a body, other than in the body of a //lean:trusted function
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:158:7: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in a function value, a goroutine or a call through an interface, and next can run it there
     Call the function directly
