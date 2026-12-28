@@ -29,7 +29,7 @@ bytes.Buffer.Write	modelled	assumption	State.lean:bufferWrite	Appends input byte
 bytes.Buffer.WriteByte	modelled	assumption	State.lean:bufferWriteByte	Appends one byte under the model size limit, excluding allocation failure
 bytes.Buffer.WriteRune	modelled	assumption	State.lean:bufferWriteRune	Appends UTF-8 bytes under the model size limit, excluding allocation failure
 bytes.Buffer.WriteString	modelled	assumption	State.lean:bufferWriteString	Appends string bytes under the model size limit, excluding allocation failure
-bytes.Buffer.WriteTo	havoc	havoc	State.lean:bufferWriteTo	External writer supplies count and error at a fresh input tick
+bytes.Buffer.WriteTo	havoc	havoc	State.lean:bufferWriteTo	With unread bytes, the writer can panic or return a count and error at a fresh input tick
 bytes.Clone	modelled	exact	Runes.lean:bytesClone	Within model preconditions
 bytes.Compare	modelled	exact	Bytes.lean:bytesCompare	Within model preconditions
 bytes.Contains	modelled	exact	Bytes.lean:bytesContains	Within model preconditions
@@ -71,7 +71,7 @@ bytes.Reader.Seek	modelled	exact	State.lean:strReaderSeek	Signed offset from sta
 bytes.Reader.Size	modelled	exact	State.lean:strReaderSize	Original byte length independent of the cursor
 bytes.Reader.UnreadByte	modelled	exact	State.lean:strReaderUnreadByte	Moves back one byte unless already at the start
 bytes.Reader.UnreadRune	modelled	exact	State.lean:strReaderUnreadRune	Restores the previous rune position after ReadRune
-bytes.Reader.WriteTo	havoc	havoc	State.lean:strReaderWriteTo	External writer supplies count and error at a fresh input tick
+bytes.Reader.WriteTo	havoc	havoc	State.lean:strReaderWriteTo	With unread bytes, the writer can panic or return a count and error at a fresh input tick
 bytes.Repeat	modelled	exact	Bytes.lean:bytesRepeat	Nonnegative count with len*count fitting int
 bytes.Replace	modelled	exact	Runes.lean:bytesReplace	Nonoverlapping replacements up to n, negative n means all, within size bounds
 bytes.ReplaceAll	modelled	exact	Runes.lean:bytesReplaceAll	All nonoverlapping matches, empty old inserts at rune boundaries, within size bounds
@@ -672,7 +672,7 @@ strings.Reader.Seek	modelled	exact	State.lean:strReaderSeek	Signed offset from s
 strings.Reader.Size	modelled	exact	State.lean:strReaderSize	Original byte length independent of the cursor
 strings.Reader.UnreadByte	modelled	exact	State.lean:strReaderUnreadByte	Moves back one byte unless already at the start
 strings.Reader.UnreadRune	modelled	exact	State.lean:strReaderUnreadRune	Restores the previous rune position after ReadRune
-strings.Reader.WriteTo	havoc	havoc	State.lean:strReaderWriteTo	External writer supplies count and error at a fresh input tick
+strings.Reader.WriteTo	havoc	havoc	State.lean:strReaderWriteTo	With unread bytes, the writer can panic or return a count and error at a fresh input tick
 strings.Repeat	modelled	exact	StringsMore.lean:stringsRepeat	Nonnegative count with len*count fitting int
 strings.Replace	modelled	exact	StringsMore.lean:stringsReplace	Nonoverlapping replacements up to n, negative n means all, within size bounds
 strings.ReplaceAll	modelled	exact	StringsMore.lean:stringsReplaceAll	All nonoverlapping matches, empty old inserts at rune boundaries, within size bounds

@@ -16,8 +16,8 @@ import (
 // state, so the two calls were one Lean term and such a proof went through
 // (two time.Now() were equal, and readerRead r1 p = readerRead r2 p by rfl).
 // Now each function runs in GoIO, and go_verify with the models unfolded
-// cannot prove the contract; it still proves that the function does not
-// panic, so the failure is the contract and not the model.
+// cannot prove the contract. For SameWriteTo we allow a panic in the
+// contract and separately prove safety when neither write panics.
 func TestInputsDiffer(t *testing.T) {
 	t.Parallel()
 	lean, err := filepath.Abs(needLean(t))
@@ -55,9 +55,12 @@ func TestInputsDiffer(t *testing.T) {
 		if binders != "" {
 			quant = "∀" + binders + ", "
 		}
-		// The function does not panic, for each world.
-		fmt.Fprintf(&ok, "\ntheorem %s.noPanic : %s⦃ fun _ => True ⦄ %s%s ⦃ fun _ _ => True ⦄ := by\n%s  go_verify [%s, %s]\n",
-			fn.Name, quant, fn.Name, binders, intro, fn.Name, models)
+		pre := "fun _ => True"
+		if fn.Name == "SameWriteTo" {
+			pre = "fun s => Std.writerStop s.tick w = none ∧ Std.writerStop (s.tick + 1) w = none"
+		}
+		fmt.Fprintf(&ok, "\ntheorem %s.noPanic : %s⦃ %s ⦄ %s%s ⦃ fun _ _ => True ⦄ := by\n%s  go_verify [%s, %s]\n",
+			fn.Name, quant, pre, fn.Name, binders, intro, fn.Name, models)
 		// The contract (the two values are the same) has no proof.
 		src := res.Gen + fmt.Sprintf("\nnamespace %s\n\ntheorem %s.same : %s.spec := by\n%s  go_verify [%s, %s]\n\nend %s\n",
 			res.Namespace, fn.Name, fn.Name, intro, fn.Name, models, res.Namespace)

@@ -14,10 +14,6 @@ open Std.WP
 
 namespace Go2Lean.Std
 
-/-- A writer or a formatting method may stop the program before returning. -/
-opaque writerStop : Nat → Writer → Option GoError :=
-  fun k _ => placeholderAt "writerStop" k fun _ => none
-
 /-- Whether an `io.Writer` is nil, at a tick of the world: the model has one writer, which can be
 nil in Go or not. -/
 opaque writerNil : Nat → Writer → Bool := fun k _ => placeholderAt "writerNil" k fun _ => false

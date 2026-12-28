@@ -3,7 +3,7 @@
 // are the same) is false in Go. The model of an input is an opaque value of
 // a new tick of the world (GoIO), so no proof of these contracts goes
 // through: TestInputsDiffer checks that go_verify, with the models unfolded,
-// fails on each, and proves that each function does not panic.
+// fails on each, even when the writer may panic.
 package inputs
 
 import (
@@ -78,6 +78,7 @@ func SameNowCall() bool {
 // SameWriteTo writes the same bytes to w two times (issue #210).
 //
 //lean:ensures result
+//lean:may_panic
 func SameWriteTo(w io.Writer) bool {
 	var b bytes.Buffer
 	b.WriteString("x")

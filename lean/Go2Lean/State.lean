@@ -11,7 +11,7 @@ and allocation limits in docs/trust.md, except where noted.
 | bytes/buffer.go:54–109,472–482 | Bytes, String (including nil), Len, Truncate, Reset, NewBuffer, NewBufferString |
 | bytes/buffer.go:115–195,285–312 | Grow (havoc for relocation only, via bufferGrowIO), Write, WriteString, WriteByte, WriteRune |
 | bytes/buffer.go:318–389,396–462 | Read, Next, ReadByte, ReadRune, UnreadRune, UnreadByte, ReadBytes, ReadString |
-| bytes/buffer.go:258–280, io/io.go:709–725 | WriteTo (havoc for the external writer's count and error), ReadAll |
+| bytes/buffer.go:258–280, io/io.go:709–725 | WriteTo (havoc for the external writer's count, error and possible panic), ReadAll |
 | fmt/print.go:222–228,260–266,302–308 | Fprintf, Fprint, Fprintln (havoc where the formatting model leaves the text opaque) |
 
 A `Builder` and a `Buffer` hold the bytes written so far (`data`). A method
@@ -874,6 +874,10 @@ def bufferTruncate (b : Buffer) (n : Int64) : GoM Buffer :=
     omega
   · simp [Slice.takeN]
 
+/-- A writer or a formatting method may stop the program before returning. -/
+opaque writerStop : Nat → Writer → Option GoError :=
+  fun k _ => placeholderAt "writerStop" k fun _ => none
+
 /-- The count that one `Write` of `n` bytes to `w` at the tick `k` gives. The model does not
 know it, and cuts it to `n`: an `io.Writer` must not give more (Go's `WriteTo` panics if it
 does; docs/trust.md). The compiled stand-in writes all the bytes. -/
@@ -884,13 +888,14 @@ compiled stand-in gives none. -/
 opaque writerError : Nat → Writer → Option Err := fun k _ => placeholderAt "writerError" k fun _ => none
 
 /-- Go `b.WriteTo(w)` (issue #210): one `w.Write` of the unread bytes, if there are any. The
-writer is opaque, so each call has a new tick, and the model does not know the count `m` or
-the error. The buffer drops the `m` bytes written; then it gives the error of the writer,
+writer can panic, even for a nil interface. Each call has one tick for its possible panic,
+count `m` and error. The buffer drops the `m` bytes written; then it gives the error of the writer,
 `io.ErrShortWrite` if `m` is not all the bytes, or no error and an empty buffer. The results
 are the count, the error and the new buffer. -/
 def bufferWriteTo (b : Buffer) (w : Writer) : GoIO (Int64 × Option Err × Buffer) := do
   if b.data.size = 0 then return (0, none, {})
   let k ← World.fresh
+  if let some e := writerStop k w then throw e
   let m := min (writerCount k w b.data.size) b.data.size
   let b' : Buffer := { data := b.data.dropN m, back := b.back ++ b.data.data.extract 0 m, lastRead := 0 }
   match writerError k w with
@@ -904,31 +909,37 @@ theorem bufferWriteTo_run (b : Buffer) (w : Writer) (world : World) :
     (bufferWriteTo b w).run world =
     if b.data.size = 0 then .ok ((0, none, {}), world)
     else
-      let m := min (writerCount world.tick w b.data.size) b.data.size
-      let e := writerError world.tick w
-      let next : World := {tick := world.tick + 1}
-      let partialBuffer : Buffer :=
-        {data := b.data.dropN m, back := b.back ++ b.data.data.extract 0 m}
-      match e with
-      | some err => .ok ((Int64.ofNat m, some err, partialBuffer), next)
+      match writerStop world.tick w with
+      | some e => .error e
       | none =>
-        if m = b.data.size then .ok ((Int64.ofNat m, none, {}), next)
-        else .ok ((Int64.ofNat m, Io.errShortWrite, partialBuffer), next) := by
+        let m := min (writerCount world.tick w b.data.size) b.data.size
+        let e := writerError world.tick w
+        let next : World := {tick := world.tick + 1}
+        let partialBuffer : Buffer :=
+          {data := b.data.dropN m, back := b.back ++ b.data.data.extract 0 m}
+        match e with
+        | some err => .ok ((Int64.ofNat m, some err, partialBuffer), next)
+        | none =>
+          if m = b.data.size then .ok ((Int64.ofNat m, none, {}), next)
+          else .ok ((Int64.ofNat m, Io.errShortWrite, partialBuffer), next) := by
   unfold bufferWriteTo
   split
   · rfl
   · have hf : World.fresh world = .ok (world.tick, { tick := world.tick + 1 }) := rfl
     simp only [StateT.run, bind, StateT.bind, Except.bind, hf]
-    cases writerError world.tick w with
+    cases writerStop world.tick w with
     | some _ => rfl
     | none =>
-      by_cases h : min (writerCount world.tick w b.data.size) b.data.size = b.data.size
-      all_goals simp only [h, ↓reduceIte] <;> rfl
+      cases writerError world.tick w with
+      | some _ => rfl
+      | none =>
+        by_cases h : min (writerCount world.tick w b.data.size) b.data.size = b.data.size
+        all_goals simp only [h, ↓reduceIte] <;> rfl
 
 @[spec] theorem bufferWriteTo_spec (b : Buffer) (w : Writer) :
     ⦃ fun _ => True ⦄ bufferWriteTo b w
     ⦃ fun (n, e, b') _ => 0 ≤ n.toInt ∧ n.toInt ≤ b.data.size ∧ n.toInt + b'.data.size = b.data.size ∧
-        (e = none → b'.data.size = 0) ⦄ := by
+        (e = none → b'.data.size = 0); fun _ => b.data.size ≠ 0 ⦄ := by
   have hs := b.data.size_lt
   have hm (c : Nat) : (Int64.ofNat (min c b.data.data.size)).toInt = ((min c b.data.data.size : Nat) : Int) :=
     toInt_ofNat_lt _ (by omega)
@@ -1116,7 +1127,7 @@ The source ranges below include the pointer wrappers.
 | 38–74 | Read, ReadAt, ReadByte | Exact, including zero-length destinations and EOF. |
 | 76–113 | UnreadByte, ReadRune, UnreadRune | Exact for the reachable cursor and rune history. |
 | 115–134 | Seek | Exact, including signed overflow and positions past the end. |
-| 136–153 | WriteTo | Havoc for count and error from a conforming external writer. |
+| 136–153 | WriteTo | Havoc for count, error and possible panic from the external writer. |
 
 [io.ReadAll](https://github.com/golang/go/blob/go1.24.11/src/io/io.go#L709-L725)
 on these readers returns the remaining bytes and nil. -/
@@ -1442,15 +1453,16 @@ theorem strReaderReadAt_eof (r : StrReader) (p : Slice UInt8) (off : Int64)
   simp only [strReaderReadAt, h, ite_false, Nat.not_lt.mpr he, false_and, dite_false]
   rfl
 
-/-- Go `r.WriteTo(w)` of a `strings.Reader` (as `b.WriteTo(w)` of a buffer, issue #210): one
-write of the unread bytes, if there are any, to an opaque writer, so each call has a new tick
-and the model does not know the count `m` or the error. The reader moves `m` bytes on, and
+/-- Go `r.WriteTo(w)` writes the unread bytes, if any, via `io.WriteString` for a
+`strings.Reader` or `w.Write` for a `bytes.Reader`. Either can panic. As for a buffer, the
+writer's outcome takes one tick. On return the reader moves `m` bytes on, and
 `prevRune` becomes -1; the error is the writer's, `io.ErrShortWrite` if `m` is not all the
 bytes, or none. -/
 def strReaderWriteTo (r : StrReader) (w : Writer) : GoIO (Int64 × Option Err × StrReader) := do
   let r := { r with prevRune := -1 }
   if r.data.size = 0 then return (0, none, r)
   let k ← World.fresh
+  if let some e := writerStop k w then throw e
   let m := min (writerCount k w r.data.size) r.data.size
   let r' := { r with data := r.data.dropN m, back := r.back ++ r.data.data.extract 0 m }
   match writerError k w with
@@ -1460,7 +1472,7 @@ def strReaderWriteTo (r : StrReader) (w : Writer) : GoIO (Int64 × Option Err ×
 @[spec] theorem strReaderWriteTo_spec (r : StrReader) (w : Writer) :
     ⦃ fun _ => True ⦄ strReaderWriteTo r w
     ⦃ fun (n, e, r') _ => 0 ≤ n.toInt ∧ n.toInt ≤ r.data.size ∧ n.toInt + r'.data.size = r.data.size ∧
-        r'.size = r.size ∧ (e = none → r'.data.size = 0) ⦄ := by
+        r'.size = r.size ∧ (e = none → r'.data.size = 0); fun _ => r.data.size ≠ 0 ⦄ := by
   have hs := r.data.size_lt
   have hm (c : Nat) : (Int64.ofNat (min c r.data.data.size)).toInt = ((min c r.data.data.size : Nat) : Int) :=
     toInt_ofNat_lt _ (by omega)
