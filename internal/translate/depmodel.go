@@ -30,8 +30,9 @@ type depModel struct {
 	// why gives the reason that a declaration is left out, by name.
 	why map[string]string
 	// capTaint gives the functions that can reach a reslice, and capHidden
-	// those where the model can lose its error (reslice.go).
-	capTaint, capHidden map[string]bool
+	// those where the model can lose its error (reslice.go). readTaint gives
+	// those that can reach assembly with a //lean:reads line.
+	capTaint, capHidden, readTaint map[string]bool
 	// sortTaint gives the functions that can reach a sort with a less or
 	// cmp function (sortpanic.go).
 	sortTaint map[string]bool
@@ -447,7 +448,7 @@ func (t *translator) depModelOfPkg(p *types.Package) *depModel {
 		return m
 	}
 	m.kept, m.why, m.capTaint, m.capHidden, m.sortTaint, m.recTaint = res.kept, res.why, res.capTaint, res.capHidden, res.sortTaint, res.recTaint
-	m.recovers, m.deferTaint = res.recovers, res.deferTaint
+	m.recovers, m.deferTaint, m.readTaint = res.recovers, res.deferTaint, res.readTaint
 	m.consts, m.sentinels = map[string]bool{}, map[string]string{}
 	for obj, l := range dt.pkgVarNames {
 		if strings.Contains(res.Gen, "def "+l+" :") {

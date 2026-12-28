@@ -57,6 +57,7 @@ type stateUse struct {
 	// panics. recovers: it can go on after a panic of the code that it calls.
 	waited, recovers bool
 	recv             memUse // what a method can do with its receiver (paramUses)
+	reads            bool   // it can run assembly with a //lean:reads line (checkReads)
 }
 
 // addFlags adds what holds for a function that calls one with the use o, and
@@ -64,8 +65,8 @@ type stateUse struct {
 func (u *stateUse) addFlags(o *stateUse) bool {
 	was := *u
 	u.input, u.late, u.lateResult = u.input || o.input, u.late || o.late, u.lateResult || o.lateResult
-	u.waited, u.recovers = u.waited || o.waited, u.recovers || o.recovers
-	return u.input != was.input || u.late != was.late || u.lateResult != was.lateResult || u.waited != was.waited || u.recovers != was.recovers
+	u.waited, u.recovers, u.reads = u.waited || o.waited, u.recovers || o.recovers, u.reads || o.reads
+	return u.reads != was.reads || u.input != was.input || u.late != was.late || u.lateResult != was.lateResult || u.waited != was.waited || u.recovers != was.recovers
 }
 
 // Two elements of stateUse.dynamic: each method, and the ones of
@@ -89,10 +90,14 @@ func (t *translator) findStateUses() {
 	}
 	methods := map[string][]*types.Func{}
 	var fns []*types.Func
+	asm := map[*types.Func]bool{} // the functions with no body that get only numbers
 	t.eachFunc(func(fd *ast.FuncDecl, fn *types.Func) {
 		if fd.Recv != nil {
 			methods[fn.Name()] = append(methods[fn.Name()], fn)
 		}
+		asm[fn] = fd.Body == nil && hasNoEscape(fd) && !slices.ContainsFunc(allParams(fn.Type().(*types.Signature)), func(p *types.Var) bool {
+			return !noPointer(p.Type()) && !t.noEscape(fd, p)
+		})
 		if fd.Body != nil {
 			fns = append(fns, fn)
 			t.stateUses[fn] = t.bodyState(fd)
@@ -113,7 +118,9 @@ func (t *translator) findStateUses() {
 			from := func(f *types.Func) {
 				o := t.stateUses[f]
 				if o == nil {
-					u.dynamic[anyMethod] = true // it has no body
+					if !asm[f] { // no argument has a method that it can call
+						u.dynamic[anyMethod] = true // it has no body
+					}
 					u.input = true
 				} else {
 					changed = u.addFlags(o) || changed
@@ -237,7 +244,7 @@ func (t *translator) bodyState(fd *ast.FuncDecl) *stateUse {
 		deps: map[string]*types.Package{}, vars: map[*types.Package]bool{}, given: map[*types.Func][]*types.TypeName{}}
 	b := t.newBodyFlow(fd)
 	u.late, u.lateResult = len(b.late) > 0, b.lateLocals()
-	u.waited, u.recovers = b.waitedWrites(), b.recovers()
+	u.waited, u.recovers, u.reads = b.waitedWrites(), b.recovers(), len(namesIn(fd, "reads")) > 0
 	if fd.Recv != nil {
 		u.recv = t.paramUse(t.funcObj(fd), 0)
 	}

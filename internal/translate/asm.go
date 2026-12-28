@@ -32,7 +32,13 @@ func (t *translator) noEscape(fd *ast.FuncDecl, p *types.Var) bool {
 	if fd.Body != nil || !hasNoEscape(fd) {
 		return false
 	}
-	switch u := p.Type().Underlying().(type) {
+	return holdsNumbers(p.Type())
+}
+
+// holdsNumbers tells if ty is a slice of, or a pointer to, values that are
+// numbers and booleans only.
+func holdsNumbers(ty types.Type) bool {
+	switch u := ty.Underlying().(type) {
 	case *types.Slice:
 		return noPointer(u.Elem())
 	case *types.Pointer:
@@ -74,6 +80,12 @@ func noPointer(ty types.Type) bool {
 //
 // With //lean:slice dst, the parameter dst *byte is a []byte in the model, and
 // the body calls the assembly with &dst[0]. lowerElems changes the calls.
+//
+// With //lean:reads src, the body does not give src to the assembly, so the
+// function writes the other arguments only. That is the meaning of its model: a
+// call that changes src is GoError.pastLen, which no contract permits. So the
+// axiom, which has no error in a call that the requires lines permit, says that
+// src is the same, and a proof about any other call cannot use that.
 func lowerAsm(info *types.Info, files []*ast.File) (undo func(), errs []*asmError) {
 	names := map[string]bool{}
 	for _, file := range files {
@@ -87,11 +99,27 @@ func lowerAsm(info *types.Info, files []*ast.File) (undo func(), errs []*asmErro
 	var fds []*ast.FuncDecl
 	decls := map[*ast.File][]ast.Decl{}
 	elems, errs := lowerElems(info, files)
+	fail := func(at ast.Node, format string, args ...any) {
+		errs = append(errs, &asmError{at: at, msg: fmt.Sprintf(format, args...)})
+	}
 	for _, file := range files {
 		old := file.Decls
 		for _, d := range old {
 			fd, ok := d.(*ast.FuncDecl)
-			if !ok || fd.Body != nil || fd.Recv != nil || fd.Type.TypeParams != nil || !docHas(fd.Doc, "//lean:trusted") {
+			if !ok {
+				continue
+			}
+			reads := namesIn(fd, "reads")
+			switch {
+			case len(reads) == 0:
+			case fd.Body != nil || fd.Recv != nil || fd.Type.TypeParams != nil || !docHas(fd.Doc, "//lean:trusted"):
+				fail(fd, "//lean:reads is permitted only on a function with no body that has //lean:trusted, and not on a method")
+			case !hasNoEscape(fd):
+				fail(fd, "//lean:reads needs a //go:noescape line: a function that keeps an argument can write it later")
+			case docHas(fd.Doc, "//lean:may_panic") || docHas(fd.Doc, "//lean:on_panic"):
+				fail(fd, "//lean:reads is not permitted with //lean:may_panic or //lean:on_panic: the contract does not say what the function wrote before a panic")
+			}
+			if fd.Body != nil || fd.Recv != nil || fd.Type.TypeParams != nil || !docHas(fd.Doc, "//lean:trusted") {
 				continue
 			}
 			at := fd.End()
@@ -102,18 +130,33 @@ func lowerAsm(info *types.Info, files []*ast.File) (undo func(), errs []*asmErro
 				named = named && len(field.Names) > 0
 				for _, id := range field.Names {
 					named = named && id.Name != "_"
-					if star := elems.star[field]; star != nil {
+					star := elems.star[field]
+					if line, ok := reads[id.Name]; ok {
+						delete(reads, id.Name)
+						ty := info.TypeOf(field.Type)
+						if star != nil {
+							ty = info.TypeOf(star)
+						}
+						if holdsNumbers(ty) {
+							continue
+						}
+						fail(line, "//lean:reads %s: the parameter must be a slice of, or a pointer to, numbers and booleans", id.Name)
+					}
+					if star != nil {
 						first := &ast.IndexExpr{X: ident(id.Name), Lbrack: at, Index: &ast.BasicLit{ValuePos: at, Kind: token.INT, Value: "0"}, Rbrack: at}
 						call.Args = append(call.Args, &ast.UnaryExpr{OpPos: at, Op: token.AND, X: first})
 						params.List = append(params.List, &ast.Field{Type: star})
 						continue
 					}
 					call.Args = append(call.Args, ident(id.Name))
+					if _, ok := field.Type.(*ast.Ellipsis); ok {
+						call.Ellipsis = at
+					}
 					params.List = append(params.List, &ast.Field{Type: field.Type})
 				}
-				if _, ok := field.Type.(*ast.Ellipsis); ok {
-					call.Ellipsis = at
-				}
+			}
+			for name, line := range reads {
+				fail(line, "//lean:reads needs the names of parameters, such as //lean:reads src, table: %s has no parameter %q", fd.Name.Name, name)
 			}
 			if !named {
 				continue // an error later: a function with no body
@@ -178,7 +221,7 @@ func namesIn(fd *ast.FuncDecl, kind string) map[string]*ast.Comment {
 	return names
 }
 
-// asmError is an error in a //lean:slice line, or in a call of a function
+// asmError is an error in a //lean:slice or //lean:reads line, or in a call of a function
 // with no body. what and fix are for unsupportedFix; an error in a line has none.
 type asmError struct {
 	at             ast.Node

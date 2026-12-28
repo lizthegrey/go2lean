@@ -34,3 +34,26 @@ func (c *table) Compress(src, dst []byte) int {
 	c.n = Block(src, dst, &c.table, &c.inUse)
 	return c.n
 }
+
+// count calls no method of this package: it gets only numbers.
+//
+//go:noescape
+func count(src []byte) int
+
+// Count is count.
+//
+//lean:trusted
+func Count(src []byte) int { return count(src) }
+
+type Named struct{ s string }
+
+func (n *Named) String() string { return n.s }
+
+// Same stays the same after Count.
+//
+//lean:requires n != nil
+//lean:ensures result == n.s
+func Same(n *Named, src []byte) string {
+	Count(src)
+	return n.s
+}

@@ -41,3 +41,21 @@ func TestDepAsm(t *testing.T) {
 		})
 	}
 }
+
+// TestDepReads translates the packages of testdata/depreads: package p reaches the
+// assembly of package q, which has a //lean:reads line, in a trusted function and in a
+// function value, package r in an init function and a first value, and package s gives it
+// a package-level variable. These are errors.
+func TestDepReads(t *testing.T) {
+	for _, pkg := range []string{"p", "q", "r", "s"} {
+		t.Run(pkg, func(t *testing.T) {
+			dir := filepath.Join("testdata", "depreads", pkg)
+			var gen string
+			res, err := Dir(dir, Options{})
+			if err == nil {
+				gen = res.Gen
+			}
+			golden.Check(t, dir, gen, err)
+		})
+	}
+}

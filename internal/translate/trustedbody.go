@@ -328,16 +328,32 @@ func (t *translator) trustedUses(fn types.Object) bool {
 }
 
 // runsFirst gives the init functions, and the declarations that they and the
-// initial values of the package-level variables name, directly or through other
-// declarations. A type that they name counts with all its methods, because an
-// interface or a function of another package can call them.
+// initial values of the package-level variables name (namedFrom).
 func (t *translator) runsFirst() map[types.Object]bool {
+	return t.namedFrom(isInit)
+}
+
+// isInit tells if Go runs code of the declaration d before main.
+func isInit(d scopeDecl) bool {
+	switch n := d.node.(type) {
+	case *ast.FuncDecl:
+		return n.Recv == nil && n.Name.Name == "init"
+	case *ast.ValueSpec:
+		return len(n.Values) > 0
+	}
+	return false
+}
+
+// namedFrom gives the declarations for which is is true, and those that they name,
+// directly or through other declarations. A type that they name counts with all its
+// methods, because an interface or a function of another package can call them.
+func (t *translator) namedFrom(is func(scopeDecl) bool) map[types.Object]bool {
 	nodes, methods := map[types.Object]ast.Node{}, map[string][]types.Object{}
-	first := map[types.Object]bool{}
+	named := map[types.Object]bool{}
 	var walk func(n ast.Node)
 	mark := func(obj types.Object) {
-		if n := nodes[obj]; n != nil && !first[obj] {
-			first[obj] = true
+		if n := nodes[obj]; n != nil && !named[obj] {
+			named[obj] = true
 			walk(n)
 		}
 	}
@@ -350,7 +366,7 @@ func (t *translator) runsFirst() map[types.Object]bool {
 				case *types.Var:
 					mark(o)
 				case *types.TypeName:
-					if nodes[o] != nil && !first[o] {
+					if nodes[o] != nil && !named[o] {
 						mark(o)
 						for _, m := range methods[o.Name()] {
 							mark(m)
@@ -364,23 +380,17 @@ func (t *translator) runsFirst() map[types.Object]bool {
 	var roots []types.Object
 	for _, d := range t.scope.decls {
 		nodes[d.obj] = d.node
-		switch n := d.node.(type) {
-		case *ast.FuncDecl:
-			if n.Recv != nil {
-				methods[recvTypeName(d.obj)] = append(methods[recvTypeName(d.obj)], d.obj)
-			} else if n.Name.Name == "init" {
-				roots = append(roots, d.obj)
-			}
-		case *ast.ValueSpec:
-			if len(n.Values) > 0 {
-				roots = append(roots, d.obj)
-			}
+		if fd, ok := d.node.(*ast.FuncDecl); ok && fd.Recv != nil {
+			methods[recvTypeName(d.obj)] = append(methods[recvTypeName(d.obj)], d.obj)
+		}
+		if is(d) {
+			roots = append(roots, d.obj)
 		}
 	}
 	for _, r := range roots {
 		mark(r)
 	}
-	return first
+	return named
 }
 
 // checkTrustedWrites rejects a trusted function that can write memory in a

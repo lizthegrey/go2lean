@@ -17,6 +17,11 @@ structure table where
 /-- The zero value of `table`: its fields have the zero values of Go, which `default` of a fixed array does not give (issue #388). -/
 instance : Inhabited table := ⟨{}⟩
 
+/-- `type Named struct` -/
+structure Named where
+  s : GoString := default
+  deriving Repr, DecidableEq, Inhabited
+
 /-- `func Block(src []byte, dst []byte, table *[16]uint16, inUse *[2]uint32) int` (input.go:25), trusted: go2lean did not translate its body. -/
 opaque Block (src : (Slice UInt8)) (dst : (Slice UInt8)) (table_1 : (Option (Slice UInt16))) (inUse : (Option (Slice UInt32))) : GoIO (Int64 × (Slice UInt8) × (Slice UInt8) × (Option (Slice UInt16)) × (Option (Slice UInt32))) :=
   placeholder "Block" fun _ => default
@@ -47,5 +52,39 @@ def table.Compress (c : (Option _root_.trustednoescape.table)) (src : (Slice UIn
 abbrev table.Compress.spec : Prop :=
   ∀ (c : (Option _root_.trustednoescape.table)) (src : (Slice UInt8)) (dst : (Slice UInt8)),
     ⦃ fun _ => c ≠ none ⦄ table.Compress c src dst ⦃ fun (result, c', src', dst') _ => ((c' ≠ none) ∧ (((c'.getD default).n.toInt) = result.toInt)) ∧ ((dst'.size : Int) = (dst.size : Int)) ⦄
+
+/-- `func Count(src []byte) int` (input.go:46), trusted: go2lean did not translate its body. -/
+opaque Count (src : (Slice UInt8)) : GoIO (Int64 × (Slice UInt8)) :=
+  placeholder "Count" fun _ => default
+
+/-- The contract of `Count`. -/
+abbrev Count.spec : Prop :=
+  ∀ (src : (Slice UInt8)),
+    ⦃ fun _ => True ⦄ Count src ⦃ fun _ _ => True ⦄
+
+/-- The contract of `Count` is trusted (//lean:trusted). -/
+axiom Count.trusted : Count.spec
+go_spec Count.trusted
+
+/-- `func (n *Named) String() string` (input.go:50) -/
+def Named.String (n : (Option Named)) : GoM GoString := do
+  return (← Ptr.get n).s
+
+/-- The contract of `String`. -/
+abbrev Named.String.spec : Prop :=
+  ∀ (n : (Option Named)),
+    ⦃ True ⦄ Named.String n ⦃ fun _ => True ⦄
+
+/-- `func Same(n *Named, src []byte) string` (input.go:56) -/
+def Same (n : (Option Named)) (src : (Slice UInt8)) : GoIO (GoString × (Slice UInt8)) := do
+  let mut src_1 := src
+  let r ← Count src_1
+  src_1 := r.2
+  return ((← Ptr.get n).s, src_1)
+
+/-- The contract of `Same`. -/
+abbrev Same.spec : Prop :=
+  ∀ (n : (Option Named)) (src : (Slice UInt8)),
+    ⦃ fun _ => n ≠ none ⦄ Same n src ⦃ fun (result, src') _ => result = ((n.getD default).s) ⦄
 
 end trustednoescape
