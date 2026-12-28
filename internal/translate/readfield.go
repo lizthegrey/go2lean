@@ -659,10 +659,16 @@ func (r *readUses) element(ix ast.Expr) string {
 	return ""
 }
 
-// address gives write if the use of e, the address of an element, is not a use in
-// a trusted function that reads the element or gives the address to assembly.
+// address gives write if the use of e, the address of an element, is not a
+// comparison with the address of another one, or a use in a trusted function that
+// reads the element or gives the address to assembly.
 func (r *readUses) address(e ast.Expr, write string) string {
 	t := r.f.t
+	if p, ok := r.f.parentOf(e).(*ast.BinaryExpr); ok {
+		if a, _ := t.firstElems(p); a != nil {
+			return "" // &x.f[0] == &b[0] keeps no address
+		}
+	}
 	for r.trusted {
 		switch p := r.f.parentOf(e).(type) {
 		case *ast.StarExpr:

@@ -293,6 +293,13 @@ theorem Slice.splice_panics (a : Slice α) (lo hi : GoInt) (b : Slice α) (Q : S
 
 end
 
+theorem Slice.withFirst_panics {α : Type} (s : Slice α) (Q : Slice α → Prop) (E : GoError → Prop) :
+    ⦃ (0 < s.size → Q s) ∧ (¬ 0 < s.size → E (.panic "index out of range")) ⦄
+    s.withFirst ⦃ Q; E ⦄ := by
+  have := GoM.triple_panics (Slice.withFirst_spec s) (msg := "index out of range")
+    (fun h => by simp only [Slice.withFirst, ite_eq_right h]) Q E
+  simpa using this
+
 theorem GoString.get_panics (s : GoString) (i : GoInt) (Q : UInt8 → Prop) (E : GoError → Prop) :
     ⦃ (0 ≤ i.toInt ∧ i.toInt < s.size → Q (s.at! i.toInt.toNat)) ∧
       (¬ (0 ≤ i.toInt ∧ i.toInt < s.size) → E (.panic "index out of range")) ⦄ s.get i ⦃ Q; E ⦄ := by
@@ -433,6 +440,7 @@ macro "go_verify_panic" "[" defs:Lean.Parser.Tactic.simpLemma,* "]" : tactic => 
   vcgen [$defs,*, Go2Lean.Slice.get_panics, Go2Lean.Slice.set_panics, Go2Lean.Slice.swap_panics,
     Go2Lean.Slice.make_panics, Go2Lean.Slice.slice_panics, Go2Lean.Slice.extract_panics,
     Go2Lean.Slice.slice3_panics, Go2Lean.Slice.partIdx_panics, Go2Lean.Slice.splice_panics,
+    Go2Lean.Slice.withFirst_panics,
     Go2Lean.GoString.get_panics, Go2Lean.GoString.slice_panics, Go2Lean.goDiv_panics,
     Go2Lean.goMod_panics, Go2Lean.goShiftCount_panics, Go2Lean.Ptr.get_panics]
   all_goals go_zeta

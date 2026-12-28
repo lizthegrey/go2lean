@@ -95,6 +95,14 @@ func SameWriteTo(w io.Writer) bool {
 //lean:ensures result
 func SameNil(a []int) bool { return (a == nil) == (a == nil) }
 
+// SameFirst compares two addresses two times (issue #1380). In Go the results are the
+// same, and the model does not know that.
+//
+//lean:ensures result
+func SameFirst(a, b []int) bool {
+	return len(a) == 0 || len(b) == 0 || (&a[0] == &b[0]) == (&a[0] == &b[0])
+}
+
 var tables sync.Pool
 
 // SamePool gets two tables from a pool, and puts both back. The contract is that

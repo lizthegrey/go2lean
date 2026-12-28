@@ -531,6 +531,9 @@ func (f *funcCtx) binary(e *ast.BinaryExpr) val {
 		if why := t.sysCompare(t.info, e); why != "" {
 			return val{s: t.unsupported(e, why)}
 		}
+		if a, b := t.firstElems(e); a != nil {
+			return val{s: f.sameFirst(e, a, b)}
+		}
 		if isHeapPtr(xt) && !isNil(t.info, e.X) && !isNil(t.info, e.Y) {
 			// Two addresses of the heap (issue #90).
 			op := " = "

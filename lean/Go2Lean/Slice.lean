@@ -251,4 +251,34 @@ def Std.sliceIsNil {α : Type} (s : Slice α) : GoIO Bool := do
   vcgen [Std.sliceIsNil, World.fresh]
   simp_all
 
+/-- Whether the first elements of two slices have the same address, at a tick of the
+world: the model has no addresses. -/
+opaque firstsAreSame : Nat → Bool := fun k => placeholderAt "firstsAreSame" k fun _ => true
+
+/-- The slice `s` of Go `&s[0]`: an empty one panics. -/
+def Slice.withFirst {α : Type} (s : Slice α) : GoM (Slice α) :=
+  if 0 < s.size then pure s else throw (.panic "index out of range")
+
+@[spec] theorem Slice.withFirst_spec {α : Type} (s : Slice α) :
+    ⦃ 0 < s.size ⦄ s.withFirst ⦃ fun r => r = s ⦄ := by
+  vcgen [Slice.withFirst]
+  contradiction
+
+/-- Go `&a[0] == &b[0]`, for two slices of values with an equality. The model does not
+know the addresses, so the result is an input: each comparison has a new value, which a
+proof does not know. It is false if the slices differ at an index that both have,
+because two slices that start at the same address have the same elements there. -/
+def Std.sameFirst {α : Type} [Inhabited α] [DecidableEq α] (a b : Slice α) : GoIO Bool := do
+  let k ← World.fresh
+  return (List.range (min a.size b.size)).all (fun i => decide (a.at! i = b.at! i)) &&
+    firstsAreSame k
+
+@[spec] theorem Std.sameFirst_spec {α : Type} [Inhabited α] [DecidableEq α] (a b : Slice α) :
+    ⦃ fun _ => True ⦄ Std.sameFirst a b
+    ⦃ fun r _ => r = true → ∀ i : Nat, i < a.size → i < b.size → a.at! i = b.at! i ⦄ := by
+  vcgen [Std.sameFirst, World.fresh]
+  rename_i h i ha hb
+  simp only [Bool.and_eq_true, List.all_eq_true, List.mem_range, decide_eq_true_eq] at h
+  exact h.1 i (Nat.lt_min.2 ⟨ha, hb⟩)
+
 end Go2Lean

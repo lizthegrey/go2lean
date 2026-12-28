@@ -381,9 +381,13 @@ func (f *funcCtx) writerNil(e *ast.BinaryExpr, w ast.Expr) string {
 	return c
 }
 
-// nilInput tells if e is a comparison with nil that is an input: of an
-// io.Writer, or of a slice where an empty slice can be nil or not.
-func (t *translator) nilInput(e *ast.BinaryExpr) bool {
+// inputCompare tells if e is a comparison that is an input: of an io.Writer
+// with nil, of a slice with nil where an empty slice can be nil or not, or of
+// the addresses of the first elements of two slices (slicefirst.go).
+func (t *translator) inputCompare(e *ast.BinaryExpr) bool {
+	if a, _ := t.firstElems(e); a != nil {
+		return true
+	}
 	if t.writerWithNil(e) != nil {
 		return true
 	}

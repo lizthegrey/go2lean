@@ -123,7 +123,7 @@ func (t *translator) findInputs(funcs []*ast.FuncDecl, seen map[*types.Func]bool
 				case *ast.FuncLit:
 					return false
 				case *ast.BinaryExpr:
-					found = t.nilInput(n)
+					found = t.inputCompare(n)
 				case *ast.CallExpr:
 					if t.inputCall(n) {
 						found = true
