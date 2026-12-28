@@ -423,11 +423,6 @@ theorem GoM.not_triple_onPanic {α : Type} {x : GoM α} {P C : Prop} {Q : α →
     | pastLen => exact this.elim
     | blocked => exact this.elim
 
-/-- The condition that `vcgen` of Lean 4.36 leaves for the code after a `match`
-on a known value is a `wp`: it is a contract with no precondition. -/
-theorem GoM.wp_of_triple {α : Type} {x : GoM α} {Q : α → Prop} {E : GoError → Prop}
-    (h : ⦃ True ⦄ x ⦃ Q; E ⦄) : wp x Q E := h.le_wp trivial
-
 end Go2Lean
 
 /-- `go_verify` for a function that can panic by its contract
@@ -440,6 +435,6 @@ macro "go_verify_panic" "[" defs:Lean.Parser.Tactic.simpLemma,* "]" : tactic => 
     Go2Lean.Slice.slice3_panics, Go2Lean.Slice.partIdx_panics, Go2Lean.Slice.splice_panics,
     Go2Lean.GoString.get_panics, Go2Lean.GoString.slice_panics, Go2Lean.goDiv_panics,
     Go2Lean.goMod_panics, Go2Lean.goShiftCount_panics, Go2Lean.Ptr.get_panics]
-  all_goals (try (simp only [binderNameHint]; refine Go2Lean.GoM.wp_of_triple ?_; vcgen))
+  all_goals go_zeta
   all_goals (try go_nodeep go_fn_inst)
   go_vcs))

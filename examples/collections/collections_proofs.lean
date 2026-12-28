@@ -40,10 +40,8 @@ theorem Max.correct : Max.spec := by
   vcgen [Max]
   · exact GoOrdered.le_of_lt ‹_›
   · exact GoOrdered.le_refl _
-  · exact Or.inr rfl
   · exact GoOrdered.le_refl _
   · exact (GoOrdered.le_iff _ _).2 ‹_›
-  · exact Or.inl rfl
 go_spec Max.correct
 
 theorem MaxName.correct : MaxName.spec := by
@@ -79,9 +77,9 @@ go_spec CloneSet.correct
 theorem Reverse.correct : Reverse.spec := by
   intro a
   vcgen [Reverse]
-  case vc1 r h => exact congrArg _ h.1
-  case vc2 r h => exact h.2.1
-  case vc3 r h i hi =>
+  case vc1 h => exact congrArg _ h.1
+  case vc2 h => exact h.2.1
+  case vc3 h i hi =>
     rw [h.1] at hi ⊢
     rw [h.2.2 i hi]
 go_spec Reverse.correct
@@ -139,15 +137,15 @@ theorem Pad.correct : Pad.spec := by
     Int.toNat_natCast] at *
   all_goals try subst_vars
   all_goals try omega
-  -- b0 is the copy of a, b1 = [x, x] ++ b0, b2 = [x] ++ b0, and b3 = b2 ++ [y].
-  case vc11 b0 b1 b2 b3 hA hB hC hpre =>
+  -- b1 = [x, x] ++ a, b2 = [x] ++ a, and b3 = b2 ++ [y].
+  case vc11 hpre _ b1 b2 b3 hA hB hC =>
     rw [hC.2, ite_eq_left (by omega), hB.2, hA.2, ite_eq_left (by omega)]
     rfl
-  case vc12 b0 b1 b2 b3 hA hB hC hpre =>
-    have e : ((b0.data.size : Int) + 1).toNat = b2.data.size := by omega
+  case vc12 hpre _ b1 b2 b3 hA hB hC =>
+    have e : ((a.data.size : Int) + 1).toNat = b2.data.size := by omega
     rw [e, hC.2, ite_eq_right (by omega), ite_eq_left (by omega), Nat.sub_self]
     rfl
-  case vc13 b0 b1 b2 b3 k hA hB hC hpre hk =>
+  case vc13 hpre _ b1 b2 b3 k hk hA hB hC =>
     have e : (k + 1).toNat = k.toNat + 1 := by omega
     rw [e, hC.2, ite_eq_left (by omega), hB.2, hA.2, ite_eq_right (by omega)]
     have e2 : k.toNat + 1 + 1 - 2 = k.toNat := by omega
@@ -163,18 +161,16 @@ theorem Merge.correct : Merge.spec := by
   intro dst src k
   vcgen [Merge]
   all_goals try simp only [natCast_eq_cast] at *
+  all_goals try omega
   case vc1 hpre => exact Or.inl hpre.1
-  case vc2 hpre => omega
-  case vc3 hpre r h => rw [h.1, hpre.1]
-  case vc4 hpre r h => omega
-  case vc5 hpre r h => omega
+  case vc3 hpre h => rw [h.1, hpre.1]
   -- A key of src has the value of src; another key keeps the value of dst.
-  case vc6 hpre r h hk =>
+  case vc6 hpre h hk =>
     simp only [GoMap.find_eq, h.2.2 k]
     simp only [GoMap.has_eq, Option.isSome_iff_exists] at hk
     obtain ⟨v, hv⟩ := hk
     simp [hv]
-  all_goals rename_i hpre r h hk
+  all_goals rename_i hpre h hk
   all_goals have hn : src.get? k = none := by simpa [GoMap.has_eq] using hk
   · simp [GoMap.has_eq, h.2.2 k, hn]
   · simp [GoMap.find_eq, h.2.2 k, hn]
@@ -193,9 +189,10 @@ go_spec CompareInts.correct
 theorem NameOr.correct : NameOr.spec := by
   intro name «def»
   vcgen [NameOr]
-  case vc1 r h hn => simp [h.1, Slice.ofList, hn]
-  case vc2 r h hn =>
-    simp only [h.1, Slice.ofList, hn, Std.orList_cons, Std.orList_nil, ite_true]
+  case vc1 hn => simp [Slice.ofList, hn]
+  case vc2 h hn =>
+    clear h
+    simp only [Slice.ofList, hn, Std.orList_cons, Std.orList_nil, ite_true]
     split <;> simp_all
 go_spec NameOr.correct
 
@@ -204,8 +201,9 @@ theorem PortOr.correct : PortOr.spec := by
   have e0 : ∀ x : Int64, x = default ↔ x.toInt = 0 := fun x => by rw [← Int64.toInt_inj]; rfl
   have e80 : (80 : Int64).toInt = 80 := by decide
   vcgen [PortOr]
-  all_goals rename_i r h hp
-  all_goals simp only [h.1, Slice.ofList, Std.orList_cons, Std.orList_nil, e0, e80] at *
+  all_goals rename_i h hp
+  all_goals clear h
+  all_goals simp only [Slice.ofList, Std.orList_cons, Std.orList_nil, e0, e80] at *
   all_goals simp_all
 go_spec PortOr.correct
 

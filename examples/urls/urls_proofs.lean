@@ -107,7 +107,9 @@ go_spec Redacted.correct
 
 theorem RedactUser.correct : RedactUser.spec := by
   intro name password hasPassword
-  vcgen [RedactUser] <;> simp_all [Url.redacted]
+  vcgen [RedactUser]
+  all_goals go_zeta
+  all_goals simp_all [Url.redacted]
 go_spec RedactUser.correct
 
 theorem Resolve.correct : Resolve.spec := by
@@ -118,10 +120,10 @@ go_spec Resolve.correct
 theorem Join.correct : Join.spec := by
   intro base dir file
   vcgen [Join]
-  case vc3 =>
+  case vc2 =>
     -- Parse bounds the escaped base path, and both variadic arguments
     -- contribute their own lengths plus a separator.
-    rename_i _ u e hparse _
+    rename_i u e hparse _
     have hp : (Url.escapedPath (u.getD default)).length ≤ 3 * base.size := hparse.2.2
     simp [Url.joinPathSize, Url.joinPathBound, Slice.ofList, Slice.size,
       Strings.sizes, GoString.size] at hp ⊢
@@ -139,13 +141,18 @@ private theorem joinHost (u : URL) (elems : Slice GoString) :
 theorem JoinLiteral.correct : JoinLiteral.spec := by
   intro host path elem
   vcgen [JoinLiteral]
+  all_goals go_zeta
   case vc2 =>
     -- A URL literal has an empty RawPath and may need to escape each byte of Path.
     refine Nat.lt_of_le_of_lt (Url.joinPathSize_le _ _) ?_
     simp [Slice.ofList, Slice.size, Strings.sizes, GoString.size]
     simp only [Go2Lean.natCast_eq_cast] at *
     omega
-  all_goals simp_all [joinHost]
+  case vc5 =>
+    rename_i h
+    rw [← Option.some.inj h]
+    exact joinHost _ _
+  all_goals simp_all
 go_spec JoinLiteral.correct
 
 end examples.urls

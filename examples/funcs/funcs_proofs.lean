@@ -23,19 +23,16 @@ theorem Map.correct : Map.spec := by
   vcgen [Map]
   all_goals (try go_fn_inst)
   -- The loop step: the new element is f(a[i]), the others did not change.
-  case vc10 =>
+  case vc17 =>
     go_norm
-    go_subst_toInt
-    have hv := GoM.valueD_eq_of (d := (0 : Int64)) ‹GoFunc.call1 f _ = pure _›
-    refine ⟨by omega, ⟨⟨by omega, by omega⟩, ?_⟩, ?_⟩
-    · simp_all
-    · intro k hk
-      by_cases hki : k = i.toInt
-      · subst hki
-        simp_all
-      · have hne : k.toNat ≠ i.toInt.toNat := by omega
-        have hlt : k < i.toInt := by omega
-        simp_all
+    have hv := GoM.valueD_eq_of (d := (0 : Int64)) ‹GoFunc.call1 f a.data[_]! = pure _›
+    have hinv := ‹Int.toNat _ = _ ∧ _›
+    have hset := ‹_ = out.data.size ∧ _›
+    rw [hset.2]
+    split
+    · rename_i h
+      rw [h, hv]
+    · exact hinv.2.2 _ ⟨by omega, by omega⟩
   all_goals (go_norm <;> grind)
 go_spec Map.correct
 
@@ -256,7 +253,7 @@ theorem SortStringSlice.correct : SortStringSlice.spec := by
   all_goals go_auto
   -- The order of strings: not names[q] < names[p] is names[p] <= names[q].
   go_norm
-  rename_i r p q hpq h _
+  rename_i p q hpq h _
   exact (Go2Lean.GoOrdered.not_lt_iff_le _ _).1 (h.2.2 p q hpq)
 go_spec SortStringSlice.correct
 
@@ -372,53 +369,61 @@ theorem FindAt.cmp (a : Slice Int64) (x : Int64) (k : Int) (h0 : 0 ≤ k) (h1 : 
     GoM.valueD (a.get (Int64.ofInt k) >>= Std.cmpCompare x) 0 = Std.compare x (a.at! k.toNat) := by
   rw [Std.slice_get_ofInt a k h0 h1]; rfl
 
-set_option maxHeartbeats 1000000 in
+/-- The same for an index that is an `int`. -/
+theorem FindAt.cmp_int (a : Slice Int64) (x r : Int64) (h0 : 0 ≤ r.toInt) (h1 : r.toInt < a.size) :
+    GoM.valueD (a.get r >>= Std.cmpCompare x) 0 = Std.compare x (a.at! r.toInt.toNat) := by
+  have := FindAt.cmp a x r.toInt h0 h1
+  rwa [Int64.ofInt_toInt] at this
+
+/-- The calls are 0 or less and then more than 0, because a is sorted. -/
+theorem FindAt.mono (a : Slice Int64) (x : Int64)
+    (hs : ∀ p q : Int, (0 ≤ p ∧ p ≤ q) ∧ q < a.data.size →
+      a.data[p.toNat]!.toInt ≤ a.data[q.toNat]!.toInt) (k1 k2 : Int) (a1 : 0 ≤ k1) (a2 : k1 ≤ k2)
+    (a3 : k2 < (a.size : Int)) (hv : (GoM.valueD (a.get (Int64.ofInt k1) >>= Std.cmpCompare x) 0).toInt ≤ 0) :
+    (GoM.valueD (a.get (Int64.ofInt k2) >>= Std.cmpCompare x) 0).toInt ≤ 0 := by
+  have hsz : (a.size : Int) = a.data.size := rfl
+  have hle : ∀ y z : Int64, (Std.compare y z).toInt ≤ 0 ↔ ¬ z < y := fun y z => by
+    rw [← Std.compare_gt_iff, Int.not_lt]
+  rw [FindAt.cmp a x k1 a1 (by omega), hle] at hv
+  rw [FindAt.cmp a x k2 (by omega) a3, hle]
+  have := hs k1 k2 ⟨⟨a1, a2⟩, by omega⟩
+  simp only [Int64.lt_iff_toInt_lt, Slice.at!] at hv ⊢
+  omega
+
 theorem FindAt.correct : FindAt.spec := by
   intro a x
   vcgen [FindAt]
+  all_goals (try simp only [Slice.toInt_len] at *)
   -- cmp.Compare(x, a[i]) does not panic for an index in range.
   case vc1 =>
-    rename_i k h0 h1
-    simp only [Slice.toInt_len] at h1
-    rw [Std.slice_get_ofInt a k h0 h1]
+    rw [Std.slice_get_ofInt a _ ‹_› ‹_›]
     exact ⟨_, rfl⟩
-  case vc2 =>
+  case vc2 | vc3 =>
+    simp only [Go2Lean.natCast_eq_cast, Slice.size] at *
+    omega
+  -- The result b: a[r] is x.
+  case vc4 =>
     rename_i hs r b hpost
-    simp only [Slice.toInt_len] at hpost
-    obtain ⟨h1, h2, _, h4, h5⟩ := hpost
     have hsz : (a.size : Int) = a.data.size := rfl
-    have h2 := h2 (by omega)
-    have hle : ∀ y z : Int64, (Std.compare y z).toInt ≤ 0 ↔ ¬ z < y := fun y z => by
-      rw [← Std.compare_gt_iff, Int.not_lt]
-    -- The calls are 0 or less and then more than 0, because a is sorted.
-    have hmono : ∀ k1 k2 : Int, 0 ≤ k1 → k1 ≤ k2 → k2 < (a.size : Int) →
-        (GoM.valueD (a.get (Int64.ofInt k1) >>= Std.cmpCompare x) 0).toInt ≤ 0 →
-        (GoM.valueD (a.get (Int64.ofInt k2) >>= Std.cmpCompare x) 0).toInt ≤ 0 := by
-      intro k1 k2 a1 a2 a3 hv
-      rw [FindAt.cmp a x k1 a1 (by omega), hle] at hv
-      rw [FindAt.cmp a x k2 (by omega) a3, hle]
-      have := hs k1 k2 ⟨⟨a1, a2⟩, by omega⟩
-      simp only [Int64.lt_iff_toInt_lt, Slice.at!] at hv ⊢
-      omega
-    obtain ⟨h6, _⟩ := h5 hmono
-    have hr : ∀ hr : r.toInt < a.size, GoM.valueD (a.get r >>= Std.cmpCompare x) 0 = Std.compare x (a.at! r.toInt.toNat) := by
-      intro hr
-      have := FindAt.cmp a x r.toInt h1 hr
-      rwa [Int64.ofInt_toInt] at this
-    refine ⟨⟨h1, by omega⟩, ?_, fun k hk => ?_⟩
-    · rw [h4]
-      constructor
-      · rintro ⟨hlt, hc⟩
-        rw [hr (by omega), Std.compare_eq_zero_iff] at hc
-        exact ⟨by omega, by simp only [Slice.at!] at hc; rw [← hc]⟩
-      · rintro ⟨hlt, hc⟩
-        refine ⟨by omega, ?_⟩
-        rw [hr (by omega), Std.compare_eq_zero_iff]
-        simp only [Slice.at!]
-        exact (Int64.toInt_inj.1 hc).symm
-    · have := h6 k hk.1 hk.2
-      rw [FindAt.cmp a x k hk.1 (by omega), Std.compare_gt_iff] at this
-      simpa [Int64.lt_iff_toInt_lt, Slice.at!] using this
+    obtain ⟨h1, _, _, h4, _⟩ := hpost
+    rw [h4]
+    constructor
+    · rintro ⟨hlt, hc⟩
+      rw [FindAt.cmp_int a x r h1 hlt, Std.compare_eq_zero_iff] at hc
+      exact ⟨by omega, by simp only [Slice.at!] at hc; rw [← hc]⟩
+    · rintro ⟨hlt, hc⟩
+      refine ⟨by omega, ?_⟩
+      rw [FindAt.cmp_int a x r h1 (by omega), Std.compare_eq_zero_iff]
+      simp only [Slice.at!]
+      exact (Int64.toInt_inj.1 hc).symm
+  -- The elements before r are less than x.
+  case vc5 =>
+    rename_i hs r b k hk hpost
+    have hsz : (a.size : Int) = a.data.size := rfl
+    obtain ⟨_, h2, _, _, h5⟩ := hpost
+    have := (h5 (FindAt.mono a x hs)).1 k hk.1 hk.2
+    rw [FindAt.cmp a x k hk.1 (by omega), Std.compare_gt_iff] at this
+    simpa [Int64.lt_iff_toInt_lt, Slice.at!] using this
 go_spec FindAt.correct
 
 end examples.funcs

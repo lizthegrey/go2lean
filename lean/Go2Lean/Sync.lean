@@ -278,15 +278,12 @@ def syncMapLoadOrStore {V : Type} (m : SyncMap V) (k : SyncKey) (v : V) : GoM (V
     all_goals simp_all
   · rename_i hn
     vcgen [syncMapPut]
-    case vc1 _ h =>
-      refine ⟨⟨fun w hw => by simp_all, fun _ => ⟨rfl, rfl, ?_, ?_⟩⟩, ?_⟩
-      · simp [GoMap.get?_put m.data k k v ⟨m.live, h⟩]
-      · intro j hj
-        simp [GoMap.get?_put m.data k j v ⟨m.live, h⟩, hj]
-      · show (m.data.put k v).size ≤ _
-        rw [GoMap.size_put m.data k v ⟨m.live, h⟩]
-        split <;> omega
-    case vc2 _ hpre h => exact absurd hpre h
+    case vc4 h _ => simp [GoMap.get?_put m.data k k v ⟨m.live, h⟩]
+    case vc5 h _ j hj => simp [GoMap.get?_put m.data k j v ⟨m.live, h⟩, hj]
+    case vc6 h =>
+      rw [GoMap.size_put m.data k v ⟨m.live, h⟩]
+      split <;> omega
+    all_goals simp_all
 
 /-- Go `m.LoadAndDelete(k)`: the value (the zero value if there is none), whether it was there, and the new map. -/
 def syncMapLoadAndDelete {V : Type} [Inhabited V] (m : SyncMap V) (k : SyncKey) :
@@ -301,12 +298,11 @@ def syncMapLoadAndDelete {V : Type} [Inhabited V] (m : SyncMap V) (k : SyncKey) 
         (∀ j, m'.data.get? j = if j = k then none else m.data.get? j) ∧
         m'.data.size ≤ m.data.size ⦄ := by
   vcgen [syncMapLoadAndDelete]
-  refine ⟨?_, ?_, fun j => GoMap.get?_erase m.data k j, ?_⟩
-  · intro w hw; simp [hw]
-  · intro hn; simp [hn]
-  · show (m.data.erase k).size ≤ _
+  case vc5 j => exact GoMap.get?_erase m.data k j
+  case vc6 =>
     have := GoMap.size_erase m.data k
     split at this <;> omega
+  all_goals simp_all
 
 /-- Go `m.Delete(k)`. -/
 def syncMapDelete {V : Type} (m : SyncMap V) (k : SyncKey) : GoM (SyncMap V) :=

@@ -89,8 +89,8 @@ theorem props_index (r : Int32) (h : 0 ≤ r.toInt ∧ r.toInt ≤ 127) :
 set_option hygiene false in
 macro "ascii_prop " l:ident : tactic => `(tactic| (
   go_norm
-  rename_i b hr _ hb
-  rw [hb, props_index r hr, $l:ident _ (by omega)]
+  rename_i _ hr _
+  rw [props_index r hr, $l:ident _ (by omega)]
   omega))
 
 /-- Each entry of `CaseRanges` has 3 deltas. The kernel checks the table. -/
@@ -126,7 +126,7 @@ theorem isExcludingLatin.correct : isExcludingLatin.spec := by
   -- The entries of r16[off:] are entries of r16, so no stride is 0.
   case vc6 =>
     go_norm
-    rename_i hpre _ i hi _ hsl _
+    rename_i hpre _ _ i hi _ hsl _
     intro hz
     obtain ⟨h0, h16, -⟩ := hpre
     obtain ⟨hsz, hk⟩ := hsl

@@ -218,7 +218,8 @@ def builderWriteRune (b : Builder) (r : Int32) : GoM (Int64 × Option Err × Bui
   all_goals first
     | contradiction
     | (simp only [GoString.data_toSlice]; omega; done)
-    | (simp_all [GoString.toSlice]; simp only [GoString.size]; omega)
+    | (simp_all +zetaDelta [GoString.toSlice]; done)
+    | (simp_all +zetaDelta [GoString.toSlice]; (try simp only [GoString.size] at *); omega)
 
 /-- Go `b.Write(p)`. -/
 def builderWrite (b : Builder) (p : Slice UInt8) : GoM (Int64 × Option Err × Builder) := do
@@ -325,7 +326,8 @@ def bufferWriteRune (b : Buffer) (r : Int32) : GoM (Int64 × Option Err × Buffe
   all_goals first
     | contradiction
     | (simp only [GoString.data_toSlice]; omega; done)
-    | (simp_all [GoString.toSlice]; simp only [GoString.size]; omega)
+    | (simp_all +zetaDelta [GoString.toSlice]; done)
+    | (simp_all +zetaDelta [GoString.toSlice]; (try simp only [GoString.size] at *); omega)
 
 /-- Go `b.Write(p)`. -/
 def bufferWrite (b : Buffer) (p : Slice UInt8) : GoM (Int64 × Option Err × Buffer) := do
@@ -547,7 +549,7 @@ def bufferPrintText (b : Buffer) (s : GoString) : GoM (Int64 × Option Err × Bu
         (b.data.size + s.size < 2 ^ 63 → b'.data.data = b.data.data ++ s.data) ∧
         (2 ^ 63 ≤ b.data.size + s.size → b'.data = b.data) ⦄ := by
   vcgen [builderPrintText]
-  all_goals simp_all [GoString.size] <;> omega
+  all_goals (try simp_all [GoString.size]) <;> omega
 
 @[spec] theorem bufferPrintText_spec (b : Buffer) (s : GoString) :
     ⦃ True ⦄ bufferPrintText b s
@@ -556,7 +558,7 @@ def bufferPrintText (b : Buffer) (s : GoString) : GoM (Int64 × Option Err × Bu
         (2 ^ 63 ≤ b.data.size + s.size → b'.data = b.data) ∧
         b'.back = b.back ∧ b'.lastRead = 0 ⦄ := by
   vcgen [bufferPrintText]
-  all_goals simp_all [GoString.size] <;> omega
+  all_goals (try simp_all [GoString.size]) <;> omega
 
 /-- Go `fmt.Fprintf(&b, format, args...)`. -/
 def builderFprintf (b : Builder) (format : GoString) (args : List FmtArg) :
@@ -588,7 +590,7 @@ def bufferFprintln (b : Buffer) (args : List FmtArg) : GoM (Int64 × Option Err 
         (b.data.size + (sprintfText format args).size < 2 ^ 63 → b'.data.data = b.data.data ++ (sprintfText format args).data) ∧
         (2 ^ 63 ≤ b.data.size + (sprintfText format args).size → b'.data = b.data) ⦄ := by
   vcgen [builderFprintf, builderPrintText]
-  all_goals simp_all [GoString.size] <;> omega
+  all_goals (try simp_all [GoString.size]) <;> omega
 
 @[spec] theorem builderFprint_spec (b : Builder) (args : List FmtArg) :
     ⦃ True ⦄ builderFprint b args
@@ -596,7 +598,7 @@ def bufferFprintln (b : Buffer) (args : List FmtArg) : GoM (Int64 × Option Err 
         (b.data.size + (sprintText args).size < 2 ^ 63 → b'.data.data = b.data.data ++ (sprintText args).data) ∧
         (2 ^ 63 ≤ b.data.size + (sprintText args).size → b'.data = b.data) ⦄ := by
   vcgen [builderFprint, builderPrintText]
-  all_goals simp_all [GoString.size] <;> omega
+  all_goals (try simp_all [GoString.size]) <;> omega
 
 @[spec] theorem builderFprintln_spec (b : Builder) (args : List FmtArg) :
     ⦃ True ⦄ builderFprintln b args
@@ -604,7 +606,7 @@ def bufferFprintln (b : Buffer) (args : List FmtArg) : GoM (Int64 × Option Err 
         (b.data.size + (sprintlnText args).size < 2 ^ 63 → b'.data.data = b.data.data ++ (sprintlnText args).data) ∧
         (2 ^ 63 ≤ b.data.size + (sprintlnText args).size → b'.data = b.data) ⦄ := by
   vcgen [builderFprintln, builderPrintText]
-  all_goals simp_all [GoString.size] <;> omega
+  all_goals (try simp_all [GoString.size]) <;> omega
 
 @[spec] theorem bufferFprintf_spec (b : Buffer) (format : GoString) (args : List FmtArg) :
     ⦃ True ⦄ bufferFprintf b format args
@@ -613,7 +615,7 @@ def bufferFprintln (b : Buffer) (args : List FmtArg) : GoM (Int64 × Option Err 
         (2 ^ 63 ≤ b.data.size + (sprintfText format args).size → b'.data = b.data) ∧
         b'.back = b.back ∧ b'.lastRead = 0 ⦄ := by
   vcgen [bufferFprintf, bufferPrintText]
-  all_goals simp_all [GoString.size] <;> omega
+  all_goals (try simp_all [GoString.size]) <;> omega
 
 @[spec] theorem bufferFprint_spec (b : Buffer) (args : List FmtArg) :
     ⦃ True ⦄ bufferFprint b args
@@ -622,7 +624,7 @@ def bufferFprintln (b : Buffer) (args : List FmtArg) : GoM (Int64 × Option Err 
         (2 ^ 63 ≤ b.data.size + (sprintText args).size → b'.data = b.data) ∧
         b'.back = b.back ∧ b'.lastRead = 0 ⦄ := by
   vcgen [bufferFprint, bufferPrintText]
-  all_goals simp_all [GoString.size] <;> omega
+  all_goals (try simp_all [GoString.size]) <;> omega
 
 @[spec] theorem bufferFprintln_spec (b : Buffer) (args : List FmtArg) :
     ⦃ True ⦄ bufferFprintln b args
@@ -631,7 +633,7 @@ def bufferFprintln (b : Buffer) (args : List FmtArg) : GoM (Int64 × Option Err 
         (2 ^ 63 ≤ b.data.size + (sprintlnText args).size → b'.data = b.data) ∧
         b'.back = b.back ∧ b'.lastRead = 0 ⦄ := by
   vcgen [bufferFprintln, bufferPrintText]
-  all_goals simp_all [GoString.size] <;> omega
+  all_goals (try simp_all [GoString.size]) <;> omega
 
 @[spec] def builderFprintfP (p : Option Builder) (format : GoString) (args : List FmtArg) :
     GoM (Int64 × Option Err × Option Builder) := do
@@ -705,22 +707,18 @@ def bufferRead (b : Buffer) (p : Slice UInt8) : GoM (Int64 × Option Err × Buff
         b'.back = (if b.data.size = 0 then #[] else b.back ++ b.data.data.extract 0 (min p.size b.data.size)) ⦄ := by
   have hs := p.size_lt
   have hb := b.data.size_lt
+  have hm : (Int64.ofNat (min p.data.size b.data.data.size)).toInt = ((min p.data.size b.data.data.size : Nat) : Int) :=
+    toInt_ofNat_lt _ (by omega)
   vcgen [bufferRead]
-  · rename_i h
-    have hm : min p.data.size b.data.data.size = 0 := by omega
-    have he : b.data.data = #[] := Array.eq_empty_of_size_eq_zero h
-    simp [he]
-  · rename_i h
-    have hm : (Int64.ofNat (min p.data.size b.data.data.size)).toInt = ((min p.data.size b.data.data.size : Nat) : Int) :=
-      toInt_ofNat_lt _ (by omega)
-    refine ⟨hm, by simp, ?_, ?_, rfl, ?_, ?_, ?_, by simp [h]⟩
-    · intro i hi
-      exact Slice.overwrite_lt p b.data _ i hi (by simp only [Slice.size]; omega) (by simp only [Slice.size]; omega)
-    · intro i hi
-      exact Slice.overwrite_ge p b.data _ i hi
-    · simp [Slice.dropN]
-    · intro h0; omega
-    · intro _; rfl
+  all_goals first
+    | omega
+    | exact hm
+    | (have he : b.data.data = #[] := Array.eq_empty_of_size_eq_zero ‹_›
+       simp [he]; done)
+    | exact Slice.overwrite_lt p b.data _ _ ‹_› (by simp only [Slice.size]; omega) (by simp only [Slice.size]; omega)
+    | exact Slice.overwrite_ge p b.data _ _ ‹_›
+    | rfl
+    | (simp_all +zetaDelta [Slice.dropN]; done)
 
 /-- Go `b.ReadByte()`. -/
 def bufferReadByte (b : Buffer) : GoM (UInt8 × Option Err × Buffer) :=
@@ -735,13 +733,10 @@ def bufferReadByte (b : Buffer) : GoM (UInt8 × Option Err × Buffer) :=
           b'.data.data = b.data.data.extract 1 b.data.size ∧ b'.data.size = b.data.size - 1 ∧
           b'.lastRead = -1 ∧ b'.back = b.back.push c) ⦄ := by
   vcgen [bufferReadByte]
-  · rename_i h
-    exact ⟨by simp, fun h' => by omega⟩
-  · rename_i h
-    refine ⟨fun h0 => absurd h0 h, fun _ => ⟨rfl, ?_, rfl, ?_, rfl, rfl⟩⟩
-    · have : 0 < b.data.data.size := by omega
-      simp only [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem this, Option.getD_some]
-    · simp [Slice.dropN]
+  all_goals first
+    | omega
+    | rfl
+    | (simp_all [Slice.dropN]; done)
 
 /-- Go `b.ReadRune()`: the rune, its size in bytes, the error and the new buffer. -/
 def bufferReadRune (b : Buffer) : GoM (Int32 × Int64 × Option Err × Buffer) :=
@@ -763,14 +758,18 @@ def bufferReadRune (b : Buffer) : GoM (Int32 × Int64 × Option Err × Buffer) :
           b'.lastRead = Int8.ofNat (GoString.decodeAt b.data.data 0).2 ∧
           b'.back = b.back ++ b.data.data.extract 0 (GoString.decodeAt b.data.data 0).2) ⦄ := by
   vcgen [bufferReadRune]
-  · rename_i h
-    refine ⟨fun _ => ⟨rfl, rfl, by simp, rfl, rfl⟩, fun h' => by omega⟩
-  · rename_i h
+  all_goals first
+    | omega
+    | rfl
+    | skip
+  all_goals
+    rename_i d h
     have hw := GoString.decodeAt_width b.data.data 0 (by omega)
     have hn : (Int64.ofNat (GoString.decodeAt b.data.data 0).2).toInt = ((GoString.decodeAt b.data.data 0).2 : Int) :=
       toInt_ofNat_lt _ (by omega)
-    refine ⟨fun h0 => absurd h0 h, fun _ => ⟨rfl, ?_, ?_, ?_, ?_, ?_, rfl, hn, rfl, rfl⟩⟩
-    all_goals first
+    subst d
+    first
+      | exact hn
       | (rw [hn]; omega; done)
       | (simp [Slice.dropN]; rw [hn]; omega; done)
       | (simp [Slice.dropN]; done)
@@ -796,7 +795,7 @@ def bufferNext (b : Buffer) (n : Int64) : GoM (Slice UInt8 × Buffer) :=
   · rename_i h
     simp [Int64.lt_iff_toInt_lt] at h
     omega
-  · simp [Slice.takeN, Slice.dropN, Slice.size, Array.size_extract]
+  all_goals simp +zetaDelta [Slice.takeN, Slice.dropN, Array.size_extract]
 
 /-- Go `b.ReadBytes(delim)`: the bytes up to and with the first `delim`, and an error
 (`io.EOF`) if there is no `delim`; then it gives all the unread bytes. -/
@@ -815,15 +814,14 @@ def bufferReadBytes (b : Buffer) (delim : UInt8) : GoM (Slice UInt8 × Option Er
         (i < 0 → e = Io.eof ∧ r = b.data ∧ b'.data.size = 0 ∧
           b'.back = b.back ++ r.data ∧ b'.lastRead = -1) ⦄ := by
   have h1 := Strings.indexByteGo_spec (Bytes.str b.data) delim
+  have h0 : Bytes.indexByte b.data delim < 0 ↔ (Bytes.indexByte b.data delim).toInt < 0 := by
+    simp [Int64.lt_iff_toInt_lt]
   vcgen [bufferReadBytes]
-  · rename_i h
-    have hi : (Bytes.indexByte b.data delim).toInt < 0 := by simpa [Int64.lt_iff_toInt_lt] using h
-    exact ⟨fun h0 => by omega, fun _ => ⟨rfl, rfl, by simp, rfl, rfl⟩⟩
-  · rename_i h
-    have hi : 0 ≤ (Bytes.indexByte b.data delim).toInt := by simp [Int64.lt_iff_toInt_lt] at h; omega
-    have h2 := (h1.2 hi).1
-    refine ⟨fun _ => ⟨rfl, rfl, rfl, ?_, rfl, rfl⟩, fun h0 => by omega⟩
-    exact h2
+  all_goals first
+    | rfl
+    | exact (h1.2 ‹_›).1
+    | (exfalso; simp +zetaDelta only [h0] at *; omega)
+    | simp
 
 /-- Go `b.ReadString(delim)`. -/
 def bufferReadString (b : Buffer) (delim : UInt8) : GoM (GoString × Option Err × Buffer) :=
@@ -842,15 +840,14 @@ def bufferReadString (b : Buffer) (delim : UInt8) : GoM (GoString × Option Err 
         (i < 0 → e = Io.eof ∧ r.data = b.data.data ∧ b'.data.size = 0 ∧
           b'.back = b.back ++ r.data ∧ b'.lastRead = -1) ⦄ := by
   have h1 := Strings.indexByteGo_spec (Bytes.str b.data) delim
+  have h0 : Bytes.indexByte b.data delim < 0 ↔ (Bytes.indexByte b.data delim).toInt < 0 := by
+    simp [Int64.lt_iff_toInt_lt]
   vcgen [bufferReadString]
-  · rename_i h
-    have hi : (Bytes.indexByte b.data delim).toInt < 0 := by simpa [Int64.lt_iff_toInt_lt] using h
-    exact ⟨fun h0 => by omega, fun _ => ⟨rfl, rfl, by simp, rfl, rfl⟩⟩
-  · rename_i h
-    have hi : 0 ≤ (Bytes.indexByte b.data delim).toInt := by simp [Int64.lt_iff_toInt_lt] at h; omega
-    have h2 := (h1.2 hi).1
-    refine ⟨fun _ => ⟨rfl, rfl, rfl, ?_, rfl, rfl⟩, fun h0 => by omega⟩
-    exact h2
+  all_goals first
+    | rfl
+    | exact (h1.2 ‹_›).1
+    | (exfalso; simp +zetaDelta only [h0] at *; omega)
+    | simp
 
 /-- Go `b.Truncate(n)`: keeps the first `n` unread bytes. It panics if `n` is negative or
 more than `b.Len()`. -/
@@ -933,16 +930,17 @@ theorem bufferWriteTo_run (b : Buffer) (w : Writer) (world : World) :
     ⦃ fun (n, e, b') _ => 0 ≤ n.toInt ∧ n.toInt ≤ b.data.size ∧ n.toInt + b'.data.size = b.data.size ∧
         (e = none → b'.data.size = 0) ⦄ := by
   have hs := b.data.size_lt
+  have hm (c : Nat) : (Int64.ofNat (min c b.data.data.size)).toInt = ((min c b.data.data.size : Nat) : Int) :=
+    toInt_ofNat_lt _ (by omega)
   vcgen [bufferWriteTo, World.fresh]
-  all_goals try generalize writerCount _ w _ = c at *
   all_goals first
     | (simp_all; done)
-    | (have hm : (Int64.ofNat (min c b.data.data.size)).toInt = ((min c b.data.data.size : Nat) : Int) :=
-         toInt_ofNat_lt _ (by omega)
-       simp [hm, Slice.dropN, Io.errShortWrite]
+    | (simp +zetaDelta only [hm, Slice.dropN]
        first
-         | (simp_all; done)
-         | exact ⟨Nat.min_le_right _ _, by rw [← Int.natCast_add, Nat.add_sub_cancel' (Nat.min_le_right _ _)]⟩)
+         | omega
+         | (simp_all +zetaDelta [Io.errShortWrite, errorsSentinel]; done)
+         | exact Int.ofNat_le.mpr (Nat.min_le_right _ _)
+         | (rw [← Int.natCast_add, Array.size_extract]; exact congrArg _ (by omega)))
 
 /-- Go `io.ReadAll(&b)`: all the unread bytes, and the new (empty) buffer. -/
 def bufferReadAll (b : Buffer) : GoM (Slice UInt8 × Option Err × Buffer) :=
@@ -1017,7 +1015,7 @@ def bufferUnreadRune (b : Buffer) : GoM (Option Err × Buffer) :=
   have hn : b.lastRead.toInt.toNat = b.lastRead.toNatClampNeg := Int8.toNat_toInt b.lastRead
   have hc : b.lastRead.toNatClampNeg ≤ 127 := by rw [← hn]; omega
   vcgen [bufferUnreadRune]
-  all_goals simp_all [bufferErrUnreadRune, Int8.lt_iff_toInt_lt, Int8.le_iff_toInt_le] <;> omega
+  all_goals simp_all +zetaDelta [bufferErrUnreadRune, Int8.lt_iff_toInt_lt, Int8.le_iff_toInt_le] <;> omega
 
 /-! ## bytes.NewBuffer
 
@@ -1163,31 +1161,18 @@ def strReaderRead (r : StrReader) (p : Slice UInt8) : GoM (Int64 × Option Err �
         (r.data.size = 0 → e = Io.eof) ∧ (0 < r.data.size → e = none) ⦄ := by
   have hs := p.size_lt
   have hb := r.data.size_lt
+  have hm : (Int64.ofNat (min p.data.size r.data.data.size)).toInt = ((min p.data.size r.data.data.size : Nat) : Int) :=
+    toInt_ofNat_lt _ (by omega)
   vcgen [strReaderRead]
-  · rename_i h
-    have hm : min p.data.size r.data.data.size = 0 := by omega
-    have he : r.data.data = #[] := Array.eq_empty_of_size_eq_zero h
-    and_intros
-    all_goals first
-      | (simp [hm]; done)
-      | (intro i hi; omega)
-      | (intro i hi; rfl)
-      | (simp [hm, he]; done)
-      | (intro h'; omega)
-      | (intro _; rfl)
-      | rfl
-  · rename_i h
-    have hm : (Int64.ofNat (min p.data.size r.data.data.size)).toInt = ((min p.data.size r.data.data.size : Nat) : Int) :=
-      toInt_ofNat_lt _ (by omega)
-    and_intros
-    all_goals first
-      | exact hm
-      | (intro i hi; exact Slice.overwrite_lt p r.data _ i hi (by simp only [Slice.size]; omega) (by simp only [Slice.size]; omega))
-      | (intro i hi; exact Slice.overwrite_ge p r.data _ i hi)
-      | (simp [Slice.dropN]; done)
-      | (intro h0; omega)
-      | (intro _; rfl)
-      | rfl
+  all_goals first
+    | omega
+    | exact hm
+    | (have he : r.data.data = #[] := Array.eq_empty_of_size_eq_zero ‹_›
+       simp [he]; done)
+    | exact Slice.overwrite_lt p r.data _ _ ‹_› (by simp only [Slice.size]; omega) (by simp only [Slice.size]; omega)
+    | exact Slice.overwrite_ge p r.data _ _ ‹_›
+    | rfl
+    | (simp_all +zetaDelta [Slice.dropN]; done)
 
 /-- Go `r.ReadByte()` of a `strings.Reader`. -/
 def strReaderReadByte (r : StrReader) : GoM (UInt8 × Option Err × StrReader) :=
@@ -1201,13 +1186,10 @@ def strReaderReadByte (r : StrReader) : GoM (UInt8 × Option Err × StrReader) :
         (0 < r.data.size → e = none ∧ r.data.data[0]? = some c ∧
           r'.data.data = r.data.data.extract 1 r.data.size ∧ r'.data.size = r.data.size - 1 ∧ r'.size = r.size) ⦄ := by
   vcgen [strReaderReadByte]
-  · rename_i h
-    exact ⟨fun _ => ⟨rfl, rfl, rfl⟩, fun h' => by omega⟩
-  · rename_i h
-    refine ⟨fun h0 => absurd h0 h, fun _ => ⟨rfl, ?_, rfl, ?_, rfl⟩⟩
-    · have : 0 < r.data.data.size := by omega
-      simp only [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem this, Option.getD_some]
-    · simp [Slice.dropN]
+  all_goals first
+    | omega
+    | rfl
+    | (simp_all [Slice.dropN]; done)
 
 /-- Go `r.ReadRune()` of a `strings.Reader`. -/
 def strReaderReadRune (r : StrReader) : GoM (Int32 × Int64 × Option Err × StrReader) :=
@@ -1225,14 +1207,17 @@ theorem strReaderReadRune_result (r : StrReader) :
           c = (GoString.decodeAt r.data.data 0).1 ∧ n = Int64.ofNat (GoString.decodeAt r.data.data 0).2 ∧
           r'.prevRune = Int64.ofNat r.back.size + r.past) ⦄ := by
   vcgen [strReaderReadRune]
-  · rename_i h
-    exact ⟨fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, fun h' => by omega⟩
-  · rename_i h
+  all_goals first
+    | omega
+    | rfl
+    | skip
+  all_goals
+    rename_i d h
     have hw := GoString.decodeAt_width r.data.data 0 (by omega)
     have hn : (Int64.ofNat (GoString.decodeAt r.data.data 0).2).toInt = ((GoString.decodeAt r.data.data 0).2 : Int) :=
       toInt_ofNat_lt _ (by omega)
-    refine ⟨fun h0 => absurd h0 h, fun _ => ⟨rfl, ?_, ?_, ?_, ?_, rfl, ?_, rfl, rfl, rfl⟩⟩
-    all_goals first
+    subst d
+    first
       | (rw [hn]; omega; done)
       | (simp [Slice.dropN]; done)
       | (rw [hn]; simp [Slice.dropN]; omega; done)
@@ -1441,7 +1426,9 @@ def strReaderReadAt (r : StrReader) (p : Slice UInt8) (off : Int64) :
   vcgen [strReaderReadAt]
   all_goals first
     | (simp; done)
-    | exact key _
+    | exact (key _).1
+    | exact (key _).2.1
+    | exact (key _).2.2
 
 theorem strReaderReadAt_negative (r : StrReader) (p : Slice UInt8) (off : Int64) (h : off < 0) :
     strReaderReadAt r p off = .ok (0, strReaderErr r "ReadAt: negative offset" false, r, p) := by
@@ -1475,16 +1462,17 @@ def strReaderWriteTo (r : StrReader) (w : Writer) : GoIO (Int64 × Option Err ×
     ⦃ fun (n, e, r') _ => 0 ≤ n.toInt ∧ n.toInt ≤ r.data.size ∧ n.toInt + r'.data.size = r.data.size ∧
         r'.size = r.size ∧ (e = none → r'.data.size = 0) ⦄ := by
   have hs := r.data.size_lt
+  have hm (c : Nat) : (Int64.ofNat (min c r.data.data.size)).toInt = ((min c r.data.data.size : Nat) : Int) :=
+    toInt_ofNat_lt _ (by omega)
   vcgen [strReaderWriteTo, World.fresh]
-  all_goals try generalize writerCount _ w _ = c at *
   all_goals first
     | (simp_all; done)
-    | (have hm : (Int64.ofNat (min c r.data.data.size)).toInt = ((min c r.data.data.size : Nat) : Int) :=
-         toInt_ofNat_lt _ (by omega)
-       simp [hm, Slice.dropN, Io.errShortWrite]
+    | (simp +zetaDelta only [hm, Slice.dropN]
        first
-         | (simp_all; done)
-         | exact ⟨Nat.min_le_right _ _, by rw [← Int.natCast_add, Nat.add_sub_cancel' (Nat.min_le_right _ _)]⟩)
+         | omega
+         | (simp_all +zetaDelta [Io.errShortWrite, errorsSentinel]; done)
+         | exact Int.ofNat_le.mpr (Nat.min_le_right _ _)
+         | (rw [← Int.natCast_add, Array.size_extract]; exact congrArg _ (by omega)))
 
 /-- An exhausted reader never calls the writer and consumes no input tick. -/
 theorem strReaderWriteTo_empty (r : StrReader) (w : Writer) (world : World) (h : r.data.size = 0) :

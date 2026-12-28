@@ -22,14 +22,7 @@ go_spec put.correct
 
 theorem Copy.correct : Copy.spec := by
   intro dst src
-  vcgen [Copy, Slice.get_panics]
-  all_goals (try (simp only [binderNameHint]; refine GoM.wp_of_triple ?_; vcgen))
-  all_goals first
-    | (go_auto; done)
-    | -- Lean 4.36 needs the two cases of `k < di + 1` in the loop invariant.
-      (go_norm
-       refine ⟨by omega, ⟨⟨⟨by omega, by omega⟩, by omega⟩, by omega⟩, fun k hk => ?_⟩
-       rcases Int.lt_or_eq_of_le (show k ≤ di.toInt by omega) with h | h <;> grind)
+  go_verify_panic [Copy]
 go_spec Copy.correct
 
 theorem Index.correct : Index.spec := by
