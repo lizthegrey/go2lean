@@ -150,3 +150,20 @@ func First(in []byte) byte {
 	b.add()
 	return in[0]
 }
+
+// tail uses an element as a bound and as an index: these only read it.
+//
+//lean:requires b != nil && 1 < len(b.in) && int(b.in[0]) < len(dst)
+//lean:ensures b != nil && result == int(dst[int(b.in[0])]) + len(dst) - int(b.in[0])
+func (b *reader) tail(dst []byte) int {
+	return int(dst[b.in[0]]) + len(dst[b.in[0]:])
+}
+
+// first reads an element through a local pointer.
+//
+//lean:requires b != nil && 0 < len(b.in)
+//lean:ensures b != nil && result == b.in[0]
+func (b *reader) first() byte {
+	p := &b.in[0]
+	return *p
+}

@@ -1,6 +1,10 @@
 package readfieldreject
 
-import "unsafe"
+import (
+	"fmt"
+	"slices"
+	"unsafe"
+)
 
 type reader struct {
 	in  []byte //lean:reads
@@ -202,6 +206,11 @@ func (b *reader) StoreData() {
 	*p = 1
 }
 
+//lean:trusted
+func (b *reader) StoreArray() {
+	copy((*(*[4]byte)(unsafe.Pointer(&b.in[0])))[:], "abcd")
+}
+
 // Places where the pairs do not follow the field.
 
 //lean:ensures true
@@ -271,4 +280,138 @@ func (s *rows) Readers() int {
 	x := s.readers
 	s.readers[0].in = nil
 	return len(x[0].in)
+}
+
+func use(r reader) {}
+
+//lean:ensures true
+func Go(src []byte) {
+	var r reader
+	r.in = src
+	go use(r)
+}
+
+//lean:ensures true
+func Defer(src []byte) {
+	var r reader
+	r.in = src
+	defer use(r)
+	src[0] = 1
+}
+
+//lean:ensures true
+func Send(src []byte, c chan reader) {
+	var r reader
+	r.in = src
+	c <- r
+}
+
+//lean:ensures true
+func Receive(c chan reader) byte { return (<-c).in[0] }
+
+type box struct{ v any }
+
+//lean:ensures true
+func InLiteral(src []byte) box {
+	var r reader
+	r.in = src
+	return box{r}
+}
+
+//lean:ensures true
+func InKeyedLiteral(src []byte) box {
+	var r reader
+	r.in = src
+	return box{v: r}
+}
+
+//lean:ensures true
+func InSlice(src []byte) []any {
+	var r reader
+	r.in = src
+	return []any{r}
+}
+
+func same[T any](x T) T { return x }
+
+//lean:ensures true
+func TypeArgument(src []byte) byte {
+	var r reader
+	r.in = src
+	q := same(r)
+	src[0] = 1
+	return q.next()
+}
+
+//lean:ensures true
+func Library(src []byte) string {
+	var r reader
+	r.in = src
+	return fmt.Sprint(r)
+}
+
+//lean:ensures true
+func Reversed(rs []reader) { slices.Reverse(rs) }
+
+//lean:ensures true
+func Panics(src []byte) {
+	var r reader
+	r.in = src
+	panic(r)
+}
+
+type flag byte
+
+func (f *flag) set() { *f = 1 }
+
+type flags struct {
+	in []flag //lean:reads
+}
+
+// Method writes an element: set gets its address.
+//
+//lean:ensures true
+func (b *flags) Method() { b.in[0].set() }
+
+func keepAll(xs ...[]byte) int { return len(xs) }
+
+type sink interface{ put(s []byte) int }
+
+type memory struct{ n int }
+
+func (m memory) put(s []byte) int { return len(s) }
+
+func part(s []byte) []byte { return s[1:] }
+
+// Arguments of functions that can write, keep or give back the elements.
+
+//lean:ensures true
+func (b *reader) Variadic() int { return keepAll(b.in) }
+
+//lean:ensures true
+func (b *reader) ViaInterface(s sink) int { return s.put(b.in) }
+
+//lean:ensures true
+func (b *reader) GivesBack() byte {
+	v := part(b.in)
+	v[0] = 1
+	return b.in[1]
+}
+
+//lean:ensures true
+func (b *reader) SortLibrary() { slices.Sort(b.in) }
+
+//lean:ensures true
+func (b *reader) ToNamed() named { return named(b.in) }
+
+type named []byte
+
+// The literal puts the memory of src in r.
+//
+//lean:ensures true
+func InitInLiteral(src []byte) byte {
+	var r reader
+	f := func() { r.init(src) }
+	f()
+	return r.next()
 }

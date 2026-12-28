@@ -448,7 +448,7 @@ func (t *translator) anyReadField() bool {
 func (c *pairCheck) readLeave() string {
 	f := c.f
 	switch {
-	case c.lit || f.fd == nil:
+	case c.lit || f.fd == nil || f.fd.Recv == nil && f.t.lifted[f.fd.Name.Name] != nil:
 		return "a function literal"
 	case f.fd.Name.IsExported():
 		return "an exported function"
@@ -638,8 +638,12 @@ func (r *readUses) element(ix ast.Expr) string {
 		if p.Op == token.AND {
 			return r.address(p, write)
 		}
-	case *ast.SelectorExpr, *ast.SliceExpr:
-		return write // an element that is a struct or an array: a method or a part of it
+	case *ast.SelectorExpr:
+		return write // a method of the type of the element
+	case *ast.SliceExpr:
+		if is(p.X) {
+			return write // an array at the address of an element, and not a bound
+		}
 	case *ast.IndexExpr:
 		if is(p.X) {
 			return r.element(p)

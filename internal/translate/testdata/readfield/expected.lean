@@ -230,4 +230,23 @@ abbrev First.spec : Prop :=
   ∀ («in» : (Slice UInt8)),
     ⦃ fun _ => («in».size : Int) > 0 ⦄ First «in» ⦃ fun result _ => (result.toNat : Int) = ((«in».at! (Int.toNat 0)).toNat : Int) ⦄
 
+/-- `func (b *reader) tail(dst []byte) int` (input.go:158) -/
+def reader.tail (b : (Option reader)) (dst : (Slice UInt8)) : GoM Int64 := do
+  return (conv (← dst.get (conv (← ((← Ptr.get b).«in»).get 0) : Int64)) : Int64) + ((← dst.slice (conv (← ((← Ptr.get b).«in»).get 0) : Int64) dst.len).len)
+
+/-- The contract of `tail`. -/
+abbrev reader.tail.spec : Prop :=
+  ∀ (b : (Option reader)) (dst : (Slice UInt8)),
+    ⦃ ((b ≠ none) ∧ (1 < (((b.getD default).«in»).size : Int))) ∧ (((((b.getD default).«in»).at! (Int.toNat 0)).toNat : Int) < (dst.size : Int)) ⦄ reader.tail b dst ⦃ fun result => (b ≠ none) ∧ (result.toInt = ((((dst.at! ((((b.getD default).«in»).at! (Int.toNat 0)).toNat : Int).toNat).toNat : Int) + (dst.size : Int)) - ((((b.getD default).«in»).at! (Int.toNat 0)).toNat : Int))) ⦄
+
+/-- `func (b *reader) first() byte` (input.go:166) -/
+def reader.first (b : (Option reader)) : GoM UInt8 := do
+  let _ := (← ((← Ptr.get b).«in»).get 0)
+  return (← ((← Ptr.get b).«in»).get 0)
+
+/-- The contract of `first`. -/
+abbrev reader.first.spec : Prop :=
+  ∀ (b : (Option reader)),
+    ⦃ (b ≠ none) ∧ (0 < (((b.getD default).«in»).size : Int)) ⦄ reader.first b ⦃ fun result => (b ≠ none) ∧ ((result.toNat : Int) = ((((b.getD default).«in»).at! (Int.toNat 0)).toNat : Int)) ⦄
+
 end readfield
