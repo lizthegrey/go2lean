@@ -7,6 +7,7 @@ package trustedinput
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -19,6 +20,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unsafe"
 )
@@ -115,6 +117,49 @@ func Unsorted(m map[int]int) []int { return slices.Collect(maps.Keys(m)) }
 //lean:trusted
 func Routines() int { return runtime.NumGoroutine() }
 
+// The functions up to Same compare two addresses. Two pointers to equal values are
+// equal in the model.
+//
+//lean:trusted
+func SamePtr(a, b *int) bool { return a == b }
+
+//lean:trusted
+func SameElem(a, b []byte) bool { return len(a) > 1 && len(b) > 1 && &a[1] == &b[1] }
+
+//lean:trusted
+func SwitchPtr(a, b *int) bool {
+	switch a {
+	case b:
+		return true
+	}
+	return false
+}
+
+type box struct{ p *int }
+
+//lean:trusted
+func SameBox(a, b *int) bool { return box{a} == box{b} }
+
+//lean:trusted
+func AnyKeys(a, b any) int { return len(map[any]bool{a: true, b: true}) }
+
+//lean:trusted
+func FindPtr(a, b *int) bool { return slices.Contains([]*int{a}, b) }
+
+//lean:trusted
+func SameErr(a, b error) bool { return errors.Is(a, b) }
+
+//lean:trusted
+func ErrFunc(a, b error) bool { f := errors.Is; return f(a, b) }
+
+//lean:trusted
+func SyncKey(a, b *int) bool {
+	var m sync.Map
+	m.Store(a, 1)
+	_, ok := m.Load(b)
+	return ok
+}
+
 //lean:trusted
 func Same(s string) string { return strings.ToUpper(s) }
 
@@ -160,6 +205,15 @@ func Parse(s string) error {
 		return io.EOF
 	}
 	return fmt.Errorf("%q: %w", s, io.EOF)
+}
+
+var errOwn = errors.New("own")
+
+// The model has nil and the identity of these errors.
+//
+//lean:trusted
+func KnownErr(p *int, err error) bool {
+	return p != nil && (err == errOwn || err == io.EOF || errors.Is(err, os.ErrNotExist))
 }
 
 //lean:ensures true

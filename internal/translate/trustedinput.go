@@ -32,7 +32,7 @@ var sameStd = map[string][]string{
 	"io": {"Reader.Read", "ReaderAt.ReadAt", "ByteReader.ReadByte", "RuneReader.ReadRune", "Pipe"}, "iter": {"Pull", "Pull2"},
 	"maps": {"All", "Keys", "Values"}, "math": nil, "math/big": {"Int.Rand"}, "math/bits": nil, "math/cmplx": nil,
 	"net/netip": nil, "net/textproto": nil, "net/url": nil, "path": nil,
-	"reflect": {"Select", "Value.MapKeys", "Value.MapRange", "Value.Seq", "Value.Seq2", "Value.Pointer", "Value.UnsafePointer", "Value.UnsafeAddr", "Value.InterfaceData", "Value.Recv", "Value.TryRecv", "Value.TrySend"},
+	"reflect": {"Select", "Value.MapKeys", "Value.MapRange", "Value.Seq", "Value.Seq2", "Value.Pointer", "Value.UnsafePointer", "Value.UnsafeAddr", "Value.InterfaceData", "Value.Equal", "Value.Recv", "Value.TryRecv", "Value.TrySend"},
 	"regexp":  nil, "regexp/syntax": nil, "slices": nil, "sort": nil, "strconv": nil, "strings": nil,
 	"sync": {"Pool.Get", "Pool.Put", "Mutex.TryLock", "RWMutex.TryLock", "RWMutex.TryRLock", "WaitGroup.Go",
 		"Map.Load", "Map.LoadOrStore", "Map.LoadAndDelete", "Map.Swap", "Map.CompareAndSwap", "Map.CompareAndDelete", "Map.Range"},
@@ -55,7 +55,7 @@ var sameStdFuncs = map[string][]string{
 // give another result the next time with the same arguments.
 func (b *bodyFlow) readsUnseen(n ast.Node) bool {
 	t := b.t
-	if b.showsHidden(n) {
+	if b.showsHidden(n) || b.comparesAddress(n) {
 		return true
 	}
 	switch n := n.(type) {
@@ -161,6 +161,156 @@ func (b *bodyFlow) showsHidden(n ast.Node) bool {
 		// The function as a value: go2lean does not follow the calls of it.
 		fn, ok := t.info.Uses[n].(*types.Func)
 		return ok && canShowEmpty(fn) && b.callOf(n) == nil
+	}
+	return false
+}
+
+// comparesAddress tells if n compares two addresses. Two pointers that are equal
+// in the model, because the values behind them are equal, can be two addresses in
+// Go or one, so a function that compares them can give two results for arguments
+// that are equal in the model (issue #1381). The comparison is ==, != or a switch, the use of a
+// map or a sync.Map with addresses in its keys, an instance of a generic function or type that
+// can compare such a type (slices.Contains, maps.Equal), or errors.Is. The model
+// has the address of a //lean:heap node, the identity of a sentinel error, and nil.
+func (b *bodyFlow) comparesAddress(n ast.Node) bool {
+	t := b.t
+	switch n := n.(type) {
+	case *ast.BinaryExpr:
+		return (n.Op == token.EQL || n.Op == token.NEQ) && t.addressesIn(n.X, n.Y)
+	case *ast.SwitchStmt:
+		if n.Tag == nil {
+			return false
+		}
+		for _, c := range n.Body.List {
+			if slices.ContainsFunc(c.(*ast.CaseClause).List, func(e ast.Expr) bool { return t.addressesIn(n.Tag, e) }) {
+				return true
+			}
+		}
+	case *ast.CallExpr:
+		if fn := t.callee(n); fn != nil && len(n.Args) > 0 {
+			switch {
+			case fn.FullName() == "errors.Is" && len(n.Args) == 2 && t.addressesIn(n.Args[0], n.Args[1]):
+				return true
+			case strings.HasPrefix(fn.FullName(), "(*sync.Map).") && holdsAddress(t.typeOf(n.Args[0])):
+				return true // a key
+			}
+		}
+		return t.addressKeys(t.info.TypeOf(n))
+	case *ast.Ident:
+		if fn, ok := t.info.Uses[n].(*types.Func); ok && fn.FullName() == "errors.Is" && b.callOf(n) == nil {
+			return true // a function value: go2lean does not follow its calls
+		}
+		// The instance can be of a function, or of a type that the body names.
+		if inst, ok := t.info.Instances[n]; ok && t.comparesArgs(t.info.Uses[n], inst.TypeArgs) {
+			return true
+		}
+		return t.addressKeys(t.info.TypeOf(n))
+	case *ast.SelectorExpr, *ast.CompositeLit:
+		return t.addressKeys(t.info.TypeOf(n.(ast.Expr)))
+	}
+	return false
+}
+
+// addressesIn tells if x == y can compare two addresses that the model does not have.
+func (t *translator) addressesIn(x, y ast.Expr) bool {
+	if isNil(t.info, x) || isNil(t.info, y) {
+		return false
+	}
+	for _, e := range []ast.Expr{x, y} {
+		if t.isSentinelVar(e) {
+			return false
+		}
+		// An interface has an address in it only if the other side has one.
+		if !holdsAddress(t.typeOf(e)) {
+			return false
+		}
+	}
+	return true
+}
+
+// isSentinelVar tells if e names an error of a package-level variable that is a
+// sentinel: the model has its identity. The variables of the library count too,
+// also one with no model, because the model makes no other error equal to it.
+// (pkgVars, which finds the sentinels of the package, runs later.)
+func (t *translator) isSentinelVar(e ast.Expr) bool {
+	if _, _, ok := t.sentinel(e); ok {
+		return true
+	}
+	var id *ast.Ident
+	switch e := ast.Unparen(e).(type) {
+	case *ast.Ident:
+		id = e
+	case *ast.SelectorExpr:
+		id = e.Sel
+	default:
+		return false
+	}
+	v, ok := t.info.Uses[id].(*types.Var)
+	if !ok || !isGlobalVar(v) || !isError(v.Type()) {
+		return false
+	}
+	return v.Pkg() == t.pkg && t.constError(v) || isStdPath(v.Pkg().Path())
+}
+
+// holdsAddress tells if == of two values of type ty can compare two addresses. The
+// types of package reflect are the same for the same Go type.
+func holdsAddress(ty types.Type) (found bool) {
+	if ty == nil || isHeapPtr(ty) {
+		return false
+	}
+	if n, ok := types.Unalias(ty).(*types.Named); ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "reflect" && n.Obj().Name() == "Type" {
+		return false
+	}
+	switch u := ty.Underlying().(type) {
+	case *types.Pointer, *types.Chan:
+		return true
+	case *types.Interface:
+		return !isTypeParam(ty)
+	case *types.Basic:
+		return u.Kind() == types.UnsafePointer
+	case *types.Array:
+		return holdsAddress(u.Elem())
+	case *types.Struct:
+		for i := range u.NumFields() {
+			found = found || holdsAddress(u.Field(i).Type())
+		}
+	}
+	return found
+}
+
+// addressKeys tells if ty is a map with addresses in its keys, or an instance of a
+// generic type that can compare addresses.
+func (t *translator) addressKeys(ty types.Type) bool {
+	if ty == nil {
+		return false
+	}
+	if p, ok := ty.Underlying().(*types.Pointer); ok {
+		ty = p.Elem()
+	}
+	if n, ok := types.Unalias(ty).(*types.Named); ok && t.comparesArgs(n.Origin().Obj(), n.TypeArgs()) {
+		return true
+	}
+	m, ok := ty.Underlying().(*types.Map)
+	return ok && holdsAddress(m.Key())
+}
+
+// comparesArgs tells if a type argument of the generic function or type o has an
+// address, and the constraint lets o compare it.
+func (t *translator) comparesArgs(o types.Object, args *types.TypeList) bool {
+	if o == nil || args.Len() == 0 {
+		return false
+	}
+	var params *types.TypeParamList
+	switch ty := types.Unalias(o.Type()).(type) {
+	case *types.Signature:
+		params = ty.TypeParams()
+	case *types.Named:
+		params = ty.Origin().TypeParams()
+	}
+	for i := range min(params.Len(), args.Len()) {
+		if types.Comparable(params.At(i)) && holdsAddress(args.At(i)) {
+			return true
+		}
 	}
 	return false
 }
