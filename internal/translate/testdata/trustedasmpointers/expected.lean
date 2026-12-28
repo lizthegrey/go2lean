@@ -23,33 +23,33 @@ structure encoder where
   level : Int64 := 0
   deriving Repr, DecidableEq, Inhabited
 
-/-- `func run(src []byte) int` (input.go:25), trusted: go2lean did not translate its body. -/
+/-- `func run(src []byte) int` (input.go:26), trusted: go2lean did not translate its body. -/
 opaque encoder.run (e : (Option encoder)) (src : (Slice UInt8)) : GoIO (Int64 × (Option encoder) × (Slice UInt8)) :=
   placeholder "encoder.run" fun _ => default
 
 /-- The contract of `run`. -/
 abbrev encoder.run.spec : Prop :=
   ∀ (e : (Option encoder)) (src : (Slice UInt8)),
-    ⦃ fun _ => (e ≠ none) ∧ ((src.size : Int) > 0) ⦄ encoder.run e src ⦃ fun (result, e', src') _ => (((((e'.getD default).streams).lits).size : Int) = ((((e.getD default).streams).lits).size : Int)) ∧ (((e'.getD default).level.toInt) = ((e.getD default).level.toInt)) ⦄
+    ⦃ fun _ => (e ≠ none) ∧ ((src.size : Int) > 0) ⦄ encoder.run e src ⦃ fun (result, e', src') _ => ((e' ≠ none) ∧ ((src'.size : Int) = (src.size : Int))) ∧ ((((((e'.getD default).streams).lits).size : Int) = ((((e.getD default).streams).lits).size : Int)) ∧ (((e'.getD default).level.toInt) = ((e.getD default).level.toInt))) ⦄
 
 /-- The contract of `run` is trusted (//lean:trusted). -/
 axiom encoder.run.trusted : encoder.run.spec
 go_spec encoder.run.trusted
 
-/-- `func Direct(s *streams, src []byte) int` (input.go:34), trusted: go2lean did not translate its body. -/
+/-- `func Direct(s *streams, src []byte) int` (input.go:35), trusted: go2lean did not translate its body. -/
 opaque Direct (s : (Option streams)) (src : (Slice UInt8)) : GoIO (Int64 × (Option streams) × (Slice UInt8)) :=
   placeholder "Direct" fun _ => default
 
 /-- The contract of `Direct`. -/
 abbrev Direct.spec : Prop :=
   ∀ (s : (Option streams)) (src : (Slice UInt8)),
-    ⦃ fun _ => s ≠ none ⦄ Direct s src ⦃ fun (result, s', src') _ => (((s'.getD default).lits).size : Int) = (((s.getD default).lits).size : Int) ⦄
+    ⦃ fun _ => s ≠ none ⦄ Direct s src ⦃ fun (result, s', src') _ => ((s' ≠ none) ∧ ((src'.size : Int) = (src.size : Int))) ∧ ((((s'.getD default).lits).size : Int) = (((s.getD default).lits).size : Int)) ⦄
 
 /-- The contract of `Direct` is trusted (//lean:trusted). -/
 axiom Direct.trusted : Direct.spec
 go_spec Direct.trusted
 
-/-- `func Write(e *encoder, src []byte)` (input.go:40) -/
+/-- `func Write(e *encoder, src []byte)` (input.go:41) -/
 def Write (e : (Option encoder)) (src : (Slice UInt8)) : GoIO ((Option encoder) × (Slice UInt8)) := do
   let mut e_1 := e
   let mut src_1 := src

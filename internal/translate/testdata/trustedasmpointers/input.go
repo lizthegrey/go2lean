@@ -16,11 +16,12 @@ type encoder struct {
 //go:noescape
 func parse(s *streams, src []byte) int
 
-// Run calls the assembly.
+// run calls the assembly.
 //
 //lean:trusted
 //lean:same_pointers
 //lean:requires e != nil && len(src) > 0
+//lean:ensures e != nil && len(src) == len(old(src))
 //lean:ensures len(e.lits) == len(old(e.lits)) && e.level == old(e.level)
 func (e *encoder) run(src []byte) int { return parse(&e.streams, src) }
 
@@ -30,7 +31,7 @@ func (e *encoder) run(src []byte) int { return parse(&e.streams, src) }
 //lean:trusted
 //lean:same_pointers
 //lean:requires s != nil
-//lean:ensures len(s.lits) == len(old(s.lits))
+//lean:ensures s != nil && len(src) == len(old(src)) && len(s.lits) == len(old(s.lits))
 func Direct(s *streams, src []byte) int
 
 // Write writes src after the call: e.lits does not share its memory.

@@ -46,6 +46,32 @@ func Stores(s *streams, src []byte) int {
 	return n
 }
 
+//go:noescape
+func shared(s *streams, src []byte) int
+
+// Shared makes the promise only for its own calls.
+//
+//lean:trusted
+//lean:same_pointers
+//lean:requires s != nil && len(src) > 0
+func Shared(s *streams, src []byte) int { return shared(s, src) }
+
+// Other calls the same assembly, and promises nothing.
+//
+//lean:trusted
+func Other(s *streams) int { return shared(s, nil) }
+
+// Exported can be called by another package, with no promise.
+//
+//go:noescape
+func Exported(s *streams, src []byte) int
+
+// CallsExported has the line.
+//
+//lean:trusted
+//lean:same_pointers
+func CallsExported(s *streams, src []byte) int { return Exported(s, src) }
+
 type node struct {
 	next *node
 	kids map[int][]byte

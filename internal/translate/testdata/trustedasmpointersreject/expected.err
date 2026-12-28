@@ -8,7 +8,15 @@ input.go:43:1: unsupported: the //lean:trusted function Stores can keep the memo
     Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
 input.go:45:11: unsupported: a copy of a slice or map shares its memory
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:61:1: unsupported: the //lean:trusted function Deep can keep the memory of its parameter n in another part of the parameter: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
+input.go:57:1: unsupported: the //lean:trusted function Shared can keep the memory of its parameter s in another part of the parameter: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
     Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
-input.go:66:1: //lean:same_pointers has no arguments, and is permitted only on a //lean:trusted function that calls assembly
-input.go:71:22: //lean:same_pointers has no arguments, and is permitted only on a //lean:trusted function that calls assembly
+input.go:57:50: //lean:same_pointers does not count for shared: Other uses it too, with no such line
+input.go:62:1: unsupported: the //lean:trusted function Other can keep the memory of its parameter s in another part of the parameter: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
+    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+input.go:73:1: unsupported: the //lean:trusted function CallsExported can keep the memory of its parameter s in another part of the parameter: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
+    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+input.go:73:57: //lean:same_pointers does not count for Exported: it is exported, so another package can call it with no such line
+input.go:87:1: unsupported: the //lean:trusted function Deep can keep the memory of its parameter n in another part of the parameter: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
+    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+input.go:92:1: //lean:same_pointers has no arguments, and is permitted only on a //lean:trusted function that calls assembly
+input.go:97:22: //lean:same_pointers has no arguments, and is permitted only on a //lean:trusted function that calls assembly
