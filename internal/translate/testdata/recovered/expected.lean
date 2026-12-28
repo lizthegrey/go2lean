@@ -18,7 +18,7 @@ structure tables where
 instance : Inhabited tables := ⟨{}⟩
 
 /-- `type hashes struct` -/
-structure hashes (T : Type) [Inhabited T] [DecidableEq T] [GoInteger T] where
+structure hashes (T : Type) [Inhabited T] where
   slots : (Slice T) := Slice.ofList (List.replicate 4 default)
   start : Int64 := 0
   used : Int64 := 0
@@ -26,7 +26,7 @@ structure hashes (T : Type) [Inhabited T] [DecidableEq T] [GoInteger T] where
   limit : Int64 := 0
 
 /-- The zero value of `hashes`: its fields have the zero values of Go, which `default` of a fixed array does not give (issue #388). -/
-instance (T : Type) [Inhabited T] [DecidableEq T] [GoInteger T] : Inhabited (hashes T) := ⟨{}⟩
+instance (T : Type) [Inhabited T] : Inhabited (hashes T) := ⟨{}⟩
 
 /-- `type cell struct` -/
 structure cell where
@@ -53,14 +53,6 @@ structure loud where
 /-- `type hidden struct` -/
 structure hidden where
   deriving Repr, DecidableEq, Inhabited
-
-/-- `type position interface`: the struct types of the package that implement it, or nil. -/
-inductive position where
-  | nil
-  deriving Inhabited
-
-@[simp, go_simp] def position.isNil : position → Bool
-  | .nil => true
 
 /-- `type noter interface`: the struct types of the package that implement it, or nil. -/
 inductive noter where
@@ -498,31 +490,32 @@ abbrev Grid.spec : Prop :=
   ∀ (a : (Slice Int64)) (b : (Slice Int64)),
     ⦃ True ⦄ Grid a b ⦃ fun (n, err) => (err = none) → (n.toInt ≥ 0) ⦄
 
-/-- `func (h *hashes[T]) first(i int) int` (input.go:254) -/
-def hashes.first {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] (h : (Option (hashes T))) (i : Int64) : GoM (Int64 × (Option (hashes T))) := do
+/-- `func (h *hashes[T]) first(i int) int` (input.go:251) -/
+def hashes.first {T : Type} [Inhabited T] (h : (Option (hashes T))) (i : Int64) : GoM (Int64 × (Option (hashes T))) := do
   let mut h_1 := h
-  h_1 ← Ptr.modify h_1 (fun s0 => (do return { s0 with slots := (← s0.slots.set (i &&& (3 : Int64)) (conv (1 : Int64) : T)) }))
-  let v := ((← Ptr.get h_1).used) + 1
-  h_1 ← Ptr.modify h_1 (fun s0 => pure { s0 with used := v })
+  let v := (← ((← Ptr.get h_1).slots).get 0)
+  h_1 ← Ptr.modify h_1 (fun s0 => (do return { s0 with slots := (← s0.slots.set (i &&& (3 : Int64)) v) }))
+  let v_1 := ((← Ptr.get h_1).used) + 1
+  h_1 ← Ptr.modify h_1 (fun s0 => pure { s0 with used := v_1 })
   return ((← Ptr.get h_1).start, h_1)
 
 /-- The contract of `first`. -/
 abbrev hashes.first.spec : Prop :=
-  ∀ {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] (h : (Option (hashes T))) (i : Int64),
+  ∀ {T : Type} [Inhabited T] (h : (Option (hashes T))) (i : Int64),
     ⦃ True ⦄ hashes.first (T := T) h i ⦃ fun _ => True ⦄
 
-/-- `func setBase[T position](h *hashes[T])` (input.go:260) -/
-def setBase {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] (h : (Option (hashes T))) : GoM (Option (hashes T)) := do
+/-- `func setBase[T any](h *hashes[T])` (input.go:257) -/
+def setBase {T : Type} [Inhabited T] (h : (Option (hashes T))) : GoM (Option (hashes T)) := do
   let mut h_1 := h
   h_1 ← Ptr.modify h_1 (fun s0 => pure { s0 with base := 7 })
   return h_1
 
 /-- The contract of `setBase`. -/
 abbrev setBase.spec : Prop :=
-  ∀ {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] (h : (Option (hashes T))),
+  ∀ {T : Type} [Inhabited T] (h : (Option (hashes T))),
     ⦃ True ⦄ setBase (T := T) h ⦃ fun _ => True ⦄
 
-/-- `func set(p *int)` (input.go:262) -/
+/-- `func set(p *int)` (input.go:259) -/
 def set' (p : (Option Int64)) : GoM (Option Int64) := do
   let mut p_1 := p
   p_1 ← Ptr.modify p_1 (fun s0 => pure 1)
@@ -533,8 +526,8 @@ abbrev set'.spec : Prop :=
   ∀ (p : (Option Int64)),
     ⦃ True ⦄ set' p ⦃ fun _ => True ⦄
 
-/-- `func Hash[T position](h *hashes[T], i int) (n int, err error)` (input.go:268) -/
-def Hash {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] (h : (Option (hashes T))) (i : Int64) : GoM (Int64 × (Option Go2Lean.Err) × (Option (hashes T))) := do
+/-- `func Hash[T any](h *hashes[T], i int) (n int, err error)` (input.go:265) -/
+def Hash {T : Type} [Inhabited T] (h : (Option (hashes T))) (i : Int64) : GoM (Int64 × (Option Go2Lean.Err) × (Option (hashes T))) := do
   match (← GoM.recovering (α := (Int64 × (Option Go2Lean.Err) × (Option (hashes T)))) (do
         let mut h_1 := h
         let mut n : Int64 := 0
@@ -546,7 +539,8 @@ def Hash {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] (h : (Option (ha
         h_1 := r_1
         let r_2 ← set' (some ((← Ptr.get h_1).limit))
         h_1 ← Ptr.modify h_1 (fun s0 => pure { s0 with limit := r_2.getD default })
-        h_1 ← Ptr.modify h_1 (fun s0 => (do return { s0 with slots := (← s0.slots.set i (conv (2 : Int64) : T)) }))
+        let v := (← ((← Ptr.get h_1).slots).get 0)
+        h_1 ← Ptr.modify h_1 (fun s0 => (do return { s0 with slots := (← s0.slots.set i v) }))
         return (n, (none : Option Go2Lean.Err), h_1))) with
   | some (rv, rv_1, h_2) =>
     let r_3 ← recoverBlock false (some rv_1)
@@ -554,16 +548,16 @@ def Hash {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] (h : (Option (ha
   | none =>
     let rv_2 : Int64 := GoM.lost "recovered.Hash.n" (h, i)
     let rv_3 : (Option Go2Lean.Err) := none
-    let h_3 : (Option (hashes T)) := h.map fun v => ({ slots := Slice.lost "recovered.Hash.h.*.slots" (h, i) v.slots, start := v.start, used := GoM.lost "recovered.Hash.h.*.used" (h, i), base := GoM.lost "recovered.Hash.h.*.base" (h, i), limit := GoM.lost "recovered.Hash.h.*.limit" (h, i) } : (hashes T))
+    let h_3 : (Option (hashes T)) := h.map fun v_1 => ({ slots := Slice.lost "recovered.Hash.h.*.slots" (h, i) v_1.slots, start := v_1.start, used := GoM.lost "recovered.Hash.h.*.used" (h, i), base := GoM.lost "recovered.Hash.h.*.base" (h, i), limit := GoM.lost "recovered.Hash.h.*.limit" (h, i) } : (hashes T))
     let r_4 ← recoverBlock true (some rv_3)
     return (rv_2, (r_4.getD default), h_3)
 
 /-- The contract of `Hash`. -/
 abbrev Hash.spec : Prop :=
-  ∀ {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] (h : (Option (hashes T))) (i : Int64),
+  ∀ {T : Type} [Inhabited T] (h : (Option (hashes T))) (i : Int64),
     ⦃ h ≠ none ⦄ Hash (T := T) h i ⦃ fun (n, err, h') => ((((h'.getD default).slots).size : Int) = (((h.getD default).slots).size : Int)) ∧ (((h'.getD default).start.toInt) = ((h.getD default).start.toInt)) ⦄
 
-/-- `func All(t *tables, i int) (err error)` (input.go:278) -/
+/-- `func All(t *tables, i int) (err error)` (input.go:275) -/
 def All (t : (Option tables)) (i : Int64) : GoM ((Option Go2Lean.Err) × (Option tables)) := do
   match (← GoM.recovering (α := ((Option Go2Lean.Err) × (Option tables))) (do
         let mut t_1 := t
@@ -585,7 +579,7 @@ abbrev All.spec : Prop :=
   ∀ (t : (Option tables)) (i : Int64),
     ⦃ True ⦄ All t i ⦃ fun _ => True ⦄
 
-/-- `func put(e *int, a int)` (input.go:291) -/
+/-- `func put(e *int, a int)` (input.go:288) -/
 def put (panicking : Bool) (e : (Option Int64)) (a : Int64) : GoM (Option Int64) := do
   let mut e_1 := e
   if panicking = true then
@@ -597,7 +591,7 @@ abbrev put.spec : Prop :=
   ∀ (panicking : Bool) (e : (Option Int64)) (a : Int64),
     ⦃ e ≠ none ⦄ put panicking e a ⦃ fun e' => (e' ≠ none) ∧ ((panicking = true) → (((e'.getD default).toInt) = a.toInt)) ∧ ((¬ (panicking = true)) → (((e'.getD default).toInt) = ((e.getD default).toInt))) ⦄
 
-/-- `func First(i int) (n int)` (input.go:302) -/
+/-- `func First(i int) (n int)` (input.go:299) -/
 def First (i : Int64) : GoM Int64 := do
   let d : Int64 := i
   match (← GoM.recovering (α := Int64) (do
@@ -619,7 +613,7 @@ abbrev First.spec : Prop :=
   ∀ (i : Int64),
     ⦃ True ⦄ First i ⦃ fun n => n.toInt = i.toInt ⦄
 
-/-- `func Hundred() int` (input.go:310) -/
+/-- `func Hundred() int` (input.go:307) -/
 def Hundred : GoM Int64 := do
   return i_1
 
@@ -627,7 +621,7 @@ def Hundred : GoM Int64 := do
 abbrev Hundred.spec : Prop :=
   ⦃ True ⦄ Hundred ⦃ fun _ => True ⦄
 
-/-- `func Results(xs []int, i int) (a [2]int, r row, err error)` (input.go:326) -/
+/-- `func Results(xs []int, i int) (a [2]int, r row, err error)` (input.go:323) -/
 def Results (xs : (Slice Int64)) (i : Int64) : GoM ((Slice Int64) × row × (Option Go2Lean.Err)) := do
   match (← GoM.recovering (α := ((Slice Int64) × row × (Option Go2Lean.Err))) (do
         let mut a : (Slice Int64) := Slice.ofList (List.replicate 2 0)
@@ -653,7 +647,7 @@ abbrev Results.spec : Prop :=
   ∀ (xs : (Slice Int64)) (i : Int64),
     ⦃ True ⦄ Results xs i ⦃ fun (a, r, err) => (((a.size : Int) = 2) ∧ ((r.c.«at».size : Int) = 2)) ∧ ((r.k.size : Int) = 3) ⦄
 
-/-- `func Last(xs []int, i int) int` (input.go:337) -/
+/-- `func Last(xs []int, i int) int` (input.go:334) -/
 def Last (xs : (Slice Int64)) (i : Int64) : GoM Int64 := do
   let r ← Results xs i
   let a : (Slice Int64) := r.1
@@ -665,7 +659,7 @@ abbrev Last.spec : Prop :=
   ∀ (xs : (Slice Int64)) (i : Int64),
     ⦃ True ⦄ Last xs i ⦃ fun _ => True ⦄
 
-/-- `func Unlocks(i int) int` (input.go:346) -/
+/-- `func Unlocks(i int) int` (input.go:343) -/
 def Unlocks (i : Int64) : GoM Int64 := do
   let m : Go2Lean.Mutex := {}
   let _ ← Std.mutexLock m
@@ -681,7 +675,7 @@ abbrev Unlocks.spec : Prop :=
   ∀ (i : Int64),
     ⦃ True ⦄ Unlocks i ⦃ fun result => result.toInt = i.toInt; GoError.onPanic (i.toInt < 0) ⦄
 
-/-- `func ( loud) note()` (input.go:360) -/
+/-- `func ( loud) note()` (input.go:357) -/
 def loud.note (arg0 : loud) : GoM Unit := do
   pure ()
   pure ()
@@ -691,7 +685,7 @@ abbrev loud.note.spec : Prop :=
   ∀ (arg0 : loud),
     ⦃ True ⦄ loud.note arg0 ⦃ fun _ => True ⦄
 
-/-- `func note()` (input.go:365), trusted: go2lean did not translate its body. -/
+/-- `func note()` (input.go:362), trusted: go2lean did not translate its body. -/
 opaque hidden.note (arg0 : hidden) : GoM Unit :=
   placeholder "hidden.note" fun _ => default
 
@@ -711,7 +705,7 @@ go_spec hidden.note.trusted
   | .hidden v => hidden.note v
   | .loud v => loud.note v
 
-/-- `func Notes(n noter)` (input.go:368) -/
+/-- `func Notes(n noter)` (input.go:365) -/
 def Notes (n : noter) : GoM Unit := do
   let _ ← noter.note n
   pure ()

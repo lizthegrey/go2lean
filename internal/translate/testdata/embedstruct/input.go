@@ -75,3 +75,14 @@ type Generic[T any] struct {
 //lean:requires g != nil
 //lean:ensures r == g.n
 func N(g *Generic[int]) (r int) { return g.n }
+
+type counter struct{ streams }
+
+// Next has a promoted field and a result with no name in its contract.
+//
+//lean:requires c != nil && c.n < 100
+//lean:ensures c != nil && result == old(c.n) && c.n == result+1
+func (c *counter) Next() int {
+	c.n++
+	return c.n - 1
+}

@@ -57,24 +57,32 @@ def dec.read (s : (Option dec)) (b : (Option byteReader)) : GoM ((Option Go2Lean
   let r : Int64 := (← byteReader.remain (← Ptr.get b_1))
   if r < 4 then
     let mut buf : (Slice UInt8) := Slice.ofList (List.replicate 4 0)
-    let r_1 ← Go2Lean.Slice.copyInto (← buf.extract 0 buf.len) (← do let sliceBase := ((← Ptr.get b_1).b); pure (← sliceBase.slice ((← Ptr.get b_1).off) sliceBase.len))
-    buf := (← buf.splice 0 buf.len r_1.2)
+    let mut i : Int64 := 0
+    while i < r
+      invariant done =>
+        ((0 ≤ i.toInt) ∧ (i.toInt ≤ r.toInt)) ∧
+          (done → ¬ (i < r))
+      decreasing (r.toInt - i.toInt).toNat
+    do
+      let v := (← ((← Ptr.get b_1).b).get (((← Ptr.get b_1).off) + i))
+      buf ← buf.set i v
+      i := i + 1
     let mut pb : byteReader := ({ b := (← buf.slice 0 buf.len) } : byteReader)
-    let r_2 ← (fun (a : (Option dec)) (a_1 : (Option byteReader)) => if rec_lt : dec.read.measure a a_1 < dec.read.measure s b then dec.read a a_1 else dec.read.notDecreasing a a_1) s_1 (some pb)
-    s_1 := r_2.2.1
-    pb := r_2.2.2.getD default
-    let err : (Option Go2Lean.Err) := r_2.1
+    let r_1 ← (fun (a : (Option dec)) (a_1 : (Option byteReader)) => if rec_lt : dec.read.measure a a_1 < dec.read.measure s b then dec.read a a_1 else dec.read.notDecreasing a a_1) s_1 (some pb)
+    s_1 := r_1.2.1
+    pb := r_1.2.2.getD default
+    let err : (Option Go2Lean.Err) := r_1.1
     if err.isSome then
       return (err, s_1, b_1)
     if pb.off > r then
       return ((errorsNew (GoString.ofList [99, 111, 114, 114, 117, 112, 116])), s_1, b_1)
-    let r_3 ← byteReader.advance b_1 pb.off
-    b_1 := r_3
+    let r_2 ← byteReader.advance b_1 pb.off
+    b_1 := r_2
     return ((none : Option Go2Lean.Err), s_1, b_1)
-  let v := (conv (← ((← Ptr.get b_1).b).get (((← Ptr.get b_1).off) + (3 : Int64))) : Int64)
-  s_1 ← Ptr.modify s_1 (fun s0 => pure { s0 with n := v })
-  let r_4 ← byteReader.advance b_1 4
-  b_1 := r_4
+  let v_1 := (conv (← ((← Ptr.get b_1).b).get (((← Ptr.get b_1).off) + (3 : Int64))) : Int64)
+  s_1 ← Ptr.modify s_1 (fun s0 => pure { s0 with n := v_1 })
+  let r_3 ← byteReader.advance b_1 4
+  b_1 := r_3
   return ((none : Option Go2Lean.Err), s_1, b_1)
 termination_by dec.read.measure s b
 decreasing_by all_goals exact rec_lt
@@ -89,7 +97,7 @@ abbrev dec.read.specBelow (bound : Nat) : Prop :=
   ∀ (s : (Option dec)) (b : (Option byteReader)), dec.read.measure s b < bound →
     ⦃ ((((s ≠ none) ∧ (b ≠ none)) ∧ (0 ≤ ((b.getD default).off.toInt))) ∧ (((b.getD default).off.toInt) ≤ (((b.getD default).b).size : Int))) ∧ ((((b.getD default).b).size : Int) < 1099511627776) ⦄ dec.read s b ⦃ fun (result, s', b') => ((((s' ≠ none) ∧ (b' ≠ none)) ∧ ((((b'.getD default).b).size : Int) = (((b.getD default).b).size : Int))) ∧ (((b.getD default).off.toInt) ≤ ((b'.getD default).off.toInt))) ∧ (((b'.getD default).off.toInt) ≤ (((b'.getD default).b).size : Int)) ⦄
 
-/-- `func Var(n int) int` (input.go:45) -/
+/-- `func Var(n int) int` (input.go:49) -/
 def Var (n : Int64) : GoM Int64 := do
   let mut s : Int64 := 0
   let mut i : Int64 := 0

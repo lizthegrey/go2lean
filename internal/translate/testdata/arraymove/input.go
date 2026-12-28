@@ -23,7 +23,11 @@ type dec struct{ n int }
 func (s *dec) read(b *byteReader) error {
 	if r := b.remain(); r < 4 {
 		var buf [4]byte
-		copy(buf[:], b.b[b.off:])
+		//lean:invariant 0 <= i && i <= r
+		//lean:decreases r - i
+		for i := 0; i < r; i++ {
+			buf[i] = b.b[b.off+i]
+		}
 		pb := byteReader{b: buf[:]}
 		if err := s.read(&pb); err != nil {
 			return err

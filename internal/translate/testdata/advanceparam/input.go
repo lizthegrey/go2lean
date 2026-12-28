@@ -2,12 +2,10 @@
 // that writes other memory.
 package advanceparam
 
-type buffer struct {
+type Writer struct {
 	buf []byte
 	n   int
 }
-
-type Writer struct{ buffer }
 
 func size(a []byte) int { return len(a) }
 
@@ -32,13 +30,4 @@ func (w *Writer) Split(a []byte) {
 	a = a[n:]
 	w.buf = append(w.buf, a[:size(a)/2]...)
 	w.n = size(a) + size(a[:0])
-}
-
-// Next has a promoted field and a result with no name in its contract.
-//
-//lean:requires w != nil && w.n < 100
-//lean:ensures w != nil && result == old(w.n) && w.n == result+1
-func (w *Writer) Next() int {
-	w.n++
-	return w.n - 1
 }

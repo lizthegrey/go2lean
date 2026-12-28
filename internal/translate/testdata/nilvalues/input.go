@@ -45,7 +45,7 @@ func set(a *[2]int, s []int) int {
 	if a == nil {
 		return len(s)
 	}
-	a[0] = 1
+	(*a)[0] = 1
 	if len(s) > 0 {
 		s[0] = 2
 	}

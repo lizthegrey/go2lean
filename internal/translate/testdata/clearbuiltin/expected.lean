@@ -116,6 +116,6 @@ def Alias (p : (Option (Slice UInt8))) : GoM (UInt8 × (Option (Slice UInt8))) :
 /-- The contract of `Alias`. -/
 abbrev Alias.spec : Prop :=
   ∀ (p : (Option (Slice UInt8))),
-    ⦃ p ≠ none ⦄ Alias p ⦃ fun (result, p') => (result.toNat : Int) = 0 ⦄
+    ⦃ (p ≠ none) ∧ (((p.getD default).size : Int) = 8) ⦄ Alias p ⦃ fun (result, p') => (result.toNat : Int) = 0 ⦄
 
 end clearbuiltin

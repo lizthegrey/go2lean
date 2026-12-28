@@ -32,6 +32,11 @@ structure Generic (T : Type) [Inhabited T] where
   v : T := default
   deriving Inhabited
 
+/-- `type counter struct` -/
+structure counter where
+  streams : _root_.embedstruct.streams := {}
+  deriving Repr, DecidableEq, Inhabited
+
 /-- `func add(s *streams, v int)` (input.go:24) -/
 def add (s : (Option streams)) (v : Int64) : GoM (Option streams) := do
   let mut s_1 := s
@@ -112,5 +117,17 @@ def N (g : (Option (Generic Int64))) : GoM Int64 := do
 abbrev N.spec : Prop :=
   ∀ (g : (Option (Generic Int64))),
     ⦃ g ≠ none ⦄ N g ⦃ fun r => r.toInt = (((g.getD default).streams).n.toInt) ⦄
+
+/-- `func (c *counter) Next() int` (input.go:85) -/
+def counter.Next (c : (Option counter)) : GoM (Int64 × (Option counter)) := do
+  let mut c_1 := c
+  let v := (((← Ptr.get c_1).streams).n) + 1
+  c_1 ← Ptr.modify c_1 (fun s0 => (do return { s0 with streams := (← pure { s0.streams with n := v }) }))
+  return (((((← Ptr.get c_1).streams).n) - (1 : Int64)), c_1)
+
+/-- The contract of `Next`. -/
+abbrev counter.Next.spec : Prop :=
+  ∀ (c : (Option counter)),
+    ⦃ (c ≠ none) ∧ ((((c.getD default).streams).n.toInt) < 100) ⦄ counter.Next c ⦃ fun (result, c') => ((c' ≠ none) ∧ (result.toInt = (((c.getD default).streams).n.toInt))) ∧ ((((c'.getD default).streams).n.toInt) = (result.toInt + 1)) ⦄
 
 end embedstruct

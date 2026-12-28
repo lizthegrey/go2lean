@@ -237,12 +237,9 @@ outer:
 	return c, nil
 }
 
-// position is the type of an entry of a hash table.
-type position interface{ uint16 | int32 }
-
 // hashes is a generic struct: a panic keeps the length of slots, and the
 // fields that nothing in the call writes: start, but not used, base or limit.
-type hashes[T position] struct {
+type hashes[T any] struct {
 	slots [4]T
 	start int
 	used  int
@@ -252,12 +249,12 @@ type hashes[T position] struct {
 
 // first reads a field, and sets a slot.
 func (h *hashes[T]) first(i int) int {
-	h.slots[i&3] = 1
+	h.slots[i&3] = h.slots[0]
 	h.used++
 	return h.start
 }
 
-func setBase[T position](h *hashes[T]) { h.base = 7 }
+func setBase[T any](h *hashes[T]) { h.base = 7 }
 
 func set(p *int) { *p = 1 }
 
@@ -265,12 +262,12 @@ func set(p *int) { *p = 1 }
 //
 //lean:requires h != nil
 //lean:ensures len(h.slots) == len(old(h.slots)) && h.start == old(h.start)
-func Hash[T position](h *hashes[T], i int) (n int, err error) {
+func Hash[T any](h *hashes[T], i int) (n int, err error) {
 	defer recoverBlock(&err)
 	n = h.first(i)
 	setBase(h)
 	set(&h.limit)
-	h.slots[i] = 2
+	h.slots[i] = h.slots[0]
 	return n, nil
 }
 

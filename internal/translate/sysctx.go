@@ -7,6 +7,7 @@ import (
 	"go/types"
 	"path/filepath"
 	"slices"
+	"strconv"
 )
 
 // Contexts in a concurrent program (issue #358, step 1 of #1125).
@@ -291,7 +292,8 @@ func (t *translator) contextErrChanges(at ast.Node) {
 	files, fset := t.moduleFiles(root)
 	for _, f := range files {
 		for _, imp := range f.Imports {
-			if imp.Path.Value != `"context"` && imp.Path.Value != "`context`" {
+			// The path can have escapes ("con\x74ext").
+			if p, err := strconv.Unquote(imp.Path.Value); err != nil || p != "context" {
 				continue
 			}
 			as := "context"

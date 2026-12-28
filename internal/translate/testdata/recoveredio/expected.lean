@@ -7,6 +7,11 @@ set_option linter.unusedVariables false
 
 namespace recoveredio
 
+/-- `type word struct` -/
+structure word where
+  k : Int64 := 0
+  deriving Repr, DecidableEq, Inhabited
+
 /-- `type match struct` -/
 structure «match» where
   off : Int64 := 0
@@ -21,11 +26,6 @@ structure table where
 
 /-- The zero value of `table`: its fields have the zero values of Go, which `default` of a fixed array does not give (issue #388). -/
 instance : Inhabited table := ⟨{}⟩
-
-/-- `type word struct` -/
-structure word where
-  k : Int64 := 0
-  deriving Repr, DecidableEq, Inhabited
 
 /-- `type namer interface`: the struct types of the package that implement it, or nil. -/
 inductive namer where
@@ -53,7 +53,148 @@ abbrev «rec».spec : Prop :=
   ∀ (panicking : Bool) (e : (Option (Option Go2Lean.Err))),
     ⦃ e ≠ none ⦄ «rec» panicking e ⦃ fun e' => (e' ≠ none) ∧ ((((e.getD default) = none) ∧ (panicking = true)) → (errorsIs (e'.getD default) ErrShort = true)) ∧ (((e'.getD default) = none) ↔ (((e.getD default) = none) ∧ (¬ (panicking = true)))) ⦄
 
-/-- `func next(t *table, src []byte, seqs []match, si int) (n int, end int)` (input.go:35), trusted: go2lean did not translate its body. -/
+/-- `func roll(dst []byte, n int) int` (input.go:26), trusted: go2lean did not translate its body. -/
+opaque roll (dst : (Slice UInt8)) (n : Int64) : GoIO (Int64 × (Slice UInt8)) :=
+  placeholder "roll" fun _ => default
+
+/-- The contract of `roll`. -/
+abbrev roll.spec : Prop :=
+  ∀ (dst : (Slice UInt8)) (n : Int64),
+    ⦃ fun _ => n.toInt ≤ (dst.size : Int) ⦄ roll dst n ⦃ fun (result, dst') _ => ((dst'.size : Int) = (dst.size : Int)) ∧ (0 ≤ result.toInt) ⦄
+
+/-- The contract of `roll` is trusted (//lean:trusted). -/
+axiom roll.trusted : roll.spec
+go_spec roll.trusted
+
+/-- `func At(dst []byte, n int) int` (input.go:37) -/
+def At (dst : (Slice UInt8)) (n : Int64) : GoIO (Int64 × (Slice UInt8)) := do
+  let mut dst_1 := dst
+  let r ← roll dst_1 n
+  dst_1 := r.2
+  let r_1 : Int64 := r.1
+  dst_1 ← dst_1.set r_1 1
+  return (r_1, dst_1)
+
+/-- The contract of `At`. -/
+abbrev At.spec : Prop :=
+  ∀ (dst : (Slice UInt8)) (n : Int64),
+    ⦃ fun _ => n.toInt ≤ (dst.size : Int) ⦄ At dst n ⦃ fun (result, dst') _ => (((dst'.size : Int) = (dst.size : Int)) ∧ (0 ≤ result.toInt)) ∧ (result.toInt < (dst'.size : Int)); GoError.onPanic (True) ⦄
+
+/-- `func Roll(dst []byte, n int) (k int, err error)` (input.go:47) -/
+def Roll (dst : (Slice UInt8)) (n : Int64) : GoIO (Int64 × (Option Go2Lean.Err) × (Slice UInt8)) := do
+  let world ← get
+  match (← GoIO.recovering "recoveredio.Roll.world" (α := (Int64 × (Option Go2Lean.Err) × (Slice UInt8))) (do
+        let mut dst_1 := dst
+        let mut k : Int64 := 0
+        let mut err : (Option Go2Lean.Err) := none
+        let r ← At dst_1 n
+        dst_1 := r.2
+        let r_1 : Int64 := r.1
+        return (r_1, (none : Option Go2Lean.Err), dst_1))) with
+  | some (rv, rv_1, dst_2) =>
+    let r_2 ← «rec» false (some rv_1)
+    return (rv, (r_2.getD default), dst_2)
+  | none =>
+    let rv_2 : Int64 := 0
+    let rv_3 : (Option Go2Lean.Err) := none
+    let dst_3 : (Slice UInt8) := Slice.lost "recoveredio.Roll.dst" (dst, n, world.tick) dst
+    let r_3 ← «rec» true (some rv_3)
+    return (rv_2, (r_3.getD default), dst_3)
+
+/-- The contract of `Roll`. -/
+abbrev Roll.spec : Prop :=
+  ∀ (dst : (Slice UInt8)) (n : Int64),
+    ⦃ fun _ => n.toInt ≤ (dst.size : Int) ⦄ Roll dst n ⦃ fun (k, err, dst') _ => ((dst'.size : Int) = (dst.size : Int)) ∧ ((err = none) → ((0 ≤ k.toInt) ∧ (k.toInt < (dst'.size : Int)))) ∧ ((err ≠ none) → (k.toInt = 0)) ⦄
+
+/-- `func quiet()` (input.go:62) -/
+def quiet (panicking : Bool) : GoM Unit := do
+  pure ()
+  pure ()
+
+/-- The contract of `quiet`. -/
+abbrev quiet.spec : Prop :=
+  ∀ (panicking : Bool),
+    ⦃ True ⦄ quiet panicking ⦃ fun _ => True ⦄
+
+/-- `func Seconds(xs []int) int` (input.go:56) -/
+def Seconds (xs : (Slice Int64)) : GoIO Int64 := do
+  let world ← get
+  match (← GoIO.recovering "recoveredio.Seconds.world" (α := Int64) (do
+        let d : Int64 := (← Std.timeSecond (← Std.timeNow))
+        return (d - d) + (← xs.get 0))) with
+  | some rv =>
+    let _ ← quiet false
+    return rv
+  | none =>
+    let rv_1 : Int64 := 0
+    let _ ← quiet true
+    return rv_1
+
+/-- The contract of `Seconds`. -/
+abbrev Seconds.spec : Prop :=
+  ∀ (xs : (Slice Int64)),
+    ⦃ fun _ => True ⦄ Seconds xs ⦃ fun result _ => ((xs.size : Int) = 0) → (result.toInt = 0) ⦄
+
+/-- `func ( word) String() string` (input.go:71) -/
+def word.String (arg0 : word) : GoM GoString := do
+  return GoString.ofList [97, 98, 99]
+
+/-- The contract of `String`. -/
+abbrev word.String.spec : Prop :=
+  ∀ (arg0 : word),
+    ⦃ True ⦄ word.String arg0 ⦃ fun _ => True ⦄
+
+/-- `func newNamer() namer` (input.go:73) -/
+def newNamer : GoM namer := do
+  return namer.word ({ k := 1 } : word)
+
+/-- The contract of `newNamer`. -/
+abbrev newNamer.spec : Prop :=
+  ⦃ True ⦄ newNamer ⦃ fun _ => True ⦄
+
+/-- The dispatch of `namer.String` to the implementations. -/
+@[spec] def namer.String (x : namer) : GoM GoString :=
+  match x with
+  | .nil => throw (.panic "invalid memory address or nil pointer dereference")
+  | .word v => word.String v
+
+/-- `func nameLen() int` (input.go:75) -/
+def nameLen : GoM Int64 := do
+  let v : namer := (← newNamer)
+  return (← namer.String v).len
+
+/-- The contract of `nameLen`. -/
+abbrev nameLen.spec : Prop :=
+  ⦃ True ⦄ nameLen ⦃ fun _ => True ⦄
+
+/-- `func ignore()` (input.go:80) -/
+def ignore (panicking : Bool) : GoM Unit := do
+  pure ()
+  pure ()
+
+/-- The contract of `ignore`. -/
+abbrev ignore.spec : Prop :=
+  ∀ (panicking : Bool),
+    ⦃ True ⦄ ignore panicking ⦃ fun _ => True ⦄
+
+/-- `func NameLen() (r int)` (input.go:83) -/
+def NameLen : GoM Int64 := do
+  match (← GoM.recovering (α := Int64) (do
+        let mut r : Int64 := 0
+        return (← nameLen))) with
+  | some rv =>
+    let _ ← ignore false
+    return rv
+  | none =>
+    let rv_1 : Int64 := 0
+    let _ ← ignore true
+    return rv_1
+
+/-- The contract of `NameLen`. -/
+abbrev NameLen.spec : Prop :=
+  ⦃ True ⦄ NameLen ⦃ fun r => (r.toInt = 3) ∨ (r.toInt = 0) ⦄
+
+/-- `func next(t *table, src []byte, seqs []match, si int) (n int, end int)` (input.go:102), trusted: go2lean did not translate its body. -/
 opaque next (t : (Option table)) (src : (Slice UInt8)) (seqs : (Slice «match»)) (si : Int64) : GoIO (Int64 × Int64 × (Option table) × (Slice UInt8) × (Slice «match»)) :=
   placeholder "next" fun _ => default
 
@@ -66,7 +207,7 @@ abbrev next.spec : Prop :=
 axiom next.trusted : next.spec
 go_spec next.trusted
 
-/-- `func put(dst []byte, di int, seqs ...match) int` (input.go:42) -/
+/-- `func put(dst []byte, di int, seqs ...match) int` (input.go:109) -/
 def put (dst : (Slice UInt8)) (di : Int64) (seqs : (Slice «match»)) : GoM (Int64 × (Slice UInt8)) := do
   let mut dst_1 := dst
   dst_1 ← dst_1.set di (conv seqs.len : UInt8)
@@ -77,7 +218,7 @@ abbrev put.spec : Prop :=
   ∀ (dst : (Slice UInt8)) (di : Int64) (seqs : (Slice «match»)),
     ⦃ 0 ≤ di.toInt ⦄ put dst di seqs ⦃ fun (result, dst') => (((dst'.size : Int) = (dst.size : Int)) ∧ (result.toInt = (di.toInt + 1))) ∧ (di.toInt < (dst'.size : Int)); GoError.onPanic ((dst.size : Int) ≤ di.toInt) ⦄
 
-/-- `func Compress(dst []byte, src []byte) (n int, err error)` (input.go:53) -/
+/-- `func Compress(dst []byte, src []byte) (n int, err error)` (input.go:120) -/
 def Compress (dst : (Slice UInt8)) (src : (Slice UInt8)) : GoIO (Int64 × (Option Go2Lean.Err) × (Slice UInt8) × (Slice UInt8)) := do
   let world ← get
   match (← GoIO.recovering "recoveredio.Compress.world" (α := (Int64 × (Option Go2Lean.Err) × (Slice UInt8) × (Slice UInt8))) (do
@@ -130,146 +271,5 @@ def Compress (dst : (Slice UInt8)) (src : (Slice UInt8)) : GoIO (Int64 × (Optio
 abbrev Compress.spec : Prop :=
   ∀ (dst : (Slice UInt8)) (src : (Slice UInt8)),
     ⦃ fun _ => ((dst.size : Int) < 1099511627776) ∧ ((src.size : Int) < 1099511627776) ⦄ Compress dst src ⦃ fun (n, err, dst', src') _ => ((dst'.size : Int) = (dst.size : Int)) ∧ ((err = none) → ((0 ≤ n.toInt) ∧ (n.toInt ≤ (dst'.size : Int)))) ∧ ((err ≠ none) → (n.toInt = 0)) ⦄
-
-/-- `func asm(dst []byte, n int) int` (input.go:77), trusted: go2lean did not translate its body. -/
-opaque asm (dst : (Slice UInt8)) (n : Int64) : GoIO (Int64 × (Slice UInt8)) :=
-  placeholder "asm" fun _ => default
-
-/-- The contract of `asm`. -/
-abbrev asm.spec : Prop :=
-  ∀ (dst : (Slice UInt8)) (n : Int64),
-    ⦃ fun _ => n.toInt ≤ (dst.size : Int) ⦄ asm dst n ⦃ fun (result, dst') _ => ((dst'.size : Int) = (dst.size : Int)) ∧ (0 ≤ result.toInt) ⦄
-
-/-- The contract of `asm` is trusted (//lean:trusted). -/
-axiom asm.trusted : asm.spec
-go_spec asm.trusted
-
-/-- `func At(dst []byte, n int) int` (input.go:82) -/
-def At (dst : (Slice UInt8)) (n : Int64) : GoIO (Int64 × (Slice UInt8)) := do
-  let mut dst_1 := dst
-  let r ← asm dst_1 n
-  dst_1 := r.2
-  let r_1 : Int64 := r.1
-  dst_1 ← dst_1.set r_1 1
-  return (r_1, dst_1)
-
-/-- The contract of `At`. -/
-abbrev At.spec : Prop :=
-  ∀ (dst : (Slice UInt8)) (n : Int64),
-    ⦃ fun _ => n.toInt ≤ (dst.size : Int) ⦄ At dst n ⦃ fun (result, dst') _ => (((dst'.size : Int) = (dst.size : Int)) ∧ (0 ≤ result.toInt)) ∧ (result.toInt < (dst'.size : Int)); GoError.onPanic (True) ⦄
-
-/-- `func Asm(dst []byte, n int) (k int, err error)` (input.go:92) -/
-def Asm (dst : (Slice UInt8)) (n : Int64) : GoIO (Int64 × (Option Go2Lean.Err) × (Slice UInt8)) := do
-  let world ← get
-  match (← GoIO.recovering "recoveredio.Asm.world" (α := (Int64 × (Option Go2Lean.Err) × (Slice UInt8))) (do
-        let mut dst_1 := dst
-        let mut k : Int64 := 0
-        let mut err : (Option Go2Lean.Err) := none
-        let r ← At dst_1 n
-        dst_1 := r.2
-        let r_1 : Int64 := r.1
-        return (r_1, (none : Option Go2Lean.Err), dst_1))) with
-  | some (rv, rv_1, dst_2) =>
-    let r_2 ← «rec» false (some rv_1)
-    return (rv, (r_2.getD default), dst_2)
-  | none =>
-    let rv_2 : Int64 := 0
-    let rv_3 : (Option Go2Lean.Err) := none
-    let dst_3 : (Slice UInt8) := Slice.lost "recoveredio.Asm.dst" (dst, n, world.tick) dst
-    let r_3 ← «rec» true (some rv_3)
-    return (rv_2, (r_3.getD default), dst_3)
-
-/-- The contract of `Asm`. -/
-abbrev Asm.spec : Prop :=
-  ∀ (dst : (Slice UInt8)) (n : Int64),
-    ⦃ fun _ => n.toInt ≤ (dst.size : Int) ⦄ Asm dst n ⦃ fun (k, err, dst') _ => ((dst'.size : Int) = (dst.size : Int)) ∧ ((err = none) → ((0 ≤ k.toInt) ∧ (k.toInt < (dst'.size : Int)))) ∧ ((err ≠ none) → (k.toInt = 0)) ⦄
-
-/-- `func quiet()` (input.go:107) -/
-def quiet (panicking : Bool) : GoM Unit := do
-  pure ()
-  pure ()
-
-/-- The contract of `quiet`. -/
-abbrev quiet.spec : Prop :=
-  ∀ (panicking : Bool),
-    ⦃ True ⦄ quiet panicking ⦃ fun _ => True ⦄
-
-/-- `func Seconds(xs []int) int` (input.go:101) -/
-def Seconds (xs : (Slice Int64)) : GoIO Int64 := do
-  let world ← get
-  match (← GoIO.recovering "recoveredio.Seconds.world" (α := Int64) (do
-        let d : Int64 := (← Std.timeSecond (← Std.timeNow))
-        return (d - d) + (← xs.get 0))) with
-  | some rv =>
-    let _ ← quiet false
-    return rv
-  | none =>
-    let rv_1 : Int64 := 0
-    let _ ← quiet true
-    return rv_1
-
-/-- The contract of `Seconds`. -/
-abbrev Seconds.spec : Prop :=
-  ∀ (xs : (Slice Int64)),
-    ⦃ fun _ => True ⦄ Seconds xs ⦃ fun result _ => ((xs.size : Int) = 0) → (result.toInt = 0) ⦄
-
-/-- `func ( word) String() string` (input.go:116) -/
-def word.String (arg0 : word) : GoM GoString := do
-  return GoString.ofList [97, 98, 99]
-
-/-- The contract of `String`. -/
-abbrev word.String.spec : Prop :=
-  ∀ (arg0 : word),
-    ⦃ True ⦄ word.String arg0 ⦃ fun _ => True ⦄
-
-/-- `func newNamer() namer` (input.go:118) -/
-def newNamer : GoM namer := do
-  return namer.word ({ k := 1 } : word)
-
-/-- The contract of `newNamer`. -/
-abbrev newNamer.spec : Prop :=
-  ⦃ True ⦄ newNamer ⦃ fun _ => True ⦄
-
-/-- The dispatch of `namer.String` to the implementations. -/
-@[spec] def namer.String (x : namer) : GoM GoString :=
-  match x with
-  | .nil => throw (.panic "invalid memory address or nil pointer dereference")
-  | .word v => word.String v
-
-/-- `func nameLen() int` (input.go:120) -/
-def nameLen : GoM Int64 := do
-  let v : namer := (← newNamer)
-  return (← namer.String v).len
-
-/-- The contract of `nameLen`. -/
-abbrev nameLen.spec : Prop :=
-  ⦃ True ⦄ nameLen ⦃ fun _ => True ⦄
-
-/-- `func ignore()` (input.go:125) -/
-def ignore (panicking : Bool) : GoM Unit := do
-  pure ()
-  pure ()
-
-/-- The contract of `ignore`. -/
-abbrev ignore.spec : Prop :=
-  ∀ (panicking : Bool),
-    ⦃ True ⦄ ignore panicking ⦃ fun _ => True ⦄
-
-/-- `func NameLen() (r int)` (input.go:128) -/
-def NameLen : GoM Int64 := do
-  match (← GoM.recovering (α := Int64) (do
-        let mut r : Int64 := 0
-        return (← nameLen))) with
-  | some rv =>
-    let _ ← ignore false
-    return rv
-  | none =>
-    let rv_1 : Int64 := 0
-    let _ ← ignore true
-    return rv_1
-
-/-- The contract of `NameLen`. -/
-abbrev NameLen.spec : Prop :=
-  ⦃ True ⦄ NameLen ⦃ fun r => (r.toInt = 3) ∨ (r.toInt = 0) ⦄
 
 end recoveredio

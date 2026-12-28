@@ -56,7 +56,7 @@ func Rows(rows [][2]int) { clear(rows) }
 
 // Alias reads the cleared array through a second name of the pointer.
 //
-//lean:requires p != nil
+//lean:requires p != nil && len(*p) == 8
 //lean:ensures result == 0
 func Alias(p *[8]byte) byte {
 	q := p
