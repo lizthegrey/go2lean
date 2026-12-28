@@ -69,20 +69,3 @@ func Large(xs []int) (int, int) {
 	n := t.many(xs)
 	return n, t.sum()
 }
-
-func Kept(xs []int, k int) (n, m int) {
-	t := &table[uint16]{runs: 3, start: 9}
-	n = safe(t, xs, k)
-	return n, t.start
-}
-
-func safe[T position](t *table[T], xs []int, k int) (n int) {
-	defer stop(&n)
-	return t.runs + xs[k]
-}
-
-func stop(n *int) {
-	if recover() != nil {
-		*n = -1
-	}
-}

@@ -14,6 +14,11 @@ registry is read from `internal/libstatus/status.tsv` under the current
 directory or its parent, or the file named by `--status FILE`. `--all-status`
 lists every row (by default at most 25 of each kind).
 
+A trusted contract (`//lean:trusted`) is an axiom `F.trusted` in a model.
+`--generated MODULE` names a model that go2lean made in this run (`go2lean check`
+names each one), and then the check permits `F.trusted` of these modules only.
+Without it, a module is a model if its name ends in `_gen`.
+
 An argument that ends in `.lean` is a file, relative to the project root: the
 module of `examples/abs/abs_gen.lean` is `examples.abs.abs_gen`. Another
 argument is a module name, such as `Go2Lean`. The script imports them and
@@ -150,12 +155,14 @@ partial def onlyAllowed (env : Environment) (clean : NameHashSet) (n : Name) : O
 def main (args : List String) : IO UInt32 := do
   let mut statusFile : Option String := none
   let mut allStatus := false
+  let mut generated : List Name := []
   let mut rest : List String := []
   let mut it := args
   while !it.isEmpty do
     match it with
     | "--status" :: f :: tl => statusFile := some f; it := tl
     | "--all-status" :: tl => allStatus := true; it := tl
+    | "--generated" :: m :: tl => generated := m.toName :: generated; it := tl
     | a :: tl => rest := rest ++ [a]; it := tl
     | [] => pure ()
   let args := rest
@@ -182,13 +189,13 @@ def main (args : List String) : IO UInt32 := do
   let thms := env.constants.toList.filterMap fun (n, ci) =>
     if isThm ci && !n.isInternalDetail && checked n then some n else none
   -- An axiom F.trusted is a trusted contract if go2lean made it: a module that
-  -- a person wrote (//lean:import, or a proof file) can use the name too.
+  -- a person wrote can use the name too, and its own name can end in _gen.
   let isTrusted : Name → Bool := fun a =>
     a.isStr && a.getString! == "trusted" &&
       match env.getModuleIdxFor? a with
       | some i =>
         let m := env.header.moduleNames[i.toNat]!
-        m.isStr && m.getString!.endsWith "_gen"
+        if generated.isEmpty then m.isStr && m.getString!.endsWith "_gen" else generated.contains m
       | none => false
   let mut bad := 0
   let mut trusted : Array Name := #[]

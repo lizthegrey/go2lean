@@ -9,9 +9,11 @@ input.go:24:1: unsupported: functions without a body, other than in the body of 
 input.go:28:1: //lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable
 input.go:30:1: unsupported: functions without a body, other than in the body of a //lean:trusted function
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:46:1: unsupported: the //lean:trusted function names can keep the memory of its parameter a in the package-level variable trustedasmdeclreject.lastNames []string: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
+input.go:49:28: unsupported: a pointer to an element, given to a function with no body: the function can use the elements after it, and the model has only the one
+    Name the parameter in a //lean:slice line of fill, call it in a //lean:trusted function that gets the slice, or give a pointer to the array.
+input.go:63:1: unsupported: the //lean:trusted function names can keep the memory of its parameter a in the package-level variable trustedasmdeclreject.lastNames []string: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
     Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
-input.go:52:12: unsupported: memory that a function with no body returns: another result, or a variable, can hold the same memory, and the model does not know that they share it
+input.go:69:12: unsupported: memory that a function with no body returns: another result, or a variable, can hold the same memory, and the model does not know that they share it
     Have it write a slice that it gets, or call it in a //lean:trusted function that returns a copy.
-input.go:74:9: unsupported: a call of size, which runs assembly, in a function that uses the heap or a package-level variable that changes: go2lean does not know if the assembly writes them
+input.go:91:9: unsupported: a call of size, which runs assembly, in a function that uses the heap or a package-level variable that changes: go2lean does not know if the assembly writes them
     Call size in a function that does not use them, and give this function the result.

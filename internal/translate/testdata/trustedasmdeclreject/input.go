@@ -37,6 +37,23 @@ func Use(dst []byte, t *T) {
 	contract(dst)
 }
 
+// fill can write the n bytes after p.
+//
+//lean:trusted
+//lean:requires p != nil
+//go:noescape
+func fill(p *byte, n int)
+
+//lean:requires 1 < len(b)
+//lean:ensures b[1] == old(b[1])
+func Fill(b []byte) { fill(&b[0], len(b)) }
+
+// Wrap is what to write: go2lean takes the body to write all of b.
+//
+//lean:trusted
+//lean:requires 0 < len(b)
+func Wrap(b []byte) { fill(&b[0], len(b)) }
+
 var lastNames []string
 
 // names can put a in lastNames: a string holds a pointer.

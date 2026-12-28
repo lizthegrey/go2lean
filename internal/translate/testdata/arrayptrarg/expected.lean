@@ -55,11 +55,9 @@ def Local (s : (Option state)) : GoM (UInt8 × (Option state)) := do
   let mut s_1 := s
   let mut r : UInt8 := 0
   let mut t : (Option (Slice UInt8)) := some (Slice.ofList (List.replicate 4 0) : (Slice UInt8))
-  let r_1 ← Go2Lean.Slice.zeroed (← Ptr.get t) 0
-  t ← Ptr.modify t (fun s0 => pure r_1)
-  let r_2 ← state.run s_1 6 (← Ptr.get t)
-  s_1 := r_2.1
-  let v := (← (← Ptr.get t).splice 0 (← Ptr.get t).len r_2.2)
+  let r_1 ← state.run s_1 6 (← Ptr.get t)
+  s_1 := r_1.1
+  let v := (← (← Ptr.get t).splice 0 (← Ptr.get t).len r_1.2)
   t ← Ptr.modify t (fun s0 => pure v)
   return ((← (← Ptr.get t).get 0), s_1)
 
@@ -68,7 +66,7 @@ abbrev Local.spec : Prop :=
   ∀ (s : (Option state)),
     ⦃ s ≠ none ⦄ Local s ⦃ fun (r, s') => (r.toNat : Int) = 6 ⦄
 
-/-- `func Read(s *state, p *[4]byte) (r byte)` (input.go:39) -/
+/-- `func Read(s *state, p *[4]byte) (r byte)` (input.go:38) -/
 def Read (s : (Option state)) (p : (Option (Slice UInt8))) : GoM (UInt8 × (Option state) × (Option (Slice UInt8))) := do
   let mut s_1 := s
   let mut p_1 := p

@@ -34,4 +34,16 @@ abbrev Twice.spec : Prop :=
   ∀ (b : (Slice UInt8)),
     ⦃ fun _ => True ⦄ Twice b ⦃ fun b' _ => (b'.size : Int) = (b.size : Int) ⦄
 
+/-- `func CPU() int` (input.go:33), trusted: go2lean did not translate its body. -/
+opaque CPU : GoIO Int64 :=
+  placeholder "CPU" fun _ => default
+
+/-- The contract of `CPU`. -/
+abbrev CPU.spec : Prop :=
+  ⦃ fun _ => True ⦄ CPU ⦃ fun result _ => 0 ≤ result.toInt ⦄
+
+/-- The contract of `CPU` is trusted (//lean:trusted). -/
+axiom CPU.trusted : CPU.spec
+go_spec CPU.trusted
+
 end trustedasmothers

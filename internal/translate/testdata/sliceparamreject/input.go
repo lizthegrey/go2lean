@@ -149,3 +149,20 @@ func (s *S) RangeArgument() int {
 //
 //lean:trusted
 func (r *R) Number() []int { return unsafe.Slice(&r.n, 1) }
+
+// Pointed gives a slice with the field that the pointer in an element points to.
+//
+//lean:trusted
+func (r *R) Pointed() []int { return unsafe.Slice(*unsafe.SliceData([]*int{&r.n}), 1) }
+
+type held struct{ p *int }
+
+func (h *held) get() *int { return h.p }
+
+// Held gets that pointer from a method of the element.
+//
+//lean:trusted
+func (r *R) Held() []int {
+	h := []held{{&r.n}}
+	return unsafe.Slice((&h[0]).get(), 1)
+}

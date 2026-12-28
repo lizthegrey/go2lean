@@ -7,6 +7,7 @@
 //lean:import Spec--x
 //lean:import examples.abs.abs_gen
 //lean:import examples.abs.abs_proofs
+//lean:import «Evil_gen»
 //lean:requires true
 package leanimportreject
 

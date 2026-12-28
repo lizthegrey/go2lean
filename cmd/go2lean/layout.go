@@ -381,6 +381,10 @@ func (p *project) check(pkgs []*goPackage, stdout, stderr io.Writer) error {
 	// reach (issue #558), from the registry that this go2lean embeds.
 	statusFile := filepath.Join(".lake", "go2lean", "status.tsv")
 	axioms := []string{"lake", "env", "lean", "--run", filepath.Join(".lake", "go2lean", "CheckAxioms.lean"), "--status", statusFile}
+	// Only these models can have a trusted contract (issue #1328).
+	for path := range p.done {
+		axioms = append(axioms, "--generated", p.pkgs[path].names().GenModule)
+	}
 	for _, pkg := range pkgs {
 		build = append(build, pkg.names().ProofModule)
 		for _, f := range []string{translate.GenFile(pkg.Name), translate.ProofFileName(pkg.Name)} {

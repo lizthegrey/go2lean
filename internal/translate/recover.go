@@ -755,6 +755,22 @@ func (f *funcCtx) lostMemory(ty types.Type, v, place string, depth int) string {
 	return f.lost(place)
 }
 
+// hasArray tells if a value of the type has an array in its own memory: not
+// behind a pointer, a slice or a map.
+func hasArray(ty types.Type) bool {
+	switch u := ty.Underlying().(type) {
+	case *types.Array:
+		return true
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if hasArray(u.Field(i).Type()) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // keptFields gives the fields of the struct behind the pointer parameter p of
 // fd that no code can write in a call of fd: a field of a basic type that fd,
 // and each function of the package that gets p from it, only reads. It is

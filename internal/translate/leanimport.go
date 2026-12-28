@@ -48,7 +48,7 @@ func (t *translator) leanImports() []string {
 				if !ok {
 					continue
 				}
-				last := name[strings.LastIndex(name, ".")+1:]
+				last := strings.TrimSuffix(name[strings.LastIndex(name, ".")+1:], "»")
 				switch {
 				case !leanModuleRE.MatchString(name):
 					t.errorf(c.Pos(), "//lean:import needs the name of one Lean module, such as //lean:import Bridge.Asm")

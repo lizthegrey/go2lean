@@ -34,6 +34,19 @@ func body(dst *byte) { *dst = 0 }
 //go:noescape
 func untrusted(dst *byte)
 
+//lean:trusted
+//lean:slice dst
+//go:noescape
+func size(dst *byte, n int)
+
+// Receive receives before Go checks the index.
+//
+//lean:ensures true
+func Receive(s []byte, c chan int) {
+	size(&s[0], <-c)
+	size(&s[0], func() int { return <-c }())
+}
+
 func g() int { return 0 }
 
 //lean:ensures true
@@ -41,6 +54,7 @@ func Use(s []byte, a [4]byte, i int) int {
 	var b byte
 	f(&b)
 	f(&s[i])
+	f(&s[1])
 	f(&a[0])
 	f(&s[1:][0])
 	n := f(&s[0]) + 1
@@ -68,6 +82,16 @@ func Element(s []byte, t *[4]byte) {
 
 //lean:trusted
 func Wrap(s []byte) { one(&s[0], len(s)) }
+
+// last writes the bytes before end, which no //lean:slice names.
+//
+//lean:trusted
+//lean:slice dst
+//go:noescape
+func last(dst, end *byte)
+
+//lean:requires 1 < len(s) && 1 < len(t)
+func End(s, t []byte) { last(&s[0], &t[1]) }
 
 // Exported can have calls in other packages, which give a pointer to one byte.
 //

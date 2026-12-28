@@ -27,7 +27,6 @@ func Param(s *state, p *[4]byte) { s.run(5, p[:]) }
 //lean:ensures r == 6
 func Local(s *state) (r byte) {
 	t := new([4]byte)
-	clear(t[:])
 	s.run(6, t[:])
 	return t[0]
 }

@@ -18,7 +18,7 @@ func TestUnionSwitch(t *testing.T) {
 	if len(r.Failed)+len(r.Mismatches)+len(r.Unknown) != 0 {
 		t.Fatalf("unexpected results: %+v", r)
 	}
-	if want := 3 * cases; r.Calls < want {
+	if want := 2 * cases; r.Calls < want {
 		t.Errorf("%d calls, want at least %d: a function of the test is not translated", r.Calls, want)
 	}
 }

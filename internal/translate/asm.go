@@ -157,10 +157,9 @@ func lowerAsm(info *types.Info, files []*ast.File) (undo func(), errs []*asmErro
 	}
 	var fds []*ast.FuncDecl
 	decls := map[*ast.File][]ast.Decl{}
-	elems, elemErrs := lowerElems(info, files)
-	errs = elemErrs
-	fail := func(pos token.Pos, format string, args ...any) {
-		errs = append(errs, &asmError{pos, fmt.Sprintf(format, args...)})
+	elems, errs := lowerElems(info, files)
+	fail := func(at ast.Node, format string, args ...any) {
+		errs = append(errs, &asmError{at: at, msg: fmt.Sprintf(format, args...)})
 	}
 	for _, file := range files {
 		old := file.Decls
@@ -173,11 +172,11 @@ func lowerAsm(info *types.Info, files []*ast.File) (undo func(), errs []*asmErro
 			switch {
 			case len(reads) == 0:
 			case fd.Body != nil || fd.Recv != nil || fd.Type.TypeParams != nil || !docHas(fd.Doc, "//lean:trusted"):
-				fail(fd.Pos(), "//lean:reads is permitted only on a function with no body that has //lean:trusted, and not on a method")
+				fail(fd, "//lean:reads is permitted only on a function with no body that has //lean:trusted, and not on a method")
 			case !hasNoEscape(fd):
-				fail(fd.Pos(), "//lean:reads needs a //go:noescape line: a function that keeps an argument can write it later")
+				fail(fd, "//lean:reads needs a //go:noescape line: a function that keeps an argument can write it later")
 			case docHas(fd.Doc, "//lean:may_panic") || docHas(fd.Doc, "//lean:on_panic"):
-				fail(fd.Pos(), "//lean:reads is not permitted with //lean:may_panic or //lean:on_panic: the contract does not say what the function wrote before a panic")
+				fail(fd, "//lean:reads is not permitted with //lean:may_panic or //lean:on_panic: the contract does not say what the function wrote before a panic")
 			}
 			if fd.Body != nil || fd.Recv != nil || fd.Type.TypeParams != nil || !docHas(fd.Doc, "//lean:trusted") {
 				continue
@@ -191,7 +190,7 @@ func lowerAsm(info *types.Info, files []*ast.File) (undo func(), errs []*asmErro
 				for _, id := range field.Names {
 					named = named && id.Name != "_"
 					star := elems.star[field]
-					if pos, ok := reads[id.Name]; ok {
+					if line, ok := reads[id.Name]; ok {
 						delete(reads, id.Name)
 						ty := info.TypeOf(field.Type)
 						if star != nil {
@@ -200,7 +199,7 @@ func lowerAsm(info *types.Info, files []*ast.File) (undo func(), errs []*asmErro
 						if holdsNumbers(ty) {
 							continue
 						}
-						fail(pos, "//lean:reads %s: the parameter must be a slice of, or a pointer to, numbers and booleans", id.Name)
+						fail(line, "//lean:reads %s: the parameter must be a slice of, or a pointer to, numbers and booleans", id.Name)
 					}
 					if star != nil {
 						first := &ast.IndexExpr{X: ident(id.Name), Lbrack: at, Index: &ast.BasicLit{ValuePos: at, Kind: token.INT, Value: "0"}, Rbrack: at}
@@ -215,8 +214,8 @@ func lowerAsm(info *types.Info, files []*ast.File) (undo func(), errs []*asmErro
 					call.Ellipsis = at
 				}
 			}
-			for name, pos := range reads {
-				fail(pos, "//lean:reads needs the names of parameters, such as //lean:reads src, table: %s has no parameter %q", fd.Name.Name, name)
+			for name, line := range reads {
+				fail(line, "//lean:reads needs the names of parameters, such as //lean:reads src, table: %s has no parameter %q", fd.Name.Name, name)
 			}
 			if !named {
 				continue // an error later: a function with no body
@@ -265,27 +264,27 @@ func lowerAsm(info *types.Info, files []*ast.File) (undo func(), errs []*asmErro
 }
 
 // namesIn gives the names in the //lean:kind lines of fd, as in //lean:slice
-// dst, src, with the position of the line.
-func namesIn(fd *ast.FuncDecl, kind string) map[string]token.Pos {
-	names := map[string]token.Pos{}
+// dst, src, with the line of each.
+func namesIn(fd *ast.FuncDecl, kind string) map[string]*ast.Comment {
+	names := map[string]*ast.Comment{}
 	if fd.Doc == nil {
 		return names
 	}
 	for _, c := range fd.Doc.List {
 		if k, rest, ok := cutDirective(c); ok && k == kind {
 			for _, name := range strings.Split(rest, ",") {
-				names[strings.TrimSpace(name)] = c.Pos()
+				names[strings.TrimSpace(name)] = c
 			}
 		}
 	}
 	return names
 }
 
-// asmError is an error in a //lean:slice or //lean:reads line, or in a call of a function that
-// has one.
+// asmError is an error in a //lean:slice or //lean:reads line, or in a call of a function
+// with no body. what and fix are for unsupportedFix; an error in a line has none.
 type asmError struct {
-	pos token.Pos
-	msg string
+	at             ast.Node
+	what, msg, fix string
 }
 
 // loweredElems is what lowerElems changed: star has the type *T that a
@@ -322,8 +321,8 @@ func (l *loweredElems) undo() {
 // could change only the one element.
 func lowerElems(info *types.Info, files []*ast.File) (l *loweredElems, errs []*asmError) {
 	l = &loweredElems{star: map[*ast.Field]ast.Expr{}}
-	fail := func(pos token.Pos, format string, args ...any) {
-		errs = append(errs, &asmError{pos, fmt.Sprintf(format, args...)})
+	fail := func(at ast.Node, format string, args ...any) {
+		errs = append(errs, &asmError{at: at, msg: fmt.Sprintf(format, args...)})
 	}
 	asm := map[types.Object]bool{}    // the functions with no body
 	index := map[types.Object][]int{} // which arguments of one are slices
@@ -337,11 +336,11 @@ func lowerElems(info *types.Info, files []*ast.File) (l *loweredElems, errs []*a
 				continue
 			}
 			if fd.Body != nil || fd.Recv != nil || fd.Type.TypeParams != nil || !docHas(fd.Doc, "//lean:trusted") {
-				fail(fd.Pos(), "//lean:slice is permitted only on a function with no body that has //lean:trusted, and not on a method")
+				fail(fd, "//lean:slice is permitted only on a function with no body that has //lean:trusted, and not on a method")
 				continue
 			}
 			if fd.Name.IsExported() {
-				fail(fd.Pos(), "//lean:slice is not permitted on an exported function: a call in another package still gives a pointer to one element. Export a function that calls it")
+				fail(fd, "//lean:slice is not permitted on an exported function: a call in another package still gives a pointer to one element. Export a function that calls it")
 				continue
 			}
 			names := namesIn(fd, "slice")
@@ -354,13 +353,13 @@ func lowerElems(info *types.Info, files []*ast.File) (l *loweredElems, errs []*a
 				}
 				for _, id := range field.Names {
 					f := &ast.Field{Names: []*ast.Ident{id}, Type: field.Type}
-					if pos, ok := names[id.Name]; ok {
+					if line, ok := names[id.Name]; ok {
 						if star, ok := ast.Unparen(field.Type).(*ast.StarExpr); ok {
 							f.Type = &ast.ArrayType{Lbrack: star.Star, Elt: star.X}
 							l.star[f] = field.Type
 							at = append(at, n)
 						} else {
-							fail(pos, "//lean:slice %s: the parameter must have a type *T", id.Name)
+							fail(line, "//lean:slice %s: the parameter must have a type *T", id.Name)
 						}
 						delete(names, id.Name)
 					}
@@ -368,8 +367,8 @@ func lowerElems(info *types.Info, files []*ast.File) (l *loweredElems, errs []*a
 					n++
 				}
 			}
-			for name, pos := range names {
-				fail(pos, "//lean:slice needs the names of parameters, such as //lean:slice dst, src: %s has no parameter %q", fd.Name.Name, name)
+			for name, line := range names {
+				fail(line, "//lean:slice needs the names of parameters, such as //lean:slice dst, src: %s has no parameter %q", fd.Name.Name, name)
 			}
 			if at == nil {
 				continue
@@ -388,16 +387,8 @@ func lowerElems(info *types.Info, files []*ast.File) (l *loweredElems, errs []*a
 	stmts := func(list []ast.Stmt) []ast.Stmt {
 		var out []ast.Stmt
 		for _, s := range list {
-			inner := s
-			for {
-				ls, ok := inner.(*ast.LabeledStmt)
-				if !ok {
-					break
-				}
-				inner = ls.Stmt
-			}
 			var e ast.Expr
-			switch s := inner.(type) {
+			switch s := s.(type) {
 			case *ast.ExprStmt:
 				e = s.X
 			case *ast.AssignStmt:
@@ -410,7 +401,7 @@ func lowerElems(info *types.Info, files []*ast.File) (l *loweredElems, errs []*a
 				}
 			}
 			call, _ := ast.Unparen(e).(*ast.CallExpr)
-			if call == nil || inner != s {
+			if call == nil {
 				out = append(out, s)
 				continue
 			}
@@ -425,7 +416,8 @@ func lowerElems(info *types.Info, files []*ast.File) (l *loweredElems, errs []*a
 			for _, i := range at {
 				x := firstElem(info, args[i])
 				if x == nil {
-					fail(args[i].Pos(), "unsupported: an argument for a parameter with //lean:slice that is not &x[0], where x is a variable or a field that is a slice")
+					errs = append(errs, &asmError{args[i], "an argument for a parameter with //lean:slice", "an argument for a parameter with //lean:slice that is not &x[0], where x is a variable or a field that is a slice",
+						"Give a part of a slice a name first, as in y := x[i:], and then give &y[0]."})
 					continue
 				}
 				pos := args[i].Pos()
@@ -490,14 +482,18 @@ func lowerElems(info *types.Info, files []*ast.File) (l *loweredElems, errs []*a
 					continue
 				}
 				if _, ok := ast.Unparen(u.X).(*ast.IndexExpr); ok {
-					fail(arg.Pos(), "unsupported: a pointer to an element, given to a function with no body: the function can use the elements after it, and the model has only the one. Name the parameter in a //lean:slice line of %s, or give a pointer to the array", id.Name)
+					errs = append(errs, &asmError{arg, "a pointer to an element, given to a function with no body",
+						"a pointer to an element, given to a function with no body: the function can use the elements after it, and the model has only the one",
+						fmt.Sprintf("Name the parameter in a //lean:slice line of %s, call it in a //lean:trusted function that gets the slice, or give a pointer to the array.", id.Name)})
 				}
 			}
 			return true
 		})
 		ast.Inspect(file, func(n ast.Node) bool {
 			if id, ok := n.(*ast.Ident); ok && index[info.Uses[id]] != nil && !done[id] {
-				fail(id.Pos(), "unsupported: a use of %s, which has //lean:slice, that is not a statement of its own with no other call, such as n = %s(&x[0])", id.Name, id.Name)
+				errs = append(errs, &asmError{id, "a use of a function that has //lean:slice",
+					fmt.Sprintf("a use of %s, which has //lean:slice, that is not a statement of its own with no other call", id.Name),
+					fmt.Sprintf("Write n := %s(&x[0]) before the statement, and use n in it.", id.Name)})
 			}
 			return true
 		})
@@ -542,8 +538,6 @@ func noOtherCall(info *types.Info, s ast.Stmt, call *ast.CallExpr) bool {
 	ok := true
 	ast.Inspect(s, func(n ast.Node) bool {
 		switch n := n.(type) {
-		case *ast.FuncLit:
-			ok = false
 		case *ast.UnaryExpr:
 			ok = ok && n.Op != token.ARROW
 		case *ast.CallExpr:

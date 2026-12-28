@@ -23,10 +23,6 @@ structure table (T : Type) [Inhabited T] [DecidableEq T] [GoInteger T] where
 /-- The zero value of `table`: its fields have the zero values of Go, which `default` of a fixed array does not give (issue #388). -/
 instance (T : Type) [Inhabited T] [DecidableEq T] [GoInteger T] : Inhabited (table T) := ⟨{}⟩
 
-/-- `type failed struct` -/
-structure failed where
-  deriving Repr, DecidableEq, Inhabited
-
 /-- `type position interface`: which of its types `T` is, for a type switch. -/
 class inductive position : (T : Type) → [Inhabited T] → [DecidableEq T] → [GoInteger T] → Type where
   | uint16 : position UInt16
@@ -57,167 +53,97 @@ attribute [instance] position.uint16 position.int32
   | _, _, _, _, .uint16, x, _ => x
   | _, _, _, _, .int32, _, y => y
 
-/-- `func wide[T position](t *table[T]) int` (input.go:115), a definition for contracts (`//lean:def`). -/
+/-- `func wide[T position](t *table[T]) int` (input.go:94), a definition for contracts (`//lean:def`). -/
 def wide {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] (t : (Option (table T))) : Int :=
   if GoInteger.toGoInt (GoInteger.ofGoInt 65536 : T) = 65536 then 1 else 0
 
-/-- `func ( failed) Error() string` (input.go:82) -/
-def failed.Error (arg0 : failed) : GoM GoString := do
-  return GoString.ofList [102, 97, 105, 108, 101, 100]
-
-/-- The contract of `Error`. -/
-abbrev failed.Error.spec : Prop :=
-  ∀ (arg0 : failed),
-    ⦃ True ⦄ failed.Error arg0 ⦃ fun _ => True ⦄
-
-/-- `failed` is an error type: a value of it can be an `error`, and `errors.As` can find it. -/
-instance : ErrType failed where
-  name := "local:input.failed"
-  fields x := []
-  errs x := []
-  ofFields fs es := match fs, es with
-    | [], [] => some {  }
-    | _, _ => none
-  ofFields_fields _ := rfl
-  error x := (failed.Error x).valueD default
-  unwrap x := none
-
-@[simp, go_simp] theorem failed.errType_name : ErrType.name failed = "local:input.failed" := rfl
-
-@[simp, go_simp] theorem failed.errType_error (x : failed) :
-    ErrType.error x = (failed.Error x).valueD default := rfl
-
-@[simp, go_simp] theorem failed.errType_unwrap (x : failed) :
-    ErrType.unwrap x = none := rfl
-
-/-- `func search16(src []byte, hash *[16]uint16, chain *[16]uint16, seqs []seq, si int, room int) (size int, searched int)` (input.go:24), trusted: go2lean did not translate its body. -/
-opaque search16 (src : (Slice UInt8)) (hash : (Option (Slice UInt16))) (chain : (Option (Slice UInt16))) (seqs : (Slice seq)) (si : Int64) (room : Int64) : GoIO (Int64 × Int64 × (Slice UInt8) × (Option (Slice UInt16)) × (Option (Slice UInt16)) × (Slice seq)) :=
+/-- `func search16(src []byte, hash *[16]uint16, chain *[16]uint16, seqs []seq, si int, room int) (size int, searched int)` (input.go:18), trusted: go2lean did not translate its body. -/
+opaque search16 (src : (Slice UInt8)) (hash : (Option (Slice UInt16))) (chain : (Option (Slice UInt16))) (seqs : (Slice seq)) (si : Int64) (room : Int64) : GoM (Int64 × Int64 × (Option (Slice UInt16))) :=
   placeholder "search16" fun _ => default
 
 /-- The contract of `search16`. -/
 abbrev search16.spec : Prop :=
   ∀ (src : (Slice UInt8)) (hash : (Option (Slice UInt16))) (chain : (Option (Slice UInt16))) (seqs : (Slice seq)) (si : Int64) (room : Int64),
-    ⦃ fun _ => ((((((hash ≠ none) ∧ (chain ≠ none)) ∧ (0 ≤ si.toInt)) ∧ (si.toInt < (src.size : Int))) ∧ (1 ≤ (seqs.size : Int))) ∧ ((seqs.size : Int) ≤ 64)) ∧ (room.toInt = ((seqs.size : Int) * 8)) ⦄ search16 src hash chain seqs si room ⦃ fun (size, searched, src', hash', chain', seqs') _ => (((((hash' ≠ none) ∧ (chain' ≠ none)) ∧ ((((hash'.getD default).at! (Int.toNat 0)).toNat : Int) = 7)) ∧ ((seqs'.size : Int) = (seqs.size : Int))) ∧ ((src'.size : Int) = (src.size : Int))) ∧ ((((0 ≤ size.toInt) ∧ (size.toInt ≤ room.toInt)) ∧ (si.toInt ≤ searched.toInt)) ∧ (searched.toInt < (src'.size : Int))) ⦄
+    ⦃ ((((((hash ≠ none) ∧ (chain ≠ none)) ∧ (0 ≤ si.toInt)) ∧ (si.toInt < (src.size : Int))) ∧ (1 ≤ (seqs.size : Int))) ∧ ((seqs.size : Int) ≤ 64)) ∧ (room.toInt = ((seqs.size : Int) * 8)) ⦄ search16 src hash chain seqs si room ⦃ fun (size, searched, hash') => (((((hash' ≠ none) ∧ (chain ≠ none)) ∧ ((((hash'.getD default).at! (Int.toNat 0)).toNat : Int) = 7)) ∧ ((seqs.size : Int) = (seqs.size : Int))) ∧ ((src.size : Int) = (src.size : Int))) ∧ ((((0 ≤ size.toInt) ∧ (size.toInt ≤ room.toInt)) ∧ (si.toInt ≤ searched.toInt)) ∧ (searched.toInt < (src.size : Int))) ⦄
 
 /-- The contract of `search16` is trusted (//lean:trusted). -/
 axiom search16.trusted : search16.spec
 go_spec search16.trusted
 
-/-- `func search32(src []byte, hash *[16]int32, chain *[16]int32, seqs []seq, si int, room int) (size int, searched int)` (input.go:33), trusted: go2lean did not translate its body. -/
-opaque search32 (src : (Slice UInt8)) (hash : (Option (Slice Int32))) (chain : (Option (Slice Int32))) (seqs : (Slice seq)) (si : Int64) (room : Int64) : GoIO (Int64 × Int64 × (Slice UInt8) × (Option (Slice Int32)) × (Option (Slice Int32)) × (Slice seq)) :=
+/-- `func search32(src []byte, hash *[16]int32, chain *[16]int32, seqs []seq, si int, room int) (size int, searched int)` (input.go:27), trusted: go2lean did not translate its body. -/
+opaque search32 (src : (Slice UInt8)) (hash : (Option (Slice Int32))) (chain : (Option (Slice Int32))) (seqs : (Slice seq)) (si : Int64) (room : Int64) : GoM (Int64 × Int64 × (Option (Slice Int32))) :=
   placeholder "search32" fun _ => default
 
 /-- The contract of `search32`. -/
 abbrev search32.spec : Prop :=
   ∀ (src : (Slice UInt8)) (hash : (Option (Slice Int32))) (chain : (Option (Slice Int32))) (seqs : (Slice seq)) (si : Int64) (room : Int64),
-    ⦃ fun _ => ((((((hash ≠ none) ∧ (chain ≠ none)) ∧ (0 ≤ si.toInt)) ∧ (si.toInt < (src.size : Int))) ∧ (1 ≤ (seqs.size : Int))) ∧ ((seqs.size : Int) ≤ 64)) ∧ (room.toInt = ((seqs.size : Int) * 8)) ⦄ search32 src hash chain seqs si room ⦃ fun (size, searched, src', hash', chain', seqs') _ => (((((hash' ≠ none) ∧ (chain' ≠ none)) ∧ ((((hash'.getD default).at! (Int.toNat 0)).toInt) = 7)) ∧ ((seqs'.size : Int) = (seqs.size : Int))) ∧ ((src'.size : Int) = (src.size : Int))) ∧ ((((0 ≤ size.toInt) ∧ (size.toInt ≤ room.toInt)) ∧ (si.toInt ≤ searched.toInt)) ∧ (searched.toInt < (src'.size : Int))) ⦄
+    ⦃ ((((((hash ≠ none) ∧ (chain ≠ none)) ∧ (0 ≤ si.toInt)) ∧ (si.toInt < (src.size : Int))) ∧ (1 ≤ (seqs.size : Int))) ∧ ((seqs.size : Int) ≤ 64)) ∧ (room.toInt = ((seqs.size : Int) * 8)) ⦄ search32 src hash chain seqs si room ⦃ fun (size, searched, hash') => (((((hash' ≠ none) ∧ (chain ≠ none)) ∧ ((((hash'.getD default).at! (Int.toNat 0)).toInt) = 7)) ∧ ((seqs.size : Int) = (seqs.size : Int))) ∧ ((src.size : Int) = (src.size : Int))) ∧ ((((0 ≤ size.toInt) ∧ (size.toInt ≤ room.toInt)) ∧ (si.toInt ≤ searched.toInt)) ∧ (searched.toInt < (src.size : Int))) ⦄
 
 /-- The contract of `search32` is trusted (//lean:trusted). -/
 axiom search32.trusted : search32.spec
 go_spec search32.trusted
 
-/-- `func (t *table[T]) next(src []byte, seqs []seq, si int) (int, int)` (input.go:43) -/
-def table.next {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] [position T] (t : (Option (table T))) (src : (Slice UInt8)) (seqs : (Slice seq)) (si : Int64) : GoIO (Int64 × Int64 × (Option (table T)) × (Slice UInt8) × (Slice seq)) := do
+/-- `func (t *table[T]) next(src []byte, seqs []seq, si int) (int, int)` (input.go:37) -/
+def table.next {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] [position T] (t : (Option (table T))) (src : (Slice UInt8)) (seqs : (Slice seq)) (si : Int64) : GoM (Int64 × Int64 × (Option (table T))) := do
   let mut t_1 := t
-  let mut src_1 := src
-  let mut seqs_1 := seqs
   let mut size : Int64 := 0
   let mut searched : Int64 := 0
   if let some v := position.uint16.get (fun T => Option (table T)) t_1 then
     let mut t_2 := v
-    let r ← search16 src_1 (some ((← Ptr.get t_2).hash)) (some ((← Ptr.get t_2).chain)) seqs_1 si (seqs_1.len * (8 : Int64))
-    src_1 := r.2.2.1
-    t_2 ← Ptr.modify t_2 (fun s0 => pure { s0 with hash := r.2.2.2.1.getD default })
-    t_2 ← Ptr.modify t_2 (fun s0 => pure { s0 with chain := r.2.2.2.2.1.getD default })
-    seqs_1 := r.2.2.2.2.2
+    let r ← search16 src (some ((← Ptr.get t_2).hash)) (some ((← Ptr.get t_2).chain)) seqs si (seqs.len * (8 : Int64))
+    t_2 ← Ptr.modify t_2 (fun s0 => pure { s0 with hash := r.2.2.getD default })
     size := r.1
     searched := r.2.1
     t_1 := position.uint16.set (fun T => Option (table T)) t_1 t_2
   else
     if let some v_1 := position.int32.get (fun T => Option (table T)) t_1 then
       let mut t_3 := v_1
-      let r_1 ← search32 src_1 (some ((← Ptr.get t_3).hash)) (some ((← Ptr.get t_3).chain)) seqs_1 si (seqs_1.len * (8 : Int64))
-      src_1 := r_1.2.2.1
-      t_3 ← Ptr.modify t_3 (fun s0 => pure { s0 with hash := r_1.2.2.2.1.getD default })
-      t_3 ← Ptr.modify t_3 (fun s0 => pure { s0 with chain := r_1.2.2.2.2.1.getD default })
-      seqs_1 := r_1.2.2.2.2.2
+      let r_1 ← search32 src (some ((← Ptr.get t_3).hash)) (some ((← Ptr.get t_3).chain)) seqs si (seqs.len * (8 : Int64))
+      t_3 ← Ptr.modify t_3 (fun s0 => pure { s0 with hash := r_1.2.2.getD default })
       size := r_1.1
       searched := r_1.2.1
       t_1 := position.int32.set (fun T => Option (table T)) t_1 t_3
-  return ((size / (8 : Int64)), (searched + (1 : Int64)), t_1, src_1, seqs_1)
+  return ((size / (8 : Int64)), (searched + (1 : Int64)), t_1)
 
 /-- The contract of `next`. -/
 abbrev table.next.spec : Prop :=
   ∀ {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] [position T] (t : (Option (table T))) (src : (Slice UInt8)) (seqs : (Slice seq)) (si : Int64),
-    ⦃ fun _ => ((((t ≠ none) ∧ (0 ≤ si.toInt)) ∧ (si.toInt < (src.size : Int))) ∧ (1 ≤ (seqs.size : Int))) ∧ ((seqs.size : Int) ≤ 64) ⦄ table.next (T := T) t src seqs si ⦃ fun (result0, result1, t', src', seqs') _ => ((((t' ≠ none) ∧ ((GoInteger.toGoInt (((t'.getD default).hash).at! (Int.toNat 0))) = 7)) ∧ (((t'.getD default).start.toInt) = ((t.getD default).start.toInt))) ∧ ((seqs'.size : Int) = (seqs.size : Int))) ∧ (((((0 ≤ result0.toInt) ∧ (result0.toInt ≤ (seqs'.size : Int))) ∧ (si.toInt < result1.toInt)) ∧ (result1.toInt ≤ (src'.size : Int))) ∧ ((src'.size : Int) = (src.size : Int))) ⦄
+    ⦃ ((((t ≠ none) ∧ (0 ≤ si.toInt)) ∧ (si.toInt < (src.size : Int))) ∧ (1 ≤ (seqs.size : Int))) ∧ ((seqs.size : Int) ≤ 64) ⦄ table.next (T := T) t src seqs si ⦃ fun (result0, result1, t') => ((((t' ≠ none) ∧ ((GoInteger.toGoInt (((t'.getD default).hash).at! (Int.toNat 0))) = 7)) ∧ (((t'.getD default).start.toInt) = ((t.getD default).start.toInt))) ∧ ((seqs.size : Int) = (seqs.size : Int))) ∧ (((((0 ≤ result0.toInt) ∧ (result0.toInt ≤ (seqs.size : Int))) ∧ (si.toInt < result1.toInt)) ∧ (result1.toInt ≤ (src.size : Int))) ∧ ((src.size : Int) = (src.size : Int))) ⦄
 
-/-- `func (t *table[T]) longer(src []byte, seqs []seq, si int) int` (input.go:58) -/
-def table.longer {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] [position T] (t : (Option (table T))) (src : (Slice UInt8)) (seqs : (Slice seq)) (si : Int64) : GoIO (Int64 × (Option (table T)) × (Slice UInt8) × (Slice seq)) := do
+/-- `func (t *table[T]) longer(src []byte, seqs []seq, si int) int` (input.go:52) -/
+def table.longer {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] [position T] (t : (Option (table T))) (src : (Slice UInt8)) (seqs : (Slice seq)) (si : Int64) : GoM (Int64 × (Option (table T))) := do
   let mut t_1 := t
-  let mut src_1 := src
-  let mut seqs_1 := seqs
   let mut si_1 := si
-  if si_1 ≥ src_1.len then
-    return (si_1, t_1, src_1, seqs_1)
-  let r ← table.next t_1 src_1 seqs_1 si_1
-  t_1 := r.2.2.1
-  src_1 := r.2.2.2.1
-  seqs_1 := r.2.2.2.2
+  if si_1 ≥ src.len then
+    return (si_1, t_1)
+  let r ← table.next t_1 src seqs si_1
+  t_1 := r.2.2
   si_1 := r.2.1
-  return (si_1, t_1, src_1, seqs_1)
+  return (si_1, t_1)
 
 /-- The contract of `longer`. -/
 abbrev table.longer.spec : Prop :=
   ∀ {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] [position T] (t : (Option (table T))) (src : (Slice UInt8)) (seqs : (Slice seq)) (si : Int64),
-    ⦃ fun _ => ((t ≠ none) ∧ (0 ≤ si.toInt)) ∧ ((seqs.size : Int) = 1) ⦄ table.longer (T := T) t src seqs si ⦃ fun (result, t', src', seqs') _ => (((t' ≠ none) ∧ (((t'.getD default).start.toInt) = ((t.getD default).start.toInt))) ∧ (si.toInt ≤ result.toInt)) ∧ ((seqs'.size : Int) = 1) ⦄
+    ⦃ ((t ≠ none) ∧ (0 ≤ si.toInt)) ∧ ((seqs.size : Int) = 1) ⦄ table.longer (T := T) t src seqs si ⦃ fun (result, t') => (((t' ≠ none) ∧ (((t'.getD default).start.toInt) = ((t.getD default).start.toInt))) ∧ (si.toInt ≤ result.toInt)) ∧ ((seqs.size : Int) = 1) ⦄
 
-/-- `func recoverBlock(err *error)` (input.go:86) -/
-def recoverBlock (panicking : Bool) (err : (Option (Option Go2Lean.Err))) : GoM (Option (Option Go2Lean.Err)) := do
-  let mut err_1 := err
-  if panicking = true then
-    err_1 ← Ptr.modify err_1 (fun s0 => pure (toErr ({} : failed)))
-  return err_1
-
-/-- The contract of `recoverBlock`. -/
-abbrev recoverBlock.spec : Prop :=
-  ∀ (panicking : Bool) (err : (Option (Option Go2Lean.Err))),
-    ⦃ err ≠ none ⦄ recoverBlock panicking err ⦃ fun err' => err' ≠ none ⦄
-
-/-- `func compress[T position](t *table[T], src []byte, si int) (n int, err error)` (input.go:70) -/
-def compress {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] [position T] (t : (Option (table T))) (src : (Slice UInt8)) (si : Int64) : GoIO (Int64 × (Option Go2Lean.Err) × (Option (table T)) × (Slice UInt8)) := do
-  let world ← get
-  match (← GoIO.recovering "input.compress.world" (α := (Int64 × (Option Go2Lean.Err) × (Option (table T)) × (Slice UInt8))) (do
-        let mut t_1 := t
-        let mut src_1 := src
-        let mut n : Int64 := 0
-        let mut err : (Option Go2Lean.Err) := none
-        let mut seqs : (Slice seq) := Slice.ofList (List.replicate 1 {})
-        let v := ((← Ptr.get t_1).runs) + 1
-        t_1 ← Ptr.modify t_1 (fun s0 => pure { s0 with runs := v })
-        if (← src_1.get si) = 0 then
-          return (0, (none : Option Go2Lean.Err), t_1, src_1)
-        let r ← table.longer t_1 src_1 (← seqs.extract 0 seqs.len) si
-        t_1 := r.2.1
-        src_1 := r.2.2.1
-        seqs := (← seqs.splice 0 seqs.len r.2.2.2)
-        return (r.1, (none : Option Go2Lean.Err), t_1, src_1))) with
-  | some (rv, rv_1, t_2, src_2) =>
-    let r_1 ← recoverBlock false (some rv_1)
-    return (rv, (r_1.getD default), t_2, src_2)
-  | none =>
-    let rv_2 : Int64 := 0
-    let rv_3 : (Option Go2Lean.Err) := none
-    let t_3 : (Option (table T)) := t.map fun v_1 => ({ hash := Slice.lost "input.compress.t.*.hash" (t, src, si, world.tick) v_1.hash, chain := Slice.lost "input.compress.t.*.chain" (t, src, si, world.tick) v_1.chain, start := v_1.start, runs := GoM.lost "input.compress.t.*.runs" (t, src, si, world.tick) } : (table T))
-    let src_3 : (Slice UInt8) := Slice.lost "input.compress.src" (t, src, si, world.tick) src
-    let r_2 ← recoverBlock true (some rv_3)
-    return (rv_2, (r_2.getD default), t_3, src_3)
+/-- `func compress[T position](t *table[T], src []byte, si int) int` (input.go:62) -/
+def compress {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] [position T] (t : (Option (table T))) (src : (Slice UInt8)) (si : Int64) : GoM (Int64 × (Option (table T))) := do
+  let mut t_1 := t
+  let seqs : (Slice seq) := Slice.ofList (List.replicate 1 {})
+  let v := ((← Ptr.get t_1).runs) + 1
+  t_1 ← Ptr.modify t_1 (fun s0 => pure { s0 with runs := v })
+  if (← src.get si) = 0 then
+    return (0, t_1)
+  let r ← table.longer t_1 src (← seqs.slice 0 seqs.len) si
+  t_1 := r.2
+  return (r.1, t_1)
 
 /-- The contract of `compress`. -/
 abbrev compress.spec : Prop :=
   ∀ {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] [position T] (t : (Option (table T))) (src : (Slice UInt8)) (si : Int64),
-    ⦃ fun _ => (t ≠ none) ∧ (((t.getD default).start.toInt) = 0) ⦄ compress (T := T) t src si ⦃ fun (n, err, t', src') _ => (t' ≠ none) ∧ (((t'.getD default).start.toInt) = 0) ⦄
+    ⦃ (((t ≠ none) ∧ (((t.getD default).start.toInt) = 0)) ∧ (0 ≤ si.toInt)) ∧ (si.toInt < (src.size : Int)) ⦄ compress (T := T) t src si ⦃ fun (result, t') => (t' ≠ none) ∧ (((t'.getD default).start.toInt) = 0) ⦄
 
-/-- `func (t *table[T]) size() int` (input.go:95) -/
+/-- `func (t *table[T]) size() int` (input.go:74) -/
 def table.size {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] (t : (Option (table T))) : GoM Int64 := do
   return 16
 
@@ -226,7 +152,7 @@ abbrev table.size.spec : Prop :=
   ∀ {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] (t : (Option (table T))),
     ⦃ t ≠ none ⦄ table.size (T := T) t ⦃ fun _ => True ⦄
 
-/-- `func (t *table[T]) width() int` (input.go:101) -/
+/-- `func (t *table[T]) width() int` (input.go:80) -/
 def table.width {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] [position T] (t : (Option (table T))) : GoM Int64 := do
   let mut n : Int64 := 0
   if let some _ := position.int32.get (fun T => Option (table T)) t then
@@ -240,7 +166,7 @@ abbrev table.width.spec : Prop :=
   ∀ {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] [position T] (t : (Option (table T))),
     ⦃ t ≠ none ⦄ table.width (T := T) t ⦃ fun result => ((result.toInt = 2) ∧ ((wide t) = 0)) ∨ ((result.toInt = 4) ∧ ((wide t) = 1)) ⦄
 
-/-- `func (t *table[T]) both(k int)` (input.go:122) -/
+/-- `func (t *table[T]) both(k int)` (input.go:101) -/
 def table.both {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] [position T] (t : (Option (table T))) (k : Int64) : GoM (Option (table T)) := do
   let mut t_1 := t
   let v := ((← Ptr.get t_1).runs) + 1
@@ -268,21 +194,19 @@ abbrev table.both.spec : Prop :=
   ∀ {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] [position T] (t : (Option (table T))) (k : Int64),
     ⦃ (((((t ≠ none) ∧ (0 ≤ k.toInt)) ∧ (k.toInt < 16)) ∧ (((t.getD default).runs.toInt) < 100)) ∧ (((t.getD default).runs.toInt) ≥ 0)) ∧ ((((t.getD default).chain).size : Int) = 16) ⦄ table.both (T := T) t k ⦃ fun t' => (((t' ≠ none) ∧ (((t'.getD default).runs.toInt) = (((t.getD default).runs.toInt) + 3))) ∧ (((t'.getD default).start.toInt) = ((t.getD default).start.toInt))) ∧ ((((wide t) = 0) → ((GoInteger.toGoInt (((t'.getD default).chain).at! k.toInt.toNat)) = 5)) ∧ (((wide t) = 1) → ((GoInteger.toGoInt (((t'.getD default).chain).at! k.toInt.toNat)) = 6))) ⦄
 
-/-- `func Small(t *table[uint16], src []byte, si int) (int, error)` (input.go:140) -/
-def Small (t : (Option (table UInt16))) (src : (Slice UInt8)) (si : Int64) : GoIO (Int64 × (Option Go2Lean.Err) × (Option (table UInt16)) × (Slice UInt8)) := do
+/-- `func Small(t *table[uint16], src []byte, si int) int` (input.go:119) -/
+def Small (t : (Option (table UInt16))) (src : (Slice UInt8)) (si : Int64) : GoM (Int64 × (Option (table UInt16))) := do
   let mut t_1 := t
-  let mut src_1 := src
-  let r ← compress t_1 src_1 si
-  t_1 := r.2.2.1
-  src_1 := r.2.2.2
-  return (r.1, r.2.1, t_1, src_1)
+  let r ← compress t_1 src si
+  t_1 := r.2
+  return (r.1, t_1)
 
 /-- The contract of `Small`. -/
 abbrev Small.spec : Prop :=
   ∀ (t : (Option (table UInt16))) (src : (Slice UInt8)) (si : Int64),
-    ⦃ fun _ => (((t ≠ none) ∧ (((t.getD default).start.toInt) = 0)) ∧ (0 ≤ si.toInt)) ∧ (si.toInt < (src.size : Int)) ⦄ Small t src si ⦃ fun _ _ => True ⦄
+    ⦃ (((t ≠ none) ∧ (((t.getD default).start.toInt) = 0)) ∧ (0 ≤ si.toInt)) ∧ (si.toInt < (src.size : Int)) ⦄ Small t src si ⦃ fun _ => True ⦄
 
-/-- `func Large(t *table[int32]) int` (input.go:144) -/
+/-- `func Large(t *table[int32]) int` (input.go:123) -/
 def Large (t : (Option (table Int32))) : GoM Int64 := do
   return (← table.width t)
 

@@ -92,7 +92,7 @@ Strengthen the contract from the intent, as in step 4. Don't copy the code into 
 `check` lists each difference with its Go position:
 
 - a `requires` or `ensures` line that is changed, added or removed: `check` accepts it if the new contract is at least as strong as the locked one (see below), and otherwise the build fails;
-- a function or contract that is gone, a changed signature, a changed `//lean:always` or `//lean:on_panic` line, or a function that is now `//lean:trusted`, `//lean:may_panic`, `//lean:may_block` or `//lean:weak`: the build fails;
+- a function or contract that is gone, a changed signature, a changed `//lean:always`, `//lean:on_panic` or `//lean:slice` line, or a function that is now `//lean:trusted`, `//lean:may_panic`, `//lean:may_block` or `//lean:weak`: the build fails;
 - a changed body of a `//lean:trusted` function: the build fails, because its proofs rest on it;
 - a contract on a function that had none, or on a new function: a note, and the build passes.
 
@@ -133,7 +133,7 @@ A function in assembly has no body in Go. Put `//lean:trusted` and the contract 
 func block(src, dst []byte, table *[1024]uint16) (n int)
 ```
 
-The model takes the assembly to write each argument. A `//lean:reads src` line says that it only reads `src`: then `src` stays the same in the callers too, also after a panic that one of them recovers. Without the line, the contract must say what stays the same. Without `//go:noescape`, go2lean takes it to keep each argument too, and rejects it if a parameter or a package-level variable, such as a `sync.Pool`, can hold the argument. With it, a slice of numbers and a pointer to numbers are not kept. The line is a promise that Go trusts too: false, it breaks the program. It says nothing of a slice in a struct that the assembly gets a pointer to: `//lean:same_pointers` on the trusted function says that the assembly leaves it as it is.
+The model takes the assembly to write each argument. A `//lean:reads src` line says that it only reads `src`: then `src` stays the same in the callers too, also after a panic that one of them recovers. Without the line, the contract must also say what stays the same (`src`). Without `//go:noescape`, go2lean takes it to keep each argument too, and rejects it if a parameter or a package-level variable, such as a `sync.Pool`, can hold the argument. With it, a slice of numbers and a pointer to numbers are not kept. The line is a promise that Go trusts too: false, it breaks the program. It says nothing of a slice in a struct that the assembly gets a pointer to: `//lean:same_pointers` on the trusted function says that the assembly leaves it as it is.
 
 You also promise that the assembly writes no package-level variable of a Go package. go2lean rejects a variable that an assembly file of the package writes by name, but it does not see a write through an address. If assembly returns memory, call it in a `//lean:trusted` function that returns a copy: go2lean takes the memory that a trusted function returns as new. A function that uses the heap (`//lean:heap`) or a package-level variable that changes cannot call assembly in most cases. Make the call in a function of its own, and give the result to the other one.
 
@@ -152,7 +152,9 @@ func sum(src *byte, n int) (s int)
 
 The assembly can have a proof of its own, about its instructions. [Verified Garbage](https://github.com/pyca/verified-garbage) has Lean models of the instructions of x86-64, ARM64 and other architectures, and conventions for contracts, memory and the stack. For amd64 and arm64 it also [writes Go packages](https://github.com/pyca/verified-garbage/blob/main/go/README.md), with stubs for Go's calling convention. [The proofs of pierrec/lz4](https://github.com/pierrec/lz4/tree/v4/proofs) use its models for assembly that comes from another generator.
 
-No tool compares the two contracts, so change them together. A go2lean contract has no addresses, so it cannot say that two buffers must not overlap: say that in the doc comment.
+go2lean does not compare the two contracts, but Lean can. State that a call of the function is a run of its machine code, with the arguments where Go's calling convention puts them. Then prove `F.spec`, the contract that go2lean takes for an axiom, from the theorem about the assembly. A reviewer then has to accept only that statement, not the whole contract. [The proofs of pierrec/lz4](https://github.com/pierrec/lz4/blob/v4/proofs/Lz4/Go/Trusted.lean) do this. Without such a proof, change the two contracts together.
+
+A go2lean contract has no addresses, so it cannot say that two buffers must not overlap: say that in the doc comment.
 
 ## When the work is done
 

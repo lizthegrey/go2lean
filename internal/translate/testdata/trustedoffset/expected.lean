@@ -33,7 +33,20 @@ abbrev Set.spec : Prop :=
 axiom Set.trusted : Set.spec
 go_spec Set.trusted
 
-/-- `func SetFirst(b []byte)` (input.go:29) -/
+/-- `func SetNext(b []byte, i int, v byte)` (input.go:32), trusted: go2lean did not translate its body. -/
+opaque SetNext (b : (Slice UInt8)) (i : Int64) (v : UInt8) : GoIO (Slice UInt8) :=
+  placeholder "SetNext" fun _ => default
+
+/-- The contract of `SetNext`. -/
+abbrev SetNext.spec : Prop :=
+  ∀ (b : (Slice UInt8)) (i : Int64) (v : UInt8),
+    ⦃ fun _ => (0 ≤ i.toInt) ∧ ((i.toInt + 1) < (b.size : Int)) ⦄ SetNext b i v ⦃ fun b' _ => ((b'.size : Int) = (b.size : Int)) ∧ (((b'.at! (i.toInt + 1).toNat).toNat : Int) = (v.toNat : Int)) ⦄
+
+/-- The contract of `SetNext` is trusted (//lean:trusted). -/
+axiom SetNext.trusted : SetNext.spec
+go_spec SetNext.trusted
+
+/-- `func SetFirst(b []byte)` (input.go:36) -/
 def SetFirst (b : (Slice UInt8)) : GoIO (Slice UInt8) := do
   let mut b_1 := b
   let r ← Set b_1 0 3

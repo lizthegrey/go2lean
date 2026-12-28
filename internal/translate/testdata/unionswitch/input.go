@@ -11,19 +11,13 @@ type table[T position] struct {
 	runs        int
 }
 
-//go:noescape
-func next16(src *byte, hash, chain *[16]uint16, seqs *seq, si, room int) (size, searched int)
-
-//go:noescape
-func next32(src *byte, hash, chain *[16]int32, seqs *seq, si, room int) (size, searched int)
-
 //lean:trusted
 //lean:requires hash != nil && chain != nil && 0 <= si && si < len(src) && 1 <= len(seqs) && len(seqs) <= 64 && room == len(seqs)*8
 //lean:ensures hash != nil && chain != nil && hash[0] == 7 && len(seqs) == len(old(seqs)) && len(src) == len(old(src))
 //lean:ensures 0 <= size && size <= room && si <= searched && searched < len(src)
 func search16(src []byte, hash, chain *[16]uint16, seqs []seq, si, room int) (size, searched int) {
-	size, searched = next16(&src[0], hash, chain, &seqs[0], si, room)
-	return
+	hash[0] = 7
+	return 0, si
 }
 
 //lean:trusted
@@ -31,11 +25,11 @@ func search16(src []byte, hash, chain *[16]uint16, seqs []seq, si, room int) (si
 //lean:ensures hash != nil && chain != nil && hash[0] == 7 && len(seqs) == len(old(seqs)) && len(src) == len(old(src))
 //lean:ensures 0 <= size && size <= room && si <= searched && searched < len(src)
 func search32(src []byte, hash, chain *[16]int32, seqs []seq, si, room int) (size, searched int) {
-	size, searched = next32(&src[0], hash, chain, &seqs[0], si, room)
-	return
+	hash[0] = 7
+	return 0, si
 }
 
-// next calls the assembly for its type. It writes hash and chain only.
+// next calls the function for its type.
 //
 //lean:requires t != nil && 0 <= si && si < len(src) && 1 <= len(seqs) && len(seqs) <= 64
 //lean:ensures t != nil && int(t.hash[0]) == 7 && t.start == old(t.start) && len(seqs) == len(old(seqs))
@@ -63,30 +57,15 @@ func (t *table[T]) longer(src []byte, seqs []seq, si int) int {
 	return si
 }
 
-// compress goes on after a panic. start is as it was; runs is lost.
-//
-//lean:requires t != nil && t.start == 0
+//lean:requires t != nil && t.start == 0 && 0 <= si && si < len(src)
 //lean:ensures t != nil && t.start == 0
-func compress[T position](t *table[T], src []byte, si int) (n int, err error) {
-	defer recoverBlock(&err)
+func compress[T position](t *table[T], src []byte, si int) int {
 	var seqs [1]seq
 	t.runs++
 	if src[si] == 0 {
-		return 0, nil
+		return 0
 	}
-	return t.longer(src, seqs[:], si), nil
-}
-
-type failed struct{}
-
-func (failed) Error() string { return "failed" }
-
-//lean:requires err != nil
-//lean:ensures err != nil
-func recoverBlock(err *error) {
-	if recover() != nil {
-		*err = failed{}
-	}
+	return t.longer(src, seqs[:], si)
 }
 
 // size does not reach the switch.
@@ -137,7 +116,7 @@ func (t *table[T]) both(k int) {
 // Small and Large have a type, so Lean finds the instance.
 //
 //lean:requires t != nil && t.start == 0 && 0 <= si && si < len(src)
-func Small(t *table[uint16], src []byte, si int) (int, error) { return compress(t, src, si) }
+func Small(t *table[uint16], src []byte, si int) int { return compress(t, src, si) }
 
 //lean:requires t != nil
 //lean:ensures result == 4

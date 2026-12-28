@@ -25,3 +25,12 @@ func Both(b []byte) {
 	Raw(b)
 	Fill(b, 4)
 }
+
+func cpu() int
+
+//lean:trusted
+//lean:ensures 0 <= result
+func CPU() int { return cpu() }
+
+// rawCPU returns only a number.
+func rawCPU() int { return cpu() }

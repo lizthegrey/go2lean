@@ -1,4 +1,5 @@
 import Lean
+import Std.Data.HashMap
 /-
 The model of concurrent Go programs: a state machine, as in TLA+.
 
@@ -960,71 +961,144 @@ theorem lock_leadsTo (sys : Sys) (hterm : Terminates sys) (i : Nat) :
 The checks above compute the reachable states in the kernel, which computes
 each state's successors many times. A certificate is faster: compiled code
 computes each reachable state, the indexes of its successors, and its layer;
-`conc_cert%` puts that list in the proof; and the kernel only checks it,
+`conc_cert%` puts them in the proof; and the kernel only checks them,
 with one computation of the successors of each state.
+
+The kernel finds the entry `j` for each step that goes to it. So the entries
+are in a tree, where that takes a few steps, and not in a list, where it
+takes `j` steps.
 -/
 
 /-- An entry: a state, its layer, and the indexes of its successors. -/
 abbrev Entry := St × Nat × List Nat
 
-/-- The certificate of a system: entry 0 is the initial state. -/
-def certificate (sys : Sys) (fuel : Nat) : List Entry :=
-  let S := closure sys fuel [initial sys]
-  let R := layers sys S fuel [] 0
-  S.map fun s =>
-    (s, (rankOf R s).getD 0, (successors sys s).map fun t => (S.idxOf t))
+/-- The certificate of a system: a tree of entries. The entry 0 is at the
+root. The entries 1, 3, 5, … are the entries 0, 1, 2, … of the left tree, and
+the entries 2, 4, 6, … are those of the right tree. -/
+inductive Cert where
+  | nil
+  | node (entry : Entry) (left right : Cert)
+  deriving Inhabited, Lean.ToExpr
 
-/-- The entry `j`: its state. -/
-def stateAt (C : List Entry) (j : Nat) : St := (C.getD j default).1
+/-- The entry `j`. -/
+def Cert.get? : Cert → Nat → Option Entry
+  | .nil, _ => none
+  | .node e l r, j =>
+    match j with
+    | 0 => some e
+    | j + 1 => bif Nat.beq (j % 2) 0 then l.get? (j / 2) else r.get? (j / 2)
+
+def Cert.toList : Cert → List Entry
+  | .nil => []
+  | .node e l r => e :: (l.toList ++ r.toList)
+
+/-- `p` is true for each entry. -/
+def Cert.all (p : Entry → Bool) : Cert → Bool
+  | .nil => true
+  | .node e l r => p e && (l.all p && r.all p)
+
+theorem Cert.get?_mem {C : Cert} {j : Nat} {e : Entry} (h : C.get? j = some e) :
+    e ∈ C.toList := by
+  induction C generalizing j with
+  | nil => simp [Cert.get?] at h
+  | node e' l r ihl ihr =>
+    cases j with
+    | zero => simp only [Cert.get?, Option.some.injEq] at h; simp [Cert.toList, h]
+    | succ j =>
+      simp only [Cert.get?, cond_eq_ite] at h
+      split at h
+      · simp [Cert.toList, ihl h]
+      · simp [Cert.toList, ihr h]
+
+theorem Cert.all_iff {C : Cert} {p : Entry → Bool} :
+    C.all p = true ↔ ∀ e ∈ C.toList, p e = true := by
+  induction C with
+  | nil => simp [Cert.all, Cert.toList]
+  | node e l r ihl ihr =>
+    simp only [Cert.all, Cert.toList, Bool.and_eq_true, ihl, ihr, List.mem_cons, List.mem_append]
+    constructor
+    · rintro ⟨he, hl, hr⟩ x (rfl | hx | hx)
+      · exact he
+      · exact hl x hx
+      · exact hr x hx
+    · intro h
+      exact ⟨h e (.inl rfl), fun x hx => h x (.inr (.inl hx)), fun x hx => h x (.inr (.inr hx))⟩
+
+/-- The states `ts` are those of the entries `js`. With `term`, each entry is
+in a layer below `r`. -/
+def successorsOK (C : Cert) (term : Bool) (r : Nat) : List St → List Nat → Bool
+  | [], [] => true
+  | t :: ts, j :: js =>
+    match C.get? j with
+    | some e => decide (e.1 = t) && (!term || decide (e.2.1 < r)) && successorsOK C term r ts js
+    | none => false
+  | _, _ => false
 
 /-- The checks of one entry: the successors are the listed states, and the
 state is not deadlocked or panicked and has no data race. With `term`, each step goes to a lower
 layer, and a state with no step, or where main is at its end, has each
 goroutine at its end. -/
-def entryOK (sys : Sys) (C : List Entry) (term : Bool) (e : Entry) : Bool :=
+def entryOK (sys : Sys) (C : Cert) (term : Bool) (e : Entry) : Bool :=
   let (s, r, js) := e
-  js.all (fun j => decide (j < C.length)) &&
-  successors sys s == js.map (stateAt C) &&
+  successorsOK C term r (successors sys s) js &&
   !deadlocked sys s && !s.panicked && !raced sys s &&
-  (!term || (js.all (fun j => decide ((C.getD j default).2.1 < r)) &&
-    (!js.isEmpty || allDone sys s) && (!mainDone sys s || allDone sys s)))
+  (!term || ((!js.isEmpty || allDone sys s) && (!mainDone sys s || allDone sys s)))
 
-def checkCert (sys : Sys) (C : List Entry) (term : Bool) : Bool :=
-  (C.head?.map (·.1)) == some (initial sys) && C.all (entryOK sys C term)
+def checkCert (sys : Sys) (C : Cert) (term : Bool) : Bool :=
+  (C.get? 0).map (·.1) == some (initial sys) && C.all (entryOK sys C term)
 
-theorem stateAt_mem {C : List Entry} {j : Nat} (h : j < C.length) :
-    ∃ e ∈ C, e.1 = stateAt C j := by
-  refine ⟨C[j], List.getElem_mem h, ?_⟩
-  simp [stateAt, List.getD_eq_getElem?_getD, h]
+theorem successorsOK_mem {C : Cert} {term : Bool} {r : Nat} {ts : List St} {js : List Nat}
+    (h : successorsOK C term r ts js = true) :
+    ∀ t ∈ ts, ∃ e ∈ C.toList, e.1 = t ∧ (term = true → e.2.1 < r) := by
+  induction ts generalizing js with
+  | nil => simp
+  | cons t ts ih =>
+    cases js with
+    | nil => simp [successorsOK] at h
+    | cons j js =>
+      simp only [successorsOK] at h
+      split at h
+      · rename_i e he
+        simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true,
+          Bool.not_eq_eq_eq_not, Bool.not_true] at h
+        obtain ⟨⟨hst, hlow⟩, hrest⟩ := h
+        intro u hu
+        rcases List.mem_cons.mp hu with rfl | hu
+        · exact ⟨e, Cert.get?_mem he, hst, fun ht => by simpa [ht] using hlow⟩
+        · exact ih hrest u hu
+      · simp at h
 
-theorem cert_mem {sys : Sys} {C : List Entry} {term : Bool} (h : checkCert sys C term = true) :
-    ∀ s, Reachable sys s → ∃ e ∈ C, e.1 = s := by
-  simp only [checkCert, Bool.and_eq_true, List.all_eq_true] at h
+theorem successorsOK_nil {C : Cert} {term : Bool} {r : Nat} {ts : List St}
+    (h : successorsOK C term r ts [] = true) : ts = [] := by
+  cases ts with
+  | nil => rfl
+  | cons => simp [successorsOK] at h
+
+theorem cert_mem {sys : Sys} {C : Cert} {term : Bool} (h : checkCert sys C term = true) :
+    ∀ s, Reachable sys s → ∃ e ∈ C.toList, e.1 = s := by
+  simp only [checkCert, Bool.and_eq_true, Cert.all_iff] at h
   obtain ⟨hinit, hall⟩ := h
   intro s hs
   induction hs with
   | init =>
-    cases C with
-    | nil => simp at hinit
-    | cons e C => exact ⟨e, by simp, by simpa using hinit⟩
+    cases hC : C.get? 0 with
+    | none => simp [hC] at hinit
+    | some e => exact ⟨e, Cert.get?_mem hC, by simpa [hC] using hinit⟩
   | step _ ht ih =>
     obtain ⟨e, he, rfl⟩ := ih
     have hok := hall e he
     obtain ⟨s, r, js⟩ := e
-    simp only [entryOK, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, beq_iff_eq] at hok
-    obtain ⟨⟨⟨⟨⟨hjs, hsucc⟩, _⟩, _⟩, _⟩, _⟩ := hok
-    simp only at ht
-    rw [hsucc] at ht
-    obtain ⟨j, hj, rfl⟩ := List.mem_map.mp ht
-    exact stateAt_mem (hjs j hj)
+    simp only [entryOK, Bool.and_eq_true] at hok
+    obtain ⟨e', he', heq, _⟩ := successorsOK_mem hok.1.1.1.1 _ ht
+    exact ⟨e', he', heq⟩
 
 /-- A certificate that passes the check proves that no reachable state is
 deadlocked or panicked or has a data race. -/
-theorem cert_safe (sys : Sys) (C : List Entry) (term : Bool) (h : checkCert sys C term = true) :
+theorem cert_safe (sys : Sys) (C : Cert) (term : Bool) (h : checkCert sys C term = true) :
     Safe sys := by
   intro s hs
   obtain ⟨e, he, rfl⟩ := cert_mem h s hs
-  simp only [checkCert, Bool.and_eq_true, List.all_eq_true] at h
+  simp only [checkCert, Bool.and_eq_true, Cert.all_iff] at h
   have hok := h.2 e he
   obtain ⟨s, r, js⟩ := e
   simp only [entryOK, Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hok
@@ -1032,13 +1106,14 @@ theorem cert_safe (sys : Sys) (C : List Entry) (term : Bool) (h : checkCert sys 
 
 /-- A certificate with `term` that passes the check proves that every
 execution ends with each goroutine at its end. -/
-theorem cert_terminates (sys : Sys) (C : List Entry) (h : checkCert sys C true = true) :
+theorem cert_terminates (sys : Sys) (C : Cert) (h : checkCert sys C true = true) :
     Terminates sys := by
   have hmem := cert_mem h
-  simp only [checkCert, Bool.and_eq_true, List.all_eq_true] at h
+  simp only [checkCert, Bool.and_eq_true, Cert.all_iff] at h
   have hall := h.2
   -- By induction on the layer of the entry.
-  have key : ∀ r, ∀ e ∈ C, e.2.1 = r → Eventually sys (fun t => allDone sys t = true) e.1 := by
+  have key : ∀ r, ∀ e ∈ C.toList, e.2.1 = r →
+      Eventually sys (fun t => allDone sys t = true) e.1 := by
     intro r
     induction r using Nat.strongRecOn with
     | _ r ih =>
@@ -1047,21 +1122,16 @@ theorem cert_terminates (sys : Sys) (C : List Entry) (h : checkCert sys C true =
       obtain ⟨s, r', js⟩ := e
       simp only at hr
       subst hr
-      simp only [entryOK, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, beq_iff_eq,
-        Bool.not_true, Bool.false_or] at hok
-      obtain ⟨⟨⟨⟨⟨hjs, hsucc⟩, _⟩, _⟩, _⟩, ⟨hlow, hend⟩, _⟩ := hok
-      by_cases hne : js = []
-      · subst hne
-        simp at hend
-        exact .now hend
-      · have hsne : successors sys s ≠ [] := by
-          rw [hsucc]; simpa using hne
-        refine .later hsne fun t ht => ?_
-        rw [hsucc] at ht
-        obtain ⟨j, hj, rfl⟩ := List.mem_map.mp ht
-        have hjl := hjs j hj
-        refine ih _ (hlow j hj) (C.getD j default) ?_ rfl
-        simp [List.getD_eq_getElem?_getD, hjl]
+      simp only [entryOK, Bool.and_eq_true, Bool.not_true, Bool.false_or] at hok
+      obtain ⟨⟨⟨⟨hsucc, _⟩, _⟩, _⟩, hend, _⟩ := hok
+      by_cases hne : successors sys s = []
+      · refine .now ?_
+        cases js with
+        | nil => simpa using hend
+        | cons j js => simp [hne, successorsOK] at hsucc
+      · refine .later hne fun t ht => ?_
+        obtain ⟨e', he', rfl, hlow⟩ := successorsOK_mem hsucc t ht
+        exact ih _ (hlow rfl) e' he' rfl
   intro s hs
   obtain ⟨e, he, rfl⟩ := hmem s hs
   refine ⟨fun hdone => ?_, key _ e he rfl⟩
@@ -1070,26 +1140,101 @@ theorem cert_terminates (sys : Sys) (C : List Entry) (h : checkCert sys C true =
   simpa [hdone] using hok.2.2
 
 /-- The condition `e` is true in each state of the certificate. -/
-def checkInv (C : List Entry) (e : SExpr) : Bool :=
+def checkInv (C : Cert) (e : SExpr) : Bool :=
   C.all fun en => holds e en.1
 
 /-- A certificate that passes the check, and where the condition `e` is true
 in each state, proves that `e` is true in each reachable state. -/
-theorem cert_always (sys : Sys) (C : List Entry) (term : Bool) (e : SExpr)
+theorem cert_always (sys : Sys) (C : Cert) (term : Bool) (e : SExpr)
     (h : checkCert sys C term = true) (hi : checkInv C e = true) :
     Always sys (fun s => holds e s = true) := by
   intro s hs
   obtain ⟨en, hen, rfl⟩ := cert_mem h s hs
-  exact (List.all_eq_true.mp hi) en hen
+  exact Cert.all_iff.mp hi en hen
+
+deriving instance Hashable for Val, Frame, Proc, Chan, RWWriter, RWMutex, Ctx, St
+
+/-- The tree of the entries `i`, `i + step`, `i + 2 * step`, … -/
+def Cert.ofArray (a : Array Entry) : (fuel : Nat) → (i step : Nat) → Cert
+  | 0, _, _ => .nil
+  | fuel + 1, i, step =>
+    if h : i < a.size then
+      .node a[i] (ofArray a fuel (i + step) (2 * step)) (ofArray a fuel (i + 2 * step) (2 * step))
+    else .nil
+
+/-- The layer of each state, from the indexes of its successors: one more than
+the highest layer of a successor. It is 0 for a state that does not always come
+to an end; the check with `term` then fails. -/
+def layersOf (succs : Array (List Nat)) : Array Nat := Id.run do
+  let mut preds : Array (List Nat) := .replicate succs.size []
+  let mut left : Array Nat := succs.map (·.length)
+  for h : i in [0:succs.size] do
+    for j in succs[i]'(Membership.get_elem_helper h rfl) do
+      preds := preds.modify j (i :: ·)
+  let mut layer : Array Nat := .replicate succs.size 0
+  -- The states whose successors all have a layer.
+  let mut ready := (Array.range succs.size).filter (left.getD · 0 == 0)
+  let mut k := 0
+  while k < ready.size do
+    let j := ready.getD k 0
+    k := k + 1
+    for i in preds.getD j [] do
+      layer := layer.modify i (max · (layer.getD j 0 + 1))
+      left := left.modify i (· - 1)
+      if left.getD i 0 == 0 then ready := ready.push i
+  return layer
+
+def Val.size : Val → Nat
+  | .cons h t => h.size + t.size
+  | _ => 1
+
+/-- About the number of values in a state. -/
+def St.size (s : St) : Nat :=
+  let vals (vs : List Val) := vs.foldl (fun n v => n + v.size) 1
+  let n := s.procs.foldl (fun n p =>
+    p.stack.foldl (fun n f => n + vals f.locals) (n + vals p.locals)) (vals s.cells)
+  s.chans.foldl (fun n c => n + vals c.buf) n + s.wgs.length + s.mutexes.length +
+    s.rwMutexes.length + s.ctxs.length
+
+/-- The certificate of a system, or none if it has more than `limit` states, or
+if these have more than `100 * limit` values: the states of a program can grow
+without end. It is compiled code that no proof depends on: the kernel checks its result. -/
+def certificate (sys : Sys) (limit : Nat) : Option Cert := Id.run do
+  let mut states := #[initial sys]
+  let mut index : Std.HashMap St Nat := Std.HashMap.emptyWithCapacity.insert (initial sys) 0
+  let mut succs : Array (List Nat) := #[]
+  let mut size := 0
+  while h : succs.size < states.size do
+    if states.size > limit || size > 100 * limit then return none
+    let mut js := []
+    for t in successors sys states[succs.size] do
+      match index[t]? with
+      | some j => js := j :: js
+      | none =>
+        js := states.size :: js
+        index := index.insert t states.size
+        states := states.push t
+        size := size + t.size
+    succs := succs.push js.reverse
+  let layer := layersOf succs
+  let entries := states.mapIdx fun i s => (s, layer.getD i 0, succs.getD i [])
+  return some (.ofArray entries (entries.size.log2 + 1) 0 1)
 
 open Lean Elab Term Meta in
 /-- `conc_cert% sys` computes the certificate of `sys` with compiled code,
 and puts it in the term as a literal. The kernel checks it (`checkCert`). -/
 elab "conc_cert% " sys:term : term => do
+  let limit : Nat := 100000
   let sysE ← elabTerm sys (some (mkConst ``Sys))
-  let certE := mkApp2 (mkConst ``certificate) sysE (toExpr (100000 : Nat))
-  let C ← unsafe evalExpr (List Entry) (← inferType certE) certE
-  return toExpr C
+  let certE := mkApp2 (mkConst ``certificate) sysE (toExpr limit)
+  -- The search does not count for maxHeartbeats: that is for the elaborator.
+  let beats ← IO.getNumHeartbeats
+  let cert ← unsafe evalExpr (Option Cert) (← inferType certE) certE
+  IO.setNumHeartbeats beats
+  match cert with
+  | some C => return toExpr C
+  | none => throwError "the program has more than {limit} reachable states, \
+      or its states are too large: the proof needs a smaller program"
 
 /-! ## A counterexample trace, for `go2lean explore` -/
 
@@ -1181,8 +1326,6 @@ def explore (sys : Sys) (invs : List (String × SExpr) := []) (fuel : Nat := 100
 differential test (`go2lean run-diff`) runs the program in Go, and each
 outcome of Go must be one of these. It is compiled code, and no proof uses it.
 -/
-
-deriving instance Hashable for Val, Frame, Proc, Chan, RWWriter, RWMutex, Ctx, St
 
 /-- The text of a value: the differential test writes a Go value in the same
 way. -/

@@ -971,9 +971,9 @@ func (f *funcCtx) specText(name string, tbinders, binders, tparams, params []str
 // postcondition. With //lean:may_panic it is True: the function can panic, and
 // the postcondition is true if it returns. If it reaches a slice expression
 // that can go past the length, a proof must exclude that (reslice.go). With
-// //lean:on_panic it is the
-// condition, for a panic. With only //lean:may_block it permits the stop at the
-// bound of a loop, and no panic. Without them there is none: the function returns.
+// //lean:on_panic it is the condition, for a panic. With only //lean:may_block
+// it permits the stop at the bound of a loop, and no panic. Without them there
+// is none: the function returns.
 func (f *funcCtx) errorPost() string {
 	switch {
 	case f.mayPanic && f.t.capTaint[f.t.funcObj(f.fd)]:
@@ -1864,7 +1864,7 @@ func (f *funcCtx) assignStmt(s *ast.AssignStmt, ind int) {
 			v = f.value(r)
 		}
 		as := ""
-		if t.info.Types[r].Value != nil && ty != nil && (isInteger(ty) || isIntegerParam(ty)) {
+		if t.info.Types[r].Value != nil && ty != nil && isInteger(ty) {
 			// Lean can take a number with no type for a Nat.
 			as = " : " + t.leanType(ty, r)
 		}

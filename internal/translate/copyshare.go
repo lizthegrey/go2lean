@@ -128,21 +128,6 @@ func hasIndex(e ast.Expr) (has bool) {
 	return has
 }
 
-// hasArray tells whether a value of the type has an array in its own memory.
-func hasArray(ty types.Type) bool {
-	switch u := ty.Underlying().(type) {
-	case *types.Array:
-		return true
-	case *types.Struct:
-		for f := range u.Fields() {
-			if hasArray(f.Type()) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // shareType: a type whose copies share memory past the value, and that this
 // check follows: a slice, a map, or a struct or an array value with a
 // slice, a map or a pointer in it.

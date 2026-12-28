@@ -85,3 +85,88 @@ func Keep(b []byte, i int) {
 func KeepData(b []byte) { last = unsafe.Slice(unsafe.SliceData(b), 1) }
 
 func Last() int { return len(last) }
+
+// Repoint makes the first pointer the second one, as a number.
+//
+//lean:trusted
+func Repoint(b []*uint64) {
+	*(*uint64)(unsafe.Add(unsafe.Pointer(&b[0]), 0)) = *(*uint64)(unsafe.Add(unsafe.Pointer(&b[0]), 8))
+}
+
+// RepointData is the same with unsafe.SliceData.
+//
+//lean:trusted
+func RepointData(b []*uint64) {
+	*(*uint64)(unsafe.Add(unsafe.Pointer(unsafe.SliceData(b)), 0)) = *(*uint64)(unsafe.Add(unsafe.Pointer(unsafe.SliceData(b)), 8))
+}
+
+type H struct {
+	a    [1]uint64
+	p, q []byte
+}
+
+// RepointField makes h.p start where h.q does, from the array next to them.
+//
+//lean:trusted
+func RepointField(h *H) {
+	x := unsafe.Pointer(unsafe.SliceData(h.a[:]))
+	*(*uint64)(unsafe.Add(x, 8)) = *(*uint64)(unsafe.Add(x, 32))
+}
+
+//lean:trusted
+func RepointElement(h *H) {
+	x := unsafe.Pointer(&h.a[:][0])
+	*(*uint64)(unsafe.Add(x, 8)) = *(*uint64)(unsafe.Add(x, 32))
+}
+
+// RepointHeader has the pointers of b as numbers.
+//
+//lean:trusted
+func RepointHeader(b []*uint64) {
+	bb := *(*[]uint64)(unsafe.Pointer(&b))
+	x := unsafe.Pointer(unsafe.SliceData(bb))
+	*(*uint64)(unsafe.Add(x, 0)) = *(*uint64)(unsafe.Add(x, 8))
+}
+
+// move does it for a function that calls it. Its own parameter holds no memory.
+//
+//lean:trusted
+func move(s []uint64) {
+	x := unsafe.Pointer(unsafe.SliceData(s))
+	*(*uint64)(unsafe.Add(x, 0)) = *(*uint64)(unsafe.Add(x, 8))
+}
+
+//lean:trusted
+func RepointHelper(b []*uint64) { move(*(*[]uint64)(unsafe.Pointer(&b))) }
+
+type mover interface{ move(s []uint64) }
+
+type words struct{}
+
+//lean:trusted
+func (words) move(s []uint64) { move(s) }
+
+//lean:trusted
+func RepointMethod(m mover, b []*uint64) { m.move(*(*[]uint64)(unsafe.Pointer(&b))) }
+
+// KeepLocal puts the address of b in q as a number, from a local variable.
+//
+//lean:trusted
+func KeepLocal(b []byte, q *Q) {
+	h := H{p: b}
+	*(*uint64)(unsafe.Pointer(&q.b)) = *(*uint64)(unsafe.Add(unsafe.Pointer(unsafe.SliceData(h.a[:])), 8))
+}
+
+// Pointer reads a pointer at an offset.
+//
+//lean:trusted
+func Pointer(b []byte, i int) *uint64 {
+	return *(**uint64)(unsafe.Add(unsafe.Pointer(unsafe.SliceData(b)), i))
+}
+
+// Address gives the address of a number at an offset.
+//
+//lean:trusted
+func Address(b []byte, i int) *byte {
+	return &*(*byte)(unsafe.Add(unsafe.Pointer(unsafe.SliceData(b)), i))
+}

@@ -24,6 +24,13 @@ func Set(b []byte, i int, v byte) {
 	*(*byte)(unsafe.Add(unsafe.Pointer(unsafe.SliceData(b)), i)) = v
 }
 
+// SetNext gives a part of its slice to Set, which keeps nothing of it.
+//
+//lean:trusted
+//lean:requires 0 <= i && i+1 < len(b)
+//lean:ensures len(b) == len(old(b)) && b[i+1] == v
+func SetNext(b []byte, i int, v byte) { Set(b[1:], i, v) }
+
 //lean:requires 0 < len(b)
 //lean:ensures len(b) == len(old(b)) && b[0] == 3
 func SetFirst(b []byte) { Set(b, 0, 3) }

@@ -28,3 +28,7 @@ input.go:142:8: unsupported: a write in the body of a range loop to the memory o
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:151:1: unsupported: the //lean:trusted function Number can put the memory of its parameter r, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
+input.go:156:1: unsupported: the //lean:trusted function Pointed can put the memory of its parameter r, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+    Give a copy, or give the numbers that the caller needs.
+input.go:165:1: unsupported: the //lean:trusted function Held can put the memory of its parameter r, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+    Give a copy, or give the numbers that the caller needs.

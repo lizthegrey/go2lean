@@ -229,8 +229,6 @@ type Result struct {
 	// Terminating are the systems with //lean:terminates: every execution
 	// ends with each goroutine at its end.
 	Terminating []string
-	// LeanImports are the Lean modules of the //lean:import lines, sorted.
-	LeanImports []string
 	// Always are the //lean:always conditions of the systems.
 	Always []Always
 	// Any are the dynamic types of GoAny (see dyn.go), if the model uses it:
@@ -501,13 +499,12 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 		dropEndBreaks(f)
 		derefArrayIndexes(f, info)
 	}
-	// A trusted function with no body calls the assembly (asm.go).
 	memory := asmMemory(info, files)
+	// A trusted function with no body calls the assembly (asm.go).
 	var asmErrs []*asmError
 	if !opts.source {
-		undo, errs := lowerAsm(info, files)
-		asmErrs = errs
-		if undo != nil {
+		var undo func()
+		if undo, asmErrs = lowerAsm(info, files); undo != nil {
 			loweredInfo := newInfo()
 			loweredConf := conf
 			loweredConf.DisableUnusedImportCheck = true
@@ -589,7 +586,11 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 		return t, nil
 	}
 	for _, e := range asmErrs {
-		t.errorf(e.pos, "%s", e.msg)
+		if e.what == "" {
+			t.errorf(e.at.Pos(), "%s", e.msg)
+		} else {
+			t.unsupportedFix(e.at, e.what, e.msg, e.fix)
+		}
 	}
 	for _, e := range memory {
 		t.unsupportedFix(e, "memory that a function with no body returns",
@@ -625,9 +626,9 @@ type translator struct {
 	lifted      map[string]*liftedFunc // the functions made from function literals (closurelift.go)
 	jumps       *jumpInfo              // the loops made from labels and goto (jumps.go)
 	pools       *poolInfo              // the tables from a sync.Pool (pool.go)
-	unions      *unionSwitches         // the type switches on a type parameter (unionswitch.go)
 	asmPointers map[*types.Func]bool   // the result of samePointers, once computed (asm.go)
 	readFields  map[*types.Var]bool    // the fields with //lean:reads, once computed (readfield.go)
+	unions      *unionSwitches         // the type switches on a type parameter (unionswitch.go)
 	embedLow    *embedLowering         // the embedded structs that have a name now (embed.go)
 	stdBuild    map[string]stdBuild    // the result of stdBuilds, once computed
 	urlLimit    *string                // the result of urlLimitIn, once computed
@@ -2296,10 +2297,10 @@ func (t *translator) run() (*Result, error) {
 	for i := range res.SystemRuns {
 		res.SystemRuns[i].Strings = t.sysStrings
 	}
-	res.LeanImports = t.leanImports()
+	modules := t.leanImports()
 	t.checkDepImports()
-	if len(res.LeanImports) > 0 && len(t.errs) == 0 {
-		b.WriteString("\n" + t.checkImportsText(res.LeanImports))
+	if len(modules) > 0 && len(t.errs) == 0 {
+		b.WriteString("\n" + t.checkImportsText(modules))
 	}
 	fmt.Fprintf(&b, "\nend %s\n", ns)
 
@@ -2341,7 +2342,7 @@ func (t *translator) run() (*Result, error) {
 		// The proofs register the contracts for the proofs of the callers.
 		imports += "import " + LibRoot + ".Proofs." + l + "\n"
 	}
-	for _, m := range res.LeanImports {
+	for _, m := range modules {
 		imports += "import " + m + "\n"
 	}
 	res.Deps = deps
