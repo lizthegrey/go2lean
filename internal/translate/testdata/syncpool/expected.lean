@@ -7,7 +7,7 @@ set_option linter.unusedVariables false
 
 namespace syncpool
 
-/-- `func sum(b []byte) int` (input.go:10) -/
+/-- `func sum(b []byte) int` (input.go:15) -/
 def sum (b : (Slice UInt8)) : GoM Int64 := do
   let mut n : Int64 := 0
   let n_1 := b.len
@@ -29,7 +29,7 @@ abbrev sum.spec : Prop :=
   ∀ (b : (Slice UInt8)),
     ⦃ True ⦄ sum b ⦃ fun _ => True ⦄
 
-/-- `func Scan(src []byte) int` (input.go:21) -/
+/-- `func Scan(src []byte) int` (input.go:26) -/
 def Scan (src : (Slice UInt8)) : GoIO Int64 := do
   if src.len > 1024 then
     let r ← Std.poolGet (α := UInt8) 4096
@@ -56,7 +56,7 @@ abbrev Scan.spec : Prop :=
   ∀ (src : (Slice UInt8)),
     ⦃ fun _ => True ⦄ Scan src ⦃ fun result _ => result.toInt = 0 ⦄
 
-/-- `func Sum() int` (input.go:48) -/
+/-- `func Sum() int` (input.go:53) -/
 def Sum : GoIO Int64 := do
   let r ← Std.poolGet (α := UInt8) 64
   let t : (Option (Slice UInt8)) := r.1
@@ -69,7 +69,7 @@ def Sum : GoIO Int64 := do
 abbrev Sum.spec : Prop :=
   ⦃ fun _ => True ⦄ Sum ⦃ fun _ _ => True ⦄
 
-/-- `func First() int` (input.go:67) -/
+/-- `func First() int` (input.go:72) -/
 def First : GoIO Int64 := do
   let mut t : (Option (Slice Int64)) := (← Std.poolTable (α := Int64) 16)
   t ← Ptr.modify t (fun s0 => s0.set 0 7)
@@ -79,5 +79,32 @@ def First : GoIO Int64 := do
 /-- The contract of `First`. -/
 abbrev First.spec : Prop :=
   ⦃ fun _ => True ⦄ First ⦃ fun result _ => result.toInt = 7 ⦄
+
+/-- `func load(b []byte, i int) byte` (input.go:85), trusted: go2lean did not translate its body. -/
+opaque load (b : (Slice UInt8)) (i : Int64) : GoM UInt8 :=
+  placeholder "load" fun _ => default
+
+/-- The contract of `load`. -/
+abbrev load.spec : Prop :=
+  ∀ (b : (Slice UInt8)) (i : Int64),
+    ⦃ (0 ≤ i.toInt) ∧ (i.toInt < (b.size : Int)) ⦄ load b i ⦃ fun result => (result.toNat : Int) = ((b.at! i.toInt.toNat).toNat : Int) ⦄
+
+/-- The contract of `load` is trusted (//lean:trusted). -/
+axiom load.trusted : load.spec
+go_spec load.trusted
+
+/-- `func Load() byte` (input.go:102) -/
+def Load : GoIO UInt8 := do
+  let r ← Std.poolGet (α := UInt8) 64
+  let mut t : (Option (Slice UInt8)) := r.1
+  let ok : Bool := r.2
+  if !ok then
+    t := some (Slice.ofList (List.replicate 64 0) : (Slice UInt8))
+  t ← Ptr.modify t (fun s0 => s0.set 2 5)
+  return (← load (← Ptr.get t) 2)
+
+/-- The contract of `Load`. -/
+abbrev Load.spec : Prop :=
+  ⦃ fun _ => True ⦄ Load ⦃ fun result _ => (result.toNat : Int) = 5 ⦄
 
 end syncpool

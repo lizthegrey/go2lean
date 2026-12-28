@@ -1,6 +1,11 @@
 package syncpoolreject
 
-import "sync"
+import (
+	"bytes"
+	"io"
+	"log/slog"
+	"sync"
+)
 
 // A table from a sync.Pool is an error if a Put of the package can give the pool
 // memory that something else uses. Each pool here has one such Put.
@@ -563,5 +568,94 @@ func putAliased() {
 //lean:ensures true
 func GetAliased() bool {
 	_, ok := poolAliased.Get().(*[8]int)
+	return ok
+}
+
+// A value of the library, or a method that the library calls, can have the table
+// after its Put.
+
+var poolReader, poolReaderNew, poolRead, poolLog sync.Pool
+
+func keepReader(r *bytes.Reader, s []byte) { r.Reset(s) }
+
+func FillReader(r *bytes.Reader) {
+	t, ok := poolReader.Get().(*[4]byte)
+	if !ok {
+		t = new([4]byte)
+	}
+	keepReader(r, t[:])
+	poolReader.Put(t)
+}
+
+//lean:requires r != nil
+//lean:ensures result == true
+func FReader(r *bytes.Reader) bool {
+	if r == nil {
+		return true
+	}
+	p := make([]byte, 1)
+	q := make([]byte, 1)
+	r.ReadAt(p, 0)
+	a := p[0]
+	u, ok := poolReader.Get().(*[4]byte)
+	if !ok {
+		u = new([4]byte)
+	}
+	u[0] = a + 1
+	r.ReadAt(q, 0)
+	poolReader.Put(u)
+	return a == q[0]
+}
+
+type readerHolder struct{ r *bytes.Reader }
+
+func keepNew(h *readerHolder, s []byte) { h.r = bytes.NewReader(s) }
+
+func FillNew(h *readerHolder) {
+	t := new([4]byte)
+	keepNew(h, t[:])
+	poolReaderNew.Put(t)
+}
+
+//lean:ensures true
+func GetReaderNew() bool {
+	_, ok := poolReaderNew.Get().(*[4]byte)
+	return ok
+}
+
+// keepingReader has the slice after Read, and io.ReadFull calls Read.
+type keepingReader struct{ b []byte }
+
+func (k *keepingReader) Read(p []byte) (int, error) {
+	k.b = p
+	return len(p), nil
+}
+
+func fillFrom(k *keepingReader, s []byte) { io.ReadFull(k, s) }
+
+func FillRead(k *keepingReader) {
+	t := new([4]byte)
+	fillFrom(k, t[:])
+	poolRead.Put(t)
+}
+
+//lean:ensures true
+func GetRead() bool {
+	_, ok := poolRead.Get().(*[4]byte)
+	return ok
+}
+
+// The slog.Handler of the program can keep the values that slog.Info gives it.
+func logTable(s []byte) { slog.Info("table", "s", s) }
+
+func FillLog() {
+	t := new([4]byte)
+	logTable(t[:])
+	poolLog.Put(t)
+}
+
+//lean:ensures true
+func GetLog() bool {
+	_, ok := poolLog.Get().(*[4]byte)
 	return ok
 }

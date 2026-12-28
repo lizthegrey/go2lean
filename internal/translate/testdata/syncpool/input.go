@@ -1,6 +1,11 @@
 package syncpool
 
-import "sync"
+import (
+	"bytes"
+	"io"
+	"sync"
+	"unsafe"
+)
 
 var tables [2]sync.Pool
 
@@ -70,4 +75,36 @@ func First() int {
 	r := t[0]
 	words.Put(t)
 	return r
+}
+
+// load reads a number at an offset: all of a table is numbers.
+//
+//lean:trusted
+//lean:requires 0 <= i && i < len(b)
+//lean:ensures result == b[i]
+func load(b []byte, i int) byte { return *(*byte)(unsafe.Add(unsafe.Pointer(&b[0]), i)) }
+
+var buffers sync.Pool
+
+// read gives the table to a reader of the library, which does not keep it.
+func read(r *bytes.Reader, b []byte) { io.ReadFull(r, b) }
+
+// FillBuffer gives the pool a table that read has filled.
+func FillBuffer(r *bytes.Reader) {
+	t := new([64]byte)
+	read(r, t[:])
+	buffers.Put(t)
+}
+
+// Load gives a table to a trusted function that reads at an offset.
+//
+//lean:ensures result == 5
+func Load() byte {
+	t, ok := buffers.Get().(*[64]byte)
+	if !ok {
+		t = new([64]byte)
+	}
+	defer buffers.Put(t)
+	t[2] = 5
+	return load(t[:], 2)
 }

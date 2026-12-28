@@ -440,8 +440,8 @@ func (b *bodyFlow) funcUse(fun ast.Expr, j, n int, st flowState, flow flowTo) me
 			for i := range allParams(fn.Origin().Type().(*types.Signature)) {
 				use |= t.paramUse(fn, i)
 			}
-			if use&^usedInLit != 0 {
-				return use&(usedLater|usedInLit) | b.lost() // the function has no other argument to look at
+			if use&^usedHeld != 0 {
+				return use&(usedLater|usedHeld) | b.lost() // the function has no other argument to look at
 			}
 			return use
 		}
@@ -483,7 +483,7 @@ func (b *bodyFlow) at(e ast.Expr, use memUse) memUse {
 	for n := ast.Node(e); n != nil; n = b.parent[n] {
 		switch n.(type) {
 		case *ast.FuncLit, *ast.GoStmt:
-			use |= usedInLit
+			use |= usedHeld
 		}
 	}
 	return use
@@ -673,6 +673,42 @@ func (t *translator) keepsArgs(fn *types.Func) bool {
 	return slices.Contains([]string{"sync.Pool.Put", "sync.Map.Store", "sync.Map.LoadOrStore", "sync.Map.Swap", "sync.Map.CompareAndSwap",
 		"maps.Copy", "maps.Insert", "slices.Insert", "slices.Replace", "slices.AppendSeq", "bufio.Scanner.Buffer", "math/big.Int.SetBits",
 		"text/template.Template.Funcs", "html/template.Template.Funcs"}, key)
+}
+
+// libraryHolds tells if the call c of a function of the standard library or of
+// another module can leave its argument e where the library, or a method or a
+// function of the program that the library calls, reads it later. A result with the
+// memory of e has its own uses (stdResults).
+func (b *bodyFlow) libraryHolds(c *ast.CallExpr, e ast.Expr) bool {
+	t := b.t
+	fn := t.callee(c)
+	if fn == nil || fn.Pkg() == nil || fn.Pkg() == t.pkg || t.isDep(fn.Pkg()) {
+		return false
+	}
+	if t.otherModule(fn.Pkg()) {
+		return true
+	}
+	if fn.FullName() == "bytes.NewReader" || fn.Pkg().Path() == "log/slog" {
+		return true // the reader has the slice, and a slog.Handler can keep the values
+	}
+	if _, ok := stdReadsOf(fn); ok {
+		return false
+	}
+	switch fn.Name() {
+	case "Read", "ReadAt", "ReadFull", "ReadAtLeast", "Write", "WriteAt":
+		// The library keeps nothing, but a method of the program that it calls can.
+		return slices.ContainsFunc([]string{"Read", "ReadAt", "Write", "WriteAt"}, func(name string) bool {
+			return t.namedUse(name, 1)&methodUse&^usedWrite != 0
+		})
+	}
+	recv := fn.Type().(*types.Signature).Recv()
+	return slices.ContainsFunc(recvArgs(t, c), func(a ast.Expr) bool {
+		ty := t.typeOf(a)
+		if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok && a == sel.X && recv != nil && isPointerType(recv.Type()) && !isPointerType(ty) {
+			ty = types.NewPointer(ty) // r.Reset(b) is (&r).Reset(b)
+		}
+		return ast.Unparen(a) != ast.Unparen(e) && t.canStore(ty, t.typeOf(e), true)
+	})
 }
 
 // stdResults gives which results of the call c of a function of the standard

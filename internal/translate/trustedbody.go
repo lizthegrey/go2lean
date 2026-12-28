@@ -64,9 +64,10 @@ const (
 	// numbers that the parameter is, or has in it. An argument with another slice there,
 	// such as one of an array next to a pointer, can have an address there (offsetUse).
 	usedOffset
-	// usedInLit: a function literal or a go statement uses it, so code can read it after
-	// the function returns. That matters for the memory of a pool (findPools).
-	usedInLit
+	// usedHeld: something can read it after the function returns: a function literal or
+	// a go statement that uses it, or a value of the library that has it (libraryHolds).
+	// That matters for the memory of a pool (findPools).
+	usedHeld
 )
 
 // usedLost is a use that go2lean does not follow.
@@ -74,7 +75,7 @@ const usedLost = usedWrite | usedKeep
 
 // methodUse is what a method that a call finds in an interface can do with the memory,
 // except what the results of the call show.
-const methodUse = usedLost | usedLater | usedRetyped | usedAway | textLost | usedInLit
+const methodUse = usedLost | usedLater | usedRetyped | usedAway | textLost | usedHeld
 
 // opaqueUse gives use for memory in an opaque value.
 func opaqueUse(use memUse) memUse {
@@ -1327,6 +1328,9 @@ func (b *bodyFlow) callUse(c *ast.CallExpr, e ast.Expr, j int, st flowState, flo
 	}
 	if fn := b.t.callee(c); fn != nil && fn.FullName() == "(reflect.Value).Convert" {
 		use |= usedRetyped // a *S as a *T, for two structs with the same fields
+	}
+	if b.libraryHolds(c, e) {
+		use |= usedHeld
 	}
 	if result != 0 {
 		ty := b.t.typeOf(c)
