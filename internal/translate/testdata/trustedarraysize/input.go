@@ -17,7 +17,14 @@ type N struct {
 type key [2]byte
 
 //lean:heap
-type node struct{ a [4]int }
+type node struct {
+	a    [4]int
+	next *node
+}
+
+type op struct{ f func(int) int }
+
+var last [2]int
 
 //lean:trusted
 //lean:ensures len(t.a) == 4
@@ -56,6 +63,50 @@ func Panic(p *[4]int) { p[0] = 1; panic(1) }
 //lean:trusted
 //lean:ensures r == n.a
 func Node(n *node) (r [4]int) { return n.a }
+
+// Next does not write n.next, so the node is the one at the call.
+//
+//lean:trusted
+//lean:requires n != nil && n.next != nil
+//lean:ensures r == n.next.a
+func Next(n *node) (r [4]int) { return n.next.a }
+
+// Skip writes it, so the contract can read only the array of the node at the call.
+//
+//lean:trusted
+//lean:requires n != nil && n.next != nil
+//lean:ensures r == old(n.next.a)
+func Skip(n *node) (r [4]int) {
+	r = n.next.a
+	n.next = n.next.next
+	return r
+}
+
+// SetLast writes a variable that a contract reads.
+//
+//lean:ensures last[0] == x
+func SetLast(x int) { last[0] = x }
+
+//lean:trusted
+//lean:ensures r == last
+func Last() (r [2]int) { return last }
+
+// Run reads an element of g for its function.
+//
+//lean:trusted
+//lean:requires i < 2 && g[i].f != nil
+//lean:ensures r == g[i].f(1)
+func Run(g [2]op, i uint8) (r int) { return g[i].f(1) }
+
+// The names of the parameters are those that a condition has for its own variables.
+//
+//lean:trusted
+//lean:ensures len(i1) == 1 ==> len(i1[0]) == 4
+func Names(i1 [][4]int) {}
+
+//lean:trusted
+//lean:ensures has(k1, i2) ==> len(k1[i2]) == 4
+func MapNames(k1 map[int][4]int, i2 int) {}
 
 // Len reads no array but g, and the size of g says which elements there are.
 //

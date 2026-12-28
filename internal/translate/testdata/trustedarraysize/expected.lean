@@ -29,10 +29,23 @@ abbrev key := (Slice UInt8)
 /-- `type node struct` (`//lean:heap`: its values are in the heap) -/
 structure node where
   a : (Slice Int64) := Slice.ofList (List.replicate 4 0)
-  deriving Repr, DecidableEq
+  next : (Option (Ref node)) := none
+  deriving Repr
 
 /-- The zero value of `node`: its fields have the zero values of Go, which `default` of a fixed array does not give (issue #388). -/
 instance : Inhabited node := ⟨{}⟩
+
+/-- `type op struct` -/
+structure op where
+  f : (Option (Int64 → GoM Int64)) := none
+  deriving Inhabited
+
+/-- The package-level variables that the init functions or other functions
+write: their initial values, and then each init function, in the order of
+the source. -/
+def initVars : GoM (Slice Int64) := do
+  let v0 : (Slice Int64) := Slice.ofList (List.replicate 2 0)
+  pure v0
 
 /-- The state of the package (issues #90, #134): the world of the inputs,
 one store for each type marked `//lean:heap`, and the package-level
@@ -41,6 +54,7 @@ functions. -/
 structure Mem where
   world : World := {}
   heapnode : Store node := default
+  last : (Slice Int64) := (GoM.valueD initVars (GoM.initFailed "trustedarraysize"))
   deriving Inhabited
 
 instance : HasWorld Mem := ⟨Mem.world, fun h w => { h with world := w }, fun _ _ => rfl⟩
@@ -53,11 +67,11 @@ instance : HasStore Mem node := ⟨Mem.heapnode, fun h s => { h with heapnode :=
 @[simp, go_simp, heap_simp] theorem Mem.setStore_node (h : Mem) (s : Store node) :
     HasStore.setStore h s = { h with heapnode := s } := rfl
 
-/-- `func sum(a [4]int) int` (input.go:97), a definition for contracts (`//lean:def`). -/
+/-- `func sum(a [4]int) int` (input.go:148), a definition for contracts (`//lean:def`). -/
 def sum (a : (Slice Int64)) : Int :=
   a.data.toList.foldl (fun s x => s + x.toInt) 0
 
-/-- `func Field(t T)` (input.go:24), trusted: go2lean did not translate its body. -/
+/-- `func Field(t T)` (input.go:31), trusted: go2lean did not translate its body. -/
 opaque Field (t : T) : GoM Unit :=
   placeholder "Field" fun _ => default
 
@@ -70,7 +84,7 @@ abbrev Field.spec : Prop :=
 axiom Field.trusted : Field.spec
 go_spec Field.trusted
 
-/-- `func Pointer(n N)` (input.go:28), trusted: go2lean did not translate its body. -/
+/-- `func Pointer(n N)` (input.go:35), trusted: go2lean did not translate its body. -/
 opaque Pointer (n : N) : GoM Unit :=
   placeholder "Pointer" fun _ => default
 
@@ -83,7 +97,7 @@ abbrev Pointer.spec : Prop :=
 axiom Pointer.trusted : Pointer.spec
 go_spec Pointer.trusted
 
-/-- `func Rows(n *N)` (input.go:32), trusted: go2lean did not translate its body. -/
+/-- `func Rows(n *N)` (input.go:39), trusted: go2lean did not translate its body. -/
 opaque Rows (n : (Option N)) : GoM Unit :=
   placeholder "Rows" fun _ => default
 
@@ -96,7 +110,7 @@ abbrev Rows.spec : Prop :=
 axiom Rows.trusted : Rows.spec
 go_spec Rows.trusted
 
-/-- `func Copy(a [4]int) (r [4]int)` (input.go:36), trusted: go2lean did not translate its body. -/
+/-- `func Copy(a [4]int) (r [4]int)` (input.go:43), trusted: go2lean did not translate its body. -/
 opaque Copy (a : (Slice Int64)) : GoM (Slice Int64) :=
   placeholder "Copy" fun _ => default
 
@@ -109,7 +123,7 @@ abbrev Copy.spec : Prop :=
 axiom Copy.trusted : Copy.spec
 go_spec Copy.trusted
 
-/-- `func Key(m map[key]int, k key) (r int)` (input.go:40), trusted: go2lean did not translate its body. -/
+/-- `func Key(m map[key]int, k key) (r int)` (input.go:47), trusted: go2lean did not translate its body. -/
 opaque Key (m : (GoMap key Int64)) (k : key) : GoM Int64 :=
   placeholder "Key" fun _ => default
 
@@ -122,7 +136,7 @@ abbrev Key.spec : Prop :=
 axiom Key.trusted : Key.spec
 go_spec Key.trusted
 
-/-- `func Set(p *T)` (input.go:46), trusted: go2lean did not translate its body. -/
+/-- `func Set(p *T)` (input.go:53), trusted: go2lean did not translate its body. -/
 opaque Set (p : (Option T)) : GoM (Option T) :=
   placeholder "Set" fun _ => default
 
@@ -135,7 +149,7 @@ abbrev Set.spec : Prop :=
 axiom Set.trusted : Set.spec
 go_spec Set.trusted
 
-/-- `func Keep(p *T)` (input.go:50), trusted: go2lean did not translate its body. -/
+/-- `func Keep(p *T)` (input.go:57), trusted: go2lean did not translate its body. -/
 opaque Keep (p : (Option T)) : GoM (Option T) :=
   placeholder "Keep" fun _ => default
 
@@ -148,7 +162,7 @@ abbrev Keep.spec : Prop :=
 axiom Keep.trusted : Keep.spec
 go_spec Keep.trusted
 
-/-- `func Panic(p *[4]int)` (input.go:54), trusted: go2lean did not translate its body. -/
+/-- `func Panic(p *[4]int)` (input.go:61), trusted: go2lean did not translate its body. -/
 opaque Panic (p : (Option (Slice Int64))) : GoM (Option (Slice Int64)) :=
   placeholder "Panic" fun _ => default
 
@@ -161,7 +175,7 @@ abbrev Panic.spec : Prop :=
 axiom Panic.trusted : Panic.spec
 go_spec Panic.trusted
 
-/-- `func Node(n *node) (r [4]int)` (input.go:58), trusted: go2lean did not translate its body. -/
+/-- `func Node(n *node) (r [4]int)` (input.go:65), trusted: go2lean did not translate its body. -/
 opaque Node (n : (Option (Ref node))) : (HeapM Mem) (Slice Int64) :=
   placeholder "Node" fun _ => default
 
@@ -171,13 +185,120 @@ abbrev Node.spec : Prop :=
     ⦃ fun h => h = h0 ∧ (n ≠ none → ((((Heap.at! h n).a).size : Int) = 4)) ⦄ Node n
     ⦃ fun r h => (r = ((Heap.at! h n).a)) ∧
         (h.world = h0.world) ∧
-        (h.heapnode = h0.heapnode) ⦄
+        (h.heapnode = h0.heapnode) ∧
+        (h.last = h0.last) ⦄
 
 /-- The contract of `Node` is trusted (//lean:trusted). -/
 axiom Node.trusted : Node.spec
 go_spec Node.trusted
 
-/-- `func Len(g [2][]int, i uint8) (r int)` (input.go:64), trusted: go2lean did not translate its body. -/
+/-- `func Next(n *node) (r [4]int)` (input.go:72), trusted: go2lean did not translate its body. -/
+opaque Next (n : (Option (Ref node))) : (HeapM Mem) (Slice Int64) :=
+  placeholder "Next" fun _ => default
+
+/-- The contract of `Next`. -/
+abbrev Next.spec : Prop :=
+  ∀ (n : (Option (Ref node))) (h0 : Mem),
+    ⦃ fun h => h = h0 ∧ (((n ≠ none) ∧ (((Heap.at! h n).next) ≠ none)) ∧ (n ≠ none → (((Heap.at! h n).next) ≠ none → ((((Heap.at! h ((Heap.at! h n).next)).a).size : Int) = 4)))) ⦄ Next n
+    ⦃ fun r h => (r = ((Heap.at! h ((Heap.at! h n).next)).a)) ∧
+        (h.world = h0.world) ∧
+        (h.heapnode = h0.heapnode) ∧
+        (h.last = h0.last) ⦄
+
+/-- The contract of `Next` is trusted (//lean:trusted). -/
+axiom Next.trusted : Next.spec
+go_spec Next.trusted
+
+/-- `func Skip(n *node) (r [4]int)` (input.go:79), trusted: go2lean did not translate its body. -/
+opaque Skip (n : (Option (Ref node))) : (HeapM Mem) (Slice Int64) :=
+  placeholder "Skip" fun _ => default
+
+/-- The contract of `Skip`. -/
+abbrev Skip.spec : Prop :=
+  ∀ (n : (Option (Ref node))) (h0 : Mem),
+    ⦃ fun h => h = h0 ∧ (((n ≠ none) ∧ (((Heap.at! h n).next) ≠ none)) ∧ (n ≠ none → (((Heap.at! h n).next) ≠ none → ((((Heap.at! h ((Heap.at! h n).next)).a).size : Int) = 4)))) ⦄ Skip n
+    ⦃ fun r h => (r = ((Heap.at! h0 ((Heap.at! h0 n).next)).a)) ∧
+        (h.world = h0.world) ∧
+        (h.heapnode.next = h0.heapnode.next) ∧
+        (∀ r, (h.heapnode.read r).a = (h0.heapnode.read r).a) ∧
+        (h.last = h0.last) ⦄
+
+/-- The contract of `Skip` is trusted (//lean:trusted). -/
+axiom Skip.trusted : Skip.spec
+go_spec Skip.trusted
+
+/-- `func SetLast(x int)` (input.go:88) -/
+def SetLast (x : Int64) : (HeapM Mem) Unit := do
+  let cur := (← get).last
+  let v ← cur.set 0 x
+  modify fun mem => { mem with last := v }
+  pure ()
+
+/-- The contract of `SetLast`. -/
+abbrev SetLast.spec : Prop :=
+  ∀ (x : Int64) (h0 : Mem),
+    ⦃ fun h => h = h0 ∧ True ⦄ SetLast x
+    ⦃ fun _ h => (((h.last.at! (Int.toNat 0)).toInt) = x.toInt) ∧
+        (h.world = h0.world) ∧
+        (h.heapnode = h0.heapnode) ⦄
+
+/-- `func Last() (r [2]int)` (input.go:92), trusted: go2lean did not translate its body. -/
+opaque Last : (HeapM Mem) (Slice Int64) :=
+  placeholder "Last" fun _ => default
+
+/-- The contract of `Last`. -/
+abbrev Last.spec : Prop :=
+  ∀ (h0 : Mem),
+    ⦃ fun h => h = h0 ∧ ((h.last.size : Int) = 2) ⦄ Last
+    ⦃ fun r h => (r = h.last) ∧
+        (h.world = h0.world) ∧
+        (h.heapnode = h0.heapnode) ∧
+        (h.last = h0.last) ⦄
+
+/-- The contract of `Last` is trusted (//lean:trusted). -/
+axiom Last.trusted : Last.spec
+go_spec Last.trusted
+
+/-- `func Run(g [2]op, i uint8) (r int)` (input.go:99), trusted: go2lean did not translate its body. -/
+opaque Run (g : (Slice op)) (i : UInt8) : GoM Int64 :=
+  placeholder "Run" fun _ => default
+
+/-- The contract of `Run`. -/
+abbrev Run.spec : Prop :=
+  ∀ (g : (Slice op)) (i : UInt8),
+    ⦃ (((i.toNat : Int) < 2) ∧ (((g.at! (i.toNat : Int).toNat).f).isSome = true)) ∧ ((g.size : Int) = 2) ⦄ Run g i ⦃ fun r => r.toInt = ((GoM.valueD (GoFunc.call1 ((g.at! (i.toNat : Int).toNat).f) (Int64.ofInt 1)) 0).toInt) ⦄
+
+/-- The contract of `Run` is trusted (//lean:trusted). -/
+axiom Run.trusted : Run.spec
+go_spec Run.trusted
+
+/-- `func Names(i1 [][4]int)` (input.go:105), trusted: go2lean did not translate its body. -/
+opaque Names (i1 : (Slice (Slice Int64))) : GoM Unit :=
+  placeholder "Names" fun _ => default
+
+/-- The contract of `Names`. -/
+abbrev Names.spec : Prop :=
+  ∀ (i1 : (Slice (Slice Int64))),
+    ⦃ ∀ (i1_1 : Int), ((0 ≤ i1_1) ∧ (i1_1 < (i1.size : Int))) → (((i1.at! i1_1.toNat).size : Int) = 4) ⦄ Names i1 ⦃ fun _ => ((i1.size : Int) = 1) → ((if 0 ≤ 0 ∧ 0 < (i1.size : Int) then ((i1.at! (Int.toNat 0)).size : Int) else 4) = 4) ⦄
+
+/-- The contract of `Names` is trusted (//lean:trusted). -/
+axiom Names.trusted : Names.spec
+go_spec Names.trusted
+
+/-- `func MapNames(k1 map[int][4]int, i2 int)` (input.go:109), trusted: go2lean did not translate its body. -/
+opaque MapNames (k1 : (GoMap Int64 (Slice Int64))) (i2 : Int64) : GoM Unit :=
+  placeholder "MapNames" fun _ => default
+
+/-- The contract of `MapNames`. -/
+abbrev MapNames.spec : Prop :=
+  ∀ (k1 : (GoMap Int64 (Slice Int64))) (i2 : Int64),
+    ⦃ ∀ k1_1, k1.has k1_1 = true → ((((k1.get? k1_1).getD (Slice.ofList (List.replicate 4 0))).size : Int) = 4) ⦄ MapNames k1 i2 ⦃ fun _ => (k1.has (Int64.ofInt i2.toInt) = true) → (4 = 4) ⦄
+
+/-- The contract of `MapNames` is trusted (//lean:trusted). -/
+axiom MapNames.trusted : MapNames.spec
+go_spec MapNames.trusted
+
+/-- `func Len(g [2][]int, i uint8) (r int)` (input.go:115), trusted: go2lean did not translate its body. -/
 opaque Len (g : (Slice (Slice Int64))) (i : UInt8) : GoM Int64 :=
   placeholder "Len" fun _ => default
 
@@ -190,7 +311,7 @@ abbrev Len.spec : Prop :=
 axiom Len.trusted : Len.spec
 go_spec Len.trusted
 
-/-- `func Has(a [4]int, i uint8) (r int)` (input.go:71), trusted: go2lean did not translate its body. -/
+/-- `func Has(a [4]int, i uint8) (r int)` (input.go:122), trusted: go2lean did not translate its body. -/
 opaque Has (a : (Slice Int64)) (i : UInt8) : GoM Int64 :=
   placeholder "Has" fun _ => default
 
@@ -203,7 +324,7 @@ abbrev Has.spec : Prop :=
 axiom Has.trusted : Has.spec
 go_spec Has.trusted
 
-/-- `func HasPointer(p *T, i uint8) (r int)` (input.go:78), trusted: go2lean did not translate its body. -/
+/-- `func HasPointer(p *T, i uint8) (r int)` (input.go:129), trusted: go2lean did not translate its body. -/
 opaque HasPointer (p : (Option T)) (i : UInt8) : GoM Int64 :=
   placeholder "HasPointer" fun _ => default
 
@@ -216,7 +337,7 @@ abbrev HasPointer.spec : Prop :=
 axiom HasPointer.trusted : HasPointer.spec
 go_spec HasPointer.trusted
 
-/-- `func Or(a [4]int, i uint8) (r int)` (input.go:85), trusted: go2lean did not translate its body. -/
+/-- `func Or(a [4]int, i uint8) (r int)` (input.go:136), trusted: go2lean did not translate its body. -/
 opaque Or (a : (Slice Int64)) (i : UInt8) : GoM Int64 :=
   placeholder "Or" fun _ => default
 
@@ -229,7 +350,7 @@ abbrev Or.spec : Prop :=
 axiom Or.trusted : Or.spec
 go_spec Or.trusted
 
-/-- `func None(a [4]int, t T, n N, p *T) (r int, s int)` (input.go:92), trusted: go2lean did not translate its body. -/
+/-- `func None(a [4]int, t T, n N, p *T) (r int, s int)` (input.go:143), trusted: go2lean did not translate its body. -/
 opaque None (a : (Slice Int64)) (t : T) (n : N) (p : (Option T)) : GoM (Int64 × Int64) :=
   placeholder "None" fun _ => default
 
@@ -242,7 +363,7 @@ abbrev None.spec : Prop :=
 axiom None.trusted : None.spec
 go_spec None.trusted
 
-/-- `func Sum(a [4]int) (r int)` (input.go:101), trusted: go2lean did not translate its body. -/
+/-- `func Sum(a [4]int) (r int)` (input.go:152), trusted: go2lean did not translate its body. -/
 opaque Sum (a : (Slice Int64)) : GoM Int64 :=
   placeholder "Sum" fun _ => default
 
@@ -255,7 +376,7 @@ abbrev Sum.spec : Prop :=
 axiom Sum.trusted : Sum.spec
 go_spec Sum.trusted
 
-/-- `func Local() (r int)` (input.go:106) -/
+/-- `func Local() (r int)` (input.go:157) -/
 def Local : GoM Int64 := do
   let mut r : Int64 := 0
   let mut t : T := {}
@@ -269,7 +390,7 @@ def Local : GoM Int64 := do
 abbrev Local.spec : Prop :=
   ⦃ True ⦄ Local ⦃ fun r => r.toInt = 2 ⦄
 
-/-- `func Param(t T) (r int)` (input.go:118) -/
+/-- `func Param(t T) (r int)` (input.go:169) -/
 def Param (t : T) : GoM Int64 := do
   let mut r : Int64 := 0
   let _ ← Field t
@@ -281,7 +402,7 @@ abbrev Param.spec : Prop :=
   ∀ (t : T),
     ⦃ (t.a.size : Int) = 4 ⦄ Param t ⦃ fun r => r.toInt = ((t.a.at! (Int.toNat 2)).toInt) ⦄
 
-/-- `func Unknown(t T)` (input.go:127) -/
+/-- `func Unknown(t T)` (input.go:178) -/
 def Unknown (t : T) : GoM Unit := do
   let _ ← Field t
   pure ()
@@ -291,7 +412,7 @@ abbrev Unknown.spec : Prop :=
   ∀ (t : T),
     ⦃ True ⦄ Unknown t ⦃ fun _ => True ⦄
 
-/-- `func Read(n *node) [4]int` (input.go:130) -/
+/-- `func Read(n *node) [4]int` (input.go:181) -/
 def Read (n : (Option (Ref node))) : (HeapM Mem) (Slice Int64) := do
   return (← Node n)
 
@@ -301,6 +422,7 @@ abbrev Read.spec : Prop :=
     ⦃ fun h => h = h0 ∧ True ⦄ Read n
     ⦃ fun _ h => True ∧
         (h.world = h0.world) ∧
-        (h.heapnode = h0.heapnode) ⦄
+        (h.heapnode = h0.heapnode) ∧
+        (h.last = h0.last) ⦄
 
 end trustedarraysize
