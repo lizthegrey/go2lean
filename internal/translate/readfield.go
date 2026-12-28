@@ -388,7 +388,7 @@ func (t *translator) keepsInRead(fn *types.Func) bool {
 // with the memory of a parameter. In this package, confine keeps the result where
 // the pairs follow it. In another package nothing does.
 func (fl *pairFlow) checkReadResult(c *pairCheck) {
-	if c.lit || !c.f.fd.Name.IsExported() || !fl.t.anyReadField() {
+	if c.lit || !c.exported() || !fl.t.anyReadField() {
 		return
 	}
 	at := c.f.fd.Name
@@ -443,14 +443,21 @@ func (t *translator) anyReadField() bool {
 	return len(t.readFields) > 0
 }
 
+// exported tells if code of another package can call the function. It cannot call a
+// lifted literal (closurelift.go): only the function around it does, by name.
+func (c *pairCheck) exported() bool {
+	fd := c.f.fd
+	return fd.Name.IsExported() && !(fd.Recv == nil && c.f.t.lifted[fd.Name.Name] != nil)
+}
+
 // readLeave tells why a parameter that the caller gets back cannot have the
 // memory of another parameter in a //lean:reads field, or "".
 func (c *pairCheck) readLeave() string {
 	f := c.f
 	switch {
-	case c.lit || f.fd == nil || f.fd.Recv == nil && f.t.lifted[f.fd.Name.Name] != nil:
+	case c.lit || f.fd == nil:
 		return "a function literal"
-	case f.fd.Name.IsExported():
+	case c.exported():
 		return "an exported function"
 	case f.fd.Recv != nil && f.t.interfaceMethod(f.fd.Name.Name):
 		return "a method that an interface can call"

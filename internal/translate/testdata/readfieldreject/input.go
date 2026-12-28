@@ -406,12 +406,70 @@ func (b *reader) ToNamed() named { return named(b.in) }
 
 type named []byte
 
-// The literal puts the memory of src in r.
+// The literal puts the memory of src in r, and the write comes after its call.
 //
 //lean:ensures true
-func InitInLiteral(src []byte) byte {
+func WriteAfterLiteral(src []byte) byte {
 	var r reader
 	f := func() { r.init(src) }
 	f()
+	src[0] = 1
 	return r.next()
+}
+
+type setter interface{ set(in []byte) }
+
+// A call of set through setter has no caller that go2lean sees.
+//
+//lean:requires b != nil
+//lean:ensures b != nil
+func (b *reader) set(in []byte) { b.in = in }
+
+//lean:ensures true
+func UseSetter(s setter) {}
+
+func runLiteral(f func() byte) byte {
+	if f == nil {
+		return 0
+	}
+	return f()
+}
+
+// The literal has a copy of r, and go2lean does not follow its field there.
+//
+//lean:ensures true
+func ReadInLiteral(src []byte) byte {
+	var r reader
+	r.init(src)
+	return runLiteral(func() byte { return r.next() })
+}
+
+type readerAndTable struct {
+	in    []byte //lean:reads
+	off   int
+	table []byte
+}
+
+func (r *readerAndTable) start(src []byte) { r.in, r.off = src, len(src) }
+
+func (r *readerAndTable) step() {
+	r.off--
+	if len(r.table) > 0 {
+		r.table[0] = 9
+	}
+}
+
+// After the first step go2lean knows only that r has the memory of src, and step writes
+// table, which is not a //lean:reads field.
+//
+//lean:ensures true
+func WriteTable(src []byte) byte {
+	r := new(readerAndTable)
+	r.start(src)
+	r.step()
+	r.step()
+	if len(src) > 0 {
+		return src[0]
+	}
+	return 0
 }

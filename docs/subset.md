@@ -297,7 +297,7 @@ func (b *bitReader) init(in []byte) {
 
 The field must be a slice of numbers or booleans, with a name that is not exported. go2lean follows it only in its package, so these are errors too:
 
-- an exported function, a method that an interface can call, or a function literal that puts the memory of a parameter in the field of another one, and an exported function that gives back a value with that memory: make it a method that is not exported, or copy the slice there;
+- an exported function, a method that an interface can call, or a function literal that is used as a value, if it puts the memory of a parameter in the field of another one, and an exported function that gives back a value with that memory: make it a method that is not exported, or copy the slice there;
 - a value with such a field in an interface, a channel, a `go` or `defer` statement, a function literal, a type argument, a panic, or a call of the library, and a conversion of it to a type with other fields;
 - a variable of the package that shares memory with the field;
 - a package with `//lean:system` or `//lean:heap`.

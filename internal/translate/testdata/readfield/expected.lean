@@ -249,4 +249,72 @@ abbrev reader.first.spec : Prop :=
   ∀ (b : (Option reader)),
     ⦃ (b ≠ none) ∧ (0 < (((b.getD default).«in»).size : Int)) ⦄ reader.first b ⦃ fun result => (b ≠ none) ∧ ((result.toNat : Int) = ((((b.getD default).«in»).at! (Int.toNat 0)).toNat : Int)) ⦄
 
+/-- `func InLiteral_f(src []byte, r *reader)` (input.go:178), a function literal in InLiteral -/
+def InLiteral_f (src : (Slice UInt8)) (r : (Option reader)) : GoM (Option reader) := do
+  let mut r_1 := r
+  r_1 ← Ptr.modify r_1 (fun s0 => pure { s0 with «in» := src })
+  return r_1
+
+/-- The contract of `InLiteral_f`. -/
+abbrev InLiteral_f.spec : Prop :=
+  ∀ (src : (Slice UInt8)) (r : (Option reader)),
+    ⦃ r ≠ none ⦄ InLiteral_f src r ⦃ fun _ => True ⦄
+
+/-- `func InLiteral(src []byte) byte` (input.go:176) -/
+def InLiteral (src : (Slice UInt8)) : GoM UInt8 := do
+  let mut r : reader := {}
+  let r_1 ← InLiteral_f src (some r)
+  r := r_1.getD default
+  return (← r.«in».get 0)
+
+/-- The contract of `InLiteral`. -/
+abbrev InLiteral.spec : Prop :=
+  ∀ (src : (Slice UInt8)),
+    ⦃ 0 < (src.size : Int) ⦄ InLiteral src ⦃ fun result => (result.toNat : Int) = ((src.at! (Int.toNat 0)).toNat : Int) ⦄
+
+/-- `func (b *reader) get() byte` (input.go:183) -/
+def reader.get' (b : (Option reader)) : GoM (UInt8 × (Option reader)) := do
+  let mut b_1 := b
+  if (← if (((← Ptr.get b_1).off) > 0) then (do return decide (((← Ptr.get b_1).off) ≤ (((← Ptr.get b_1).«in»).len))) else pure false) then
+    let v := ((← Ptr.get b_1).off) - 1
+    b_1 ← Ptr.modify b_1 (fun s0 => pure { s0 with off := v })
+    return ((← ((← Ptr.get b_1).«in»).get ((← Ptr.get b_1).off)), b_1)
+  return (0, b_1)
+
+/-- The contract of `get`. -/
+abbrev reader.get'.spec : Prop :=
+  ∀ (b : (Option reader)),
+    ⦃ True ⦄ reader.get' b ⦃ fun _ => True ⦄
+
+/-- `func FromNew(dst []byte, src []byte) byte` (input.go:195) -/
+def FromNew (dst : (Slice UInt8)) (src : (Slice UInt8)) : GoM (UInt8 × (Slice UInt8)) := do
+  let mut dst_1 := dst
+  let mut r : (Option reader) := some ({} : reader)
+  let r_1 ← reader.init r src
+  r := r_1.2
+  if r_1.1.isSome then
+    return (0, dst_1)
+  let n := dst_1.len
+  let mut i : Int64 := 0
+  while i < n
+    invariant done =>
+      (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
+        ((dst_1.size : Int) = n.toInt) ∧
+        (done → ¬ i < n)
+    decreasing (n.toInt - i.toInt).toNat
+  do
+    let i_1 : Int64 := i
+    i := i + 1
+    let r_2 ← reader.get' r
+    r := r_2.2
+    dst_1 ← dst_1.set i_1 r_2.1
+  let r_3 ← reader.get' r
+  r := r_3.2
+  return (r_3.1, dst_1)
+
+/-- The contract of `FromNew`. -/
+abbrev FromNew.spec : Prop :=
+  ∀ (dst : (Slice UInt8)) (src : (Slice UInt8)),
+    ⦃ True ⦄ FromNew dst src ⦃ fun _ => True ⦄
+
 end readfield

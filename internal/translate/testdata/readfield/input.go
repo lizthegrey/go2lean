@@ -167,3 +167,38 @@ func (b *reader) first() byte {
 	p := &b.in[0]
 	return *p
 }
+
+// InLiteral puts the memory of src in r in a function literal. Only InLiteral can call
+// the literal, so go2lean sees each caller.
+//
+//lean:requires 0 < len(src)
+//lean:ensures result == src[0]
+func InLiteral(src []byte) byte {
+	var r reader
+	f := func() { r.in = src }
+	f()
+	return r.in[0]
+}
+
+func (b *reader) get() byte {
+	if b.off > 0 && b.off <= len(b.in) {
+		b.off--
+		return b.in[b.off]
+	}
+	return 0
+}
+
+// FromNew calls get, which writes r. After that go2lean knows only that r has the memory
+// of src, and the one field of r that can have it is in.
+//
+//lean:ensures true
+func FromNew(dst, src []byte) byte {
+	r := new(reader)
+	if r.init(src) != nil {
+		return 0
+	}
+	for i := range dst {
+		dst[i] = r.get()
+	}
+	return r.get()
+}
