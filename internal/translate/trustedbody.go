@@ -26,7 +26,7 @@ import (
 // so paramUses reads the body of each function of the program in this way.
 
 // memUse is what a function can do with the memory of a parameter.
-type memUse uint16
+type memUse uint32
 
 const (
 	usedWrite  memUse = 1 << iota // it can write it
@@ -64,6 +64,9 @@ const (
 	// numbers that the parameter is, or has in it. An argument with another slice there,
 	// such as one of an array next to a pointer, can have an address there (offsetUse).
 	usedOffset
+	// usedInLit: a function literal or a go statement uses it, so code can read it after
+	// the function returns. That matters for the memory of a pool (findPools).
+	usedInLit
 )
 
 // usedLost is a use that go2lean does not follow.
@@ -71,7 +74,7 @@ const usedLost = usedWrite | usedKeep
 
 // methodUse is what a method that a call finds in an interface can do with the memory,
 // except what the results of the call show.
-const methodUse = usedLost | usedLater | usedRetyped | usedAway | textLost
+const methodUse = usedLost | usedLater | usedRetyped | usedAway | textLost | usedInLit
 
 // opaqueUse gives use for memory in an opaque value.
 func opaqueUse(use memUse) memUse {

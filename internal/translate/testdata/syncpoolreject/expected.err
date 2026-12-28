@@ -217,6 +217,8 @@ input.go:258:13: unsupported: the address of a variable (two names for one value
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:262:5: unsupported: package storage of takenPool may escape through putTaken at input.go:267:2, even if left out of the model (issue #723)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
+input.go:273:1: unsupported: the //lean:trusted function taken can run code after it returns, and uses the state (the package-level variables that change, or the heap): the model of a call has no effect after its return (issue #906)
+    Wait for the goroutine: go2lean sees it for a local sync.WaitGroup w, with w.Add(1) before the go statement, defer w.Done() first in the goroutine, and w.Wait() as a statement of the function body.
 input.go:283:5: unsupported: package storage of poolOther may escape through Move at input.go:301:2, even if left out of the model (issue #723)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
 input.go:309:11: unsupported: a table from the pool poolOther: go2lean must see that nothing else uses its memory, and line 301 has a Put of a table from another pool, where something else can hold it
@@ -275,63 +277,63 @@ input.go:381:11: unsupported: an assertion or a case of type *[4]cell on an any 
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:382:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:387:5: unsupported: package storage of poolElse may escape through putElse at input.go:390:14, even if left out of the model (issue #723)
+input.go:388:5: unsupported: package storage of poolFunc may escape through FillFunc at input.go:395:11, even if left out of the model (issue #723)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
-input.go:399:11: unsupported: a table from the pool poolElse: go2lean must see that nothing else uses its memory, and line 393 has a Put of a variable that can be nil there
+input.go:412:11: unsupported: a table from the pool poolFunc: go2lean must see that nothing else uses its memory, and line 399 has a call that gives a table to hold, where a function literal or a go statement uses it
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
-input.go:399:11: sync.Pool.Get has no model in go2lean dev
+input.go:412:11: sync.Pool.Get has no model in go2lean dev
     Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=sync.Pool.Get, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync.Pool.Get
-input.go:399:11: unsupported: an assertion or a case of type *[8]int on an any (go2lean has basic types, errors, structs of the package, named types of the package that are not functions and have no Error method, and interfaces)
+input.go:412:11: unsupported: an assertion or a case of type *[4]byte on an any (go2lean has basic types, errors, structs of the package, named types of the package that are not functions and have no Error method, and interfaces)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:400:9: unsupported: the name ok
+input.go:413:6: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:411:11: unsupported: a table from the pool poolDefer: go2lean must see that nothing else uses its memory, and line 406 has a Put of a table that another defer or go statement uses
+input.go:414:3: unsupported: the name u
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:416:2: unsupported: the name u
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:418:2: sync.Pool.Put has no model in go2lean dev
+    Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=sync.Pool.Put, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync.Pool.Put
+input.go:435:11: unsupported: a table from the pool poolFuncTwo: go2lean must see that nothing else uses its memory, and line 430 has a call that gives a table to holdPart, where a function literal or a go statement uses it
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
-input.go:411:11: sync.Pool.Get has no model in go2lean dev
+input.go:435:11: sync.Pool.Get has no model in go2lean dev
     Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=sync.Pool.Get, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync.Pool.Get
-input.go:411:11: unsupported: an assertion or a case of type *[8]int on an any (go2lean has basic types, errors, structs of the package, named types of the package that are not functions and have no Error method, and interfaces)
+input.go:435:11: unsupported: an assertion or a case of type *[4]byte on an any (go2lean has basic types, errors, structs of the package, named types of the package that are not functions and have no Error method, and interfaces)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:412:9: unsupported: the name ok
+input.go:436:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:425:11: unsupported: a table from the pool poolSame: go2lean must see that nothing else uses its memory, and line 419 has a Put of a table given to same, whose result can hold its memory
+input.go:451:11: unsupported: a table from the pool poolGo: go2lean must see that nothing else uses its memory, and line 445 has a call that gives a table to sendLater, where a function literal or a go statement uses it
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
-input.go:425:11: sync.Pool.Get has no model in go2lean dev
+input.go:451:11: sync.Pool.Get has no model in go2lean dev
     Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=sync.Pool.Get, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync.Pool.Get
-input.go:425:11: unsupported: an assertion or a case of type *[8]int on an any (go2lean has basic types, errors, structs of the package, named types of the package that are not functions and have no Error method, and interfaces)
+input.go:451:11: unsupported: an assertion or a case of type *[4]byte on an any (go2lean has basic types, errors, structs of the package, named types of the package that are not functions and have no Error method, and interfaces)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:426:9: unsupported: the name ok
+input.go:452:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:442:11: unsupported: a table from the pool poolLabel: go2lean must see that nothing else uses its memory, and line 433 has a Put in a function with a label
+input.go:457:5: unsupported: package storage of poolElse may escape through putElse at input.go:460:14, even if left out of the model (issue #723)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
+input.go:469:11: unsupported: a table from the pool poolElse: go2lean must see that nothing else uses its memory, and line 463 has a Put of a variable that can be nil there
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
-input.go:442:11: sync.Pool.Get has no model in go2lean dev
+input.go:469:11: sync.Pool.Get has no model in go2lean dev
     Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=sync.Pool.Get, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync.Pool.Get
-input.go:442:11: unsupported: an assertion or a case of type *[8]int on an any (go2lean has basic types, errors, structs of the package, named types of the package that are not functions and have no Error method, and interfaces)
+input.go:469:11: unsupported: an assertion or a case of type *[8]int on an any (go2lean has basic types, errors, structs of the package, named types of the package that are not functions and have no Error method, and interfaces)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:443:9: unsupported: the name ok
+input.go:470:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:452:11: unsupported: a table from the pool poolGives: go2lean must see that nothing else uses its memory, and line 448 has a use of the pool poolGives that is not Get, Put or an argument of a function that only calls Get on it
+input.go:481:11: unsupported: a table from the pool poolDefer: go2lean must see that nothing else uses its memory, and line 476 has a Put of a table that another defer or go statement uses
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
-input.go:452:11: sync.Pool.Get has no model in go2lean dev
+input.go:481:11: sync.Pool.Get has no model in go2lean dev
     Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=sync.Pool.Get, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync.Pool.Get
-input.go:452:11: unsupported: an assertion or a case of type *[8]int on an any (go2lean has basic types, errors, structs of the package, named types of the package that are not functions and have no Error method, and interfaces)
+input.go:481:11: unsupported: an assertion or a case of type *[8]int on an any (go2lean has basic types, errors, structs of the package, named types of the package that are not functions and have no Error method, and interfaces)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:453:9: unsupported: the name ok
+input.go:482:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:471:11: unsupported: a table from the pool poolHidden: go2lean must see that nothing else uses its memory, and line 466 has a Put of a variable that does not get its value from Get, new(T) or &T{}
-    See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
-input.go:471:11: sync.Pool.Get has no model in go2lean dev
-    Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=sync.Pool.Get, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync.Pool.Get
-input.go:471:11: unsupported: an assertion or a case of type *[8]int on an any (go2lean has basic types, errors, structs of the package, named types of the package that are not functions and have no Error method, and interfaces)
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:472:9: unsupported: the name ok
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:495:11: unsupported: a table from the pool poolAliased: go2lean must see that nothing else uses its memory, and line 490 has a Put of a variable that does not get its value from Get, new(T) or &T{}
+input.go:495:11: unsupported: a table from the pool poolSame: go2lean must see that nothing else uses its memory, and line 489 has a Put of a table given to same, whose result can hold its memory
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
 input.go:495:11: sync.Pool.Get has no model in go2lean dev
     Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
@@ -339,4 +341,40 @@ input.go:495:11: sync.Pool.Get has no model in go2lean dev
 input.go:495:11: unsupported: an assertion or a case of type *[8]int on an any (go2lean has basic types, errors, structs of the package, named types of the package that are not functions and have no Error method, and interfaces)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:496:9: unsupported: the name ok
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:512:11: unsupported: a table from the pool poolLabel: go2lean must see that nothing else uses its memory, and line 503 has a Put in a function with a label
+    See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
+input.go:512:11: sync.Pool.Get has no model in go2lean dev
+    Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=sync.Pool.Get, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync.Pool.Get
+input.go:512:11: unsupported: an assertion or a case of type *[8]int on an any (go2lean has basic types, errors, structs of the package, named types of the package that are not functions and have no Error method, and interfaces)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:513:9: unsupported: the name ok
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:522:11: unsupported: a table from the pool poolGives: go2lean must see that nothing else uses its memory, and line 518 has a use of the pool poolGives that is not Get, Put or an argument of a function that only calls Get on it
+    See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
+input.go:522:11: sync.Pool.Get has no model in go2lean dev
+    Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=sync.Pool.Get, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync.Pool.Get
+input.go:522:11: unsupported: an assertion or a case of type *[8]int on an any (go2lean has basic types, errors, structs of the package, named types of the package that are not functions and have no Error method, and interfaces)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:523:9: unsupported: the name ok
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:541:11: unsupported: a table from the pool poolHidden: go2lean must see that nothing else uses its memory, and line 536 has a Put of a variable that does not get its value from Get, new(T) or &T{}
+    See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
+input.go:541:11: sync.Pool.Get has no model in go2lean dev
+    Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=sync.Pool.Get, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync.Pool.Get
+input.go:541:11: unsupported: an assertion or a case of type *[8]int on an any (go2lean has basic types, errors, structs of the package, named types of the package that are not functions and have no Error method, and interfaces)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:542:9: unsupported: the name ok
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:565:11: unsupported: a table from the pool poolAliased: go2lean must see that nothing else uses its memory, and line 560 has a Put of a variable that does not get its value from Get, new(T) or &T{}
+    See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
+input.go:565:11: sync.Pool.Get has no model in go2lean dev
+    Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=sync.Pool.Get, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync.Pool.Get
+input.go:565:11: unsupported: an assertion or a case of type *[8]int on an any (go2lean has basic types, errors, structs of the package, named types of the package that are not functions and have no Error method, and interfaces)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:566:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

@@ -382,6 +382,76 @@ func GetMethodValue() bool {
 	return ok
 }
 
+// A function that gets the table can keep it in a function literal that only
+// reads it.
+
+var poolFunc, poolFuncTwo, poolGo sync.Pool
+
+type hook struct{ f func() byte }
+
+func hold(h *hook, s []byte) { h.f = func() byte { return s[0] } }
+
+func FillFunc(h *hook) {
+	t, ok := poolFunc.Get().(*[4]byte)
+	if !ok {
+		t = new([4]byte)
+	}
+	hold(h, t[:])
+	poolFunc.Put(t)
+}
+
+// Go returns false after FillFunc(h).
+//
+//lean:requires h != nil && h.f != nil && returns(h.f())
+//lean:ensures result == true
+func Func(h *hook) bool {
+	if h == nil || h.f == nil {
+		return true
+	}
+	a := h.f()
+	u, ok := poolFunc.Get().(*[4]byte)
+	if !ok {
+		u = new([4]byte)
+	}
+	u[0] = a + 1
+	b := h.f()
+	poolFunc.Put(u)
+	return a == b
+}
+
+func holdPart(h *hook, s []byte) {
+	part := s[1:]
+	hold(h, part)
+}
+
+func fillFuncTwo(h *hook) {
+	t := new([4]byte)
+	defer poolFuncTwo.Put(t)
+	holdPart(h, t[:])
+}
+
+//lean:ensures true
+func GetFuncTwo() bool {
+	_, ok := poolFuncTwo.Get().(*[4]byte)
+	return ok
+}
+
+func send(c chan<- byte, s []byte) { c <- s[0] }
+
+func sendLater(c chan<- byte, s []byte) { go send(c, s) }
+
+func fillGo(c chan<- byte) {
+	t := new([4]byte)
+	sendLater(c, t[:])
+	poolGo.Put(t)
+}
+
+//lean:ensures true
+func GetGo() bool {
+	_, ok := poolGo.Get().(*[4]byte)
+	return ok
+}
+
 // The other rules for a Put.
 
 var poolElse, poolDefer, poolSame, poolLabel, poolGives, poolHidden, poolAliased sync.Pool

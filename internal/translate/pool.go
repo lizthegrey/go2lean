@@ -30,7 +30,8 @@ import (
 //     there. Another pool can have a table that something else holds.
 //   - Nothing else can hold that memory: t is only indexed, sliced and compared,
 //     and given to functions that do not keep it and whose results hold no memory
-//     (poolCheck).
+//     (poolCheck). A function literal or a go statement in one of these can read
+//     the memory later, so it must not use it.
 //   - A function that gives a table of the pool that it gets does nothing else
 //     (plainGetter), because the model of a call of it is only the table.
 //   - After a Put nothing uses t. A deferred Put runs after every use of it,
@@ -772,7 +773,10 @@ func (t *translator) findPools() {
 	before.findParamUses()
 	for _, c := range checks {
 		// All of a table is numbers, so a number at an offset in it is never an address.
-		if before.paramUse(c.fn, c.arg)&^(usedWrite|usedOffset) != 0 {
+		switch use := before.paramUse(c.fn, c.arg) &^ (usedWrite | usedOffset); {
+		case use == usedInLit:
+			reject(c.pool, c.call, "a call that gives a table to "+c.fn.Name()+", where a function literal or a go statement uses it")
+		case use != 0:
 			reject(c.pool, c.call, "a call that gives a table to "+c.fn.Name()+", which can keep it")
 		}
 	}

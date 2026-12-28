@@ -440,10 +440,10 @@ func (b *bodyFlow) funcUse(fun ast.Expr, j, n int, st flowState, flow flowTo) me
 			for i := range allParams(fn.Origin().Type().(*types.Signature)) {
 				use |= t.paramUse(fn, i)
 			}
-			if use != 0 {
-				return use&usedLater | b.lost() // the function has no other argument to look at
+			if use&^usedInLit != 0 {
+				return use&(usedLater|usedInLit) | b.lost() // the function has no other argument to look at
 			}
-			return 0
+			return use
 		}
 		if v, ok := t.info.Uses[id].(*types.Var); ok {
 			if _, ok := b.paramIndex(id); ok && !slices.ContainsFunc(b.uses[v], b.assigned) {
@@ -479,6 +479,12 @@ func (b *bodyFlow) at(e ast.Expr, use memUse) memUse {
 	}
 	if when != runsNow && b.givesFunc() {
 		use |= usedHidden // the literal reads the memory when the caller calls it
+	}
+	for n := ast.Node(e); n != nil; n = b.parent[n] {
+		switch n.(type) {
+		case *ast.FuncLit, *ast.GoStmt:
+			use |= usedInLit
+		}
 	}
 	return use
 }
