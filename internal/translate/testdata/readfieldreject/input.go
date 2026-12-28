@@ -216,6 +216,18 @@ func (b *reader) StoreArray() {
 //lean:ensures true
 func (b *reader) Reset(in []byte) { b.in = in }
 
+// WriteAfterReset writes the memory after a call of another method that writes b.
+//
+//lean:requires len(src) > 0
+//lean:ensures true
+func WriteAfterReset(src []byte) byte {
+	var b reader
+	b.Reset(src)
+	b.next()
+	src[0] = 1
+	return b.next()
+}
+
 //lean:ensures true
 func NewReader(src []byte) *reader {
 	r := &reader{}

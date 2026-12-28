@@ -255,6 +255,72 @@ func (fl *pairFlow) viaReads(r sharePair, p sharePlace) bool {
 	return ok && noPointer(st.Elem()) && t.onlyReadFields(ty, 8)
 }
 
+// readMoves gives the places in p where a call that writes p can put the memory at
+// a, a place in p, if a is the memory of a //lean:reads field: checkReadFields lets
+// each function put it only in such a field. It gives false if a is other memory, or
+// if a value in p can have a number of such fields that its type does not say.
+func (fl *pairFlow) readMoves(a, p sharePlace) ([]sharePlace, bool) {
+	if len(a.path) <= len(p.path) || !fl.throughRead(a, len(p.path)) {
+		return nil, false
+	}
+	ty := fl.typeAt(p)
+	if ty == nil {
+		return nil, false
+	}
+	var out []sharePlace
+	var find func(ty types.Type, at sharePlace, in []types.Type) bool
+	find = func(ty types.Type, at sharePlace, in []types.Type) bool {
+		if slices.ContainsFunc(in, func(o types.Type) bool { return types.Identical(o, ty) }) || len(at.path) >= maxShareSteps {
+			return false // a type that has itself in it
+		}
+		in = append(in[:len(in):len(in)], ty)
+		if noPointer(ty) {
+			return true
+		}
+		switch u := ty.Underlying().(type) {
+		case *types.Pointer:
+			return find(u.Elem(), at.at("*"), in)
+		case *types.Slice:
+			return noPointer(u.Elem())
+		case *types.Struct:
+			for v := range u.Fields() {
+				f := at.at("." + v.Name())
+				if fl.t.isReadField(v) {
+					out = append(out, f)
+				} else if !find(v.Type(), f, in) {
+					return false
+				}
+			}
+			return true
+		}
+		return false
+	}
+	if !find(ty, p, nil) {
+		return nil, false
+	}
+	return out, true
+}
+
+// throughRead tells if the path of a, from the step n, has a //lean:reads field.
+func (fl *pairFlow) throughRead(a sharePlace, n int) bool {
+	for i := n; i < len(a.path); i++ {
+		ty := fl.typeAt(sharePlace{v: a.v, path: a.path[:i]})
+		if ty == nil {
+			return false
+		}
+		st, ok := ty.Underlying().(*types.Struct)
+		if !ok {
+			continue
+		}
+		for v := range st.Fields() {
+			if "."+v.Name() == a.path[i] && fl.t.isReadField(v) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // reaches tells if the memory that a value of type ty holds can have a place of the
 // type own, be in one, or be in what a pointer of the type own points to.
 func (t *translator) reaches(ty, own types.Type, depth int) bool {
@@ -365,6 +431,9 @@ func (t *translator) onlyReadStructs(ty types.Type, depth int) bool {
 // memory of a parameter in a //lean:reads field of another one, as init does.
 // Its callers see that only if they call it by name.
 func (t *translator) keepsInRead(fn *types.Func) bool {
+	if fn != nil && fn.Pkg() != t.pkg && t.isDep(fn.Pkg()) {
+		return t.depModelOf(fn).readKeeps[funcKey(fn)]
+	}
 	if fn == nil || fn.Pkg() != t.pkg || len(t.readFields) == 0 && !t.anyReadField() {
 		return false
 	}
@@ -382,6 +451,26 @@ func (t *translator) keepsInRead(fn *types.Func) bool {
 		}
 	}
 	return false
+}
+
+// checkReadKeepers rejects each use of a function of another package that puts the
+// memory of a parameter in a //lean:reads field: the field has its checks only in
+// its own package, so nothing here would see a write of the memory while the field
+// can be read. Code that go2lean does not translate can use such a function. Each
+// contract of the package holds for the values that a call of it gets.
+func (t *translator) checkReadKeepers() {
+	for _, file := range t.files {
+		ast.Inspect(file, func(n ast.Node) bool {
+			id, ok := n.(*ast.Ident)
+			if !ok {
+				return true
+			}
+			if fn, ok := t.info.Uses[id].(*types.Func); ok && fn.Pkg() != nil && fn.Pkg() != t.pkg && t.keepsInRead(fn.Origin()) {
+				t.unsupportedShared(id, fn.Pkg().Name()+"."+funcKey(fn)+", which puts the memory of an argument in a //lean:reads field: only its own package can use it", RuleSummary)
+			}
+			return true
+		})
+	}
 }
 
 // checkReadResult rejects an exported function that gives back a //lean:reads field
@@ -457,8 +546,6 @@ func (c *pairCheck) readLeave() string {
 	switch {
 	case c.lit || f.fd == nil:
 		return "a function literal"
-	case c.exported():
-		return "an exported function"
 	case f.fd.Recv != nil && f.t.interfaceMethod(f.fd.Name.Name):
 		return "a method that an interface can call"
 	}

@@ -78,6 +78,8 @@ type depModel struct {
 	leanImports []string
 	// handOut gives the functions of findHandOut (trustediface.go).
 	handOut map[string]flow
+	// readKeeps are the functions of keepsInRead, by funcKey.
+	readKeeps map[string]bool
 	// codeRuns gives translator.codeRuns, by funcKey.
 	codeRuns map[string]*codeRun
 	// consts are the package-level variables that the model has as
@@ -430,6 +432,14 @@ func (t *translator) depModelOfPkg(p *types.Package) *depModel {
 	m.handOut = map[string]flow{}
 	for fn, fl := range dt.handOut {
 		m.handOut[funcKey(fn)] = fl
+	}
+	m.readKeeps = map[string]bool{}
+	if dt.anyReadField() {
+		dt.eachFunc(func(_ *ast.FuncDecl, fn *types.Func) {
+			if dt.keepsInRead(fn) {
+				m.readKeeps[funcKey(fn)] = true
+			}
+		})
 	}
 	m.codeRuns = map[string]*codeRun{}
 	for fn, r := range dt.codeRuns {

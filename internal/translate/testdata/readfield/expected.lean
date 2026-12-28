@@ -27,6 +27,30 @@ structure bufReader where
   off : Int64 := 0
   deriving Repr, DecidableEq, Inhabited
 
+/-- `type counts struct` -/
+structure counts where
+  n : (Slice UInt16) := Slice.ofList (List.replicate 4 0)
+  deriving Repr, DecidableEq
+
+/-- The zero value of `counts`: its fields have the zero values of Go, which `default` of a fixed array does not give (issue #388). -/
+instance : Inhabited counts := ⟨{}⟩
+
+/-- `type index struct` -/
+structure index where
+  «in» : (Slice UInt8) := default
+  first : (Slice UInt16) := Slice.ofList (List.replicate 4 0)
+  more : (Option counts) := none
+  deriving Repr, DecidableEq
+
+/-- The zero value of `index`: its fields have the zero values of Go, which `default` of a fixed array does not give (issue #388). -/
+instance : Inhabited index := ⟨{}⟩
+
+/-- `type indexes struct` -/
+structure indexes where
+  one : index := {}
+  two : (Option index) := none
+  deriving Repr, DecidableEq, Inhabited
+
 /-- `func (b *reader) init(in []byte) error` (input.go:19) -/
 def reader.init (b : (Option reader)) («in» : (Slice UInt8)) : GoM ((Option Go2Lean.Err) × (Option reader)) := do
   let mut b_1 := b
@@ -484,5 +508,70 @@ def ScanPast (src : (Slice UInt8)) : GoIO UInt64 := do
 abbrev ScanPast.spec : Prop :=
   ∀ (src : (Slice UInt8)),
     ⦃ fun _ => 0 < (src.size : Int) ⦄ ScanPast src ⦃ fun result _ => ((src.at! (Int.toNat 0)).toNat : Int) = ((src.at! (Int.toNat 0)).toNat : Int); GoError.mayPanic ⦄
+
+/-- `func (x *index) init(in []byte)` (input.go:335) -/
+def index.init (x : (Option index)) («in» : (Slice UInt8)) : GoM (Option index) := do
+  let mut x_1 := x
+  x_1 ← Ptr.modify x_1 (fun s0 => pure { s0 with «in» := «in» })
+  if ((← Ptr.get x_1).more).isNone then
+    x_1 ← Ptr.modify x_1 (fun s0 => pure { s0 with more := some ({} : counts) })
+  x_1 ← Ptr.modify x_1 (fun s0 => (do return { s0 with more := (← Ptr.modify s0.more (fun s2 => pure { s2 with n := (Slice.ofList (List.replicate 4 0) : (Slice UInt16)) })) }))
+  return x_1
+
+/-- The contract of `init`. -/
+abbrev index.init.spec : Prop :=
+  ∀ (x : (Option index)) («in» : (Slice UInt8)),
+    ⦃ x ≠ none ⦄ index.init x «in» ⦃ fun x' => ((x' ≠ none) ∧ ((((x'.getD default).«in»).size : Int) = («in».size : Int))) ∧ (((«in».size : Int) > 0) → (((((x'.getD default).«in»).at! (Int.toNat 0)).toNat : Int) = ((«in».at! (Int.toNat 0)).toNat : Int))) ⦄
+
+/-- `func (x *index) put(dst []byte)` (input.go:347) -/
+def index.put (x : (Option index)) (dst : (Slice UInt8)) : GoM ((Option index) × (Slice UInt8)) := do
+  let mut x_1 := x
+  let mut dst_1 := dst
+  x_1 ← Ptr.modify x_1 (fun s0 => pure { s0 with first := (Slice.ofList [1, 0, 0, 0] : (Slice UInt16)) })
+  let v := (← ((← Ptr.get x_1).«in»).get 0)
+  dst_1 ← dst_1.set 0 v
+  return (x_1, dst_1)
+
+/-- The contract of `put`. -/
+abbrev index.put.spec : Prop :=
+  ∀ (x : (Option index)) (dst : (Slice UInt8)),
+    ⦃ ((x ≠ none) ∧ ((dst.size : Int) > 0)) ∧ ((((x.getD default).«in»).size : Int) > 0) ⦄ index.put x dst ⦃ fun (x', dst') => ((x' ≠ none) ∧ ((dst'.size : Int) = (dst.size : Int))) ∧ (((dst'.at! (Int.toNat 0)).toNat : Int) = ((((x.getD default).«in»).at! (Int.toNat 0)).toNat : Int)) ⦄
+
+/-- `func (x *index) Put(dst []byte, in []byte)` (input.go:357) -/
+def index.Put (x : (Option index)) (dst : (Slice UInt8)) («in» : (Slice UInt8)) : GoM ((Option index) × (Slice UInt8)) := do
+  let mut x_1 := x
+  let mut dst_1 := dst
+  let r ← index.init x_1 «in»
+  x_1 := r
+  let r_1 ← index.put x_1 dst_1
+  x_1 := r_1.1
+  dst_1 := r_1.2
+  return (x_1, dst_1)
+
+/-- The contract of `Put`. -/
+abbrev index.Put.spec : Prop :=
+  ∀ (x : (Option index)) (dst : (Slice UInt8)) («in» : (Slice UInt8)),
+    ⦃ ((x ≠ none) ∧ ((dst.size : Int) > 0)) ∧ ((«in».size : Int) > 0) ⦄ index.Put x dst «in» ⦃ fun (x', dst') => ((dst'.size : Int) = (dst.size : Int)) ∧ (((dst'.at! (Int.toNat 0)).toNat : Int) = ((«in».at! (Int.toNat 0)).toNat : Int)) ⦄
+
+/-- `func (x *indexes) Put(dst []byte, in []byte, second bool)` (input.go:371) -/
+def indexes.Put (x : (Option indexes)) (dst : (Slice UInt8)) («in» : (Slice UInt8)) (second : Bool) : GoM ((Option indexes) × (Slice UInt8)) := do
+  let mut x_1 := x
+  let mut dst_1 := dst
+  if second then
+    if ((← Ptr.get x_1).two).isNone then
+      x_1 ← Ptr.modify x_1 (fun s0 => pure { s0 with two := some ({} : index) })
+    let r ← index.Put ((← Ptr.get x_1).two) dst_1 «in»
+    x_1 ← Ptr.modify x_1 (fun s0 => pure { s0 with two := r.1 })
+    dst_1 := r.2
+    return (x_1, dst_1)
+  let r_1 ← index.Put (some ((← Ptr.get x_1).one)) dst_1 «in»
+  x_1 ← Ptr.modify x_1 (fun s0 => pure { s0 with one := r_1.1.getD default })
+  dst_1 := r_1.2
+  return (x_1, dst_1)
+
+/-- The contract of `Put`. -/
+abbrev indexes.Put.spec : Prop :=
+  ∀ (x : (Option indexes)) (dst : (Slice UInt8)) («in» : (Slice UInt8)) (second : Bool),
+    ⦃ ((x ≠ none) ∧ ((dst.size : Int) > 0)) ∧ ((«in».size : Int) > 0) ⦄ indexes.Put x dst «in» second ⦃ fun (x', dst') => (dst'.size : Int) = (dst.size : Int) ⦄
 
 end readfield

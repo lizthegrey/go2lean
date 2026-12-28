@@ -320,3 +320,61 @@ func ScanPast(src []byte) uint64 {
 	b.init(src)
 	return scan(b.in, len(src)+1)
 }
+
+type counts struct{ n [4]uint16 }
+
+// index keeps a table in memory of its own next to the field.
+type index struct {
+	in    []byte //lean:reads
+	first [4]uint16
+	more  *counts
+}
+
+//lean:requires x != nil
+//lean:ensures x != nil && len(x.in) == len(in) && (len(in) > 0 ==> x.in[0] == in[0])
+func (x *index) init(in []byte) {
+	x.in = in
+	if x.more == nil {
+		x.more = new(counts)
+	}
+	x.more.n = [4]uint16{}
+}
+
+// put writes the struct and another parameter.
+//
+//lean:requires x != nil && len(dst) > 0 && len(x.in) > 0
+//lean:ensures x != nil && len(dst) == len(old(dst)) && dst[0] == old(x.in)[0]
+func (x *index) put(dst []byte) {
+	x.first = [4]uint16{1}
+	dst[0] = x.in[0]
+}
+
+// Put is exported: a caller in another package can use it. After put, go2lean knows
+// that only the field can have the memory of in.
+//
+//lean:requires x != nil && len(dst) > 0 && len(in) > 0
+//lean:ensures len(dst) == len(old(dst)) && dst[0] == in[0]
+func (x *index) Put(dst, in []byte) {
+	x.init(in)
+	x.put(dst)
+}
+
+type indexes struct {
+	one index
+	two *index
+}
+
+// Put gives the memory to the field of a struct in x.
+//
+//lean:requires x != nil && len(dst) > 0 && len(in) > 0
+//lean:ensures len(dst) == len(old(dst))
+func (x *indexes) Put(dst, in []byte, second bool) {
+	if second {
+		if x.two == nil {
+			x.two = new(index)
+		}
+		x.two.Put(dst, in)
+		return
+	}
+	x.one.Put(dst, in)
+}

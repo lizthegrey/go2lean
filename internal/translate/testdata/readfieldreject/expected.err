@@ -8,7 +8,7 @@ input.go:55:6: unsupported: a write to memory that has a second name, r.in: in G
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:64:8: unsupported: a write to memory that has a second name, q.in: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:73:7: unsupported: a write to memory that has a second name, r[…]: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+input.go:73:7: unsupported: a write to memory that has a second name, r[…].in: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:83:2: unsupported: a write to memory that has a second name, q.in: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
@@ -62,97 +62,95 @@ input.go:205:24: unsupported: the elements of a //lean:reads field can be writte
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:211:36: unsupported: the elements of a //lean:reads field can be written here: the line says that nothing writes them through the field
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:217:18: unsupported: an exported function that puts the memory of in in the //lean:reads field of b.in: its callers can be code that go2lean does not see
+input.go:227:2: unsupported: a write to memory that has a second name, b.in: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:220:6: unsupported: a result of an exported function with the memory of src in a //lean:reads field: its callers can be code that go2lean does not see
+input.go:232:6: unsupported: a result of an exported function with the memory of src in a //lean:reads field: its callers can be code that go2lean does not see
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:231:2: unsupported: a write to memory that has a second name, r.in: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+input.go:243:2: unsupported: a write to memory that has a second name, r.in: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:239:9: unsupported: a value with a //lean:reads field in an interface: go2lean does not follow the memory of the field there
+input.go:251:9: unsupported: a value with a //lean:reads field in an interface: go2lean does not follow the memory of the field there
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:245:7: unsupported: this selector
+input.go:257:7: unsupported: this selector
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:245:17: unsupported: a value with a //lean:reads field in a function that is not called at once by name: go2lean does not follow the memory of the field there
+input.go:257:17: unsupported: a value with a //lean:reads field in a function that is not called at once by name: go2lean does not follow the memory of the field there
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:246:4: unsupported: the address of a variable (two names for one value)
+input.go:258:4: unsupported: the address of a variable (two names for one value)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:255:2: unsupported: a //lean:reads field that shares its memory with another place, where one of the two is a variable of the package: go2lean does not see each write of it (use a local variable)
+input.go:267:2: unsupported: a //lean:reads field that shares its memory with another place, where one of the two is a variable of the package: go2lean does not see each write of it (use a local variable)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:274:2: unsupported: a write to memory that a copy made before shares: in Go the copy sees the write, and the model writes only the place (use one name, or a pointer)
+input.go:286:2: unsupported: a write to memory that a copy made before shares: in Go the copy sees the write, and the model writes only the place (use one name, or a pointer)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:281:2: unsupported: a write to memory that has a second name, x: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+input.go:293:2: unsupported: a write to memory that has a second name, x: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:291:2: unsupported: go statements
+input.go:303:2: unsupported: go statements
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:291:9: unsupported: a value with a //lean:reads field in a go statement: go2lean does not follow the memory of the field there
+input.go:303:9: unsupported: a value with a //lean:reads field in a go statement: go2lean does not follow the memory of the field there
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:298:2: unsupported: a deferred call of use with a slice, a map, a pointer or another value that can hold one, in a function that writes such memory after the defer (line 299): in Go the deferred call sees the write, and the model gives it the memory as it is at the defer (issue #971)
+input.go:310:2: unsupported: a deferred call of use with a slice, a map, a pointer or another value that can hold one, in a function that writes such memory after the defer (line 311): in Go the deferred call sees the write, and the model gives it the memory as it is at the defer (issue #971)
     Make the call before each return in place of the defer, or defer a call with only numbers and strings.
-input.go:298:12: unsupported: a value with a //lean:reads field in a deferred call: go2lean does not follow the memory of the field there
+input.go:310:12: unsupported: a value with a //lean:reads field in a deferred call: go2lean does not follow the memory of the field there
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:303:1: unsupported: channels
+input.go:315:1: unsupported: channels
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:306:2: unsupported: a value with a //lean:reads field in a channel: go2lean does not follow the memory of the field there
+input.go:318:2: unsupported: a value with a //lean:reads field in a channel: go2lean does not follow the memory of the field there
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:306:2: unsupported: channels
+input.go:318:2: unsupported: channels
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:306:7: unsupported: a value with a //lean:reads field in a channel: go2lean does not follow the memory of the field there
+input.go:318:7: unsupported: a value with a //lean:reads field in a channel: go2lean does not follow the memory of the field there
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:310:1: unsupported: channels
+input.go:322:1: unsupported: channels
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:310:44: unsupported: a value with a //lean:reads field in a channel: go2lean does not follow the memory of the field there
+input.go:322:44: unsupported: a value with a //lean:reads field in a channel: go2lean does not follow the memory of the field there
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:310:44: unsupported: channels
+input.go:322:44: unsupported: channels
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:310:46: unsupported: a value with a //lean:reads field in a channel: go2lean does not follow the memory of the field there
+input.go:322:46: unsupported: a value with a //lean:reads field in a channel: go2lean does not follow the memory of the field there
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:312:6: unsupported: the type any in a struct or in a named type (GoAny has a case for each struct)
+input.go:324:6: unsupported: the type any in a struct or in a named type (GoAny has a case for each struct)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:318:13: unsupported: a value with a //lean:reads field in an interface: go2lean does not follow the memory of the field there
+input.go:330:13: unsupported: a value with a //lean:reads field in an interface: go2lean does not follow the memory of the field there
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:325:16: unsupported: a value with a //lean:reads field in an interface: go2lean does not follow the memory of the field there
+input.go:337:16: unsupported: a value with a //lean:reads field in an interface: go2lean does not follow the memory of the field there
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:332:15: unsupported: a value with a //lean:reads field in an interface: go2lean does not follow the memory of the field there
+input.go:344:15: unsupported: a value with a //lean:reads field in an interface: go2lean does not follow the memory of the field there
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:341:7: unsupported: a value with a //lean:reads field as a type argument: go2lean does not follow the memory of the field there
+input.go:353:7: unsupported: a value with a //lean:reads field as a type argument: go2lean does not follow the memory of the field there
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:350:20: unsupported: a value with a //lean:reads field in an interface: go2lean does not follow the memory of the field there
+input.go:362:20: unsupported: a value with a //lean:reads field in an interface: go2lean does not follow the memory of the field there
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:350:20: unsupported: an argument of fmt.Sprint of type reader
+input.go:362:20: unsupported: an argument of fmt.Sprint of type reader
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:354:37: unsupported: a value with a //lean:reads field as a type argument: go2lean does not follow the memory of the field there
+input.go:366:37: unsupported: a value with a //lean:reads field as a type argument: go2lean does not follow the memory of the field there
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:354:45: unsupported: a value with a //lean:reads field in a call of the library: go2lean does not follow the memory of the field there
+input.go:366:45: unsupported: a value with a //lean:reads field in a call of the library: go2lean does not follow the memory of the field there
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:360:8: unsupported: a value with a //lean:reads field in a panic: go2lean does not follow the memory of the field there
+input.go:372:8: unsupported: a value with a //lean:reads field in a panic: go2lean does not follow the memory of the field there
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:374:28: unsupported: the elements of a //lean:reads field can be written here: the line says that nothing writes them through the field
+input.go:386:28: unsupported: the elements of a //lean:reads field can be written here: the line says that nothing writes them through the field
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:389:50: unsupported: the elements of a //lean:reads field in a call of a function that can write or keep them, or give them back
+input.go:401:50: unsupported: the elements of a //lean:reads field in a call of a function that can write or keep them, or give them back
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:392:58: unsupported: the elements of a //lean:reads field in a call of a function that can write or keep them, or give them back
+input.go:404:58: unsupported: the elements of a //lean:reads field in a call of a function that can write or keep them, or give them back
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:396:12: unsupported: the elements of a //lean:reads field in a call of a function that can write or keep them, or give them back
+input.go:408:12: unsupported: the elements of a //lean:reads field in a call of a function that can write or keep them, or give them back
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:397:2: unsupported: a write through a copy of a slice or a map: in Go the place that it was copied from sees the write, and the model writes only the copy (use one name)
+input.go:409:2: unsupported: a write through a copy of a slice or a map: in Go the place that it was copied from sees the write, and the model writes only the copy (use one name)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:402:46: unsupported: the elements of a //lean:reads field in a call of a function that can write or keep them, or give them back
+input.go:414:46: unsupported: the elements of a //lean:reads field in a call of a function that can write or keep them, or give them back
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:405:49: unsupported: the elements of a //lean:reads field in a place where go2lean does not see each read of them (use them there, or copy them)
+input.go:417:49: unsupported: the elements of a //lean:reads field in a place where go2lean does not see each read of them (use them there, or copy them)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:416:2: unsupported: a write to memory that has a second name, r.in: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+input.go:428:2: unsupported: a write to memory that has a second name, r.in: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:426:18: unsupported: a method that an interface can call that puts the memory of in in the //lean:reads field of b.in: its callers can be code that go2lean does not see
+input.go:438:18: unsupported: a method that an interface can call that puts the memory of in in the //lean:reads field of b.in: its callers can be code that go2lean does not see
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:444:34: unsupported: a function literal that changes the variable r of the code around it: Go shares the variable, and the model gives the literal a copy (return the new value, or write the loop in the function)
+input.go:456:34: unsupported: a function literal that changes the variable r of the code around it: Go shares the variable, and the model gives the literal a copy (return the new value, or write the loop in the function)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:444:41: unsupported: a value with a //lean:reads field in a function literal: go2lean does not follow the memory of the field there
+input.go:456:41: unsupported: a value with a //lean:reads field in a function literal: go2lean does not follow the memory of the field there
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:470:2: unsupported: a write to memory that has a second name, src: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+input.go:501:45: unsupported: the elements of a //lean:reads field in a call of a function that can write or keep them, or give them back
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:489:45: unsupported: the elements of a //lean:reads field in a call of a function that can write or keep them, or give them back
+input.go:509:12: unsupported: a write to memory that has a second name, b.in: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:497:12: unsupported: a write to memory that has a second name, b.in: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:507:18: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in the body of the //lean:trusted function mixTrusted, which can run it
+input.go:519:18: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in the body of the //lean:trusted function mixTrusted, which can run it
     Remove //lean:trusted from this function, or //lean:reads from the assembly

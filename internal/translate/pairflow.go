@@ -1821,11 +1821,18 @@ func (fl *pairFlow) calls(n ast.Node, s shareState) shareState {
 				for _, r := range []sharePair{r, r.flip()} {
 					if r.a.v == p.v && comparablePaths(r.a.path, p.path) && (r.b.v != p.v || !comparablePaths(r.b.path, p.path)) {
 						r.param = fl.onlyParam(r)
-						if len(r.a.path) > len(p.path) {
-							r.a = p
+						places, moves := fl.readMoves(r.a, p)
+						if !moves {
+							places = []sharePlace{r.a}
+							if len(r.a.path) > len(p.path) {
+								places[0] = p
+							}
 						}
 						r.exact, r.aLong, r.bLong = false, true, true
-						s.add(fl.ids, r)
+						for _, a := range places {
+							r.a = a
+							s.add(fl.ids, r)
+						}
 					}
 				}
 			}
