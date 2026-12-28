@@ -20,8 +20,9 @@ A variable that two goroutines can use is a cell of the state, and a read or
 a write of it is one step. A data race is a state where two goroutines are
 each at an instruction that uses the same cell, at least one of the two
 writes it, and they are not both atomic operations (`cellRaced`). An `Add` of a
-`WaitGroup` whose counter is 0 is in a race with a `Wait` in the same way
-(`wgRaced`): Go can panic there.
+`WaitGroup` that can be the first one, from the counter 0, is in a race with a
+`Wait` in the same way (`wgRaced`): Go can panic there, or its race detector
+reports the two.
 
 Values are integers, and lists of values, in this model. The arithmetic of a
 program wraps at the size of its type, as in Go (`Expr.wrap`); the arithmetic
@@ -251,6 +252,9 @@ structure Proc where
   pc : Nat
   locals : List Val
   stack : List Frame := []
+  /-- The goroutine is at an `Add` of a `WaitGroup` that could have run when
+  the counter was 0: another `Add` ran first (see `markFirst` and `wgRaced`). -/
+  first : Bool := false
   deriving Repr, DecidableEq, Inhabited, Lean.ToExpr
 
 structure Chan where
@@ -422,6 +426,17 @@ def cancelNext (s : St) (c : Int) : List St :=
       !ctxDone s (x.chan + 1) && ctxDone s x.parent &&
         ctxBelow s.ctxs c (s.ctxs.length + 1) (x.chan + 1)).map fun x => cancelOne s x.chan
 
+/-- An `Add` makes the counter of the `WaitGroup` `w` leave 0. Each other
+goroutine that is at an `Add` of `w` with a positive number could have been the
+first one, so it gets the mark `first`, until its `Add` runs. The counter alone
+does not show this: it is not 0 from now on. -/
+def markFirst (sys : Sys) (s : St) (w : Nat) : St :=
+  { s with procs := s.procs.map fun q =>
+    match instrOf sys q with
+    | .wgAdd wg n =>
+      if idx (wg.int q.locals) == w && decide (0 < n.int q.locals) then { q with first := true } else q
+    | _ => q }
+
 /-- The states after one step of goroutine `i`, other than a send and a
 receive on an unbuffered channel as one step, which `rendezvous` makes. -/
 def stepProc (sys : Sys) (s : St) (i : Nat) (p : Proc) : List St :=
@@ -460,9 +475,12 @@ def stepProc (sys : Sys) (s : St) (i : Nat) (p : Proc) : List St :=
     [setProc { s with wgs := s.wgs ++ [0] } i (advanceIn sys (setLocal p dst (.int s.wgs.length)))]
   | .wgAdd wg n =>
     -- Go keeps the counter in an `int32`: a counter past it is negative.
-    let v := s.wgs.getD (idx (ev wg)) 0 + ev n
+    let old := s.wgs.getD (idx (ev wg)) 0
+    let v := old + ev n
     if v < 0 || 2147483647 < v then [{ s with panicked := true }]
-    else [setProc { s with wgs := s.wgs.set (idx (ev wg)) v } i (advanceIn sys p)]
+    else
+      let s' := if old = 0 then markFirst sys s (idx (ev wg)) else s
+      [setProc { s' with wgs := s.wgs.set (idx (ev wg)) v } i (advanceIn sys { p with first := false })]
   | .wgWait wg => if s.wgs.getD (idx (ev wg)) 0 = 0 then [setProc s i (advanceIn sys p)] else []
   | .makeMutex dst =>
     [setProc { s with mutexes := s.mutexes ++ [false] } i (advanceIn sys (setLocal p dst (.int s.mutexes.length)))]
@@ -659,13 +677,14 @@ def cellRaced (sys : Sys) (s : St) : Bool :=
   anyConflict (s.procs.filterMap (accessOf sys))
 
 /-- The goroutine is at an `Add` that can start a new use of a `WaitGroup`:
-the counter is 0, and the `Add` does not make it negative. It gives the
-index of the `WaitGroup`. -/
+the counter is 0, and the `Add` does not make it negative, or the counter was 0
+while the goroutine was at this `Add` (`Proc.first`). It gives the index of the
+`WaitGroup`. -/
 def wgStart (sys : Sys) (s : St) (p : Proc) : Option Nat :=
   match instrOf sys p with
   | .wgAdd wg n =>
     let w := idx (wg.int p.locals)
-    if s.wgs.getD w 0 = 0 && decide (0 ≤ n.int p.locals) then some w else none
+    if p.first || (s.wgs.getD w 0 = 0 && decide (0 ≤ n.int p.locals)) then some w else none
   | _ => none
 
 /-- The goroutine is at a `Wait` of the `WaitGroup` with the index `w`. -/
@@ -681,7 +700,15 @@ that has not returned is still at its `Wait` here, so each panic of
 `WaitGroup` for a misuse ("WaitGroup is reused before previous Wait has
 returned" and "Add called concurrently with Wait") has such a state before
 it. An `Add(0)` counts too: Go panics if it runs while the last `Done`
-releases the goroutines that wait. -/
+releases the goroutines that wait.
+
+The counter can also be more than 0 in the state, if the goroutine has the mark
+`first`. In another schedule its `Add` runs before the `Add` that made the
+counter positive, and the `Wait` comes later with no order between the two. Go
+does not panic, but the first `Add` must be synchronized with the `Wait`, and
+the race detector reports it (issue #952). Such a schedule always has such a
+state next to it: the goroutine can stay at its `Add` while the others, which do
+not depend on it, go on to the `Wait`. -/
 def wgRaced (sys : Sys) (s : St) : Bool :=
   s.procs.any fun p =>
     match wgStart sys s p with
@@ -1291,7 +1318,7 @@ def explore (sys : Sys) (invs : List (String × SExpr) := []) (fuel : Nat := 100
     if !s.panicked && cellRaced sys s then
       IO.println "the goroutines that use the same variable with no lock, in either order:"
     else if !s.panicked && wgRaced sys s then
-      IO.println "the Add of a WaitGroup with the counter at 0, and the Wait that has not returned:"
+      IO.println "the first Add of a WaitGroup (from the counter 0), and a Wait with no order between them:"
     else if s.panicked || deadlocked sys s then
       IO.println "the goroutines that cannot continue:"
     else

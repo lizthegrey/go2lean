@@ -1,0 +1,103 @@
+input.go:33:2: an Unlock of s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:39:2: an Unlock of s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:45:2: an Unlock of mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:52:2: a return where the deferred Unlock of s.mu runs, but this function unlocked it, or never locked it (in Go a fatal error ends the program; the model of a mutex has no state)
+input.go:57:2: an Unlock of s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:63:2: an Unlock of s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:69:2: an Unlock of s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:81:2: an Unlock of s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:87:8: unsupported: a copy of a pointer in a function that writes through a pointer
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:88:2: an Unlock of s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:94:2: an Unlock of s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:101:2: an Unlock of s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:109:2: a second Lock of s.mu, which this function locked (in Go the goroutine waits for itself forever: a deadlock; the model of a mutex has no state)
+input.go:118:2: an Unlock of s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:130:2: an Unlock of s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:138:3: an Unlock of s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:148:2: an Unlock of ms[0], which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:155:3: an Unlock of xs[i].mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:162:2: an Unlock of p.s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:168:2: an Unlock of p.s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:174:2: an Unlock of p.s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:180:2: an Unlock of p.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:186:2: an Unlock of p.s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:191:2: an Unlock of xs[0].mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:196:13: unsupported: composite literals of *S
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:196:21: unsupported: composite literals of *S
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:197:2: an Unlock of xs[1].mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:203:2: an Unlock of xs[1].mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:210:2: an Unlock of xs[0].mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:215:2: an Unlock of s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:220:6: unsupported: type struct{in S}
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:221:2: an Unlock of p.in.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:230:19: a copy of m, which has a mutex (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use a pointer)
+input.go:238:9: a copy of s, which has a mutex (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use a pointer)
+input.go:246:11: a copy of s, which has a mutex (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use a pointer)
+input.go:247:7: a copy of x.(S), which has a mutex (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use a pointer)
+input.go:256:18: a copy of s, which has a mutex (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use a pointer)
+input.go:263:8: unsupported: append other than a = append(a, …)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:263:22: a call that gets xs, whose elements have a mutex: it can copy or overwrite a locked one (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use a slice of pointers, or a loop over the index)
+input.go:270:8: unsupported: append other than a = append(a, …)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:270:15: a call that gets xs, whose elements have a mutex: it can copy or overwrite a locked one (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use a slice of pointers, or a loop over the index)
+input.go:271:2: unsupported: a write through a copy of a slice or a map: in Go the place that it was copied from sees the write, and the model writes only the copy (use one name)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:278:7: a call that gets ys, whose elements have a mutex: it can copy or overwrite a locked one (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use a slice of pointers, or a loop over the index)
+input.go:278:11: a call that gets xs, whose elements have a mutex: it can copy or overwrite a locked one (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use a slice of pointers, or a loop over the index)
+input.go:285:21: a call that gets xs, whose elements have a mutex: it can copy or overwrite a locked one (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use a slice of pointers, or a loop over the index)
+input.go:293:16: a copy of *s, which has a mutex (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use a pointer)
+input.go:302:8: a call that gets xs, whose elements have a mutex: it can copy or overwrite a locked one (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use a slice of pointers, or a loop over the index)
+input.go:303:2: an Unlock of xs[0].mu, which this function unlocked or never locked on a path to this line (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:308:7: a call that gets xs, whose elements have a mutex: it can copy or overwrite a locked one (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use a slice of pointers, or a loop over the index)
+input.go:308:11: a call that gets ys, whose elements have a mutex: it can copy or overwrite a locked one (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use a slice of pointers, or a loop over the index)
+input.go:309:2: an Unlock of xs[0].mu, which this function unlocked or never locked on a path to this line (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:314:17: a call that gets xs, whose elements have a mutex: it can copy or overwrite a locked one (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use a slice of pointers, or a loop over the index)
+input.go:315:2: an Unlock of xs[0].mu, which this function unlocked or never locked on a path to this line (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:320:2: a write of slices.Reverse(xs), so that xs[0].mu can name another mutex, after a call or a defer of a method of the mutex that it names here (the model of a mutex has no state, and go2lean does not follow the two mutexes; use another variable, or unlock the mutex first)
+input.go:324:6: unsupported: the parameter xs[…], which the caller gets back, holds memory that has a second name, ys[…]: in Go a write through one name is seen through the other, and the model gives the caller two copies (store a new value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:326:2: a write of copy(xs[:1], ys), so that xs[0].mu can name another mutex, after a call or a defer of a method of the mutex that it names here (the model of a mutex has no state, and go2lean does not follow the two mutexes; use another variable, or unlock the mutex first)
+input.go:332:2: unsupported: append to a different slice: the two slices can share memory
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:332:6: a write of append(xs[:0], s), so that xs[0].mu can name another mutex, after a call or a defer of a method of the mutex that it names here (the model of a mutex has no state, and go2lean does not follow the two mutexes; use another variable, or unlock the mutex first)
+input.go:332:13: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:332:21: unsupported: a slice, a map or a pointer that shares memory with another place, stored in a field, an element, a map, an append, a variable of the package or a channel: in Go a write through one place is seen through the other, and the model has two copies (use one name, or store a new value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:337:58: a call that gets m, whose elements have a mutex: it can copy or overwrite a locked one (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use a slice of pointers, or a loop over the index)
+input.go:344:2: a second Lock of xs[i].mu, which this function locked on a path to this line (in Go the goroutine waits for itself forever: a deadlock; the model of a mutex has no state)
+input.go:349:2: an Unlock of xs[j].mu after a call of a method of xs[i].mu, which can be the same mutex (in Go a second Lock or Unlock is a deadlock or a fatal error; the model of a mutex has no state)
+input.go:355:2: a second Lock of xs[len(xs) - 1].mu, which this function locked (in Go the goroutine waits for itself forever: a deadlock; the model of a mutex has no state)
+input.go:360:2: a write of xs, so that xs[len(xs) - 1].mu can name another mutex, after a call or a defer of a method of the mutex that it names here (the model of a mutex has no state, and go2lean does not follow the two mutexes; use another variable, or unlock the mutex first)
+input.go:370:2: unsupported: labels (in a function literal)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:375:5: a jump to a label in a function that uses a mutex
+input.go:389:2: an Unlock of s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:395:2: unsupported: defer of a function literal (put the code before each return, or in a function of its own)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:396:2: an Unlock of s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:404:10: a copy of m["a"], which has a mutex (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use a pointer)
+input.go:411:10: a copy of v.(S), which has a mutex (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use a pointer)
+input.go:418:6: unsupported: var with a multi-value call
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:418:13: a copy of m["a"], which has a mutex (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use a pointer)
+input.go:419:2: unsupported: the name x
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:426:2: a copy to x, which has a mutex (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use a pointer)
+input.go:440:2: an Unlock of p.xs[len(p.xs) - 1].mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:446:2: an Unlock of s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:452:2: an Unlock of s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:463:2: an Unlock of s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
+input.go:482:15: unsupported: a call of mutexnewreject.take, which writes an argument or locks a mutex of it, in an expression: the call is in a place where the model cannot make the call before the statement, as the condition of a loop or a case
+    Give the result to a variable in a statement of its own.
+input.go:491:2: unsupported: a deferred call of read with a slice, a map, a pointer or another value that can hold one, in a function that writes such memory after the defer (line 492): in Go the deferred call sees the write, and the model gives it the memory as it is at the defer (issue #971)
+    Make the call before each return in place of the defer, or defer a call with only numbers and strings.
+input.go:499:22: unsupported: a slice, a map or a pointer that shares memory with another place, stored in a field, an element, a map, an append, a variable of the package or a channel: in Go a write through one place is seen through the other, and the model has two copies (use one name, or store a new value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:504:2: unsupported: a slice or pointer argument that the function writes must be a variable, a field, an element or a part of a slice (it is a place in a parameter that is a struct or an array: the caller sees the writes to its slices and pointers)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

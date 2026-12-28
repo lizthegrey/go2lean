@@ -368,7 +368,7 @@ func TestCertificateLimit(t *testing.T) {
 	}
 }
 
-// TestSyncRules checks the rules of sync.WaitGroup (issue #933), of the
+// TestSyncRules checks the rules of sync.WaitGroup (issues #933 and #952), of the
 // deferred calls, of the end of main, and of assignments and arithmetic (issues
 // #949 to #951 and #990 to #993), of named results (issue #1128), of
 // context.WithCancel (issue #358), of switch and of a range over a map: the end of the name of each program
@@ -378,7 +378,7 @@ func TestSyncRules(t *testing.T) {
 	for dir, c := range map[string]struct {
 		n    int
 		race string
-	}{"waitgroup": {13, "WAITGROUP RACE"}, "defers": {4, ""}, "mainend": {5, "DATA RACE"}, "assigns": {31, "DATA RACE"},
+	}{"waitgroup": {21, "WAITGROUP RACE"}, "defers": {4, ""}, "mainend": {5, "DATA RACE"}, "assigns": {31, "DATA RACE"},
 		"context": {31, "DATA RACE"}, "results": {9, ""}, "switches": {17, "DATA RACE"}, "callexprs": {10, "DATA RACE"}, "texts": {13, "DATA RACE"}, "maprange": {14, ""}} {
 		res, err := Run(filepath.Join("testdata", dir), lean(t))
 		if err != nil {

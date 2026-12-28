@@ -350,7 +350,7 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 	f.t.stateCopies(f.fd.Body)
 	f.checkBig(f.fd.Body)
 	f.checkAppendRet()
-	f.checkMutexUse(fd.Body)
+	f.checkMutexUse(fd.Type, fd.Body)
 
 	// The names of the heap in the contract (issue #90): h now, h0 at the
 	// call.

@@ -1,5 +1,5 @@
-input.go:21:2: a return where the deferred Unlock of mu runs, but this function unlocked it, or never locked it (in Go a fatal error ends the program; the model of a mutex has no state)
-input.go:31:2: a return where the deferred Unlock of mu runs, but this function unlocked it, or never locked it (in Go a fatal error ends the program; the model of a mutex has no state)
+input.go:21:2: a return where the deferred Unlock of mu runs, but this function unlocked it, or never locked it, on a path to this line (in Go a fatal error ends the program; the model of a mutex has no state)
+input.go:31:2: a return where the deferred Unlock of mu runs, but this function unlocked it, or never locked it, on a path to this line (in Go a fatal error ends the program; the model of a mutex has no state)
 input.go:36:1: a label that the code jumps back to, and each label after it in its block, needs a //lean:decreases comment, so that the proof shows that it terminates
 input.go:48:4: unsupported: defer in a function with goto or in a function literal (put the code in a function of its own)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
@@ -9,4 +9,4 @@ input.go:59:3: unsupported: fallthrough
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:69:2: a second deferred Unlock of mu (in Go the two run at the return, and the second is a fatal error that ends the program: unlock of unlocked mutex; the model of a mutex has no state)
 input.go:79:2: a second deferred Unlock of mu (in Go the two run at the return, and the second is a fatal error that ends the program: unlock of unlocked mutex; the model of a mutex has no state)
-input.go:93:2: a return where the deferred RUnlock of rw runs, but this function locked it, and did not read-lock it (in Go a fatal error ends the program; the model of a mutex has no state)
+input.go:93:2: a return where the deferred RUnlock of rw runs, but this function locked it, and did not read-lock it, on a path to this line (in Go a fatal error ends the program; the model of a mutex has no state)

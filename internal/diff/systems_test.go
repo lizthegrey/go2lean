@@ -15,7 +15,8 @@ import (
 // TestSystems runs the concurrent programs of the examples and of
 // internal/explore in Go: each outcome of a run must be one that the model
 // has. The end of the name of a program says what Go does, and a run must
-// show it.
+// show it. Some outcomes are rare: if one does not show, the program runs
+// again, with more runs, before the test fails (issue #1214).
 func TestSystems(t *testing.T) {
 	lean := needLean(t)
 	var dirs []string
@@ -40,40 +41,76 @@ func TestSystems(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			reps, err := runSystems(dir, res, Options{LeanDir: lean, Runs: 120})
+			models, err := systemModels(res, lean)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(reps) != len(res.Systems) {
-				t.Errorf("%d reports for %d systems", len(reps), len(res.Systems))
+			all := res.SystemRuns
+			for _, runs := range []int{120, 1000, 1000, 1000} {
+				reps, err := compareSystems(dir, res, models, runs)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(reps) != len(res.SystemRuns) {
+					t.Fatalf("%d reports for %d systems", len(reps), len(res.SystemRuns))
+				}
+				missing := map[string]string{}
+				for _, r := range reps {
+					// Also in a run for a rare outcome: more runs must
+					// not hide a difference.
+					checkSystem(t, r)
+					if want := missingOutcome(r); want != "" {
+						missing[r.Name] = want
+						t.Logf("%s: no run of %d in Go has the outcome %s: %v", r.Name, r.Runs, want, r.Seen)
+					}
+				}
+				res.SystemRuns = slices.DeleteFunc(slices.Clone(all), func(s translate.SystemRun) bool { return missing[s.Name] == "" })
+				if len(missing) == 0 || t.Failed() {
+					break
+				}
 			}
-			for _, r := range reps {
-				if strings.HasSuffix(r.Name, "Race") && r.Undefined == "" || strings.HasSuffix(r.Name, "OK") && r.Undefined != "" {
-					t.Errorf("%s: undefined: %q", r.Name, r.Undefined)
-				}
-				// These programs end, or panic. A process that is slow to
-				// exit is not a hang, also if another goroutine runs forever.
-				if (strings.HasSuffix(r.Name, "Race") || strings.HasSuffix(r.Name, "OK")) && slices.Contains(r.Seen, sysHang) {
-					t.Errorf("%s: a hang in Go: %v", r.Name, r.Seen)
-				}
-				if r.Skipped != "" || r.NoRace != "" {
-					t.Errorf("%s: not compared: %s%s", r.Name, r.Skipped, r.NoRace)
-				}
-				for _, m := range r.Mismatches {
-					t.Errorf("%s: the model does not have an outcome of Go: %s\nmodel: %s", r.Name, m.Go, m.Lean)
-				}
-				for suffix, want := range map[string]string{"OK": sysEnd, "Unknown": sysEnd, "Panic": sysPanic, "Deadlock": sysDeadlock, "Race": sysRace} {
-					if !strings.HasSuffix(r.Name, suffix) || slices.Contains(r.Seen, want) {
-						continue
-					}
-					// Go accepts an Add(0) next to a Wait that does not wait.
-					if r.Name != "AddZeroRace" {
-						t.Errorf("%s: no run in Go has the outcome %s: %v", r.Name, want, r.Seen)
-					}
+			if !t.Failed() {
+				for _, s := range res.SystemRuns {
+					t.Errorf("%s: no run in Go has the outcome that its name says", s.Name)
 				}
 			}
 		})
 	}
+}
+
+// checkSystem checks what is true for each report of a program of TestSystems,
+// however many runs it has.
+func checkSystem(t *testing.T, r SystemReport) {
+	t.Helper()
+	if strings.HasSuffix(r.Name, "Race") && r.Undefined == "" || strings.HasSuffix(r.Name, "OK") && r.Undefined != "" {
+		t.Errorf("%s: undefined: %q", r.Name, r.Undefined)
+	}
+	// These programs end, or panic. A process that is slow to
+	// exit is not a hang, also if another goroutine runs forever.
+	if (strings.HasSuffix(r.Name, "Race") || strings.HasSuffix(r.Name, "OK")) && slices.Contains(r.Seen, sysHang) {
+		t.Errorf("%s: a hang in Go: %v", r.Name, r.Seen)
+	}
+	if r.Skipped != "" || r.NoRace != "" {
+		t.Errorf("%s: not compared: %s%s", r.Name, r.Skipped, r.NoRace)
+	}
+	for _, m := range r.Mismatches {
+		t.Errorf("%s: the model does not have an outcome of Go: %s\nmodel: %s", r.Name, m.Go, m.Lean)
+	}
+}
+
+// missingOutcome gives the outcome that the name of the program says and that
+// no run had, or "".
+func missingOutcome(r SystemReport) string {
+	// Go accepts an Add(0) next to a Wait that does not wait.
+	if r.Name == "AddZeroRace" {
+		return ""
+	}
+	for suffix, want := range map[string]string{"OK": sysEnd, "Unknown": sysEnd, "Panic": sysPanic, "Deadlock": sysDeadlock, "Race": sysRace} {
+		if strings.HasSuffix(r.Name, suffix) && !slices.Contains(r.Seen, want) {
+			return want
+		}
+	}
+	return ""
 }
 
 // TestSystemsSites tests that a run makes the statements of its own system

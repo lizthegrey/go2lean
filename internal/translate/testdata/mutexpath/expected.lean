@@ -63,21 +63,7 @@ abbrev OneOfTwo.spec : Prop :=
   ∀ (a : Bool),
     ⦃ True ⦄ OneOfTwo a ⦃ fun _ => True ⦄
 
-/-- `func Condition(a bool) int` (input.go:40) -/
-def Condition (a : Bool) : GoM Int64 := do
-  let mu : Go2Lean.Mutex := {}
-  if a then
-    let _ ← Std.mutexLock mu
-  if a then
-    let _ ← Std.mutexUnlock mu
-  return 1
-
-/-- The contract of `Condition`. -/
-abbrev Condition.spec : Prop :=
-  ∀ (a : Bool),
-    ⦃ True ⦄ Condition a ⦃ fun _ => True ⦄
-
-/-- `func Reads() int` (input.go:51) -/
+/-- `func Reads() int` (input.go:40) -/
 def Reads : GoM Int64 := do
   let rw : Go2Lean.RWMutex := {}
   let _ ← Std.rwRLock rw
@@ -93,7 +79,7 @@ def Reads : GoM Int64 := do
 abbrev Reads.spec : Prop :=
   ⦃ True ⦄ Reads ⦃ fun _ => True ⦄
 
-/-- `func Fresh(n int) int` (input.go:60) -/
+/-- `func Fresh(n int) int` (input.go:49) -/
 def Fresh (n : Int64) : GoM Int64 := do
   let n_1 : Int64 := n
   let mut i : Int64 := 0
@@ -113,7 +99,7 @@ abbrev Fresh.spec : Prop :=
   ∀ (n : Int64),
     ⦃ True ⦄ Fresh n ⦃ fun _ => True ⦄
 
-/-- `func Shadow() int` (input.go:68) -/
+/-- `func Shadow() int` (input.go:57) -/
 def Shadow : GoM Int64 := do
   let _ ← Std.mutexLock mu
   let mu_1 : Go2Lean.Mutex := {}
@@ -125,7 +111,7 @@ def Shadow : GoM Int64 := do
 abbrev Shadow.spec : Prop :=
   ⦃ True ⦄ Shadow ⦃ fun _ => True ⦄
 
-/-- `func Array() int` (input.go:78) -/
+/-- `func Array() int` (input.go:67) -/
 def Array : GoM Int64 := do
   let a : (Slice Go2Lean.Mutex) := Slice.ofList (List.replicate 2 {})
   let _ ← Std.mutexLock (← a.get 0)
@@ -141,7 +127,7 @@ def Array : GoM Int64 := do
 abbrev Array.spec : Prop :=
   ⦃ True ⦄ Array ⦃ fun _ => True ⦄
 
-/-- `func (c *C) Give()` (input.go:88) -/
+/-- `func (c *C) Give()` (input.go:77) -/
 def C.Give (c : (Option C)) : GoM Unit := do
   let _ ← Std.rwRUnlock ((← Ptr.get c).mu)
   let _ ← Std.rwRUnlock ((← Ptr.get c).mu)
@@ -152,7 +138,7 @@ abbrev C.Give.spec : Prop :=
   ∀ (c : (Option C)),
     ⦃ True ⦄ C.Give c ⦃ fun _ => True ⦄
 
-/-- `func InitIf(k int) int` (input.go:93) -/
+/-- `func InitIf(k int) int` (input.go:82) -/
 def InitIf (k : Int64) : GoM Int64 := do
   let a : Go2Lean.Mutex := {}
   let _ ← Std.mutexLock a
@@ -167,7 +153,7 @@ abbrev InitIf.spec : Prop :=
   ∀ (k : Int64),
     ⦃ True ⦄ InitIf k ⦃ fun _ => True ⦄
 
-/-- `func InitSwitch(k int) int` (input.go:103) -/
+/-- `func InitSwitch(k int) int` (input.go:92) -/
 def InitSwitch (k : Int64) : GoM Int64 := do
   let a : Go2Lean.Mutex := {}
   let _ ← Std.mutexLock a
@@ -182,7 +168,7 @@ abbrev InitSwitch.spec : Prop :=
   ∀ (k : Int64),
     ⦃ True ⦄ InitSwitch k ⦃ fun _ => True ⦄
 
-/-- `func InitElse(k int) int` (input.go:114) -/
+/-- `func InitElse(k int) int` (input.go:103) -/
 def InitElse (k : Int64) : GoM Int64 := do
   let mut k_1 := k
   let a : Go2Lean.Mutex := {}
