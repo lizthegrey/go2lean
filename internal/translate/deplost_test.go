@@ -24,3 +24,20 @@ func TestDepLost(t *testing.T) {
 		})
 	}
 }
+
+// TestDepAsm translates the packages of testdata/depasm: q leaves out a function
+// that calls its assembly, so go2lean accepts q on its own, and not package bad,
+// whose init function can reach that function.
+func TestDepAsm(t *testing.T) {
+	for _, pkg := range []string{"bad", "q"} {
+		t.Run(pkg, func(t *testing.T) {
+			dir := filepath.Join("testdata", "depasm", pkg)
+			var gen string
+			res, err := Dir(dir, Options{})
+			if err == nil {
+				gen = res.Gen
+			}
+			golden.Check(t, dir, gen, err)
+		})
+	}
+}

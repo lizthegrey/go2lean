@@ -275,7 +275,8 @@ func (t *translator) hasTrusted() (found bool) {
 // findStateUses). It can keep an argument too, if it has no //go:noescape line
 // (noEscape). Other functions that use fn are left out, but not one that runs
 // before the functions of the package do (runsFirst): initVars would lose what
-// it writes.
+// it writes. The same can happen in a package that imports this one, which the
+// error does not reach, so there no function is left out.
 func (t *translator) trustedUses(fn types.Object) bool {
 	uses := 0
 	for _, o := range t.info.Uses {
@@ -306,6 +307,9 @@ func (t *translator) trustedUses(fn types.Object) bool {
 	}
 	if len(others) == 0 {
 		return true
+	}
+	if t.opts.Imported {
+		return false
 	}
 	first := t.runsFirst()
 	for user := range others {

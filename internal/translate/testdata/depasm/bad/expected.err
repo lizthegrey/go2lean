@@ -1,0 +1,2 @@
+bad.go:23:22: unsupported: q.Fill is in package example.com/depasm/q, which does not translate (q.go:7:1: unsupported: functions without a body, other than in the body of a //lean:trusted function)
+    Make it translate in package q, or use it only in the bodies of functions with //lean:trusted, whose parameters and results have types that go2lean translates

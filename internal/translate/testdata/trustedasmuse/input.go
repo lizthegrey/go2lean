@@ -64,3 +64,21 @@ type buf struct{ b []byte }
 func (b buf) String() string { reset(b.b); return "" }
 
 var _ = fmt.Sprint(buf{})
+
+//go:noescape
+func clean(dst []byte)
+
+//lean:trusted
+//lean:ensures len(dst) == len(old(dst))
+func Clean(dst []byte) { clean(dst) }
+
+type word struct{ N int }
+
+func (w word) String() string { clean([]byte{0}); return "" }
+
+type line struct{ W word }
+
+var first line
+
+// The init function names only first: fmt calls the String method of its field.
+func init() { _ = fmt.Sprint(first) }
