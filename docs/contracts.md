@@ -67,7 +67,7 @@ A contract is a Go expression, type-checked by `go/types` in the scope of the fu
 
 In `//lean:invariant` of `for i, v := range a`, `i` is the number of iterations that are done (from 0 to `len(a)`). The translator adds `0 <= i <= len(a)` and `len(a)` does not change.
 
-In each `range` loop, `iterations()` is the number of iterations that are done.
+In each `range` loop, `iterations()` is the number of iterations that are done. At a `break`, both `iterations()` and the `i` of the loop above already count the pass that breaks.
 
 In each loop invariant, `entry(x)` is the value of the variable `x` when the loop starts. Use it for a loop inside a loop, for example `//lean:invariant len(p) <= len(entry(p))`, so that the outer loop knows that the inner loop did not make `p` longer. Use it in a loop over a map or a string, where the key is not a count: for example `//lean:invariant n <= iterations()`.
 
