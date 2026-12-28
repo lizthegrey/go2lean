@@ -47,13 +47,17 @@ type codeUse struct {
 	// trusted is for one that a //lean:trusted function gave: go2lean does not check
 	// that it does not write its arguments (unseenmemory.go).
 	trusted bool
-	params  map[int]bool
+	// panics is for a panic with a value that can have memory: the code that recovers it
+	// can write the memory, as a function value can (unseenmemory.go).
+	panics bool
+	params map[int]bool
 }
 
 func (u *codeUse) add(o codeUse) {
 	u.open = u.open || o.open
 	u.openType = u.openType || o.openType
 	u.trusted = u.trusted || o.trusted
+	u.panics = u.panics || o.panics
 	for i := range o.params {
 		if u.params == nil {
 			u.params = map[int]bool{}
@@ -64,12 +68,12 @@ func (u *codeUse) add(o codeUse) {
 
 func (u codeUse) known() bool { return !u.open && !u.openType && len(u.params) == 0 }
 
-// any tells if there is a function value that known, or the check of the arguments of
-// function values, does not cover.
-func (u codeUse) any() bool { return !u.known() || u.trusted }
+// any tells if there is a panic, or a function value that known, or the check of the
+// arguments of function values, does not cover.
+func (u codeUse) any() bool { return !u.known() || u.trusted || u.panics }
 
 func (u codeUse) same(o codeUse) bool {
-	return u.open == o.open && u.openType == o.openType && u.trusted == o.trusted && maps.Equal(u.params, o.params)
+	return u.open == o.open && u.openType == o.openType && u.trusted == o.trusted && u.panics == o.panics && maps.Equal(u.params, o.params)
 }
 
 // codeRun is the summary of a function: the function values that it runs, and those
@@ -645,7 +649,7 @@ func (t *translator) atTypes(id *ast.Ident) codeUse {
 
 // at gives u, the function values of a called function, for the arguments of the call c.
 func (b *codeBody) at(c *ast.CallExpr, u codeUse) codeUse {
-	out := codeUse{open: u.open, trusted: u.trusted}
+	out := codeUse{open: u.open, trusted: u.trusted, panics: u.panics}
 	if u.openType {
 		out.add(b.t.atTypes(calleeIdent(c)))
 	}
@@ -705,6 +709,9 @@ func (b *codeBody) run(visit func(at ast.Node, u codeUse)) {
 		switch n := n.(type) {
 		case *ast.CallExpr:
 			if t.info.Types[n.Fun].IsType() || t.info.Types[n.Fun].IsBuiltin() {
+				if isBuiltinCall(t.info, n, "panic") && holdsMemory(t.typeOf(n.Args[0]), map[types.Type]bool{}) {
+					visit(n, codeUse{panics: true})
+				}
 				return true
 			}
 			fn := t.callee(n)
@@ -757,7 +764,7 @@ func (b *codeBody) run(visit func(at ast.Node, u codeUse)) {
 					if r == nil {
 						continue
 					}
-					u := codeUse{open: r.runs.open, trusted: r.runs.trusted}
+					u := codeUse{open: r.runs.open, trusted: r.runs.trusted, panics: r.runs.panics}
 					if r.runs.openType {
 						u.add(t.atTypes(n))
 					}

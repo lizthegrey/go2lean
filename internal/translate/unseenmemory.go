@@ -18,6 +18,10 @@ import (
 // model, can give each a function that does. So such a call is an error, unless each
 // caller is translated and gives a function value that go2lean knows (unseencode.go).
 //
+// A panic gives its value away in the same way (issue #1363): a //lean:trusted function, or
+// code that go2lean does not translate, can recover the value and write its memory. The value
+// goes past the callers, so it is an error whoever they are.
+//
 // codeRun has the summary: which function values get the memory of a parameter, and which
 // get the memory of a package-level variable.
 
@@ -73,10 +77,10 @@ func (t *translator) findCodeGets() {
 }
 
 // runsUnseen tells if fn can run a function value that go2lean does not know, or one that
-// a //lean:trusted function gave.
+// a //lean:trusted function gave, or can panic with memory.
 func (t *translator) runsUnseen(fn *types.Func) bool {
 	r := t.codeRuns[fn]
-	return r != nil && (!r.runs.known() || r.runs.trusted)
+	return r != nil && r.runs.any()
 }
 
 // isConstVar tells if v is a package-level variable of the package with memory that the
@@ -235,6 +239,7 @@ func (m *memFlow) holds(e ast.Expr) bool {
 // get the memory. stack has the nodes around e.
 func (m *memFlow) follow(e ast.Expr, stack []ast.Node) {
 	t := m.t
+	plainError := false // e is a call whose error does not have the memory
 	for i := len(stack) - 1; i >= 0; i-- {
 		// A place in the variable, or its address: table[:], &table[0], s.rows[1].
 		switch x := stack[i].(type) {
@@ -279,6 +284,7 @@ func (m *memFlow) follow(e ast.Expr, stack []ast.Node) {
 			if !m.call(c, x.X, -1) {
 				return
 			}
+			plainError = t.plainStdError(c, x.X)
 			e = c
 			continue
 		case *ast.IndexExpr:
@@ -294,7 +300,7 @@ func (m *memFlow) follow(e ast.Expr, stack []ast.Node) {
 			e = x
 			continue
 		}
-		if !m.holds(e) {
+		if !m.holds(e) || plainError && isError(t.typeOf(e)) {
 			return
 		}
 		switch x := stack[i].(type) {
@@ -312,6 +318,7 @@ func (m *memFlow) follow(e ast.Expr, stack []ast.Node) {
 			if j < 0 || !m.call(x, e, j) {
 				return
 			}
+			plainError = t.plainStdError(x, e)
 			e = x
 		case *ast.AssignStmt:
 			j := slices.Index(x.Rhs, e)
@@ -319,7 +326,7 @@ func (m *memFlow) follow(e ast.Expr, stack []ast.Node) {
 				return
 			}
 			for k, l := range x.Lhs {
-				if len(x.Lhs) != len(x.Rhs) || k == j {
+				if len(x.Lhs) != len(x.Rhs) && !(plainError && isErrorPlace(t, l)) || len(x.Lhs) == len(x.Rhs) && k == j {
 					m.holdIn(l)
 				}
 			}
@@ -327,7 +334,7 @@ func (m *memFlow) follow(e ast.Expr, stack []ast.Node) {
 		case *ast.ValueSpec:
 			j := slices.Index(x.Values, e)
 			for k, id := range x.Names {
-				if len(x.Names) != len(x.Values) || k == j {
+				if len(x.Names) != len(x.Values) && !(plainError && isErrorPlace(t, id)) || len(x.Names) == len(x.Values) && k == j {
 					m.holdIn(id)
 				}
 			}
@@ -347,6 +354,24 @@ func (m *memFlow) follow(e ast.Expr, stack []ast.Node) {
 	}
 }
 
+// isErrorPlace tells if l is a variable or a place of type error.
+func isErrorPlace(t *translator, l ast.Expr) bool {
+	if id, ok := ast.Unparen(l).(*ast.Ident); ok {
+		o := t.info.ObjectOf(id)
+		return o != nil && isError(o.Type())
+	}
+	return isError(t.typeOf(l))
+}
+
+// plainStdError tells if c calls a function of the standard library whose error has no
+// memory of the argument e: hex.Decode(dst, table). This is trusted of the library, unless e
+// can hold an error or a value of the program, or a method of the program can put it there.
+func (t *translator) plainStdError(c *ast.CallExpr, e ast.Expr) bool {
+	fn := t.callee(c)
+	return fn != nil && fn.Pkg() != nil && t.isStd(fn) && !types.IsInterface(typeOfRecv(fn)) && fn.Pkg().Path() != "errors" &&
+		!t.holdsInterface(t.typeOf(e)) && !t.holdsError(t.typeOf(e)) && !t.givesError(c)
+}
+
 // call looks at the call c, whose argument j (the receiver is -1) is e and has the memory.
 // It tells if a result can have the memory too.
 func (m *memFlow) call(c *ast.CallExpr, e ast.Expr, j int) bool {
@@ -355,6 +380,8 @@ func (m *memFlow) call(c *ast.CallExpr, e ast.Expr, j int) bool {
 		return true
 	} else if tv.IsBuiltin() {
 		switch elems := c.Ellipsis.IsValid() || isBuiltinCall(t.info, c, "copy"); {
+		case isBuiltinCall(t.info, c, "panic"):
+			m.visit(c, codeUse{panics: true})
 		case isBuiltinCall(t.info, c, "append"):
 			return j == 0 || !elems || m.elemsHold(e)
 		case elems && j == 1 && m.elemsHold(e):
@@ -469,8 +496,8 @@ func getsMemory(ty types.Type) (found bool) {
 	return found
 }
 
-// checkUnseenMemory rejects a call in fd that gives the memory of a package-level variable
-// to a function value that go2lean does not know. For a function value that is a parameter
+// checkUnseenMemory rejects a panic in fd with the memory of a package-level variable, and a
+// call that gives it to a function value that go2lean does not know. For a function value that is a parameter
 // of fd, the callers decide, if go2lean translates each of them.
 func (t *translator) checkUnseenMemory(fd *ast.FuncDecl) {
 	fn := t.funcObj(fd)
@@ -480,6 +507,13 @@ func (t *translator) checkUnseenMemory(fd *ast.FuncDecl) {
 	var at []ast.Node
 	b := t.newCodeBody(fn, fd.Type, fd.Body)
 	b.handed(t.isConstVar, true, func(n ast.Node, u codeUse) {
+		if u.panics && !slices.Contains(at, n) {
+			at = append(at, n)
+			const what = "a call that can panic with the memory of a package-level variable"
+			t.unsupportedFix(n, what,
+				what+": a //lean:trusted function, or code that go2lean does not translate, can recover the value and write it, and the model has the variable as a constant (issue #1363)",
+				"Panic with a copy, such as slices.Clone(table), or with a string or an error that holds no memory of the variable.")
+		}
 		if (u.open || u.trusted || (u.openType || len(u.params) > 0) && t.unseenCallers(fn)) && !slices.Contains(at, n) {
 			at = append(at, n)
 			const what = "a call that gives the memory of a package-level variable to a function value that go2lean does not see"
