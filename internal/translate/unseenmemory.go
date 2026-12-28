@@ -553,3 +553,44 @@ func (t *translator) unseenCallers(fn *types.Func) bool {
 	}
 	return fn.Exported() || t.unseenNames[fn] || fn.Type().(*types.Signature).Recv() != nil && t.interfaceMethod(fn.Name())
 }
+
+// Function values that panic with memory (issue #1374).
+//
+// A //lean:trusted function can run a function value, recover the value of its panic, and
+// write the memory. The model gives a function value a copy of the variables around it, so
+// it does not have the write. So a literal must not panic with the memory of a variable that
+// it captures, nor a method value with that of its receiver. A function value must not panic
+// with the memory of an argument either: a literal can call it with a captured variable
+// (func() { f(b) }), and there f is not known.
+
+// checkLitPanic rejects a panic in lit, or in a function that it calls, with the memory of
+// the variables from. An error has no memory in the model that another name shares.
+func (t *translator) checkLitPanic(lit *ast.FuncLit, from func(*types.Var) bool) {
+	b := t.newCodeBody(nil, lit.Type, lit.Body)
+	b.handed(func(v *types.Var) bool { return from(v) && !isError(v.Type()) }, false, func(n ast.Node, u codeUse) {
+		// A literal in lit has its own check, which can find the same panic.
+		if at := t.fset.Position(n.Pos()); u.panics && !slices.ContainsFunc(t.errs, func(e *Error) bool { return e.Pos == at && e.Name == panicValue }) {
+			t.valuePanic(n, "a function literal that can panic with the memory of an argument, or of a variable of the code around it")
+		}
+	})
+}
+
+// panicsWithArg tells if fn can panic with the memory of an argument or of its receiver.
+func (t *translator) panicsWithArg(fn *types.Func) bool {
+	if r := t.codeRunOf(fn); r != nil {
+		for _, u := range r.gets {
+			if u.panics {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+const panicValue = "a function value that can panic with memory that it did not make"
+
+func (t *translator) valuePanic(at ast.Node, what string) string {
+	return t.unsupportedFix(at, panicValue,
+		what+": a //lean:trusted function that runs the function value can recover the memory and write it, and the model gives the function a copy (issue #1374)",
+		"Panic with a copy, such as slices.Clone(b), or with a string or an error that holds no memory of the variable.")
+}

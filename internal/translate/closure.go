@@ -384,6 +384,9 @@ func (f *funcCtx) checkClosure(lit *ast.FuncLit, sub *elemSub) {
 	if len(t.errs) == before {
 		t.checkResultStorage(lit, sig, t.returnsShared(lit.Body, lit.Type, sig))
 	}
+	if sub == nil { // the elements that sort.Slice gives have no name
+		t.checkLitPanic(lit, func(v *types.Var) bool { return captured[v] != nil || isParamOf(sig, v) })
+	}
 }
 
 // lateWrite gives a write of v that comes after the function value made at
@@ -457,6 +460,9 @@ func (f *funcCtx) methodValue(e *ast.SelectorExpr, sel *types.Selection) string 
 			}
 			f.checkLoopVar(v, e)
 		}
+	}
+	if t.panicsWithArg(fn) {
+		return t.valuePanic(e, "the method "+fn.Name()+" as a value: it can panic with the memory of its receiver or of an argument")
 	}
 	x := f.value(e.X)
 	if _, isPtr := t.info.Types[e.X].Type.Underlying().(*types.Pointer); isPtr {
@@ -627,6 +633,9 @@ func (f *funcCtx) funcRef(id *ast.Ident, fn *types.Func) string {
 	}
 	if _, ok := t.appendRet[fn]; ok {
 		return t.unsupported(id, "the function "+fn.Name()+" as a value: its result can share memory with its slice argument")
+	}
+	if t.panicsWithArg(fn) {
+		return t.valuePanic(id, "the function "+fn.Name()+" as a value: it can panic with the memory of an argument")
 	}
 	if unnamedRecv(fn) {
 		return t.unsupported(id, "methods of types that have no name as values")
