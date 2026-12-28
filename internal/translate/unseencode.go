@@ -44,12 +44,16 @@ import (
 type codeUse struct {
 	open     bool
 	openType bool
-	params   map[int]bool
+	// trusted is for one that a //lean:trusted function gave: go2lean does not check
+	// that it does not write its arguments (unseenmemory.go).
+	trusted bool
+	params  map[int]bool
 }
 
 func (u *codeUse) add(o codeUse) {
 	u.open = u.open || o.open
 	u.openType = u.openType || o.openType
+	u.trusted = u.trusted || o.trusted
 	for i := range o.params {
 		if u.params == nil {
 			u.params = map[int]bool{}
@@ -60,13 +64,25 @@ func (u *codeUse) add(o codeUse) {
 
 func (u codeUse) known() bool { return !u.open && !u.openType && len(u.params) == 0 }
 
+// any tells if there is a function value that known, or the check of the arguments of
+// function values, does not cover.
+func (u codeUse) any() bool { return !u.known() || u.trusted }
+
 func (u codeUse) same(o codeUse) bool {
-	return u.open == o.open && u.openType == o.openType && maps.Equal(u.params, o.params)
+	return u.open == o.open && u.openType == o.openType && u.trusted == o.trusted && maps.Equal(u.params, o.params)
 }
 
 // codeRun is the summary of a function: the function values that it runs, and those
 // that it can give back.
-type codeRun struct{ runs, gives codeUse }
+//
+// gets has the function values that get the memory of each parameter (the receiver is
+// -1), and table those that get the memory of a package-level variable (unseenmemory.go).
+type codeRun struct {
+	trusted     bool // it is a //lean:trusted function
+	runs, gives codeUse
+	gets        map[int]codeUse
+	table       codeUse
+}
 
 // findCodeRuns computes codeRuns for each function that the package declares: a least
 // fixed point over the calls.
@@ -74,20 +90,29 @@ func (t *translator) findCodeRuns() {
 	t.codeRuns = map[*types.Func]*codeRun{}
 	var bodies []*codeBody
 	t.eachFunc(func(fd *ast.FuncDecl, fn *types.Func) {
+		trusted := docHas(fd.Doc, "//lean:trusted")
 		if fd.Body == nil {
-			t.codeRuns[fn] = &codeRun{runs: codeUse{open: true}, gives: codeUse{open: true}}
+			r := &codeRun{trusted: trusted, runs: codeUse{open: true}, gives: codeUse{open: true}}
+			if sig := fn.Type().(*types.Signature); holdsFuncValue(sig.Params()) {
+				r.gets = map[int]codeUse{}
+				for i := range sig.Params().Len() {
+					r.gets[i] = codeUse{open: true}
+				}
+			}
+			t.codeRuns[fn] = r
 			return
 		}
-		t.codeRuns[fn] = &codeRun{}
+		t.codeRuns[fn] = &codeRun{trusted: trusted}
 		bodies = append(bodies, t.newCodeBody(fn, fd.Type, fd.Body))
 	})
 	for changed := true; changed; {
 		changed = false
 		for _, b := range bodies {
-			r := &codeRun{}
+			old := t.codeRuns[b.fn]
+			r := &codeRun{trusted: old.trusted}
 			b.run(func(_ ast.Node, u codeUse) { r.runs.add(u) })
 			r.gives = b.gives()
-			if old := t.codeRuns[b.fn]; !old.runs.same(r.runs) || !old.gives.same(r.gives) {
+			if !old.runs.same(r.runs) || !old.gives.same(r.gives) {
 				t.codeRuns[b.fn] = r
 				changed = true
 			}
@@ -576,7 +601,9 @@ func (b *codeBody) result(c *ast.CallExpr) codeUse {
 		return codeUse{open: true}
 	}
 	if r := b.t.codeRunOf(fn); r != nil {
-		return b.at(c, r.gives)
+		u := b.at(c, r.gives)
+		u.trusted = u.trusted || r.trusted && holdsFuncValue(b.t.typeOf(c))
+		return u
 	}
 	if fn.Pkg() != nil && (b.t.isDep(fn.Pkg()) || b.t.otherModule(fn.Pkg())) {
 		return codeUse{open: true}
@@ -618,7 +645,7 @@ func (t *translator) atTypes(id *ast.Ident) codeUse {
 
 // at gives u, the function values of a called function, for the arguments of the call c.
 func (b *codeBody) at(c *ast.CallExpr, u codeUse) codeUse {
-	out := codeUse{open: u.open}
+	out := codeUse{open: u.open, trusted: u.trusted}
 	if u.openType {
 		out.add(b.t.atTypes(calleeIdent(c)))
 	}
@@ -730,7 +757,7 @@ func (b *codeBody) run(visit func(at ast.Node, u codeUse)) {
 					if r == nil {
 						continue
 					}
-					u := codeUse{open: r.runs.open}
+					u := codeUse{open: r.runs.open, trusted: r.runs.trusted}
 					if r.runs.openType {
 						u.add(t.atTypes(n))
 					}

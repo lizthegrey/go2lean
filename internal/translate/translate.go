@@ -915,10 +915,12 @@ type translator struct {
 	// value of each field (initSection).
 	stateVars map[types.Object]string
 	// codeRuns gives the function values that each function runs (unseencode.go).
-	codeRuns   map[*types.Func]*codeRun
-	globalBusy map[*types.Var]bool // globalCode
-	stateOrder []types.Object
-	stateInit  map[types.Object]string
+	codeRuns map[*types.Func]*codeRun
+	// unseenNames has the functions that code with no translation names (unseenCallers).
+	unseenNames map[types.Object]bool
+	globalBusy  map[*types.Var]bool // globalCode
+	stateOrder  []types.Object
+	stateInit   map[types.Object]string
 	// stateRejected are the declarations of variables that change that
 	// findStateVars rejected: pkgVars gives no second error.
 	stateRejected map[*ast.ValueSpec]bool
@@ -2137,6 +2139,7 @@ func (t *translator) run() (*Result, error) {
 	t.dropFailedUnreachable()
 	t.checkFirstReads()
 	t.findPackageViews(funcs)
+	t.findCodeGets()
 
 	var b strings.Builder
 	b.WriteString(GenHeader)

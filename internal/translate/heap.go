@@ -524,6 +524,7 @@ func (t *translator) checkHeapUses(fd *ast.FuncDecl) {
 	walk(fd.Body, false)
 	t.checkNodeContainers(fd.Body)
 	t.checkUnseenCode(fd)
+	t.checkUnseenMemory(fd)
 }
 
 // nodeContainer tells if e is a slice or a map in a node of the heap: a

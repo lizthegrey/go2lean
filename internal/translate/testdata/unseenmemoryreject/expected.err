@@ -1,0 +1,42 @@
+input.go:23:3: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
+input.go:30:3: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
+input.go:36:3: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
+input.go:45:3: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
+input.go:53:9: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
+input.go:58:3: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
+input.go:65:4: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
+input.go:72:3: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
+input.go:82:31: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
+input.go:86:25: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
+input.go:93:3: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
+input.go:98:30: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
+input.go:104:7: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
+input.go:122:7: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
+input.go:133:3: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
+input.go:143:3: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
+input.go:155:21: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
+input.go:182:3: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
+input.go:189:21: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
+input.go:189:28: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
+input.go:189:43: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.

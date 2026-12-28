@@ -7,10 +7,11 @@ import (
 	"github.com/kitproj/go2lean/internal/golden"
 )
 
-// Functions of the heap that run function values through another package (issue #1151).
+// Functions of the heap that run function values through another package (issue #1151), and
+// functions that give them the memory of a package-level variable (issue #1351).
 // Run with -update to write the expected files.
 func TestUnseenCodeDep(t *testing.T) {
-	for _, pkg := range []string{"use", "ok", "state"} {
+	for _, pkg := range []string{"use", "ok", "state", "mem", "memok"} {
 		t.Run(pkg, func(t *testing.T) {
 			dir := filepath.Join("testdata", "unseencodedep", pkg)
 			var gen string
