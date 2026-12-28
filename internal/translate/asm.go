@@ -32,69 +32,28 @@ func (t *translator) noEscape(fd *ast.FuncDecl, p *types.Var) bool {
 	if fd.Body != nil || !hasNoEscape(fd) {
 		return false
 	}
-	if holdsNumbers(p.Type()) {
-		return true
-	}
-	fn := t.funcObj(fd)
-	why, ok := t.samePointers()[fn]
-	return ok && why == "" && holdsPlain(p.Type(), 4) &&
-		!slices.ContainsFunc(slices.Collect(fn.Type().(*types.Signature).Results().Variables()), func(r *types.Var) bool { return !noPointer(r.Type()) })
+	return holdsNumbers(p.Type())
 }
 
-// hasSamePointers tells if the function has the //lean:same_pointers line, which
-// is only for a trusted one.
-func hasSamePointers(fd *ast.FuncDecl) bool {
-	return docHas(fd.Doc, "//lean:trusted") && docHas(fd.Doc, "//lean:same_pointers")
-}
-
-// samePointers has the functions with no body that a function with
-// //lean:same_pointers calls. The line promises what //go:noescape does not
-// say: the assembly leaves each slice and pointer in the memory of its
-// arguments as it is, and puts none of them in another place. This is about the
-// calls in the functions with the line, and the uses of a parameter are the
-// same for each call. So the value is "" for a function that only they can
-// call, else it says why the line does not count.
-func (t *translator) samePointers() map[*types.Func]string {
-	if t.asmPointers != nil {
-		return t.asmPointers
+// samePointers tells if caller has a //lean:same_pointers line that counts for
+// the parameter p of fn, a function with no body that it calls. The line
+// promises what //go:noescape does not say: the assembly leaves each slice and
+// pointer in the memory of its arguments as it is, and puts none of them in
+// another place. It says nothing of a call of fn in another function.
+func (t *translator) samePointers(caller *ast.FuncDecl, fn *types.Func, p *types.Var) bool {
+	if caller == nil || !docHas(caller.Doc, "//lean:trusted") || !docHas(caller.Doc, "//lean:same_pointers") {
+		return false
 	}
-	t.asmPointers = map[*types.Func]string{}
-	shared := map[*types.Func]string{}
-	for _, file := range t.files {
-		for _, d := range file.Decls {
-			fd, _ := d.(*ast.FuncDecl)
-			ast.Inspect(d, func(n ast.Node) bool {
-				if fd != nil && hasSamePointers(fd) {
-					if c, ok := n.(*ast.CallExpr); ok {
-						if fn := t.callee(c); fn != nil {
-							if d := t.declOf(fn); d != nil && d.Body == nil {
-								t.asmPointers[fn] = ""
-							}
-						}
-					}
-				} else if id, ok := n.(*ast.Ident); ok {
-					if fn, ok := t.info.Uses[id].(*types.Func); ok && shared[fn] == "" {
-						shared[fn] = "a package-level variable uses it too"
-						if fd != nil {
-							shared[fn] = fd.Name.Name + " uses it too, with no such line"
-						}
-					}
-				}
-				return true
-			})
+	fd := t.declOf(fn)
+	if fd == nil || fd.Body != nil || !hasNoEscape(fd) || !holdsPlain(p.Type(), 4) {
+		return false
+	}
+	for r := range fn.Type().(*types.Signature).Results().Variables() {
+		if !noPointer(r.Type()) {
+			return false
 		}
 	}
-	for fn := range t.asmPointers {
-		d := t.declOf(fn)
-		switch {
-		// One that lowerAsm made has a single position, and no other package has it.
-		case fn.Exported() && d.Type.Func != d.Name.Pos():
-			t.asmPointers[fn] = "it is exported, so another package can call it with no such line"
-		case shared[fn] != "":
-			t.asmPointers[fn] = shared[fn]
-		}
-	}
-	return t.asmPointers
+	return true
 }
 
 // holdsPlain tells if ty is a slice of, or a pointer to, values that are

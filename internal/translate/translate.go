@@ -636,8 +636,8 @@ type translator struct {
 	json       *jsonInfo              // the calls of encoding/json that the model has (json.go)
 	flagMut    *flagMutInfo           // the registrations and Parse of local flag sets that the model has (flagset.go)
 	csv        *csvInfo               // the idioms of encoding/csv (csv.go)
-	// asmPointers is the result of samePointers, once computed (asm.go).
-	asmPointers map[*types.Func]string
+	// sumsFor is the function that findSummaries looks at (keeps.go).
+	sumsFor *ast.FuncDecl
 	// unionNeeds has the instances of unionNeedsOf, once computed.
 	unionNeeds map[*types.Func][]unionNeed
 	// flagSiteList and flagUseMap are the facts of flagcheck.go, once computed.

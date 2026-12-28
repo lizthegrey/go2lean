@@ -36,7 +36,7 @@ abbrev encoder.run.spec : Prop :=
 axiom encoder.run.trusted : encoder.run.spec
 go_spec encoder.run.trusted
 
-/-- `func Direct(s *streams, src []byte) int` (input.go:35), trusted: go2lean did not translate its body. -/
+/-- `func Direct(s *streams, src []byte) int` (input.go:38), trusted: go2lean did not translate its body. -/
 opaque Direct (s : (Option streams)) (src : (Slice UInt8)) : GoIO (Int64 × (Option streams) × (Slice UInt8)) :=
   placeholder "Direct" fun _ => default
 
@@ -49,7 +49,7 @@ abbrev Direct.spec : Prop :=
 axiom Direct.trusted : Direct.spec
 go_spec Direct.trusted
 
-/-- `func Write(e *encoder, src []byte)` (input.go:41) -/
+/-- `func Write(e *encoder, src []byte)` (input.go:44) -/
 def Write (e : (Option encoder)) (src : (Slice UInt8)) : GoIO ((Option encoder) × (Slice UInt8)) := do
   let mut e_1 := e
   let mut src_1 := src

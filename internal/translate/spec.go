@@ -140,18 +140,10 @@ func (f *funcCtx) contracts() (requires, ensures []string) {
 		case "reads":
 			// lowerAsm reads it (asm.go).
 		case "same_pointers":
-			// noEscape reads it (asm.go).
+			// samePointers reads it (asm.go).
 			if !docHas(f.fd.Doc, "//lean:trusted") || d.text != "" {
 				t.errorf(d.pos, "//lean:same_pointers has no arguments, and is permitted only on a //lean:trusted function that calls assembly")
 			}
-			ast.Inspect(f.fd, func(n ast.Node) bool {
-				if c, ok := n.(*ast.CallExpr); ok {
-					if fn := t.callee(c); fn != nil && t.samePointers()[fn] != "" {
-						t.errorf(c.Pos(), "//lean:same_pointers does not count for %s: %s", fn.Name(), t.samePointers()[fn])
-					}
-				}
-				return true
-			})
 		case "may_panic":
 			f.mayPanic = true
 		case "on_panic":

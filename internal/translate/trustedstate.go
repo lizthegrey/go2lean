@@ -81,6 +81,16 @@ func canCall(dynamic map[string]bool, name string) bool {
 	return dynamic[anyMethod] || dynamic[name] || dynamic[libraryMethod] && libraryCalls[name]
 }
 
+// onlyNumbers tells if fn has no body and gets no value with a method, or a
+// function, that it can call: numbers, memory with only numbers, and what the
+// //lean:same_pointers line of caller permits, if caller is not nil.
+func (t *translator) onlyNumbers(fn *types.Func, caller *ast.FuncDecl) bool {
+	fd := t.declOf(fn)
+	return fd != nil && fd.Body == nil && hasNoEscape(fd) && !slices.ContainsFunc(allParams(fn.Type().(*types.Signature)), func(p *types.Var) bool {
+		return !noPointer(p.Type()) && !t.noEscape(fd, p) && !t.samePointers(caller, fn, p)
+	})
+}
+
 // findStateUses computes stateUses for each function that the package
 // declares: a least fixed point over the calls.
 func (t *translator) findStateUses() {
@@ -90,14 +100,10 @@ func (t *translator) findStateUses() {
 	}
 	methods := map[string][]*types.Func{}
 	var fns []*types.Func
-	asm := map[*types.Func]bool{} // the functions with no body that get only numbers
 	t.eachFunc(func(fd *ast.FuncDecl, fn *types.Func) {
 		if fd.Recv != nil {
 			methods[fn.Name()] = append(methods[fn.Name()], fn)
 		}
-		asm[fn] = fd.Body == nil && hasNoEscape(fd) && !slices.ContainsFunc(allParams(fn.Type().(*types.Signature)), func(p *types.Var) bool {
-			return !noPointer(p.Type()) && !t.noEscape(fd, p)
-		})
 		if fd.Body != nil {
 			fns = append(fns, fn)
 			t.stateUses[fn] = t.bodyState(fd)
@@ -115,10 +121,10 @@ func (t *translator) findStateUses() {
 			u := t.stateUses[fn]
 			n := len(u.dynamic) + len(u.deps)
 			uses := u.uses
-			from := func(f *types.Func) {
+			from := func(f *types.Func, caller *ast.FuncDecl) {
 				o := t.stateUses[f]
 				if o == nil {
-					if !asm[f] { // no argument has a method that it can call
+					if !t.onlyNumbers(f, caller) { // no argument has a method that it can call
 						u.dynamic[anyMethod] = true // it has no body
 					}
 					u.input = true
@@ -132,7 +138,7 @@ func (t *translator) findStateUses() {
 			}
 			for f := range u.calls {
 				if f.Pkg() == t.pkg {
-					from(f)
+					from(f, t.declOf(fn))
 					continue
 				}
 				m := t.depModelOf(f)
@@ -156,7 +162,7 @@ func (t *translator) findStateUses() {
 			for p := range u.vars {
 				if p == t.pkg {
 					for _, f := range fns {
-						from(f)
+						from(f, nil)
 					}
 					continue
 				}
@@ -169,7 +175,7 @@ func (t *translator) findStateUses() {
 			for name, ms := range methods {
 				if canCall(u.dynamic, name) {
 					for _, m := range ms {
-						from(m)
+						from(m, nil)
 					}
 				}
 			}

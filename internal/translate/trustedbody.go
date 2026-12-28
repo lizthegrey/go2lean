@@ -1403,7 +1403,11 @@ func (b *bodyFlow) calleeUse(c *ast.CallExpr, e ast.Expr, j int, st flowState, f
 		if recv != nil && types.IsInterface(recv.Type()) {
 			use = b.dynamicUse(c, fn, j)
 		} else {
-			if use = t.paramUse(fn, j); !b.inFollowed(e, st) {
+			use = t.paramUse(fn, j)
+			if ps := allParams(fn.Type().(*types.Signature)); t.samePointers(b.fd, fn, ps[min(j, len(ps)-1)]) {
+				use = usedWrite
+			}
+			if !b.inFollowed(e, st) {
 				use = offsetUse(use)
 			}
 			if use&usedDynamic != 0 && fn.Pkg() != t.pkg {

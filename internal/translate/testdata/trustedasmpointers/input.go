@@ -25,6 +25,9 @@ func parse(s *streams, src []byte) int
 //lean:ensures len(e.lits) == len(old(e.lits)) && e.level == old(e.level)
 func (e *encoder) run(src []byte) int { return parse(&e.streams, src) }
 
+// fast is code with no contract that calls the same assembly.
+func (e *encoder) fast(src []byte) { parse(&e.streams, src) }
+
 // Direct is in assembly itself.
 //
 //go:noescape

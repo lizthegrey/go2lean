@@ -65,21 +65,12 @@ func (t *translator) findSummaries() {
 		for _, d := range file.Decls {
 			if fd, ok := d.(*ast.FuncDecl); ok {
 				if fn, ok := t.info.Defs[fd.Name].(*types.Func); ok {
-					sum := newSummary(fn.Type().(*types.Signature))
-					t.sums[fn] = sum
 					if fd.Body != nil {
+						t.sums[fn] = newSummary(fn.Type().(*types.Signature))
 						fds = append(fds, fd)
 						continue
 					}
-					for i, p := range allParams(fn.Type().(*types.Signature)) {
-						if t.noEscape(fd, p) {
-							continue
-						}
-						sum.keep[i], sum.keepAddr[i] = true, true
-						for _, res := range sum.resAddr {
-							res[i] = true
-						}
-					}
+					t.sums[fn] = t.asmSummary(fd, fn, nil)
 				}
 			}
 		}
@@ -98,6 +89,7 @@ func (t *translator) findSummaries() {
 	for changed := true; changed; {
 		changed = false
 		for _, fd := range fds {
+			t.sumsFor = fd
 			fn := t.info.Defs[fd.Name].(*types.Func)
 			fl := flows[fd]
 			if fl == nil {
@@ -118,6 +110,23 @@ func (t *translator) findSummaries() {
 			}
 		}
 	}
+	t.sumsFor = nil
+}
+
+// asmSummary gives the summary of fn, whose declaration fd has no body, for a
+// call in the function caller, or for each call if caller is nil.
+func (t *translator) asmSummary(fd *ast.FuncDecl, fn *types.Func, caller *ast.FuncDecl) *funcSummary {
+	sum := newSummary(fn.Type().(*types.Signature))
+	for i, p := range allParams(fn.Type().(*types.Signature)) {
+		if t.noEscape(fd, p) || t.samePointers(caller, fn, p) {
+			continue
+		}
+		sum.keep[i], sum.keepAddr[i] = true, true
+		for _, res := range sum.resAddr {
+			res[i] = true
+		}
+	}
+	return sum
 }
 
 // summaryOf gives the summary of fn, or nil if it is not known: a function
@@ -136,6 +145,9 @@ func (t *translator) summaryOf(fn *types.Func) *funcSummary {
 	case fn.Pkg() == t.pkg:
 		if t.sums == nil {
 			t.findSummaries()
+		}
+		if fd := t.declOf(fn); t.sumsFor != nil && fd != nil && fd.Body == nil {
+			return t.asmSummary(fd, fn, t.sumsFor)
 		}
 		return t.sums[fn]
 	case t.isDep(fn.Pkg()):
