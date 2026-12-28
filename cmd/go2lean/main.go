@@ -34,7 +34,7 @@ Usage:
   go2lean version                print the version
 
 lock writes contracts.lock next to go.mod: the text of each //lean:requires,
-ensures, always, may_panic, may_block, trusted and weak line, the signature of
+ensures, always, may_panic, may_block, trusted, slice and weak line, the signature of
 each function that has one, and the body of each //lean:trusted function. check
 fails when the code differs from it (a contract removed, a function made
 trusted, may_panic or may_block, a changed signature), and lists each change with its Go

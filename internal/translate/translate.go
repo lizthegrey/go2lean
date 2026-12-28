@@ -499,17 +499,20 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 		dropEndBreaks(f)
 		derefArrayIndexes(f, info)
 	}
-	elements, memory := elementPointers(info, files), asmMemory(info, files)
+	memory := asmMemory(info, files)
 	// A trusted function with no body calls the assembly (asm.go).
-	if opts.source {
-	} else if undo := lowerAsm(files); undo != nil {
-		loweredInfo := newInfo()
-		loweredConf := conf
-		loweredConf.DisableUnusedImportCheck = true
-		if loweredPkg, err := checkTypes(&loweredConf, pkgPath, fset, files, loweredInfo, opts.Dir); err == nil {
-			pkg, info = loweredPkg, loweredInfo
-		} else {
-			undo()
+	var asmErrs []*asmError
+	if !opts.source {
+		var undo func()
+		if undo, asmErrs = lowerAsm(info, files); undo != nil {
+			loweredInfo := newInfo()
+			loweredConf := conf
+			loweredConf.DisableUnusedImportCheck = true
+			if loweredPkg, err := checkTypes(&loweredConf, pkgPath, fset, files, loweredInfo, opts.Dir); err == nil {
+				pkg, info = loweredPkg, loweredInfo
+			} else {
+				undo()
+			}
 		}
 	}
 	// Labels and goto become loops (jumps.go), before any analysis: a second
@@ -582,10 +585,12 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 	if opts.source {
 		return t, nil
 	}
-	for _, e := range elements {
-		t.unsupportedFix(e, "a pointer to an element, given to a function with no body",
-			"a pointer to an element, given to a function with no body: the function can use the elements after it, and the model has only the one",
-			"Call it in a //lean:trusted function that gets the slice, or give a pointer to the array.")
+	for _, e := range asmErrs {
+		if e.what == "" {
+			t.errorf(e.at.Pos(), "%s", e.msg)
+		} else {
+			t.unsupportedFix(e.at, e.what, e.msg, e.fix)
+		}
 	}
 	for _, e := range memory {
 		t.unsupportedFix(e, "memory that a function with no body returns",

@@ -10,7 +10,7 @@ input.go:28:1: //lean: comment is not in the doc comment of a function or direct
 input.go:30:1: unsupported: functions without a body, other than in the body of a //lean:trusted function
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:49:28: unsupported: a pointer to an element, given to a function with no body: the function can use the elements after it, and the model has only the one
-    Call it in a //lean:trusted function that gets the slice, or give a pointer to the array.
+    Name the parameter in a //lean:slice line of fill, call it in a //lean:trusted function that gets the slice, or give a pointer to the array.
 input.go:63:1: unsupported: the //lean:trusted function names can keep the memory of its parameter a in the package-level variable trustedasmdeclreject.lastNames []string: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
     Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
 input.go:69:12: unsupported: memory that a function with no body returns: another result, or a variable, can hold the same memory, and the model does not know that they share it
