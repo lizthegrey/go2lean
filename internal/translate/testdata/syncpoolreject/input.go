@@ -2,8 +2,11 @@ package syncpoolreject
 
 import (
 	"bytes"
+	"crypto/cipher"
 	"io"
+	"log"
 	"log/slog"
+	"runtime/trace"
 	"sync"
 )
 
@@ -657,5 +660,103 @@ func FillLog() {
 //lean:ensures true
 func GetLog() bool {
 	_, ok := poolLog.Get().(*[4]byte)
+	return ok
+}
+
+var poolLogger, poolOutput, poolTrace, poolField, poolStream sync.Pool
+
+// The writer of a log.Logger is not in the model, and the logger has the table.
+type logged struct{ l *log.Logger }
+
+func keepLog(h *logged, s []byte) { h.l = log.New(bytes.NewBuffer(s[:0]), "", 0) }
+
+func InitLogged(h *logged) {
+	t, ok := poolLogger.Get().(*[64]byte)
+	if !ok {
+		t = new([64]byte)
+	}
+	keepLog(h, t[:])
+	poolLogger.Put(t)
+}
+
+// Go returns false for the logger of InitLogged.
+//
+//lean:may_panic
+//lean:ensures result == true
+func Logged(l *log.Logger) bool {
+	u, ok := poolLogger.Get().(*[64]byte)
+	if !ok {
+		u = new([64]byte)
+	}
+	u[0] = 1
+	l.Print("zzz")
+	r := u[0] == 1
+	poolLogger.Put(u)
+	return r
+}
+
+func setOutput(l *log.Logger, s []byte) { l.SetOutput(bytes.NewBuffer(s[:0])) }
+
+func FillOutput(l *log.Logger) {
+	t := new([4]byte)
+	setOutput(l, t[:])
+	poolOutput.Put(t)
+}
+
+//lean:ensures true
+func GetOutput() bool {
+	_, ok := poolOutput.Get().(*[4]byte)
+	return ok
+}
+
+// The package runtime/trace has the writer, and no argument has it.
+func startTrace(s []byte) { trace.Start(bytes.NewBuffer(s[:0])) }
+
+func FillTrace() {
+	t := new([4]byte)
+	startTrace(t[:])
+	poolTrace.Put(t)
+}
+
+//lean:ensures true
+func GetTrace() bool {
+	_, ok := poolTrace.Get().(*[4]byte)
+	return ok
+}
+
+// resetField calls Reset on the address of the field.
+type valueReader struct{ r bytes.Reader }
+
+func resetField(h *valueReader, s []byte) { h.r.Reset(s) }
+
+func FillField(h *valueReader) {
+	t := new([4]byte)
+	resetField(h, t[:])
+	poolField.Put(t)
+}
+
+//lean:ensures true
+func GetField() bool {
+	_, ok := poolField.Get().(*[4]byte)
+	return ok
+}
+
+// keepingStream has the slice after XORKeyStream, and a cipher.StreamReader calls that
+// in Read.
+type keepingStream struct{ b []byte }
+
+func (k *keepingStream) XORKeyStream(dst, src []byte) { k.b = dst }
+
+func readStream(k *keepingStream, r *bytes.Reader, s []byte) { cipher.StreamReader{S: k, R: r}.Read(s) }
+
+func FillStream(k *keepingStream, r *bytes.Reader) {
+	t := new([4]byte)
+	readStream(k, r, t[:])
+	poolStream.Put(t)
+}
+
+//lean:ensures true
+func GetStream() bool {
+	_, ok := poolStream.Get().(*[4]byte)
 	return ok
 }

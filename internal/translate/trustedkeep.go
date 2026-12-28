@@ -675,11 +675,22 @@ func (t *translator) keepsArgs(fn *types.Func) bool {
 		"text/template.Template.Funcs", "html/template.Template.Funcs"}, key)
 }
 
+// libraryWrites are the functions of the standard library that write numbers in the
+// memory of an argument, and keep none of it.
+var libraryWrites = []string{"encoding/binary.PutUvarint", "encoding/binary.PutVarint",
+	"encoding/binary.littleEndian.PutUint16", "encoding/binary.littleEndian.PutUint32", "encoding/binary.littleEndian.PutUint64",
+	"encoding/binary.bigEndian.PutUint16", "encoding/binary.bigEndian.PutUint32", "encoding/binary.bigEndian.PutUint64",
+	"encoding/hex.Decode", "encoding/hex.Encode", "slices.Reverse", "slices.Sort", "slices.SortFunc", "slices.SortStableFunc",
+	"sort.Float64s", "sort.Ints"}
+
 // libraryHolds tells if the call c of a function of the standard library or of
-// another module can leave its argument e where the library, or a method or a
-// function of the program that the library calls, reads it later. A result with the
-// memory of e has its own uses (stdResults).
-func (b *bodyFlow) libraryHolds(c *ast.CallExpr, e ast.Expr) bool {
+// another module can leave its argument e, with the index j, where the library, or a
+// method or a function of the program that the library calls, uses it later. That is so
+// for each function that go2lean does not know: the types of the library do not tell,
+// because a model can have no memory (a *log.Logger has its writer) and a function can
+// keep an argument in a variable of its package (runtime/trace.Start). A result with
+// the memory of e has its own uses (stdResults).
+func (b *bodyFlow) libraryHolds(c *ast.CallExpr, e ast.Expr, j int) bool {
 	t := b.t
 	fn := t.callee(c)
 	if fn == nil || fn.Pkg() == nil || fn.Pkg() == t.pkg || t.isDep(fn.Pkg()) {
@@ -691,24 +702,20 @@ func (b *bodyFlow) libraryHolds(c *ast.CallExpr, e ast.Expr) bool {
 	if fn.FullName() == "bytes.NewReader" || fn.Pkg().Path() == "log/slog" {
 		return true // the reader has the slice, and a slog.Handler can keep the values
 	}
-	if _, ok := stdReadsOf(fn); ok {
-		return false
+	if r, ok := stdReadsOf(fn); ok {
+		return j < r.from || r.to > 0 && j >= r.to
 	}
 	switch fn.Name() {
 	case "Read", "ReadAt", "ReadFull", "ReadAtLeast", "Write", "WriteAt":
-		// The library keeps nothing, but a method of the program that it calls can.
-		return slices.ContainsFunc([]string{"Read", "ReadAt", "Write", "WriteAt"}, func(name string) bool {
-			return t.namedUse(name, 1)&methodUse&^usedWrite != 0
-		})
-	}
-	recv := fn.Type().(*types.Signature).Recv()
-	return slices.ContainsFunc(recvArgs(t, c), func(a ast.Expr) bool {
-		ty := t.typeOf(a)
-		if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok && a == sel.X && recv != nil && isPointerType(recv.Type()) && !isPointerType(ty) {
-			ty = types.NewPointer(ty) // r.Reset(b) is (&r).Reset(b)
+		// The library keeps nothing, but a method of the program that it calls can. A
+		// cipher.StreamReader calls XORKeyStream.
+		use := t.namedUse("XORKeyStream", 1) | t.namedUse("XORKeyStream", 2)
+		for _, name := range []string{"Read", "ReadAt", "Write", "WriteAt"} {
+			use |= t.namedUse(name, 1)
 		}
-		return ast.Unparen(a) != ast.Unparen(e) && t.canStore(ty, t.typeOf(e), true)
-	})
+		return use&methodUse&^usedWrite != 0
+	}
+	return !slices.Contains(libraryWrites, fn.Pkg().Path()+"."+funcKey(fn))
 }
 
 // stdResults gives which results of the call c of a function of the standard

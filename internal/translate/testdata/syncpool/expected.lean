@@ -7,7 +7,7 @@ set_option linter.unusedVariables false
 
 namespace syncpool
 
-/-- `func sum(b []byte) int` (input.go:15) -/
+/-- `func sum(b []byte) int` (input.go:17) -/
 def sum (b : (Slice UInt8)) : GoM Int64 := do
   let mut n : Int64 := 0
   let n_1 := b.len
@@ -29,7 +29,7 @@ abbrev sum.spec : Prop :=
   ∀ (b : (Slice UInt8)),
     ⦃ True ⦄ sum b ⦃ fun _ => True ⦄
 
-/-- `func Scan(src []byte) int` (input.go:26) -/
+/-- `func Scan(src []byte) int` (input.go:28) -/
 def Scan (src : (Slice UInt8)) : GoIO Int64 := do
   if src.len > 1024 then
     let r ← Std.poolGet (α := UInt8) 4096
@@ -56,7 +56,7 @@ abbrev Scan.spec : Prop :=
   ∀ (src : (Slice UInt8)),
     ⦃ fun _ => True ⦄ Scan src ⦃ fun result _ => result.toInt = 0 ⦄
 
-/-- `func Sum() int` (input.go:53) -/
+/-- `func Sum() int` (input.go:55) -/
 def Sum : GoIO Int64 := do
   let r ← Std.poolGet (α := UInt8) 64
   let t : (Option (Slice UInt8)) := r.1
@@ -69,7 +69,7 @@ def Sum : GoIO Int64 := do
 abbrev Sum.spec : Prop :=
   ⦃ fun _ => True ⦄ Sum ⦃ fun _ _ => True ⦄
 
-/-- `func First() int` (input.go:72) -/
+/-- `func First() int` (input.go:74) -/
 def First : GoIO Int64 := do
   let mut t : (Option (Slice Int64)) := (← Std.poolTable (α := Int64) 16)
   t ← Ptr.modify t (fun s0 => s0.set 0 7)
@@ -80,7 +80,7 @@ def First : GoIO Int64 := do
 abbrev First.spec : Prop :=
   ⦃ fun _ => True ⦄ First ⦃ fun result _ => result.toInt = 7 ⦄
 
-/-- `func load(b []byte, i int) byte` (input.go:85), trusted: go2lean did not translate its body. -/
+/-- `func load(b []byte, i int) byte` (input.go:87), trusted: go2lean did not translate its body. -/
 opaque load (b : (Slice UInt8)) (i : Int64) : GoM UInt8 :=
   placeholder "load" fun _ => default
 
@@ -93,7 +93,21 @@ abbrev load.spec : Prop :=
 axiom load.trusted : load.spec
 go_spec load.trusted
 
-/-- `func Load() byte` (input.go:102) -/
+/-- `func mix(b []byte)` (input.go:95) -/
+def mix (b : (Slice UInt8)) : GoM (Slice UInt8) := do
+  let mut b_1 := b
+  let r ← Std.binaryLittlePutUint32 b_1 7
+  b_1 := r
+  let r_1 ← Std.slicesSort b_1
+  b_1 := r_1
+  return b_1
+
+/-- The contract of `mix`. -/
+abbrev mix.spec : Prop :=
+  ∀ (b : (Slice UInt8)),
+    ⦃ True ⦄ mix b ⦃ fun _ => True ⦄
+
+/-- `func Load() byte` (input.go:111) -/
 def Load : GoIO UInt8 := do
   let r ← Std.poolGet (α := UInt8) 64
   let mut t : (Option (Slice UInt8)) := r.1

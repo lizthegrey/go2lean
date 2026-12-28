@@ -2,7 +2,9 @@ package syncpool
 
 import (
 	"bytes"
+	"encoding/binary"
 	"io"
+	"slices"
 	"sync"
 	"unsafe"
 )
@@ -89,10 +91,17 @@ var buffers sync.Pool
 // read gives the table to a reader of the library, which does not keep it.
 func read(r *bytes.Reader, b []byte) { io.ReadFull(r, b) }
 
-// FillBuffer gives the pool a table that read has filled.
+// mix gives the table to functions of the library that write it and do not keep it.
+func mix(b []byte) {
+	binary.LittleEndian.PutUint32(b, 7)
+	slices.Sort(b)
+}
+
+// FillBuffer gives the pool a table that read and mix have filled.
 func FillBuffer(r *bytes.Reader) {
 	t := new([64]byte)
 	read(r, t[:])
+	mix(t[:])
 	buffers.Put(t)
 }
 

@@ -1340,7 +1340,7 @@ func (b *bodyFlow) callUse(c *ast.CallExpr, e ast.Expr, j int, st flowState, flo
 	if fn := b.t.callee(c); fn != nil && fn.FullName() == "(reflect.Value).Convert" {
 		use |= usedRetyped // a *S as a *T, for two structs with the same fields
 	}
-	if b.libraryHolds(c, e) {
+	if b.libraryHolds(c, e, j) {
 		use |= usedHeld
 	}
 	if result != 0 {
