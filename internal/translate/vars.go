@@ -67,6 +67,9 @@ func (t *translator) pkgVars(decls []*ast.GenDecl, funcs []*ast.FuncDecl, inits 
 				t.unsupported(vs, "a package-level variable with a //go:embed line (its value is a file)")
 				continue
 			}
+			if t.poolsWithModel(vs) {
+				continue // no code uses them after rewritePools
+			}
 			if anyOf(t, vs, changing) && anyStateOf(t, vs) {
 				// A variable that a function changes (issue #134): a field
 				// of Mem, with its value after the init functions.

@@ -26,7 +26,8 @@ import (
 //     sync.Pool or an array of them with constant indexes. It is used only by Get
 //     and Put, and as an argument &pool of a function that only calls Get on it.
 //   - Each Put gives a local variable t that points to numbers and booleans, that
-//     has memory from new(T), &T{} or a Get, and that is not nil there.
+//     has memory from new(T), &T{} or a Get of the same pool, and that is not nil
+//     there. Another pool can have a table that something else holds.
 //   - Nothing else can hold that memory: t is only indexed, sliced and compared,
 //     and given to functions that do not keep it and whose results hold no memory
 //     (poolCheck).
@@ -222,9 +223,11 @@ type span struct{ from, to token.Pos }
 func (s span) has(n ast.Node) bool { return s.from <= n.Pos() && n.End() <= s.to }
 
 // table gives the part of the function where the local variable v is not nil,
-// and the reason if go2lean does not know that, or that v has memory of its own.
-func (b *poolBody) table(v *types.Var) (alive span, why string) {
+// and the reason if go2lean does not know that, or that v has memory of its own
+// or from pool. It is nil in a getter, whose parameter is the pool (plainGetter).
+func (b *poolBody) table(v, pool *types.Var) (alive span, why string) {
 	t := b.t
+	const otherPool = "a table from another pool, where something else can hold it"
 	defined := false
 	for _, id := range b.uses(v) {
 		as, ok := b.up(id).(*ast.AssignStmt)
@@ -254,8 +257,13 @@ func (b *poolBody) table(v *types.Var) (alive span, why string) {
 		}
 		defined = true
 		if len(as.Lhs) == len(as.Rhs) {
-			if !t.isNewTable(as.Rhs[i]) && t.getterCall(as.Rhs[i]) == nil {
-				return span{}, "a variable that does not get its value from Get, new(T) or &T{}"
+			if !t.isNewTable(as.Rhs[i]) {
+				switch from := t.getterCall(as.Rhs[i]); {
+				case from == nil:
+					return span{}, "a variable that does not get its value from Get, new(T) or &T{}"
+				case from != pool:
+					return span{}, otherPool
+				}
 			}
 			alive = span{as.End(), b.fd.End()}
 			continue
@@ -263,6 +271,9 @@ func (b *poolBody) table(v *types.Var) (alive span, why string) {
 		recv, _ := t.poolGetOf(as.Rhs[0])
 		if recv == nil || i != 0 || len(as.Lhs) != 2 {
 			return span{}, "a variable that does not get its value from Get, new(T) or &T{}"
+		}
+		if pool != nil && t.poolOf(recv) != pool {
+			return span{}, otherPool
 		}
 		if alive = b.afterGet(as, v); alive.to == token.NoPos {
 			return span{}, "a variable that can be nil: after t, ok := pool.Get().(*T), write if !ok { t = new(T) }"
@@ -359,8 +370,13 @@ func (b *poolBody) use(id *ast.Ident) (check *poolCheck, why string) {
 		if _, basic := t.typeOf(p).Underlying().(*types.Basic); !basic {
 			return nil, other
 		}
-		if u, ok := b.up(p).(*ast.UnaryExpr); ok && u.Op == token.AND {
-			return nil, other
+		switch u := b.up(p).(type) {
+		case *ast.UnaryExpr:
+			if u.Op == token.AND {
+				return nil, other
+			}
+		case *ast.SelectorExpr:
+			return nil, "a table with a method of t[i], which can get &t[i]"
 		}
 		return nil, ""
 	case *ast.SliceExpr:
@@ -425,9 +441,9 @@ func holdsNoMemory(ty types.Type) bool {
 	return noPointer(ty)
 }
 
-// put gives the reason if the table that the call c of Put gives to a pool can
+// put gives the reason if the table that the call c of Put gives to pool can
 // have another user, and the calls that get its memory.
-func (b *poolBody) put(c *ast.CallExpr) (checks []poolCheck, why string) {
+func (b *poolBody) put(c *ast.CallExpr, pool *types.Var) (checks []poolCheck, why string) {
 	t := b.t
 	id, ok := ast.Unparen(c.Args[0]).(*ast.Ident)
 	if !ok {
@@ -450,7 +466,7 @@ func (b *poolBody) put(c *ast.CallExpr) (checks []poolCheck, why string) {
 	default:
 		return nil, "a Put in a go statement"
 	}
-	alive, why := b.table(v)
+	alive, why := b.table(v, pool)
 	if why != "" {
 		return nil, "a Put of " + why
 	}
@@ -613,7 +629,7 @@ func (t *translator) getterCall(e ast.Expr) *types.Var {
 				good = false
 				return false
 			}
-			alive, why := b.table(v)
+			alive, why := b.table(v, nil)
 			if why != "" || !alive.has(n) {
 				good = false
 				return false
@@ -718,7 +734,7 @@ func (t *translator) findPools() {
 						return true
 					}
 					if ok && ast.Unparen(c.Fun) == ast.Expr(u) && t.poolMethod(c, "Put") != nil {
-						cs, why := b.put(c)
+						cs, why := b.put(c, v)
 						if why == "" && jumpsBack(fd.Body) {
 							why = "a Put in a function with a label"
 						}
@@ -827,6 +843,17 @@ func (t *translator) rewritePools() {
 			return true
 		})
 	})
+}
+
+// poolsWithModel tells if vs declares only pools that have a model.
+func (t *translator) poolsWithModel(vs *ast.ValueSpec) bool {
+	for _, n := range vs.Names {
+		v, _ := t.info.Defs[n].(*types.Var)
+		if t.pools == nil || !isPoolVar(v) || t.pools.why[v] != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // isPoolCall tells if e is a call that rewritePools made: its first result is new

@@ -277,3 +277,221 @@ func taken() *[8]int {
 
 //lean:ensures true
 func Taken() bool { return taken() == nil }
+
+// A table of another pool: Keep has a second name for it.
+
+var poolOther, poolOtherGetter sync.Pool
+
+type holder struct {
+	s []byte
+	p *cell
+}
+
+func Keep(h *holder) {
+	t := new([4]byte)
+	h.s = t[:]
+	Shared.Put(t)
+}
+
+func Move() {
+	t, ok := Shared.Get().(*[4]byte)
+	if !ok {
+		t = new([4]byte)
+	}
+	poolOther.Put(t)
+}
+
+// Go returns 9 after Keep(h) and Move().
+//
+//lean:requires h != nil && len(h.s) == 4
+//lean:ensures result == 2
+func Other(h *holder) byte {
+	u, ok := poolOther.Get().(*[4]byte)
+	if !ok {
+		u = new([4]byte)
+	}
+	u[0] = 2
+	h.s[0] = 9
+	r := u[0]
+	poolOther.Put(u)
+	return r
+}
+
+func bytesOf(p *sync.Pool) *[4]byte {
+	if t, ok := p.Get().(*[4]byte); ok {
+		return t
+	}
+	return new([4]byte)
+}
+
+func moveGetter() {
+	t := bytesOf(&Shared)
+	poolOtherGetter.Put(t)
+}
+
+//lean:ensures true
+func GetOtherGetter() bool {
+	_, ok := poolOtherGetter.Get().(*[4]byte)
+	return ok
+}
+
+// A pointer method of an element gets its address.
+
+var poolMethod, poolMethodValue sync.Pool
+
+type cell byte
+
+func (c *cell) keep(h *holder) { h.p = c }
+
+func (c *cell) get() *cell { return c }
+
+func Fill(h *holder) {
+	t, ok := poolMethod.Get().(*[4]cell)
+	if !ok {
+		t = new([4]cell)
+	}
+	t[0].keep(h)
+	poolMethod.Put(t)
+}
+
+// Go returns 9 after Fill(h).
+//
+//lean:requires h != nil && h.p != nil
+//lean:ensures result == 2
+func Method(h *holder) cell {
+	u, ok := poolMethod.Get().(*[4]cell)
+	if !ok {
+		u = new([4]cell)
+	}
+	u[0] = 2
+	*h.p = 9
+	r := u[0]
+	poolMethod.Put(u)
+	return r
+}
+
+func putMethodValue() func() *cell {
+	t := new([4]cell)
+	defer poolMethodValue.Put(t)
+	return (*t)[1].get
+}
+
+//lean:ensures true
+func GetMethodValue() bool {
+	_, ok := poolMethodValue.Get().(*[4]cell)
+	return ok
+}
+
+// The other rules for a Put.
+
+var poolElse, poolDefer, poolSame, poolLabel, poolGives, poolHidden, poolAliased sync.Pool
+
+func putElse() {
+	if t, ok := poolElse.Get().(*[8]int); ok {
+		t[0] = 1
+	} else {
+		poolElse.Put(t)
+	}
+}
+
+//lean:ensures true
+func GetElse() bool {
+	_, ok := poolElse.Get().(*[8]int)
+	return ok
+}
+
+func putDefer() {
+	t := new([8]int)
+	defer clear(t[:])
+	poolDefer.Put(t)
+}
+
+//lean:ensures true
+func GetDefer() bool {
+	_, ok := poolDefer.Get().(*[8]int)
+	return ok
+}
+
+func same(s []int) []int { return s }
+
+func putSame() {
+	t := new([8]int)
+	defer poolSame.Put(t)
+	same(t[:])
+}
+
+//lean:ensures true
+func GetSame() bool {
+	_, ok := poolSame.Get().(*[8]int)
+	return ok
+}
+
+func putLabel(n int) {
+	t := new([8]int)
+	if n > 0 {
+	again:
+		poolLabel.Put(t)
+		if n--; n > 0 {
+			goto again
+		}
+	}
+}
+
+//lean:ensures true
+func GetLabel() bool {
+	_, ok := poolLabel.Get().(*[8]int)
+	return ok
+}
+
+func gives(p *sync.Pool) { p.Put(kept) }
+
+func putGives() { gives(&poolGives) }
+
+//lean:ensures true
+func GetGives() bool {
+	_, ok := poolGives.Get().(*[8]int)
+	return ok
+}
+
+// hidden gives a table of another pool than its parameter.
+func hidden(p *sync.Pool) *[8]int {
+	if t, ok := Shared.Get().(*[8]int); ok {
+		return t
+	}
+	return new([8]int)
+}
+
+func putHidden() {
+	t := hidden(&poolHidden)
+	poolHidden.Put(t)
+}
+
+//lean:ensures true
+func GetHidden() bool {
+	_, ok := poolHidden.Get().(*[8]int)
+	return ok
+}
+
+// aliased has a second name for the table.
+func aliased(p *sync.Pool) *[8]int {
+	t, ok := p.Get().(*[8]int)
+	if !ok {
+		t = new([8]int)
+	}
+	u := t
+	if u == nil {
+		return new([8]int)
+	}
+	return t
+}
+
+func putAliased() {
+	t := aliased(&poolAliased)
+	poolAliased.Put(t)
+}
+
+//lean:ensures true
+func GetAliased() bool {
+	_, ok := poolAliased.Get().(*[8]int)
+	return ok
+}
