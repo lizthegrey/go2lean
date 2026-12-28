@@ -97,11 +97,21 @@ func mix(b []byte) {
 	slices.Sort(b)
 }
 
-// FillBuffer gives the pool a table that read and mix have filled.
+// total has an iterator over the table only for a loop.
+func total(b []byte) (n int) {
+	x := b
+	for v := range slices.Values(x) {
+		n += int(v)
+	}
+	return n
+}
+
+// FillBuffer gives the pool a table that read and mix have filled, and total has read.
 func FillBuffer(r *bytes.Reader) {
 	t := new([64]byte)
 	read(r, t[:])
 	mix(t[:])
+	total(t[:])
 	buffers.Put(t)
 }
 

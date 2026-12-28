@@ -703,6 +703,9 @@ func (b *bodyFlow) libraryHolds(c *ast.CallExpr, e ast.Expr, j int) bool {
 		return true // the reader has the slice, and a slog.Handler can keep the values
 	}
 	if r, ok := stdReadsOf(fn); ok {
+		if _, ok := t.typeOf(c).Underlying().(*types.Signature); ok && !b.ranged(c) {
+			return true // the iterator of slices.Values has the slice
+		}
 		return j < r.from || r.to > 0 && j >= r.to
 	}
 	switch fn.Name() {

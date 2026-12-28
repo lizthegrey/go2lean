@@ -1336,14 +1336,21 @@ func (b *bodyFlow) callUse(c *ast.CallExpr, e ast.Expr, j int, st flowState, flo
 		ty := b.t.typeOf(c)
 		for i, n := 0, resultCount(ty); i < n; i++ {
 			if _, ok := resultType(ty, i).Underlying().(*types.Signature); ok && result&usedHidden != 0 {
-				if r, ok := b.parent[c].(*ast.RangeStmt); ok && r.X == c && n == 1 {
-					return use, result // for x := range bytes.Lines(s)
+				if b.ranged(c) {
+					return use, result
 				}
 				return use | b.lost(), 0 // an iterator over the memory
 			}
 		}
 	}
 	return use, result
+}
+
+// ranged tells if the result of the call c is only the iterator of a loop: for x := range
+// bytes.Lines(s).
+func (b *bodyFlow) ranged(c *ast.CallExpr) bool {
+	r, ok := b.parent[c].(*ast.RangeStmt)
+	return ok && r.X == c
 }
 
 func resultCount(ty types.Type) int {

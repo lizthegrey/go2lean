@@ -2,11 +2,11 @@ package syncpoolreject
 
 import (
 	"bytes"
-	"crypto/cipher"
 	"io"
 	"log"
 	"log/slog"
 	"runtime/trace"
+	"slices"
 	"sync"
 )
 
@@ -663,7 +663,7 @@ func GetLog() bool {
 	return ok
 }
 
-var poolLogger, poolOutput, poolTrace, poolField, poolStream sync.Pool
+var poolLogger, poolOutput, poolTrace, poolField, poolValues, poolAll sync.Pool
 
 // The writer of a log.Logger is not in the model, and the logger has the table.
 type logged struct{ l *log.Logger }
@@ -741,22 +741,57 @@ func GetField() bool {
 	return ok
 }
 
-// keepingStream has the slice after XORKeyStream, and a cipher.StreamReader calls that
-// in Read.
-type keepingStream struct{ b []byte }
+// The iterator of slices.Values has the slice.
+type iterated struct{ v func(func(byte) bool) }
 
-func (k *keepingStream) XORKeyStream(dst, src []byte) { k.b = dst }
+func keepValues(h *iterated, s []byte) {
+	x := s
+	h.v = slices.Values(x)
+}
 
-func readStream(k *keepingStream, r *bytes.Reader, s []byte) { cipher.StreamReader{S: k, R: r}.Read(s) }
+func InitIterated(h *iterated) {
+	t, ok := poolValues.Get().(*[64]byte)
+	if !ok {
+		t = new([64]byte)
+	}
+	keepValues(h, t[:])
+	poolValues.Put(t)
+}
 
-func FillStream(k *keepingStream, r *bytes.Reader) {
+//lean:trusted
+func firstOf(h *iterated) (r byte) {
+	h.v(func(x byte) bool { r = x; return false })
+	return r
+}
+
+// Go returns false after InitIterated(h).
+//
+//lean:may_panic
+//lean:requires h != nil
+//lean:ensures result == true
+func Iterated(h *iterated) bool {
+	u, ok := poolValues.Get().(*[64]byte)
+	if !ok {
+		u = new([64]byte)
+	}
+	u[0] = 1
+	a := firstOf(h)
+	u[0] = 2
+	b := firstOf(h)
+	poolValues.Put(u)
+	return a == b
+}
+
+func sendAll(c chan func(func(int, byte) bool), s []byte) { c <- slices.All([]byte(s)) }
+
+func FillAll(c chan func(func(int, byte) bool)) {
 	t := new([4]byte)
-	readStream(k, r, t[:])
-	poolStream.Put(t)
+	sendAll(c, t[:])
+	poolAll.Put(t)
 }
 
 //lean:ensures true
-func GetStream() bool {
-	_, ok := poolStream.Get().(*[4]byte)
+func GetAll() bool {
+	_, ok := poolAll.Get().(*[4]byte)
 	return ok
 }

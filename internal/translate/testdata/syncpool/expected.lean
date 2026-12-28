@@ -107,7 +107,7 @@ abbrev mix.spec : Prop :=
   ∀ (b : (Slice UInt8)),
     ⦃ True ⦄ mix b ⦃ fun _ => True ⦄
 
-/-- `func Load() byte` (input.go:111) -/
+/-- `func Load() byte` (input.go:121) -/
 def Load : GoIO UInt8 := do
   let r ← Std.poolGet (α := UInt8) 64
   let mut t : (Option (Slice UInt8)) := r.1
