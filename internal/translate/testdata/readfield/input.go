@@ -180,6 +180,24 @@ func InLiteral(src []byte) byte {
 	return r.in[0]
 }
 
+// FromLiteral gets r from a function literal that puts the memory of src in it. The
+// function that go2lean makes of the literal gives that memory back, and only FromLiteral
+// can call it.
+//
+//lean:requires 0 < len(src)
+//lean:ensures result == src[0]
+func FromLiteral(src []byte) byte {
+	var calls byte
+	f := func() reader {
+		calls++
+		var r reader
+		r.in = src
+		return r
+	}
+	r := f()
+	return r.in[0]
+}
+
 func (b *reader) get() byte {
 	if b.off > 0 && b.off <= len(b.in) {
 		b.off--
@@ -201,4 +219,73 @@ func FromNew(dst, src []byte) byte {
 		dst[i] = r.get()
 	}
 	return r.get()
+}
+
+// Drop sets the field after a call that writes r. That writes no element of src, which is
+// a second name for the memory.
+//
+//lean:requires 0 < len(src)
+//lean:ensures result == src[0]
+func Drop(src []byte) byte {
+	r := new(reader)
+	if r.init(src) != nil {
+		return src[0]
+	}
+	r.get()
+	r.in = nil
+	return src[0]
+}
+
+//lean:requires len(rs) == 2
+//lean:ensures len(rs) == 2
+func rewind(rs []reader) { rs[0].off = 0 }
+
+// Many has two readers of the same memory. The call of rewind writes rs, and each element
+// has that memory only in a //lean:reads field.
+//
+//lean:ensures true
+func Many(src []byte) byte {
+	rs := make([]reader, 2)
+	if rs[0].init(src) != nil {
+		return 0
+	}
+	if rs[1].init(src) != nil {
+		return 0
+	}
+	rs[0].get()
+	rs[1].get()
+	rewind(rs)
+	return rs[1].get()
+}
+
+type bufReader struct {
+	in  []byte //lean:reads
+	buf []byte
+	off int
+}
+
+//lean:requires b != nil
+//lean:ensures b != nil && len(b.in) == len(in)
+func (b *bufReader) init(in []byte) { b.in, b.off = in, len(in) }
+
+//lean:requires b != nil
+//lean:ensures b != nil
+func (b *bufReader) step() {
+	if b.off > 0 {
+		b.off--
+	}
+}
+
+// DropWithBuffer is Drop for a struct with another field that holds memory. After step
+// go2lean does not know which of the two has the memory of src, but the assignment writes
+// no element.
+//
+//lean:requires 0 < len(src)
+//lean:ensures result == src[0]
+func DropWithBuffer(src []byte) byte {
+	b := new(bufReader)
+	b.init(src)
+	b.step()
+	b.in = nil
+	return src[0]
 }

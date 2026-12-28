@@ -52,6 +52,18 @@ func CalleeKeeps(src []byte) int {
 	return len(x.b)
 }
 
+// StoreElsewhere puts the slice in a field with no //lean:reads line, and that field can
+// write it.
+//
+//lean:ensures true
+func StoreElsewhere(src []byte) int {
+	var r reader
+	var x box
+	r.in = src
+	x.b = r.in
+	return len(x.b)
+}
+
 // f runs a second time after the write, in the defer statement.
 //
 //lean:ensures true

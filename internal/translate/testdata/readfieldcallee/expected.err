@@ -8,13 +8,15 @@ input.go:44:38: unsupported: a copy of a slice or map shares its memory
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:51:9: unsupported: the elements of a //lean:reads field in a call of a function that can write or keep them, or give them back
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:60:16: unsupported: a value with a //lean:reads field in a function literal: go2lean does not follow the memory of the field there
+input.go:63:8: unsupported: the elements of a //lean:reads field in a place where go2lean does not see each read of them (use them there, or copy them)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:60:16: unsupported: a function literal that changes the variable r of the code around it: Go shares the variable, and the model gives the literal a copy (return the new value, or write the loop in the function)
+input.go:72:16: unsupported: a value with a //lean:reads field in a function literal: go2lean does not follow the memory of the field there
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:60:18: unsupported: a value with a //lean:reads field in a function that is not called at once by name: go2lean does not follow the memory of the field there
+input.go:72:16: unsupported: a function literal that changes the variable r of the code around it: Go shares the variable, and the model gives the literal a copy (return the new value, or write the loop in the function)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:60:23: unsupported: the variable src is used by a function literal, and the code changes it after the literal is made (line 62): Go gives the new value to the literal, and the model gives the old value
+input.go:72:18: unsupported: a value with a //lean:reads field in a function that is not called at once by name: go2lean does not follow the memory of the field there
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:61:2: unsupported: defer of a call of the function value f (call it before each return)
+input.go:72:23: unsupported: the variable src is used by a function literal, and the code changes it after the literal is made (line 74): Go gives the new value to the literal, and the model gives the old value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:73:2: unsupported: defer of a call of the function value f (call it before each return)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
