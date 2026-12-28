@@ -755,7 +755,8 @@ func (t *translator) findPools() {
 	before := *t
 	before.findParamUses()
 	for _, c := range checks {
-		if before.paramUse(c.fn, c.arg)&^usedWrite != 0 {
+		// All of a table is numbers, so a number at an offset in it is never an address.
+		if before.paramUse(c.fn, c.arg)&^(usedWrite|usedOffset) != 0 {
 			reject(c.pool, c.call, "a call that gives a table to "+c.fn.Name()+", which can keep it")
 		}
 	}

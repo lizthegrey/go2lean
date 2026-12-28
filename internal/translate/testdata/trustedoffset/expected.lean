@@ -7,6 +7,12 @@ set_option linter.unusedVariables false
 
 namespace trustedoffset
 
+/-- `type reader struct` -/
+structure reader where
+  «in» : (Slice UInt8) := default
+  off : Int64 := 0
+  deriving Repr, DecidableEq, Inhabited
+
 /-- `func At(b []byte, i int) uint64` (input.go:12), trusted: go2lean did not translate its body. -/
 opaque At (b : (Slice UInt8)) (i : Int64) : GoIO UInt64 :=
   placeholder "At" fun _ => default
@@ -57,5 +63,31 @@ def SetFirst (b : (Slice UInt8)) : GoIO (Slice UInt8) := do
 abbrev SetFirst.spec : Prop :=
   ∀ (b : (Slice UInt8)),
     ⦃ fun _ => 0 < (b.size : Int) ⦄ SetFirst b ⦃ fun b' _ => ((b'.size : Int) = (b.size : Int)) ∧ (((b'.at! (Int.toNat 0)).toNat : Int) = 3) ⦄
+
+/-- `func Next() byte` (input.go:52), trusted: go2lean did not translate its body. -/
+opaque reader.Next (r : (Option reader)) : GoM UInt8 :=
+  placeholder "reader.Next" fun _ => default
+
+/-- The contract of `Next`. -/
+abbrev reader.Next.spec : Prop :=
+  ∀ (r : (Option reader)),
+    ⦃ ((r ≠ none) ∧ (0 ≤ ((r.getD default).off.toInt))) ∧ (((r.getD default).off.toInt) < (((r.getD default).«in»).size : Int)) ⦄ reader.Next r ⦃ fun result => (r ≠ none) ∧ ((((r.getD default).«in»).size : Int) = (((r.getD default).«in»).size : Int)) ⦄
+
+/-- The contract of `Next` is trusted (//lean:trusted). -/
+axiom reader.Next.trusted : reader.Next.spec
+go_spec reader.Next.trusted
+
+/-- `func Twice(r *reader) byte` (input.go:59), trusted: go2lean did not translate its body. -/
+opaque Twice (r : (Option reader)) : GoM UInt8 :=
+  placeholder "Twice" fun _ => default
+
+/-- The contract of `Twice`. -/
+abbrev Twice.spec : Prop :=
+  ∀ (r : (Option reader)),
+    ⦃ ((r ≠ none) ∧ (0 ≤ ((r.getD default).off.toInt))) ∧ (((r.getD default).off.toInt) < (((r.getD default).«in»).size : Int)) ⦄ Twice r ⦃ fun result => (r ≠ none) ∧ ((((r.getD default).«in»).size : Int) = (((r.getD default).«in»).size : Int)) ⦄
+
+/-- The contract of `Twice` is trusted (//lean:trusted). -/
+axiom Twice.trusted : Twice.spec
+go_spec Twice.trusted
 
 end trustedoffset

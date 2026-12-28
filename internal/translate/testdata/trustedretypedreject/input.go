@@ -170,3 +170,21 @@ func Pointer(b []byte, i int) *uint64 {
 func Address(b []byte, i int) *byte {
 	return &*(*byte)(unsafe.Add(unsafe.Pointer(unsafe.SliceData(b)), i))
 }
+
+type R struct {
+	a  [1]uint64
+	p  []byte
+	in []uint64
+}
+
+//lean:trusted
+func (r *R) shift() { move(r.in) }
+
+// RepointCopy has p next to the array that in is a slice of.
+//
+//lean:trusted
+func RepointCopy(r *R) {
+	c := *r
+	c.in = c.a[:]
+	c.shift()
+}

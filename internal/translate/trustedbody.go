@@ -61,8 +61,8 @@ const (
 	// with usedLost, which unsafe.Slice(&b[0], n) gives too.
 	usedAway
 	// usedOffset: it reads or writes a number at an offset in the memory of a slice of
-	// numbers. An argument that is another slice, such as one of an array next to a
-	// pointer, can have an address there (offsetUse).
+	// numbers that the parameter is, or has in it. An argument with another slice there,
+	// such as one of an array next to a pointer, can have an address there (offsetUse).
 	usedOffset
 )
 
@@ -105,8 +105,8 @@ type flowState struct {
 	// other too. It is false for what the value points to, for a part of it, and for
 	// what a call gives.
 	elem bool
-	// numbers: elem, and that slice is the parameter or a part of it, and has no
-	// memory in its elements. Else a number that the body reads near there can be
+	// numbers: elem, and that slice is the parameter, a part of it or a slice in it, and
+	// has no memory in its elements (isNumbers). Else a number that the body reads near there can be
 	// an address (issue #1217).
 	numbers bool
 }
@@ -163,8 +163,8 @@ type bodyFlow struct {
 	waited     []ast.Node           // the start of each goroutine that the body waits for
 	fresh      map[*types.Var]uint8 // see isFresh
 	escapes    map[*ast.FuncLit]int // see litRuns
-	// followed is the type of the parameter that param follows, or nil.
-	followed types.Type
+	// followed is the parameter that param follows, or nil.
+	followed *types.Var
 	// pass is the last pass of findParamUses that ran the body, and asked are
 	// the functions whose uses it asked for.
 	pass  int
@@ -640,7 +640,7 @@ func (b *bodyFlow) param(p *types.Var) (use memUse) {
 	if !holdsVisible(p.Type()) {
 		return use
 	}
-	b.followed = p.Type()
+	b.followed = p
 	for _, id := range b.uses[p] {
 		use |= b.memory(id, flowState{direct: true, whole: true})
 	}
@@ -859,7 +859,7 @@ func (b *bodyFlow) use(e ast.Expr, st flowState, flow flowTo) (use memUse) {
 			if p.Op == token.AND {
 				ix, ok := ast.Unparen(p.X).(*ast.IndexExpr)
 				st.elem = ok && isSliceType(t.typeOf(ix.X))
-				st.numbers = st.elem && b.isNumbers(st)
+				st.numbers = ok && b.isNumbers(ix.X, st)
 				st.shared = true
 				e = p
 				continue
@@ -946,7 +946,7 @@ func (b *bodyFlow) use(e ast.Expr, st flowState, flow flowTo) (use memUse) {
 			if t.isUnsafeCall(p, "String") {
 				return use | usedLost | b.text(p)
 			}
-			if slices.Index(p.Args, e) == 0 && t.isUnsafeCall(p, "SliceData") && b.isNumbers(st) {
+			if slices.Index(p.Args, e) == 0 && t.isUnsafeCall(p, "SliceData") && b.isNumbers(e, st) {
 				st.elem, st.numbers = true, true // as &s[0]
 				e = p
 				break
@@ -1044,18 +1044,33 @@ func (b *bodyFlow) use(e ast.Expr, st flowState, flow flowTo) (use memUse) {
 	}
 }
 
-// isNumbers tells if a slice with the state st is the parameter, or a part of it,
-// and its elements hold no memory.
-func (b *bodyFlow) isNumbers(st flowState) bool {
-	if !st.direct || b.followed == nil {
-		return false
+// inFollowed tells if e, with the state st, is the parameter that go2lean follows or a
+// part of it, and not a slice of an array in it: a.x[:] has the fields after x next to it.
+// So a slice in the value of e is one that the caller gave.
+func (b *bodyFlow) inFollowed(e ast.Expr, st flowState) bool {
+	if !st.direct || b.followed == nil || b.t.rootObj(e) != b.followed {
+		return false // also for a variable that has a value from the parameter
 	}
-	s, ok := b.followed.Underlying().(*types.Slice)
-	return ok && !holdsVisible(s.Elem())
+	for {
+		s, ok := ast.Unparen(e).(*ast.SliceExpr)
+		if !ok {
+			return true
+		}
+		if e = s.X; !isSliceType(b.t.typeOf(e)) {
+			return false
+		}
+	}
+}
+
+// isNumbers tells if e, with the state st, is a slice of the parameter, or in it such as
+// c.ll, whose elements hold no memory.
+func (b *bodyFlow) isNumbers(e ast.Expr, st flowState) bool {
+	s, ok := b.t.typeOf(e).Underlying().(*types.Slice)
+	return ok && !holdsVisible(s.Elem()) && b.inFollowed(e, st)
 }
 
 // offsetUse gives the use of an argument that a function uses as use says, if go2lean
-// does not know that the argument is a slice of numbers.
+// does not know that the slices in the argument are those of a caller.
 func offsetUse(use memUse) memUse {
 	if use&usedOffset != 0 {
 		use |= usedLost
@@ -1250,7 +1265,10 @@ func (b *bodyFlow) arg(c *ast.CallExpr, e ast.Expr, st flowState, flow flowTo) (
 // that have it as an element.
 func (b *bodyFlow) mayBeParam(ty types.Type) bool {
 	seen := map[types.Type]bool{}
-	for p := b.followed; p != nil && !seen[p]; {
+	if b.followed == nil {
+		return true
+	}
+	for p := b.followed.Type(); !seen[p]; {
 		if seen[p] = true; pointsInto(ty, p) {
 			return true
 		}
@@ -1357,7 +1375,7 @@ func (b *bodyFlow) calleeUse(c *ast.CallExpr, e ast.Expr, j int, st flowState, f
 		if recv != nil && types.IsInterface(recv.Type()) {
 			use = b.dynamicUse(c, fn, j)
 		} else {
-			if use = t.paramUse(fn, j); !b.isNumbers(st) {
+			if use = t.paramUse(fn, j); !b.inFollowed(e, st) {
 				use = offsetUse(use)
 			}
 			if use&usedDynamic != 0 && fn.Pkg() != t.pkg {

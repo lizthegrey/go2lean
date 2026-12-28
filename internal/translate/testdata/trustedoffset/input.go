@@ -38,3 +38,22 @@ func SetFirst(b []byte) { Set(b, 0, 3) }
 func Pooled() int { return len(pool) }
 
 func Grow() { pool = append(pool, nil) }
+
+type reader struct {
+	in  []byte
+	off int
+}
+
+// Next loads from a slice in a struct.
+//
+//lean:trusted
+//lean:requires r != nil && 0 <= r.off && r.off < len(r.in)
+//lean:ensures r != nil && len(r.in) == len(old(r.in))
+func (r *reader) Next() byte { return *(*byte)(unsafe.Add(unsafe.Pointer(&r.in[0]), r.off)) }
+
+// Twice calls a method that does.
+//
+//lean:trusted
+//lean:requires r != nil && 0 <= r.off && r.off < len(r.in)
+//lean:ensures r != nil && len(r.in) == len(old(r.in))
+func Twice(r *reader) byte { return r.Next() + r.Next() }
