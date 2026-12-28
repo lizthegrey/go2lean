@@ -6,3 +6,11 @@ app.go:35:25: unsupported: Cut (or a function that it uses) slices a slice up to
     Call the function with the slice expression directly, or change it to use len(s) as the upper bound
 app.go:56:19: unsupported: Cut (or a function that it uses) slices a slice up to a bound that Go allows up to cap(s); the model has no capacity, and it can lose the error of a function value and of a method that an interface or the standard library calls, so //lean:may_panic would let a contract prove a false postcondition (issue #407)
     Call the function with the slice expression directly, or change it to use len(s) as the upper bound
+app.go:80:9: unsupported: a value of the type lib.Cutter as the interface cutter (the interface models only nil and non-generic struct values from this package that implement it)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+app.go:80:33: unsupported: Cut (or a function that it uses) slices a slice up to a bound that Go allows up to cap(s); the model has no capacity, and it can lose the error of a function value and of a method that an interface or the standard library calls, so //lean:may_panic would let a contract prove a false postcondition (issue #407)
+    Call the function with the slice expression directly, or change it to use len(s) as the upper bound
+app.go:84:1: unsupported: type lib.Cutter
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+app.go:84:34: unsupported: a value of the type embeds as the interface lib.Cutter of another package
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

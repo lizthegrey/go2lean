@@ -22,6 +22,21 @@ structure table where
 /-- The zero value of `table`: its fields have the zero values of Go, which `default` of a fixed array does not give (issue #388). -/
 instance : Inhabited table := ⟨{}⟩
 
+/-- `type word struct` -/
+structure word where
+  k : Int64 := 0
+  deriving Repr, DecidableEq, Inhabited
+
+/-- `type namer interface`: the struct types of the package that implement it, or nil. -/
+inductive namer where
+  | nil
+  | word (v : word)
+  deriving Inhabited
+
+@[simp, go_simp] def namer.isNil : namer → Bool
+  | .nil => true
+  | _ => false
+
 /-- `var ErrShort = errors.New(…)` (no function changes it): a sentinel error. -/
 @[go_simp] def ErrShort : Option Go2Lean.Err :=
   errorsSentinel "local:recoveredio.ErrShort" (GoString.ofList [115, 104, 111, 114, 116])
@@ -197,5 +212,64 @@ def Seconds (xs : (Slice Int64)) : GoIO Int64 := do
 abbrev Seconds.spec : Prop :=
   ∀ (xs : (Slice Int64)),
     ⦃ fun _ => True ⦄ Seconds xs ⦃ fun result _ => ((xs.size : Int) = 0) → (result.toInt = 0) ⦄
+
+/-- `func ( word) String() string` (input.go:116) -/
+def word.String (arg0 : word) : GoM GoString := do
+  return GoString.ofList [97, 98, 99]
+
+/-- The contract of `String`. -/
+abbrev word.String.spec : Prop :=
+  ∀ (arg0 : word),
+    ⦃ True ⦄ word.String arg0 ⦃ fun _ => True ⦄
+
+/-- `func newNamer() namer` (input.go:118) -/
+def newNamer : GoM namer := do
+  return namer.word ({ k := 1 } : word)
+
+/-- The contract of `newNamer`. -/
+abbrev newNamer.spec : Prop :=
+  ⦃ True ⦄ newNamer ⦃ fun _ => True ⦄
+
+/-- The dispatch of `namer.String` to the implementations. -/
+@[spec] def namer.String (x : namer) : GoM GoString :=
+  match x with
+  | .nil => throw (.panic "invalid memory address or nil pointer dereference")
+  | .word v => word.String v
+
+/-- `func nameLen() int` (input.go:120) -/
+def nameLen : GoM Int64 := do
+  let v : namer := (← newNamer)
+  return (← namer.String v).len
+
+/-- The contract of `nameLen`. -/
+abbrev nameLen.spec : Prop :=
+  ⦃ True ⦄ nameLen ⦃ fun _ => True ⦄
+
+/-- `func ignore()` (input.go:125) -/
+def ignore (panicking : Bool) : GoM Unit := do
+  pure ()
+  pure ()
+
+/-- The contract of `ignore`. -/
+abbrev ignore.spec : Prop :=
+  ∀ (panicking : Bool),
+    ⦃ True ⦄ ignore panicking ⦃ fun _ => True ⦄
+
+/-- `func NameLen() (r int)` (input.go:128) -/
+def NameLen : GoM Int64 := do
+  match (← GoM.recovering (α := Int64) (do
+        let mut r : Int64 := 0
+        return (← nameLen))) with
+  | some rv =>
+    let _ ← ignore false
+    return rv
+  | none =>
+    let rv_1 : Int64 := 0
+    let _ ← ignore true
+    return rv_1
+
+/-- The contract of `NameLen`. -/
+abbrev NameLen.spec : Prop :=
+  ⦃ True ⦄ NameLen ⦃ fun r => (r.toInt = 3) ∨ (r.toInt = 0) ⦄
 
 end recoveredio

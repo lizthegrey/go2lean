@@ -1222,7 +1222,7 @@ func (f *funcCtx) conversion(c *ast.CallExpr, to types.Type) string {
 		if isEmptyStruct(from) || isEmptyStruct(to) {
 			return f.valueAs(c.Args[0], to) // Unit and a structure
 		}
-		return f.value(c.Args[0])
+		return t.convertInterface(c, f.value(c.Args[0]), from, to)
 	}
 	// string(p) and []byte(s): copies of the bytes.
 	isBytes := isByteSlice

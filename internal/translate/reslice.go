@@ -301,8 +301,9 @@ var stdCalled = map[string]bool{"Less": true, "Swap": true, "Len": true, "Error"
 
 // capUses gives the declarations of the package that the identifier id uses:
 // a function, a method, or a variable; or a function of another package of the
-// program. A use of a method of an interface is a use of each method of that
-// name in the program: another package can declare the interface, or the type.
+// program. A use of a method of an interface of the package is a use of each
+// method of that name in the package. With an interface of another package, it is
+// one of each in the program: other packages can have the types of its values.
 // So is a use of the Error method of the type error.
 func (t *translator) capUses(id *ast.Ident) []types.Object {
 	switch u := t.info.Uses[id].(type) {
@@ -310,7 +311,12 @@ func (t *translator) capUses(id *ast.Ident) []types.Object {
 		u = u.Origin()
 		own := u.Pkg() == t.pkg || t.isDep(u.Pkg())
 		if recv := u.Signature().Recv(); recv != nil && types.IsInterface(recv.Type()) && (own || u.Pkg() == nil) {
-			return t.anyMethod(u.Name())
+			ms := t.anyMethod(u.Name())
+			if u.Pkg() == t.pkg {
+				// Only a struct of the package can be a value of it.
+				ms = slices.DeleteFunc(ms, func(m types.Object) bool { return m.Pkg() != t.pkg })
+			}
+			return ms
 		}
 		if own {
 			return []types.Object{u}
@@ -323,11 +329,13 @@ func (t *translator) capUses(id *ast.Ident) []types.Object {
 	return nil
 }
 
-// anyMethod gives the methods that a call of the method with the name of an
-// interface can run.
+// anyMethod gives the methods of the program that a call of the method with the
+// name of an interface can run.
 func (t *translator) anyMethod(name string) (out []types.Object) {
 	for _, m := range t.namedMethods(name) {
-		out = append(out, m)
+		if m.Pkg() == t.pkg || t.isDep(m.Pkg()) {
+			out = append(out, m)
+		}
 	}
 	return out
 }

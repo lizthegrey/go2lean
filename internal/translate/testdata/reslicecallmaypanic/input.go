@@ -2,6 +2,7 @@ package reslicecallmaypanic
 
 import (
 	"fmt"
+	"io"
 	"sort"
 )
 
@@ -131,3 +132,15 @@ func newNamed() named { return part{3} }
 //lean:may_panic
 //lean:ensures result == 99
 func CallsStringer() int { return len(newNamed().String()) }
+
+// Write does not run in CallsWriter: the model of an io.Writer has no type of
+// the program.
+//
+//lean:requires 0 <= p.n && p.n <= len(b)
+func (p part) Write(b []byte) (int, error) { return len(b[:p.n]), nil }
+
+//lean:may_panic
+func CallsWriter(w io.Writer, b []byte) int {
+	n, _ := w.Write(b)
+	return n
+}

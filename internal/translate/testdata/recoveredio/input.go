@@ -105,3 +105,27 @@ func Seconds(xs []int) int {
 }
 
 func quiet() { recover() }
+
+// delay has a method String too, and it is not a value of a namer.
+const delay time.Duration = 1
+
+type namer interface{ String() string }
+
+type word struct{ k int }
+
+func (word) String() string { return "abc" }
+
+func newNamer() namer { return word{1} }
+
+func nameLen() int {
+	v := newNamer()
+	return len(v.String())
+}
+
+func ignore() { _ = recover() }
+
+//lean:ensures r == 3 || r == 0
+func NameLen() (r int) {
+	defer ignore()
+	return nameLen()
+}

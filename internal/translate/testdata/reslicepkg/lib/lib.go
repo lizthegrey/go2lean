@@ -46,3 +46,10 @@ func NewCutter() Cutter { return cutter{1} }
 
 //lean:requires c != nil && 0 <= n && n <= len(s)
 func UseCutter(c Cutter, s []int, n int) int { return c.Cut(s, n) }
+
+// Holder has a method Get with other parameters than the one of an interface of
+// package app.
+type Holder struct{ K int }
+
+//lean:requires 0 <= n && n <= len(s)
+func (h Holder) Get(s []int, n int) int { return len(s[:n]) }
