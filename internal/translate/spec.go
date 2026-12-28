@@ -346,7 +346,13 @@ func (f *funcCtx) specExpr(d directive, scopePos token.Pos, resObjs map[types.Ob
 		return t.errorf(d.pos, "//lean:%s needs a condition", d.kind)
 	}
 	if sc.axiom {
+		sc.readSizes(e)
 		return v.s
+	}
+	if d.kind == "requires" {
+		for _, x := range conjuncts(e) {
+			f.required = append(f.required, func() string { return strip(sc.expr(x).s) })
+		}
 	}
 	return sc.andConstLen(e, v.s)
 }

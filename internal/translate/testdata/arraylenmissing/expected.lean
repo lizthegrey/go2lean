@@ -122,7 +122,7 @@ opaque TrustedPointer (p : (Option (Slice Int64))) : GoM Unit :=
 /-- The contract of `TrustedPointer`. -/
 abbrev TrustedPointer.spec : Prop :=
   ∀ (p : (Option (Slice Int64))),
-    ⦃ True ⦄ TrustedPointer p ⦃ fun _ => (if p ≠ none then ((p.getD default).size : Int) else 4) = 4 ⦄
+    ⦃ p ≠ none → (((p.getD default).size : Int) = 4) ⦄ TrustedPointer p ⦃ fun _ => (if p ≠ none then ((p.getD default).size : Int) else 4) = 4 ⦄
 
 /-- The contract of `TrustedPointer` is trusted (//lean:trusted). -/
 axiom TrustedPointer.trusted : TrustedPointer.spec
@@ -135,7 +135,7 @@ opaque TrustedPanic (p : (Option (Slice Int64))) : GoM Unit :=
 /-- The contract of `TrustedPanic`. -/
 abbrev TrustedPanic.spec : Prop :=
   ∀ (p : (Option (Slice Int64))),
-    ⦃ True ⦄ TrustedPanic p ⦃ fun _ => True; GoError.onPanic ((if p ≠ none then ((p.getD default).size : Int) else 4) = 4) ⦄
+    ⦃ p ≠ none → (((p.getD default).size : Int) = 4) ⦄ TrustedPanic p ⦃ fun _ => True; GoError.onPanic ((if p ≠ none then ((p.getD default).size : Int) else 4) = 4) ⦄
 
 /-- The contract of `TrustedPanic` is trusted (//lean:trusted). -/
 axiom TrustedPanic.trusted : TrustedPanic.spec
@@ -148,7 +148,7 @@ opaque TrustedField (t : (Option table)) : GoM Unit :=
 /-- The contract of `TrustedField`. -/
 abbrev TrustedField.spec : Prop :=
   ∀ (t : (Option table)),
-    ⦃ True ⦄ TrustedField t ⦃ fun _ => (if t ≠ none then (((t.getD default).a).size : Int) else 4) = 4 ⦄
+    ⦃ t ≠ none → ((((t.getD default).a).size : Int) = 4) ⦄ TrustedField t ⦃ fun _ => (if t ≠ none then (((t.getD default).a).size : Int) else 4) = 4 ⦄
 
 /-- The contract of `TrustedField` is trusted (//lean:trusted). -/
 axiom TrustedField.trusted : TrustedField.spec
@@ -161,7 +161,7 @@ opaque TrustedElements (xs : (Slice (Slice Int64))) : GoM Unit :=
 /-- The contract of `TrustedElements`. -/
 abbrev TrustedElements.spec : Prop :=
   ∀ (xs : (Slice (Slice Int64))),
-    ⦃ True ⦄ TrustedElements xs ⦃ fun _ => ∀ (i : Int), ((0 ≤ i) ∧ (i < 9)) → ((if 0 ≤ i ∧ i < (xs.size : Int) then ((xs.at! i.toNat).size : Int) else 4) = 4) ⦄
+    ⦃ ∀ (i1 : Int), ((0 ≤ i1) ∧ (i1 < (xs.size : Int))) → (((xs.at! i1.toNat).size : Int) = 4) ⦄ TrustedElements xs ⦃ fun _ => ∀ (i : Int), ((0 ≤ i) ∧ (i < 9)) → ((if 0 ≤ i ∧ i < (xs.size : Int) then ((xs.at! i.toNat).size : Int) else 4) = 4) ⦄
 
 /-- The contract of `TrustedElements` is trusted (//lean:trusted). -/
 axiom TrustedElements.trusted : TrustedElements.spec
@@ -187,7 +187,7 @@ opaque TrustedNested (p : (Option (Slice (Slice Int64)))) : GoM Unit :=
 /-- The contract of `TrustedNested`. -/
 abbrev TrustedNested.spec : Prop :=
   ∀ (p : (Option (Slice (Slice Int64)))),
-    ⦃ True ⦄ TrustedNested p ⦃ fun _ => (p ≠ none) ∧ ((if p ≠ none ∧ 0 ≤ 1 ∧ 1 < ((p.getD default).size : Int) then (((p.getD default).at! (Int.toNat 1)).size : Int) else 4) = 4) ⦄
+    ⦃ (p ≠ none → (((p.getD default).size : Int) = 2)) ∧ (p ≠ none → (∀ (i1 : Int), ((0 ≤ i1) ∧ (i1 < ((p.getD default).size : Int))) → ((((p.getD default).at! i1.toNat).size : Int) = 4))) ⦄ TrustedNested p ⦃ fun _ => (p ≠ none) ∧ ((if p ≠ none ∧ 0 ≤ 1 ∧ 1 < ((p.getD default).size : Int) then (((p.getD default).at! (Int.toNat 1)).size : Int) else 4) = 4) ⦄
 
 /-- The contract of `TrustedNested` is trusted (//lean:trusted). -/
 axiom TrustedNested.trusted : TrustedNested.spec

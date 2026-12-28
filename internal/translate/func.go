@@ -93,6 +93,10 @@ type funcCtx struct {
 	// onPanic are the //lean:on_panic conditions: the contract permits a
 	// panic, and each is true if the function panics.
 	onPanic []string
+	// sizes are the sizes of the arrays that the contract of a //lean:trusted function
+	// reads, and required gives the conditions of its //lean:requires lines (trustedsize.go).
+	sizes    []arraySize
+	required []func() string
 	// panicking is the Lean name of the first parameter of a function that
 	// calls recover, or "". recoverCall is that call, and recoverValue the
 	// variable that has its value, or nil. recoverCalls are all the calls,
@@ -1027,6 +1031,7 @@ func (f *funcCtx) trustedDecl(name string, tbinders, binders, tparams, params []
 	t := f.t
 	fd := f.fd
 	sig := f.sig
+	requires = f.withSizes(requires)
 	var b strings.Builder
 	pos := t.fset.Position(fd.Pos())
 	fmt.Fprintf(&b, "/-- `func %s%s` (%s:%d), trusted: go2lean did not translate its body. -/\n",
