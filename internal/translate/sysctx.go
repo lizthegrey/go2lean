@@ -17,11 +17,11 @@ import (
 //   - a context is -1 for context.Background(), -2 for context.TODO(), and
 //     h + 1 for the context of context.WithCancel with the Done channel h;
 //   - a CancelFunc has the number of its context;
-//   - an error is 1 for context.Canceled and 2 for context.DeadlineExceeded.
+//   - a context error is 1 for context.Canceled and 2 for context.DeadlineExceeded.
 //
 // So == is exact: Go compares two contexts of WithCancel by their pointers,
-// and these errors are one value each. No other value can get into such a
-// variable: ctxTypes has the check.
+// and these errors are one value each. ctxTypes rejects conversions from
+// other types into these interfaces.
 
 // sysContext says that the type is context.Context.
 func sysContext(ty types.Type) bool {
@@ -282,21 +282,28 @@ func (t *translator) contextErrChanges(at ast.Node) {
 			return
 		}
 	}
+	if where := t.systemErrModuleWrite("context", contextErrs); where != "" {
+		reject(where)
+	}
+}
+
+// systemErrModuleWrite finds syntax that changes a standard-library error in
+// a file of the module, including importers outside the translated package.
+func (t *translator) systemErrModuleWrite(path string, names map[string]int) string {
 	root := ""
 	if t.opts.Dir != "" {
 		root = moduleRoot(t.opts.Dir)
 	}
 	if root == "" {
-		return
+		return ""
 	}
 	files, fset := t.moduleFiles(root)
 	for _, f := range files {
 		for _, imp := range f.Imports {
-			// The path can have escapes ("con\x74ext").
-			if p, err := strconv.Unquote(imp.Path.Value); err != nil || p != "context" {
+			if imported, _ := strconv.Unquote(imp.Path.Value); imported != path {
 				continue
 			}
-			as := "context"
+			as := filepath.Base(path)
 			if imp.Name != nil {
 				as = imp.Name.Name
 			}
@@ -309,21 +316,22 @@ func (t *translator) contextErrChanges(at ast.Node) {
 				} else if as != "." {
 					return ""
 				}
-				if id == nil || contextErrs[id.Name] == 0 {
+				if id == nil || names[id.Name] == 0 {
 					return ""
 				}
 				return id.Name
 			})
-			if len(ws) > 0 {
-				pos := fset.Position(ws[0].at.Pos())
-				if rel, err := filepath.Rel(root, pos.Filename); err == nil {
-					pos.Filename = rel
-				}
-				reject("a file of the module that changes context." + ws[0].name + " (" + pos.String() + ")")
-				return
+			if len(ws) == 0 {
+				continue
 			}
+			pos := fset.Position(ws[0].at.Pos())
+			if rel, err := filepath.Rel(root, pos.Filename); err == nil {
+				pos.Filename = rel
+			}
+			return "a file of the module that changes " + path + "." + ws[0].name + " (" + pos.String() + ")"
 		}
 	}
+	return ""
 }
 
 // contextFunc gives the name of the function of the package context that a

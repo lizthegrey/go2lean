@@ -280,6 +280,8 @@ type depFacts struct {
 	// contextErrs says why the package can change context.Canceled or
 	// context.DeadlineExceeded, or is "" (contextErrChanges).
 	contextErrs string
+	httpErrs    string            // likewise for net/http.ErrServerClosed
+	httpEnv     string            // a mutable resolver or logger hook (httpEnvChanges)
 	onlyCalls   map[string][]bool // the function parameters that a function only calls (translator.onlyCalls)
 }
 
@@ -295,13 +297,19 @@ type factsKey struct {
 func (t *translator) findFacts() (d *depFacts) {
 	defer func() {
 		if r := recover(); r != nil {
-			d = &depFacts{leaky: true, contextErrs: "a package that go2lean cannot read"} // not known
+			d = &depFacts{leaky: true, contextErrs: "a package that go2lean cannot read", httpErrs: "a package that go2lean cannot read", httpEnv: "a package that go2lean cannot read"} // not known
 		}
 	}()
 	d = &depFacts{noMemError: !t.ownMemError(), noErrorsMade: !t.makesErrors(), onlyCalls: map[string][]bool{}, noRetypes: map[string]bool{}}
 	t.eachFunc(func(_ *ast.FuncDecl, fn *types.Func) { d.noRetypes[funcKey(fn)] = !t.retypes(fn) })
 	if ws := t.ownContextErrWrites(); len(ws) > 0 {
 		d.contextErrs = "the package " + t.pkg.Path() + ", which changes context." + ws[0].name
+	}
+	if len(t.ownHTTPErrWrites()) != 0 {
+		d.httpErrs = "the package " + t.pkg.Path() + ", which changes net/http.ErrServerClosed"
+	}
+	if hook, id := t.ownHTTPHook(); id != nil {
+		d.httpEnv = "the package " + t.pkg.Path() + ", which refers to " + hook
 	}
 	if t.opts.source {
 		return d
@@ -325,7 +333,8 @@ func (t *translator) depFactsOf(p *types.Package) *depFacts {
 	if d := t.opts.depFacts[key]; d != nil {
 		return d
 	}
-	d := &depFacts{contextErrs: "the package " + p.Path() + ", which go2lean cannot read"}
+	unread := "the package " + p.Path() + ", which go2lean cannot read"
+	d := &depFacts{contextErrs: unread, httpErrs: unread, httpEnv: unread}
 	// Set first, so that a cycle that go list would reject cannot loop.
 	t.opts.depFacts[key] = d
 	if srcs, err := t.opts.readPackage(p.Path()); err == nil {

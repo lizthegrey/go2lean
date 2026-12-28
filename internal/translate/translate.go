@@ -728,8 +728,11 @@ type translator struct {
 	// and the variables that are shared memory (sysshared.go).
 	sysLits            map[*ast.FuncLit]*ast.FuncDecl
 	sysLitOf           map[*ast.FuncDecl]*ast.FuncLit
-	contextErrsChecked bool // contextErrChanges has looked at the package
-	sysDone            bool // the concurrent program calls the method Done of a context
+	contextErrsChecked bool           // contextErrChanges has looked at the package
+	httpErrsChecked    bool           // httpErrChanges has looked at the package
+	httpEnvChecked     bool           // httpEnvChanges has looked at the package
+	sysHTTP            sysHTTPProgram // checked local HTTP servers
+	sysDone            bool           // the concurrent program calls the method Done of a context
 	sysByObj           map[types.Object]*ast.FuncDecl
 	sysCells           map[types.Object]bool
 	sysAssigned        map[types.Object]bool

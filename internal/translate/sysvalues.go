@@ -200,7 +200,7 @@ func sysWrap(ty types.Type, e string) string {
 // (sysshared.go), and not one value: a pointer to a struct, a struct with a
 // lock in it, and a struct whose address the program takes.
 func (sf *sysFunc) flat(obj types.Object) bool {
-	if sysStruct(obj.Type()) == nil {
+	if sf.t.sysHTTP.servers[obj] || sysStruct(obj.Type()) == nil {
 		return false
 	}
 	if _, ptr := obj.Type().(*types.Pointer); ptr {
