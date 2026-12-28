@@ -1,0 +1,8 @@
+input.go:15:7: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and the model can lose the error of such a call in a function literal, a goroutine or a function value, so //lean:may_panic would let a contract prove a false postcondition
+    Call the function directly
+input.go:15:7: unsupported: the function next as a value: it reads an input (the clock, a file, a reader, or s == nil for a slice s that can be empty), and a function value cannot read one in the model (issue #138)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:25:27: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and the model can lose the error of such a call in a function literal, a goroutine or a function value, so //lean:may_panic would let a contract prove a false postcondition
+    Call the function directly
+input.go:25:27: unsupported: a call that reads an input (the clock, a file or a reader: trustedasmreadsvalue.helper) in a function literal: the model reads an input only in a function or a method that it calls directly (issue #138)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

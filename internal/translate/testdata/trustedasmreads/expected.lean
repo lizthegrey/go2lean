@@ -122,29 +122,93 @@ abbrev Any.spec : Prop :=
   ∀ (src : (Slice UInt8)) (dst : (Slice UInt8)) (i : Int64),
     ⦃ fun _ => (0 ≤ i.toInt) ∧ (i.toInt ≤ (src.size : Int)) ⦄ Any src dst i ⦃ fun (result, dst') _ => ∀ (i : Int), ((0 ≤ i) ∧ (i < (src.size : Int))) → (((src.at! i.toNat).toNat : Int) = ((src.at! i.toNat).toNat : Int)); GoError.mayPanic ⦄
 
-/-- `func wrap(src []byte, dst []byte) int` (input.go:82), trusted: go2lean did not translate its body. -/
-opaque wrap (src : (Slice UInt8)) (dst : (Slice UInt8)) : GoIO (Int64 × (Slice UInt8)) :=
+/-- `func wrap(src []byte, dst []byte)` (input.go:83), trusted: go2lean did not translate its body. -/
+opaque wrap (src : (Slice UInt8)) (dst : (Slice UInt8)) : GoIO ((Slice UInt8) × (Slice UInt8)) :=
   placeholder "wrap" fun _ => default
 
 /-- The contract of `wrap`. -/
 abbrev wrap.spec : Prop :=
   ∀ (src : (Slice UInt8)) (dst : (Slice UInt8)),
-    ⦃ fun _ => (src.size : Int) > 0 ⦄ wrap src dst ⦃ fun _ _ => True ⦄
+    ⦃ fun _ => (0 < (src.size : Int)) ∧ (0 < (dst.size : Int)) ⦄ wrap src dst ⦃ fun _ _ => True ⦄
 
 /-- The contract of `wrap` is trusted (//lean:trusted). -/
 axiom wrap.trusted : wrap.spec
 go_spec wrap.trusted
 
-/-- `func CallsWrap(src []byte, dst []byte) int` (input.go:87) -/
-def CallsWrap (src : (Slice UInt8)) (dst : (Slice UInt8)) : GoIO (Int64 × (Slice UInt8)) := do
+/-- `func CallsWrap(src []byte, dst []byte)` (input.go:89) -/
+def CallsWrap (src : (Slice UInt8)) (dst : (Slice UInt8)) : GoIO ((Slice UInt8) × (Slice UInt8)) := do
+  let mut src_1 := src
   let mut dst_1 := dst
-  let r ← wrap src dst_1
+  let r ← wrap src_1 dst_1
+  src_1 := r.1
   dst_1 := r.2
-  return (r.1, dst_1)
+  return (src_1, dst_1)
 
 /-- The contract of `CallsWrap`. -/
 abbrev CallsWrap.spec : Prop :=
   ∀ (src : (Slice UInt8)) (dst : (Slice UInt8)),
-    ⦃ fun _ => (src.size : Int) > 0 ⦄ CallsWrap src dst ⦃ fun (result, dst') _ => ((src.at! (Int.toNat 0)).toNat : Int) = ((src.at! (Int.toNat 0)).toNat : Int); GoError.mayPanic ⦄
+    ⦃ fun _ => (0 < (src.size : Int)) ∧ (0 < (dst.size : Int)) ⦄ CallsWrap src dst ⦃ fun (src', dst') _ => ((src'.at! (Int.toNat 0)).toNat : Int) = ((src.at! (Int.toNat 0)).toNat : Int) ⦄
+
+/-- `func helper(src []byte, dst []byte)` (input.go:92) -/
+def helper (src : (Slice UInt8)) (dst : (Slice UInt8)) : GoIO (Slice UInt8) := do
+  let mut dst_1 := dst
+  let r ← next src dst_1 (-1)
+  dst_1 := r.2
+  return dst_1
+
+/-- The contract of `helper`. -/
+abbrev helper.spec : Prop :=
+  ∀ (src : (Slice UInt8)) (dst : (Slice UInt8)),
+    ⦃ fun _ => True ⦄ helper src dst ⦃ fun _ _ => True ⦄
+
+/-- `func wrapHelper(s *state, src []byte, dst []byte)` (input.go:97), trusted: go2lean did not translate its body. -/
+opaque wrapHelper (s : (Option state)) (src : (Slice UInt8)) (dst : (Slice UInt8)) : GoIO ((Slice UInt8) × (Slice UInt8)) :=
+  placeholder "wrapHelper" fun _ => default
+
+/-- The contract of `wrapHelper`. -/
+abbrev wrapHelper.spec : Prop :=
+  ∀ (s : (Option state)) (src : (Slice UInt8)) (dst : (Slice UInt8)),
+    ⦃ fun _ => (s ≠ none) ∧ (0 < (dst.size : Int)) ⦄ wrapHelper s src dst ⦃ fun (src', dst') _ => (s ≠ none) ∧ (((s.getD default).n.toInt) = ((s.getD default).n.toInt)) ⦄
+
+/-- The contract of `wrapHelper` is trusted (//lean:trusted). -/
+axiom wrapHelper.trusted : wrapHelper.spec
+go_spec wrapHelper.trusted
+
+/-- `func CallsHelper(s *state, src []byte, dst []byte)` (input.go:103) -/
+def CallsHelper (s : (Option state)) (src : (Slice UInt8)) (dst : (Slice UInt8)) : GoIO ((Slice UInt8) × (Slice UInt8)) := do
+  let mut src_1 := src
+  let mut dst_1 := dst
+  let r ← wrapHelper s src_1 dst_1
+  src_1 := r.1
+  dst_1 := r.2
+  return (src_1, dst_1)
+
+/-- The contract of `CallsHelper`. -/
+abbrev CallsHelper.spec : Prop :=
+  ∀ (s : (Option state)) (src : (Slice UInt8)) (dst : (Slice UInt8)),
+    ⦃ fun _ => ((s ≠ none) ∧ (0 < (src.size : Int))) ∧ (0 < (dst.size : Int)) ⦄ CallsHelper s src dst ⦃ fun (src', dst') _ => (s ≠ none) ∧ (((src'.at! (Int.toNat 0)).toNat : Int) = ((src.at! (Int.toNat 0)).toNat : Int)) ⦄
+
+/-- `func rest(n int, xs ...byte)` (input.go:111), trusted: go2lean did not translate its body. -/
+opaque rest (n : Int64) (xs : (Slice UInt8)) : GoM Unit :=
+  placeholder "rest" fun _ => default
+
+/-- The contract of `rest`. -/
+abbrev rest.spec : Prop :=
+  ∀ (n : Int64) (xs : (Slice UInt8)),
+    ⦃ n.toInt = (xs.size : Int) ⦄ rest n xs ⦃ fun _ => True ⦄
+
+/-- The contract of `rest` is trusted (//lean:trusted). -/
+axiom rest.trusted : rest.spec
+go_spec rest.trusted
+
+/-- `func Rest(xs []byte)` (input.go:115) -/
+def Rest (xs : (Slice UInt8)) : GoM Unit := do
+  let _ ← rest xs.len xs
+  pure ()
+
+/-- The contract of `Rest`. -/
+abbrev Rest.spec : Prop :=
+  ∀ (xs : (Slice UInt8)),
+    ⦃ 0 < (xs.size : Int) ⦄ Rest xs ⦃ fun _ => ((xs.at! (Int.toNat 0)).toNat : Int) = ((xs.at! (Int.toNat 0)).toNat : Int) ⦄
 
 end trustedasmreads

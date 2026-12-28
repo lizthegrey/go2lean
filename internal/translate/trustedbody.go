@@ -68,6 +68,11 @@ const (
 	// a go statement that uses it, or a value of the library that has it (libraryHolds).
 	// That matters for the memory of a pool (findPools).
 	usedHeld
+	// usedReads: the function has no body, and its //lean:reads line names the parameter.
+	// The line says nothing of a call that breaks the requires lines, and no proof shows
+	// that a body that go2lean only reads has no such call. So there it is a write
+	// (calleeUse).
+	usedReads
 )
 
 // usedLost is a use that go2lean does not follow.
@@ -219,6 +224,12 @@ func (t *translator) findParamUses() {
 		uses := make([]memUse, len(ps))
 		if fd.Body != nil {
 			flows = append(flows, t.newBodyFlow(fd))
+			reads := namesIn(fd, "reads")
+			for i, p := range ps {
+				if reads[p.Name()] != nil {
+					uses[i] = usedReads
+				}
+			}
 		} else {
 			for i, p := range ps {
 				uses[i] = t.paramUse(fn, i) // not known: fn has no uses yet
@@ -1395,6 +1406,9 @@ func (b *bodyFlow) calleeUse(c *ast.CallExpr, e ast.Expr, j int, st flowState, f
 		}
 		if use&usedAway != 0 {
 			use |= b.lost() // this body can take it from there
+		}
+		if use&usedReads != 0 {
+			use |= usedWrite
 		}
 		// An opaque part of the parameter holds the memory of e, if e is not a
 		// parameter with the same type.

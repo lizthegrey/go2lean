@@ -75,13 +75,41 @@ func (s *state) Sum(src []byte) int {
 //lean:ensures forall i int :: 0 <= i && i < len(src) ==> src[i] == old(src)[i]
 func Any(src, dst []byte, i int) int { return next(src, dst, i) }
 
-// wrap reads src, because next does.
+// wrap can write src: go2lean does not translate it, so nothing shows that its call
+// meets the requires lines of next. This one does not.
 //
 //lean:trusted
-//lean:requires len(src) > 0
-func wrap(src, dst []byte) int { return next(src, dst, 1) }
+//lean:requires 0 < len(src) && 0 < len(dst)
+func wrap(src, dst []byte) { next(src, dst, -1) }
 
-//lean:may_panic
-//lean:requires len(src) > 0
+// CallsWrap has a contract that is false: src is a result of the model of wrap.
+//
+//lean:requires 0 < len(src) && 0 < len(dst)
 //lean:ensures src[0] == old(src)[0]
-func CallsWrap(src, dst []byte) int { return wrap(src, dst) }
+func CallsWrap(src, dst []byte) { wrap(src, dst) }
+
+// helper only reads src in its own model, and writes it for wrapHelper.
+func helper(src, dst []byte) { next(src, dst, -1) }
+
+//lean:trusted
+//lean:requires s != nil && 0 < len(dst)
+//lean:ensures s != nil && s.n == old(s.n)
+func wrapHelper(s *state, src, dst []byte) { helper(src[:1], dst) }
+
+// CallsHelper has a contract that is false too.
+//
+//lean:requires s != nil && 0 < len(src) && 0 < len(dst)
+//lean:ensures s != nil && src[0] == old(src)[0]
+func CallsHelper(s *state, src, dst []byte) { wrapHelper(s, src, dst) }
+
+// rest reads its ... parameter.
+//
+//lean:trusted
+//lean:reads xs
+//lean:requires n == len(xs)
+//go:noescape
+func rest(n int, xs ...byte)
+
+//lean:requires 0 < len(xs)
+//lean:ensures xs[0] == old(xs)[0]
+func Rest(xs []byte) { rest(len(xs), xs...) }

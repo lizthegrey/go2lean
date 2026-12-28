@@ -208,10 +208,10 @@ func lowerAsm(info *types.Info, files []*ast.File) (undo func(), errs []*asmErro
 						continue
 					}
 					call.Args = append(call.Args, ident(id.Name))
+					if _, ok := field.Type.(*ast.Ellipsis); ok {
+						call.Ellipsis = at
+					}
 					params.List = append(params.List, &ast.Field{Type: field.Type})
-				}
-				if _, ok := field.Type.(*ast.Ellipsis); ok {
-					call.Ellipsis = at
 				}
 			}
 			for name, line := range reads {
