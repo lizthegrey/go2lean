@@ -77,7 +77,7 @@ func (u codeUse) same(o codeUse) bool {
 }
 
 // codeRun is the summary of a function: the function values that it runs, and those
-// that it can give back.
+// that it can give back, or that a function value that it gives back runs.
 //
 // gets has the function values that get the memory of each parameter (the receiver is
 // -1), and table those that get the memory of a package-level variable (unseenmemory.go).
@@ -116,6 +116,11 @@ func (t *translator) findCodeRuns() {
 			r := &codeRun{trusted: old.trusted}
 			b.run(func(_ ast.Node, u codeUse) { r.runs.add(u) })
 			r.gives = b.gives()
+			if holdsFuncValue(b.fn.Type().(*types.Signature).Results()) {
+				// A literal, a named function or a method value in the result runs what its
+				// body runs, when the caller calls it: return func(x []byte) { f(x) }.
+				r.gives.add(r.runs)
+			}
 			if !old.runs.same(r.runs) || !old.gives.same(r.gives) {
 				t.codeRuns[b.fn] = r
 				changed = true

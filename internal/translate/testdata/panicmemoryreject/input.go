@@ -48,6 +48,11 @@ func literal() { f := func() { panic(t) }; f() }
 //lean:may_panic
 func library() { u := bytes.TrimSpace(t); panic(u) }
 
+func maker() func([]byte) { return func(b []byte) { bang(b) } }
+
+//lean:may_panic
+func made() { g := maker(); g(t) }
+
 // address gives the library an address with t: the error has it.
 //
 //lean:may_panic
@@ -79,5 +84,6 @@ func All() {
 	param()
 	typeParam()
 	literal()
+	made()
 	library()
 }

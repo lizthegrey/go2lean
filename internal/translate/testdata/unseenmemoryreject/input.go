@@ -154,8 +154,157 @@ func pass(b []byte) {
 
 func named() { call(pass, arr[:]) }
 
+func wrap(f func([]byte)) func([]byte) { return func(s []byte) { f(s) } }
+
+// wrapped gives arr to f through the literal of wrap.
+func wrapped(f func([]byte)) {
+	if f != nil {
+		g := wrap(f)
+		g(arr[:])
+	}
+}
+
+func wrappedArg(f func([]byte)) {
+	if f != nil {
+		call(wrap(f), arr[:])
+	}
+}
+
+func wrapAny[S any](f func(S)) func(S) { return func(s S) { f(s) } }
+
+func wrappedAny(f func([]byte)) {
+	if f != nil {
+		g := wrapAny(f)
+		g(arr[:])
+	}
+}
+
+func (h holder) pass(s []byte) {
+	if h.f != nil {
+		h.f(s)
+	}
+}
+
+func bound(f func([]byte)) func([]byte) { return holder{f}.pass }
+
+func wrappedMethod(f func([]byte)) {
+	g := bound(f)
+	g(arr[:])
+}
+
+// pick gives back a literal that runs a function from a trusted one.
+func pick() func([]byte) {
+	return func(s []byte) {
+		if f := made(); f != nil {
+			f(s)
+		}
+	}
+}
+
+func picked() {
+	f := pick()
+	f(arr[:])
+}
+
+func byRunner(r runner, f func([]byte)) {
+	if r != nil {
+		r.run(f)
+	}
+}
+
+func typeSwitch(f func([]byte)) {
+	var v any = sl
+	switch v := v.(type) {
+	case []byte:
+		if f != nil {
+			f(v)
+		}
+	}
+}
+
+func copied(f func([]byte)) {
+	rs := make([][]byte, 1)
+	copy(rs, rows)
+	if f != nil {
+		f(rs[0])
+	}
+}
+
+func put(h *table, b []byte) { h.b = b }
+
+func stored(f func([]byte)) {
+	var h table
+	put(&h, sl)
+	if f != nil {
+		f(h.b)
+	}
+}
+
+type putter interface{ put(h *table, b []byte) }
+
+type plain struct{}
+
+func (plain) put(h *table, b []byte) { h.b = b }
+
+func storedBy(p putter, f func([]byte)) {
+	var h table
+	if p != nil {
+		p.put(&h, sl)
+	}
+	if f != nil {
+		f(h.b)
+	}
+}
+
+func sent(f func([]byte)) {
+	ch := make(chan []byte, 1)
+	ch <- sl
+	b := <-ch
+	if f != nil {
+		f(b)
+	}
+}
+
+func callEach(f func([]byte), bs ...[]byte) {
+	for _, b := range bs {
+		if f != nil {
+			f(b)
+		}
+	}
+}
+
+func variadic(f func([]byte)) { callEach(f, nil, arr[:]) }
+
+func open[S any](x S, visit func(S, []byte)) {
+	if visit != nil {
+		visit(x, arr[:])
+	}
+}
+
+// inVar is the first value of a package-level variable, which set calls (issue #1377).
+func inVar(f func([]byte)) {
+	if f != nil {
+		f(arr[:])
+	}
+}
+
+var hook = inVar
+
 //lean:trusted
 func set() {
+	hook(write)
+	open(1, func(_ int, s []byte) { s[0] = 7 })
+	wrapped(write)
+	wrappedArg(write)
+	wrappedAny(write)
+	wrappedMethod(write)
+	byRunner(direct{}, write)
+	typeSwitch(write)
+	copied(write)
+	stored(write)
+	storedBy(plain{}, write)
+	sent(write)
+	variadic(write)
 	var r runner = direct{}
 	r.run(write)
 	asValue(write)
@@ -186,4 +335,12 @@ func Exported(f func([]byte)) {
 // F gives 7 in Go: set writes arr.
 //
 //lean:ensures r == 0
-func F() (r byte) { set(); fromTrusted(); named(); direct{}.run(nil); return arr[0] }
+func F() (r byte) {
+	set()
+	fromTrusted()
+	named()
+	picked()
+	inVar(func(s []byte) { _ = len(s) })
+	direct{}.run(nil)
+	return arr[0]
+}

@@ -89,6 +89,35 @@ func each(f func([]byte)) {
 //lean:ensures true
 func Known() { each(func(s []byte) { _ = len(s) }) }
 
+func apply(b []byte, f func([]byte)) {
+	if f != nil {
+		f(b)
+	}
+}
+
+// Unrelated gives the variable to a literal, and the memory of its caller to f.
+//
+//lean:ensures true
+func Unrelated(f func([]byte), x []byte) {
+	apply(arr[:], func(s []byte) { _ = len(s) })
+	if f != nil {
+		g := func(s []byte) { f(s) }
+		g(x)
+	}
+}
+
+func wrap(f func([]byte)) func([]byte) { return func(s []byte) { f(s) } }
+
+// Wrapped gives f the memory of its caller, through a literal of wrap.
+//
+//lean:ensures true
+func Wrapped(f func([]byte), x []byte) {
+	if f != nil {
+		g := wrap(f)
+		g(x)
+	}
+}
+
 //lean:trusted
 func set() { Clone(func(s []byte) { s[0] = 7 }) }
 

@@ -130,7 +130,58 @@ def Known : GoM Unit := do
 abbrev Known.spec : Prop :=
   ⦃ True ⦄ Known ⦃ fun _ => True ⦄
 
-/-- `func set()` (input.go:93), trusted: go2lean did not translate its body. -/
+/-- `func apply(b []byte, f func([]byte))` (input.go:92) -/
+def apply (b : (Slice UInt8)) (f : (Option ((Slice UInt8) → GoM Unit))) : GoM Unit := do
+  if f.isSome then
+    let _ ← GoFunc.call1 f b
+  pure ()
+
+/-- The contract of `apply`. -/
+abbrev apply.spec : Prop :=
+  ∀ (b : (Slice UInt8)) (f : (Option ((Slice UInt8) → GoM Unit))),
+    ⦃ True ⦄ apply b f ⦃ fun _ => True ⦄
+
+/-- `func Unrelated(f func([]byte), x []byte)` (input.go:101) -/
+def Unrelated (f : (Option ((Slice UInt8) → GoM Unit))) (x : (Slice UInt8)) : GoM Unit := do
+  let _ ← apply (← arr.slice 0 arr.len) (some (fun (s : (Slice UInt8)) => do
+      let _ := s.len
+      pure ()))
+  if f.isSome then
+    let g : (Option ((Slice UInt8) → GoM Unit)) := some (fun (s_1 : (Slice UInt8)) => do
+        let _ ← GoFunc.call1 f s_1
+        pure ())
+    let _ ← GoFunc.call1 g x
+  pure ()
+
+/-- The contract of `Unrelated`. -/
+abbrev Unrelated.spec : Prop :=
+  ∀ (f : (Option ((Slice UInt8) → GoM Unit))) (x : (Slice UInt8)),
+    ⦃ True ⦄ Unrelated f x ⦃ fun _ => True ⦄
+
+/-- `func wrap(f func([]byte)) func([]byte)` (input.go:109) -/
+def wrap (f : (Option ((Slice UInt8) → GoM Unit))) : GoM (Option ((Slice UInt8) → GoM Unit)) := do
+  return some (fun (s : (Slice UInt8)) => do
+      let _ ← GoFunc.call1 f s
+      pure ())
+
+/-- The contract of `wrap`. -/
+abbrev wrap.spec : Prop :=
+  ∀ (f : (Option ((Slice UInt8) → GoM Unit))),
+    ⦃ True ⦄ wrap f ⦃ fun _ => True ⦄
+
+/-- `func Wrapped(f func([]byte), x []byte)` (input.go:114) -/
+def Wrapped (f : (Option ((Slice UInt8) → GoM Unit))) (x : (Slice UInt8)) : GoM Unit := do
+  if f.isSome then
+    let g : (Option ((Slice UInt8) → GoM Unit)) := (← wrap f)
+    let _ ← GoFunc.call1 g x
+  pure ()
+
+/-- The contract of `Wrapped`. -/
+abbrev Wrapped.spec : Prop :=
+  ∀ (f : (Option ((Slice UInt8) → GoM Unit))) (x : (Slice UInt8)),
+    ⦃ True ⦄ Wrapped f x ⦃ fun _ => True ⦄
+
+/-- `func set()` (input.go:122), trusted: go2lean did not translate its body. -/
 opaque set' : GoM Unit :=
   placeholder "set'" fun _ => default
 
@@ -142,7 +193,7 @@ abbrev set'.spec : Prop :=
 axiom set'.trusted : set'.spec
 go_spec set'.trusted
 
-/-- `func F() (r byte)` (input.go:98) -/
+/-- `func F() (r byte)` (input.go:127) -/
 def F : GoM UInt8 := do
   let mut r : UInt8 := 0
   let _ ← set'
