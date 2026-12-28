@@ -66,3 +66,22 @@ func (s *state) Sum(src []byte) int {
 	s.n = n
 	return n
 }
+
+// Any can panic. A call of next that its contract does not permit could write
+// src, so the contract of Any excludes one (GoError.mayPanic).
+//
+//lean:may_panic
+//lean:requires 0 <= i && i <= len(src)
+//lean:ensures forall i int :: 0 <= i && i < len(src) ==> src[i] == old(src)[i]
+func Any(src, dst []byte, i int) int { return next(src, dst, i) }
+
+// wrap reads src, because next does.
+//
+//lean:trusted
+//lean:requires len(src) > 0
+func wrap(src, dst []byte) int { return next(src, dst, 1) }
+
+//lean:may_panic
+//lean:requires len(src) > 0
+//lean:ensures src[0] == old(src)[0]
+func CallsWrap(src, dst []byte) int { return wrap(src, dst) }

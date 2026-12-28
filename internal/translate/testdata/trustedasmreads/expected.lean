@@ -110,4 +110,41 @@ abbrev state.Sum.spec : Prop :=
   ∀ (s : (Option state)) (src : (Slice UInt8)),
     ⦃ fun _ => (s ≠ none) ∧ (0 < (src.size : Int)) ⦄ state.Sum s src ⦃ fun (result, s') _ => ((s' ≠ none) ∧ (((s'.getD default).n.toInt) = result.toInt)) ∧ (((((s'.getD default).table).at! (Int.toNat 1)).toNat : Int) = ((((s.getD default).table).at! (Int.toNat 1)).toNat : Int)) ⦄
 
+/-- `func Any(src []byte, dst []byte, i int) int` (input.go:76) -/
+def Any (src : (Slice UInt8)) (dst : (Slice UInt8)) (i : Int64) : GoIO (Int64 × (Slice UInt8)) := do
+  let mut dst_1 := dst
+  let r ← next src dst_1 i
+  dst_1 := r.2
+  return (r.1, dst_1)
+
+/-- The contract of `Any`. -/
+abbrev Any.spec : Prop :=
+  ∀ (src : (Slice UInt8)) (dst : (Slice UInt8)) (i : Int64),
+    ⦃ fun _ => (0 ≤ i.toInt) ∧ (i.toInt ≤ (src.size : Int)) ⦄ Any src dst i ⦃ fun (result, dst') _ => ∀ (i : Int), ((0 ≤ i) ∧ (i < (src.size : Int))) → (((src.at! i.toNat).toNat : Int) = ((src.at! i.toNat).toNat : Int)); GoError.mayPanic ⦄
+
+/-- `func wrap(src []byte, dst []byte) int` (input.go:82), trusted: go2lean did not translate its body. -/
+opaque wrap (src : (Slice UInt8)) (dst : (Slice UInt8)) : GoIO (Int64 × (Slice UInt8)) :=
+  placeholder "wrap" fun _ => default
+
+/-- The contract of `wrap`. -/
+abbrev wrap.spec : Prop :=
+  ∀ (src : (Slice UInt8)) (dst : (Slice UInt8)),
+    ⦃ fun _ => (src.size : Int) > 0 ⦄ wrap src dst ⦃ fun _ _ => True ⦄
+
+/-- The contract of `wrap` is trusted (//lean:trusted). -/
+axiom wrap.trusted : wrap.spec
+go_spec wrap.trusted
+
+/-- `func CallsWrap(src []byte, dst []byte) int` (input.go:87) -/
+def CallsWrap (src : (Slice UInt8)) (dst : (Slice UInt8)) : GoIO (Int64 × (Slice UInt8)) := do
+  let mut dst_1 := dst
+  let r ← wrap src dst_1
+  dst_1 := r.2
+  return (r.1, dst_1)
+
+/-- The contract of `CallsWrap`. -/
+abbrev CallsWrap.spec : Prop :=
+  ∀ (src : (Slice UInt8)) (dst : (Slice UInt8)),
+    ⦃ fun _ => (src.size : Int) > 0 ⦄ CallsWrap src dst ⦃ fun (result, dst') _ => ((src.at! (Int.toNat 0)).toNat : Int) = ((src.at! (Int.toNat 0)).toNat : Int); GoError.mayPanic ⦄
+
 end trustedasmreads

@@ -3,6 +3,8 @@ package translate
 import (
 	"go/ast"
 	"go/types"
+	"maps"
+	"slices"
 )
 
 // A slice expression can have an upper bound that is more than the length.
@@ -33,6 +35,12 @@ func (f *funcCtx) checkReslice() {
 	t.capTainted()
 	bad := t.hiddenReslices(f.fd.Body, func(u types.Object) bool { return t.capHidden[u] || t.capDepHidden(u) })
 	for _, h := range bad {
+		if h.obj != nil && t.reachesReads(h.obj) {
+			t.unsupportedFix(h.node, "a use of "+h.obj.Name()+" in a function with "+why+", which reaches assembly with a //lean:reads line",
+				"//lean:reads says nothing of a call that breaks the requires lines of the assembly, and the model can lose the error of such a call in a function literal, a goroutine or a function value, so "+why+" would let a contract prove a false postcondition",
+				"Call the function directly")
+			continue
+		}
 		if h.obj == nil {
 			t.unsupportedFix(h.node, "a slice expression with an upper bound that can be more than the length, in a function literal or a goroutine of a function with "+why,
 				"Go allows an upper bound up to cap(s) and the model has no capacity; the model can lose the error of a function value, so "+why+" would let a contract prove a false postcondition (issue #400)",
@@ -131,15 +139,53 @@ func (t *translator) badReslice(se *ast.SliceExpr) bool {
 }
 
 // capTainted computes, once, the functions of the package that reach a slice
-// expression that badReslices finds (capTaint), and those that reach one
-// where the model can lose its error (capHidden, see taintFrom).
+// expression that badReslices finds, or assembly with a //lean:reads line
+// (capTaint), and those that reach one where the model can lose its error
+// (capHidden, see taintFrom).
 func (t *translator) capTainted() {
 	if t.capTaint != nil {
 		return
 	}
+	t.findReadTaint()
 	t.capTaint = t.taintFrom(func(n ast.Node) bool { return len(t.badReslices(n)) > 0 }, t.capDepTainted)
+	maps.Copy(t.capTaint, t.readTaint)
 	none := func(types.Object) bool { return false }
 	t.capHidden = t.taintFrom(func(n ast.Node) bool { return len(t.hiddenReslices(n, none)) > 0 }, t.capDepHidden)
+}
+
+// findReadTaint computes readTaint: the functions that reach assembly with a
+// //lean:reads line, also in the body of a //lean:trusted function. A call that
+// breaks the requires lines of the assembly can write the parameter, and the
+// model of it does not say so. It can be GoError.pastLen (lowerAsm), so a proof
+// must show that there is no such call, also with //lean:may_panic.
+func (t *translator) findReadTaint() {
+	t.readTaint = map[types.Object]bool{}
+	reaches := func(n ast.Node) (found bool) {
+		ast.Inspect(n, func(n ast.Node) bool {
+			found = found || slices.ContainsFunc(t.capUsesIn(n), t.reachesReads)
+			return !found
+		})
+		return found
+	}
+	for grew := true; grew; {
+		grew = false
+		maps.Copy(t.readTaint, t.taintFrom(reaches, t.reachesReads))
+		t.eachFunc(func(fd *ast.FuncDecl, fn *types.Func) {
+			if !t.readTaint[fn] && docHas(fd.Doc, "//lean:trusted") && (docHas(fd.Doc, "//lean:reads") || fd.Body != nil && reaches(fd.Body)) {
+				t.readTaint[fn], grew = true, true
+			}
+		})
+	}
+}
+
+// reachesReads tells if the declaration u, of this package or another one of the
+// program, is in readTaint.
+func (t *translator) reachesReads(u types.Object) bool {
+	if u.Pkg() != nil && u.Pkg() != t.pkg {
+		m := t.capDepModel(u)
+		return m != nil && m.readTaint[funcKey(u.(*types.Func))]
+	}
+	return t.readTaint[u]
 }
 
 // declGraph computes, once, the declarations of the package (functions,
