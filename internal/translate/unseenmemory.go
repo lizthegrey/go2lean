@@ -364,11 +364,17 @@ func isErrorPlace(t *translator, l ast.Expr) bool {
 }
 
 // plainStdError tells if c calls a function of the standard library whose error has no
-// memory of the argument e: hex.Decode(dst, table). This is trusted of the library, unless e
-// can hold an error or a value of the program, or a method of the program can put it there.
+// memory of the argument e: strconv.Atoi(names[0]). It is one with a model that keeps no
+// argument, or one of stdReads or libraryWrites. Others can keep it: the error of net.DialUDP has the
+// address. e must not hold an error or a value of the program, and no method of the program
+// can put it in the error.
 func (t *translator) plainStdError(c *ast.CallExpr, e ast.Expr) bool {
 	fn := t.callee(c)
-	return fn != nil && fn.Pkg() != nil && t.isStd(fn) && !types.IsInterface(typeOfRecv(fn)) && fn.Pkg().Path() != "errors" &&
+	if fn == nil || fn.Pkg() == nil || !t.isStd(fn) || types.IsInterface(typeOfRecv(fn)) || fn.Pkg().Path() == "errors" {
+		return false
+	}
+	_, reads := stdReadsOf(fn)
+	return (reads || t.stdKeepsNone(fn) || slices.Contains(libraryWrites, fn.Pkg().Path()+"."+funcKey(fn))) &&
 		!t.holdsInterface(t.typeOf(e)) && !t.holdsError(t.typeOf(e)) && !t.givesError(c)
 }
 

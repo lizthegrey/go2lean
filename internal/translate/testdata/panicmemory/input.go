@@ -7,9 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 )
 
 var t = []byte("00")
+
+var names = []string{"1"}
 
 var errShort = errors.New("short")
 
@@ -37,7 +40,17 @@ func Copy() { panic(slices.Clone(t)) }
 //lean:ensures true
 func Sentinel() { panic(errShort) }
 
-// Decode panics with an error of the library, which has no memory of its arguments.
+// Parse panics with an error of the library, which has no memory of its arguments.
+//
+//lean:may_panic
+//lean:ensures true
+func Parse() {
+	if _, err := strconv.Atoi(names[0]); err != nil {
+		panic(err)
+	}
+}
+
+// Decode panics with an error of the library, which gets t itself.
 //
 //lean:may_panic
 //lean:ensures true

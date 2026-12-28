@@ -3,7 +3,10 @@
 // variable as a constant (issue #1363).
 package panicmemoryreject
 
-import "bytes"
+import (
+	"bytes"
+	"net"
+)
 
 var t = []byte{0}
 
@@ -44,6 +47,15 @@ func literal() { f := func() { panic(t) }; f() }
 
 //lean:may_panic
 func library() { u := bytes.TrimSpace(t); panic(u) }
+
+// address gives the library an address with t: the error has it.
+//
+//lean:may_panic
+func address() {
+	if _, err := net.DialUDP("nope", nil, &net.UDPAddr{IP: t}); err != nil {
+		panic(err)
+	}
+}
 
 //lean:trusted
 func set() {
