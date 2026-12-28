@@ -254,8 +254,9 @@ type Result struct {
 	why  map[string]string
 	// capTaint gives the functions that can reach a slice expression with
 	// an upper bound that can be more than the length, and capHidden those
-	// where the model can lose the error of one (reslice.go).
-	capTaint, capHidden map[string]bool
+	// where the model can lose the error of one (reslice.go). readTaint gives
+	// those that can reach assembly with a //lean:reads line: capTaint has them too.
+	capTaint, capHidden, readTaint map[string]bool
 	// sortTaint gives the functions that can reach a sort with a less or
 	// cmp function (sortpanic.go).
 	sortTaint map[string]bool
@@ -704,8 +705,9 @@ type translator struct {
 	recTaint map[types.Object]bool
 	// capTaint is the set of the functions of the package that reach a
 	// reslice, and capHidden of those where the model can lose its error
-	// (reslice.go), once they are computed.
-	capTaint, capHidden map[types.Object]bool
+	// (reslice.go), once they are computed. readTaint is the set of those that
+	// reach assembly with a //lean:reads line (findReadTaint).
+	capTaint, capHidden, readTaint map[types.Object]bool
 	// capByName gives the methods of the package by name.
 	capByName      map[string][]types.Object
 	capTypeMethods map[types.Object][]types.Object
@@ -2345,7 +2347,7 @@ func (t *translator) run() (*Result, error) {
 	res.MemName = t.memName()
 	res.kept, res.why = t.keptNames(res, namedOK), t.whyNames()
 	t.capTainted()
-	res.capTaint, res.capHidden = taintNames(t.capTaint), taintNames(t.capHidden)
+	res.capTaint, res.capHidden, res.readTaint = taintNames(t.capTaint), taintNames(t.capHidden), taintNames(t.readTaint)
 	res.sortTaint = t.sortTaintNames()
 	res.recTaint = t.recTaintNames()
 	res.recovers, res.deferTaint = t.recoverNames(), t.panicDeferNames()

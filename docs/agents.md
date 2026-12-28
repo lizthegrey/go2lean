@@ -87,7 +87,7 @@ Strengthen the contract from the intent, as in step 4. Don't copy the code into 
 
 ## The contract lock
 
-`check` fails when the code breaks its contract, and also when a contract differs from `contracts.lock`. The lock is next to `go.mod`, and a person makes it with `go tool go2lean lock ./...` and commits it. It holds, for each function with a contract, its signature and the text of each `//lean:requires`, `ensures`, `always`, `may_panic`, `on_panic`, `may_block`, `trusted`, `slice` and `weak` line, and the hash of the body of each `//lean:trusted` function. `//lean:invariant` and `//lean:decreases` are not locked.
+`check` fails when the code breaks its contract, and also when a contract differs from `contracts.lock`. The lock is next to `go.mod`, and a person makes it with `go tool go2lean lock ./...` and commits it. It holds, for each function with a contract, its signature and the text of each `//lean:requires`, `ensures`, `always`, `may_panic`, `on_panic`, `may_block`, `trusted`, `slice`, `reads` and `weak` line, and the hash of the body of each `//lean:trusted` function. `//lean:invariant` and `//lean:decreases` are not locked.
 
 `check` lists each difference with its Go position:
 
@@ -133,7 +133,7 @@ A function in assembly has no body in Go. Put `//lean:trusted` and the contract 
 func block(src, dst []byte, table *[1024]uint16) (n int)
 ```
 
-The model takes the assembly to write each argument, so the contract must also say what stays the same (`src`). Without `//go:noescape`, go2lean takes it to keep each argument too, and rejects it if a parameter or a package-level variable, such as a `sync.Pool`, can hold the argument. With it, a slice of numbers and a pointer to numbers are not kept. The line is a promise that Go trusts too: false, it breaks the program.
+The model takes the assembly to write each argument. A `//lean:reads src` line says that it only reads `src`: then `src` stays the same in the callers too, also after a panic that one of them recovers. Without the line, the contract must also say what stays the same (`src`). Without `//go:noescape`, go2lean takes it to keep each argument too, and rejects it if a parameter or a package-level variable, such as a `sync.Pool`, can hold the argument. With it, a slice of numbers and a pointer to numbers are not kept. The line is a promise that Go trusts too: false, it breaks the program.
 
 You also promise that the assembly writes no package-level variable of a Go package. go2lean rejects a variable that an assembly file of the package writes by name, but it does not see a write through an address. If assembly returns memory, call it in a `//lean:trusted` function that returns a copy: go2lean takes the memory that a trusted function returns as new. A function that uses the heap (`//lean:heap`) or a package-level variable that changes cannot call assembly in most cases. Make the call in a function of its own, and give the result to the other one.
 
