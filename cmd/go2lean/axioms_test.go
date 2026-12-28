@@ -56,7 +56,11 @@ func TestCheckAxioms(t *testing.T) {
 			t.Errorf("no %q in:\n%s", w, byHand)
 		}
 	}
-	out, err := lean("--run", script, "Axioms_gen")
+	// The name of the module is not enough if the command names the models.
+	if out, _ := lean("--run", script, "--generated", "p.p_gen", "Axioms_gen"); !strings.Contains(out, "Axioms.ok_trusted uses [Axioms.F.trusted]\n") {
+		t.Errorf("the check permits a trusted contract of a module that is not a model:\n%s", out)
+	}
+	out, err := lean("--run", script, "--generated", "Axioms_gen", "Axioms_gen")
 	if err == nil {
 		t.Errorf("the check passed:\n%s", out)
 	}

@@ -2287,6 +2287,11 @@ func (t *translator) run() (*Result, error) {
 	for i := range res.SystemRuns {
 		res.SystemRuns[i].Strings = t.sysStrings
 	}
+	modules := t.leanImports()
+	t.checkDepImports()
+	if len(modules) > 0 && len(t.errs) == 0 {
+		b.WriteString("\n" + t.checkImportsText(modules))
+	}
 	fmt.Fprintf(&b, "\nend %s\n", ns)
 
 	t.checkUnusedDirectives()
@@ -2326,6 +2331,9 @@ func (t *translator) run() (*Result, error) {
 	for _, l := range libs {
 		// The proofs register the contracts for the proofs of the callers.
 		imports += "import " + LibRoot + ".Proofs." + l + "\n"
+	}
+	for _, m := range modules {
+		imports += "import " + m + "\n"
 	}
 	res.Deps = deps
 	res.State = len(t.stateFields()) > 0 || len(t.packageViews) > 0
@@ -2774,7 +2782,12 @@ func (t *translator) checkUnusedDirectives() {
 				continue
 			}
 			for _, c := range g.List {
-				if strings.HasPrefix(c.Text, "//lean:") {
+				if _, ok := importLine(f, g, c); ok {
+					continue
+				}
+				if strings.HasPrefix(c.Text, "//lean:import") {
+					t.errorf(c.Pos(), "//lean:import is permitted only before the package clause")
+				} else if strings.HasPrefix(c.Text, "//lean:") {
 					t.errorf(c.Pos(), "//lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable")
 				}
 			}

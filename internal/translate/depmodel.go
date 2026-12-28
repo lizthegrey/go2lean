@@ -73,6 +73,8 @@ type depModel struct {
 	// types of embedded fields and the types that have one, by typeKey
 	// (translator.embeds).
 	inputs, embeds map[string]bool
+	// leanImports are the modules of the //lean:import lines of the package.
+	leanImports []string
 	// handOut gives the functions of findHandOut (trustediface.go).
 	handOut map[string]flow
 	// codeRuns gives translator.codeRuns, by funcKey.
@@ -408,6 +410,7 @@ func (t *translator) depModelOfPkg(p *types.Package) *depModel {
 			m.embeds[typeKey(n.Obj())] = true
 		}
 	}
+	m.leanImports = dt.leanImports()
 	if key := (factsKey{path: p.Path()}); t.opts.depFacts[key] == nil {
 		t.opts.depFacts[key] = dt.findFacts()
 	}

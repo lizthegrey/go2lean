@@ -45,6 +45,12 @@ func TestGoldensBuild(t *testing.T) {
 	if len(files) == 0 {
 		t.Fatal("no golden outputs")
 	}
+	files = slices.DeleteFunc(files, func(f string) bool {
+		src, err := os.ReadFile(f)
+		// A model with this line needs the modules of //lean:import:
+		// TestLeanImport builds it.
+		return err == nil && strings.Contains(string(src), "\ngo_check_imports [")
+	})
 	for i, f := range files {
 		if files[i], err = filepath.Abs(f); err != nil {
 			t.Fatal(err)
