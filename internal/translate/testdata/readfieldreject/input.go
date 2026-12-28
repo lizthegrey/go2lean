@@ -1,5 +1,7 @@
 package readfieldreject
 
+import "unsafe"
+
 type reader struct {
 	in  []byte //lean:reads
 	off int
@@ -188,6 +190,17 @@ func (b *reader) Convert() { (*twin)(b).in[0] = 1 }
 //lean:trusted
 //lean:ensures true
 func (b *reader) Trusted() { b.in[0] = 1 }
+
+//lean:trusted
+func (b *reader) StoreAt(i int) {
+	*(*byte)(unsafe.Add(unsafe.Pointer(&b.in[0]), i)) = 1
+}
+
+//lean:trusted
+func (b *reader) StoreData() {
+	p := unsafe.SliceData(b.in)
+	*p = 1
+}
 
 // Places where the pairs do not follow the field.
 

@@ -293,7 +293,7 @@ func (b *bitReader) init(in []byte) {
 
 - **Nothing writes the elements through the field.** Reads are permitted: `b.in[i]`, `len`, `range`, a part of it with a new name (`v := b.in[i:]`), an argument of a function that only reads it, and the source of `copy` and `append`. These are errors: a write (`b.in[0] = 1`, `clear(b.in)`, `append(b.in, 1)`), its address, a store of it in another place, and a return of it.
 - **Nothing writes them through another name while the field can be read.** `r.init(src); src[0] = 1; r.next()` is an error. After the last read of `r`, a write of `src` is permitted. The caller of `init` has the same check, and so has a copy of the struct, a struct that holds it, and a slice of them.
-- **In a `//lean:trusted` function**, the body can give the field, or the struct, to assembly. The line is then a promise: the assembly does not write the elements. A write in Go code in the body is an error.
+- **In a `//lean:trusted` function**, the body can give the field, an address in it, or the struct to assembly. The line is then a promise: no call of the assembly writes the elements. Go code in the body can read an element through such an address, also at an offset (`*(*byte)(unsafe.Add(unsafe.Pointer(&b.in[0]), i))`). A write is an error, and so is a store of the address in a variable.
 
 The field must be a slice of numbers or booleans, with a name that is not exported. go2lean follows it only in its package, so these are errors too:
 

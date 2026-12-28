@@ -3,6 +3,7 @@ package readfield
 import (
 	"encoding/binary"
 	"errors"
+	"unsafe"
 )
 
 // A //lean:reads field shares its memory with the slice that it was set to: no
@@ -116,4 +117,36 @@ func Dead(src []byte) uint64 {
 	n := br.bits
 	src[0] = 1
 	return n
+}
+
+//go:noescape
+func sum(p *byte, n int) uint64
+
+// add gives the elements to assembly: the line promises that it only reads them.
+//
+//lean:trusted
+//lean:requires b != nil && len(b.in) > 0
+//lean:ensures b != nil && len(b.in) == len(old(b.in)) && b.off == old(b.off)
+func (b *reader) add() { b.bits = sum(&b.in[0], len(b.in)) }
+
+// at reads at an offset.
+//
+//lean:trusted
+//lean:requires b != nil && 0 <= i && i < len(b.in)
+//lean:ensures result == b.in[i]
+func (b *reader) at(i int) byte {
+	return *(*byte)(unsafe.Add(unsafe.Pointer(unsafe.SliceData(b.in)), i))
+}
+
+// First reads in after the assembly.
+//
+//lean:requires len(in) > 0
+//lean:ensures result == in[0]
+func First(in []byte) byte {
+	b := &reader{}
+	if b.init(in) != nil {
+		return in[0]
+	}
+	b.add()
+	return in[0]
 }

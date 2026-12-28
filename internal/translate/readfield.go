@@ -620,7 +620,7 @@ func (r *readUses) target(l ast.Expr, store string) string {
 }
 
 // element gives why the use of the element ix is not a read of it, or "".
-func (r *readUses) element(ix *ast.IndexExpr) string {
+func (r *readUses) element(ix ast.Expr) string {
 	const write = "can be written here: the line says that nothing writes them through the field"
 	is := func(x ast.Expr) bool { return x != nil && ast.Unparen(x) == ix }
 	switch p := r.f.parentOf(ix).(type) {
@@ -635,8 +635,8 @@ func (r *readUses) element(ix *ast.IndexExpr) string {
 			return write
 		}
 	case *ast.UnaryExpr:
-		if p.Op == token.AND && !r.trusted {
-			return write
+		if p.Op == token.AND {
+			return r.address(p, write)
 		}
 	case *ast.SelectorExpr, *ast.SliceExpr:
 		return write // an element that is a struct or an array: a method or a part of it
@@ -646,6 +646,28 @@ func (r *readUses) element(ix *ast.IndexExpr) string {
 		}
 	}
 	return ""
+}
+
+// address gives write if the use of e, the address of an element, is not a use in
+// a trusted function that reads the element or gives the address to assembly.
+func (r *readUses) address(e ast.Expr, write string) string {
+	t := r.f.t
+	for r.trusted {
+		switch p := r.f.parentOf(e).(type) {
+		case *ast.StarExpr:
+			return r.element(p)
+		case *ast.CallExpr:
+			if t.info.Types[p.Fun].IsType() || t.isUnsafeCall(p, "Add") {
+				e = p // (*T)(e), unsafe.Pointer(e), unsafe.Add(e, i)
+				continue
+			}
+			if r.isAsm(p) {
+				return "" // the promise of the trusted function
+			}
+		}
+		break
+	}
+	return write
 }
 
 // arg gives why the call c can write or keep e, the elements of a field, or "".
@@ -678,7 +700,10 @@ func (r *readUses) arg(c *ast.CallExpr, e ast.Expr, store string) string {
 			return "can be written here: the line says that nothing writes them through the field"
 		}
 	}
-	if r.trusted && (t.isUnsafeCall(c, "SliceData") || r.isAsm(c)) {
+	if t.isUnsafeCall(c, "SliceData") {
+		return r.address(c, "can be written here: the line says that nothing writes them through the field")
+	}
+	if r.trusted && r.isAsm(c) {
 		return "" // the promise of the trusted function
 	}
 	const call = "in a call of a function that can write or keep them, or give them back"

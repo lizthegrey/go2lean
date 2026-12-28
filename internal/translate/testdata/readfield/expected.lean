@@ -20,7 +20,7 @@ structure decoder where
   count : Int64 := 0
   deriving Repr, DecidableEq, Inhabited
 
-/-- `func (b *reader) init(in []byte) error` (input.go:18) -/
+/-- `func (b *reader) init(in []byte) error` (input.go:19) -/
 def reader.init (b : (Option reader)) («in» : (Slice UInt8)) : GoM ((Option Go2Lean.Err) × (Option reader)) := do
   let mut b_1 := b
   if «in».len = 0 then
@@ -34,7 +34,7 @@ abbrev reader.init.spec : Prop :=
   ∀ (b : (Option reader)) («in» : (Slice UInt8)),
     ⦃ b ≠ none ⦄ reader.init b «in» ⦃ fun (result, b') => (b' ≠ none) ∧ ((result = none) → (((((b'.getD default).«in»).size : Int) = («in».size : Int)) ∧ (((b'.getD default).off.toInt) = («in».size : Int)))) ⦄
 
-/-- `func (b *reader) fill()` (input.go:29) -/
+/-- `func (b *reader) fill()` (input.go:30) -/
 def reader.fill (b : (Option reader)) : GoM (Option reader) := do
   let mut b_1 := b
   if ((← Ptr.get b_1).off) ≥ 8 then
@@ -66,7 +66,7 @@ abbrev reader.fill.spec : Prop :=
   ∀ (b : (Option reader)),
     ⦃ ((b ≠ none) ∧ (0 ≤ ((b.getD default).off.toInt))) ∧ (((b.getD default).off.toInt) ≤ (((b.getD default).«in»).size : Int)) ⦄ reader.fill b ⦃ fun b' => ((b' ≠ none) ∧ (0 ≤ ((b'.getD default).off.toInt))) ∧ (((b'.getD default).off.toInt) ≤ (((b'.getD default).«in»).size : Int)) ⦄
 
-/-- `func (b *reader) close()` (input.go:45) -/
+/-- `func (b *reader) close()` (input.go:46) -/
 def reader.close (b : (Option reader)) : GoM (Option reader) := do
   let mut b_1 := b
   b_1 ← Ptr.modify b_1 (fun s0 => pure { s0 with «in» := (default : (Slice UInt8)) })
@@ -77,7 +77,7 @@ abbrev reader.close.spec : Prop :=
   ∀ (b : (Option reader)),
     ⦃ b ≠ none ⦄ reader.close b ⦃ fun b' => b' ≠ none ⦄
 
-/-- `func Decode(dst []byte, src []byte) error` (input.go:52) -/
+/-- `func Decode(dst []byte, src []byte) error` (input.go:53) -/
 def Decode (dst : (Slice UInt8)) (src : (Slice UInt8)) : GoM ((Option Go2Lean.Err) × (Slice UInt8)) := do
   let mut dst_1 := dst
   let mut br : reader := {}
@@ -110,7 +110,7 @@ abbrev Decode.spec : Prop :=
   ∀ (dst : (Slice UInt8)) (src : (Slice UInt8)),
     ⦃ True ⦄ Decode dst src ⦃ fun (result, dst') => (dst'.size : Int) = (dst.size : Int) ⦄
 
-/-- `func Two(dst []byte, src []byte) byte` (input.go:70) -/
+/-- `func Two(dst []byte, src []byte) byte` (input.go:71) -/
 def Two (dst : (Slice UInt8)) (src : (Slice UInt8)) : GoM (UInt8 × (Slice UInt8)) := do
   let mut dst_1 := dst
   let mut br : (Slice reader) := (← (Slice.make 2 : GoM (Slice reader)))
@@ -133,7 +133,7 @@ abbrev Two.spec : Prop :=
   ∀ (dst : (Slice UInt8)) (src : (Slice UInt8)),
     ⦃ ((src.size : Int) ≥ 8) ∧ ((dst.size : Int) > 0) ⦄ Two dst src ⦃ fun _ => True ⦄
 
-/-- `func (d *decoder) start(src []byte) error` (input.go:87) -/
+/-- `func (d *decoder) start(src []byte) error` (input.go:88) -/
 def decoder.start (d : (Option decoder)) (src : (Slice UInt8)) : GoM ((Option Go2Lean.Err) × (Option decoder)) := do
   let mut d_1 := d
   let r ← reader.init (some ((← Ptr.get d_1).br)) src
@@ -145,7 +145,7 @@ abbrev decoder.start.spec : Prop :=
   ∀ (d : (Option decoder)) (src : (Slice UInt8)),
     ⦃ d ≠ none ⦄ decoder.start d src ⦃ fun (result, d') => d' ≠ none ⦄
 
-/-- `func Nested(dst []byte, src []byte) (n int)` (input.go:90) -/
+/-- `func Nested(dst []byte, src []byte) (n int)` (input.go:91) -/
 def Nested (dst : (Slice UInt8)) (src : (Slice UInt8)) : GoM (Int64 × (Slice UInt8)) := do
   let mut dst_1 := dst
   let mut n : Int64 := 0
@@ -169,7 +169,7 @@ abbrev Nested.spec : Prop :=
   ∀ (dst : (Slice UInt8)) (src : (Slice UInt8)),
     ⦃ True ⦄ Nested dst src ⦃ fun _ => True ⦄
 
-/-- `func Dead(src []byte) uint64` (input.go:110) -/
+/-- `func Dead(src []byte) uint64` (input.go:111) -/
 def Dead (src : (Slice UInt8)) : GoM (UInt64 × (Slice UInt8)) := do
   let mut src_1 := src
   let mut br : reader := {}
@@ -187,5 +187,47 @@ def Dead (src : (Slice UInt8)) : GoM (UInt64 × (Slice UInt8)) := do
 abbrev Dead.spec : Prop :=
   ∀ (src : (Slice UInt8)),
     ⦃ (src.size : Int) > 0 ⦄ Dead src ⦃ fun _ => True ⦄
+
+/-- `func add()` (input.go:130), trusted: go2lean did not translate its body. -/
+opaque reader.add (b : (Option reader)) : GoIO (Option reader) :=
+  placeholder "reader.add" fun _ => default
+
+/-- The contract of `add`. -/
+abbrev reader.add.spec : Prop :=
+  ∀ (b : (Option reader)),
+    ⦃ fun _ => (b ≠ none) ∧ ((((b.getD default).«in»).size : Int) > 0) ⦄ reader.add b ⦃ fun b' _ => ((b' ≠ none) ∧ ((((b'.getD default).«in»).size : Int) = (((b.getD default).«in»).size : Int))) ∧ (((b'.getD default).off.toInt) = ((b.getD default).off.toInt)) ⦄
+
+/-- The contract of `add` is trusted (//lean:trusted). -/
+axiom reader.add.trusted : reader.add.spec
+go_spec reader.add.trusted
+
+/-- `func at(i int) byte` (input.go:137), trusted: go2lean did not translate its body. -/
+opaque reader.«at» (b : (Option reader)) (i : Int64) : GoIO UInt8 :=
+  placeholder "reader.«at»" fun _ => default
+
+/-- The contract of `at`. -/
+abbrev reader.«at».spec : Prop :=
+  ∀ (b : (Option reader)) (i : Int64),
+    ⦃ fun _ => ((b ≠ none) ∧ (0 ≤ i.toInt)) ∧ (i.toInt < (((b.getD default).«in»).size : Int)) ⦄ reader.«at» b i ⦃ fun result _ => (result.toNat : Int) = ((((b.getD default).«in»).at! i.toInt.toNat).toNat : Int) ⦄
+
+/-- The contract of `at` is trusted (//lean:trusted). -/
+axiom reader.«at».trusted : reader.«at».spec
+go_spec reader.«at».trusted
+
+/-- `func First(in []byte) byte` (input.go:145) -/
+def First («in» : (Slice UInt8)) : GoIO UInt8 := do
+  let mut b : (Option reader) := some ({} : reader)
+  let r ← reader.init b «in»
+  b := r.2
+  if r.1.isSome then
+    return (← «in».get 0)
+  let r_1 ← reader.add b
+  b := r_1
+  return (← «in».get 0)
+
+/-- The contract of `First`. -/
+abbrev First.spec : Prop :=
+  ∀ («in» : (Slice UInt8)),
+    ⦃ fun _ => («in».size : Int) > 0 ⦄ First «in» ⦃ fun result _ => (result.toNat : Int) = ((«in».at! (Int.toNat 0)).toNat : Int) ⦄
 
 end readfield
