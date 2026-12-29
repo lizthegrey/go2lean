@@ -288,6 +288,7 @@ type depFacts struct {
 	onlyCalls   map[string][]bool // the function parameters that a function only calls (translator.onlyCalls)
 	registers   bool              // translator.registers
 	sigs        map[string]bool   // translator.ownSigs
+	captures    bool              // translator.captures
 }
 
 // factsKey is a key of Options.depFacts: an import path, and whether the
@@ -302,7 +303,7 @@ type factsKey struct {
 func (t *translator) findFacts() (d *depFacts) {
 	defer func() {
 		if r := recover(); r != nil {
-			d = &depFacts{leaky: true, contextErrs: "a package that go2lean cannot read", httpErrs: "a package that go2lean cannot read", httpEnv: "a package that go2lean cannot read", registers: true} // not known
+			d = &depFacts{leaky: true, contextErrs: "a package that go2lean cannot read", httpErrs: "a package that go2lean cannot read", httpEnv: "a package that go2lean cannot read", registers: true, captures: true} // not known
 		}
 	}()
 	d = &depFacts{registers: t.registers(), sigs: t.ownSigs(), noMemError: !t.ownMemError(), noErrorsMade: !t.makesErrors(), onlyCalls: map[string][]bool{}, noRetypes: map[string]bool{}}
@@ -317,11 +318,13 @@ func (t *translator) findFacts() (d *depFacts) {
 		d.httpEnv = "the package " + t.pkg.Path() + ", which refers to " + hook
 	}
 	if t.opts.source {
+		d.captures = t.captures()
 		return d
 	}
 	if t.paramUses == nil {
 		t.findParamUses()
 	}
+	d.captures = t.captures()
 	d.leaky = slices.ContainsFunc(t.allMethods(), t.leaky)
 	t.eachFunc(func(_ *ast.FuncDecl, fn *types.Func) {
 		t.onlyCalls(fn, 0)

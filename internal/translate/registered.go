@@ -90,7 +90,10 @@ type registered struct {
 	// shared: other code can have the memory of the value.
 	shared bool
 	mem    []types.Type // of the memory of other code that it writes
-	why    string       // what the code changes, or ""
+	// std: the value can be one of the standard library that has memory (a
+	// *bytes.Buffer), and other code can have it too.
+	std bool
+	why string // what the code changes, or ""
 }
 
 // runsLibrary gives the libraries whose registered code a use of id can run.
@@ -265,7 +268,7 @@ func (t *translator) findRegistered() {
 	// A function of another package can register a value of this one.
 	for _, p := range t.registeringDeps() {
 		for _, o := range t.depModelOfPkg(p).registered {
-			r := &registered{lib: o.lib, at: o.at, use: newStateUse(), sigs: maps.Clone(o.sigs), open: o.open, why: o.why}
+			r := &registered{lib: o.lib, at: o.at, use: newStateUse(), sigs: maps.Clone(o.sigs), open: o.open, std: o.std, why: o.why}
 			for _, ty := range o.mem {
 				r.mem = append(r.mem, t.here(ty))
 			}
@@ -412,6 +415,7 @@ func (w *regWalk) methods(ty types.Type) {
 // nil if it does not know the type.
 func (w *regWalk) unknown(ty types.Type) {
 	w.r.shared = true
+	w.r.std = w.r.std || ty == nil || w.t.holdsInterface(ty) || w.t.holdsStdTarget(ty, w.r.lib)
 	if ty != nil {
 		w.methods(ty)
 		typesIn(ty, func(ty types.Type) {
@@ -449,7 +453,15 @@ func (w *regWalk) value(e ast.Expr) {
 	switch x := e.(type) {
 	case *ast.FuncLit:
 		w.r.use.addBody(t.bodyState(t.litCode([]*ast.FuncLit{x})))
-		w.captured(x)
+		w.r.mem = append(w.r.mem, w.b.captured(x)...)
+		ast.Inspect(x.Body, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok {
+				if v, ok := t.info.Uses[id].(*types.Var); ok && !v.IsField() && !isGlobalVar(v) && !(x.Pos() <= v.Pos() && v.Pos() < x.End()) && holdsCode(v.Type()) {
+					w.unknown(v.Type())
+				}
+			}
+			return true
+		})
 		return
 	case *ast.CompositeLit:
 		w.methods(tv.Type)
@@ -477,6 +489,9 @@ func (w *regWalk) value(e ast.Expr) {
 		if t.info.Types[x.Fun].IsType() {
 			w.methods(tv.Type)
 			w.value(x.Args[0])
+			if isUnsafePointer(t.typeOf(x.Args[0])) {
+				w.r.mem = append(w.r.mem, t.typeOf(x.Args[0])) // the memory has another type too
+			}
 			return
 		}
 		if fn := t.callee(x); fn != nil && t.isStd(fn) {
@@ -486,6 +501,9 @@ func (w *regWalk) value(e ast.Expr) {
 			}
 			for _, a := range x.Args {
 				w.value(a)
+				if _, ok := t.typeOf(a).Underlying().(*types.Slice); ok {
+					w.r.mem = append(w.r.mem, t.typeOf(a)) // bytes.NewBuffer(b)
+				}
 			}
 			return
 		} else if fn != nil && t.otherModule(fn.Pkg()) {
@@ -526,22 +544,44 @@ func (w *regWalk) value(e ast.Expr) {
 	w.unknown(tv.Type)
 }
 
-// captured finds a write of the function literal to memory of a variable out of it.
-func (w *regWalk) captured(lit *ast.FuncLit) {
+// givesOrWrites are the uses of memory after which it can change: a write, or a use that
+// gives it to other code.
+const givesOrWrites = usedWrite | usedResult | usedHidden | usedKeep | usedLater | usedGiven | opaqueWrite | opaqueResult
+
+// captured finds the memory of variables out of the function literal that it can write.
+// Other code can have the variable itself if the function takes its address.
+func (b *bodyFlow) captured(lit *ast.FuncLit) (mem []types.Type) {
+	addressed := (&funcCtx{t: b.t, fd: b.fd}).addressedVars()
 	ast.Inspect(lit.Body, func(n ast.Node) bool {
 		id, ok := n.(*ast.Ident)
 		if !ok {
 			return true
 		}
-		v, ok := w.t.info.Uses[id].(*types.Var)
-		if !ok || v.IsField() || isGlobalVar(v) || lit.Pos() <= v.Pos() && v.Pos() < lit.End() || !holdsVisible(v.Type()) {
+		v, ok := b.t.info.Uses[id].(*types.Var)
+		if !ok || v.IsField() || isGlobalVar(v) || lit.Pos() <= v.Pos() && v.Pos() < lit.End() {
 			return true
 		}
-		if w.b.isTarget(id) || w.b.memory(id, flowState{})&(usedWrite|opaqueWrite) != 0 {
-			w.r.mem = append(w.r.mem, v.Type())
+		if addressed[v] {
+			mem = append(mem, types.NewPointer(v.Type()))
+		} else if holdsVisible(v.Type()) && (b.isTarget(id) || b.memory(id, flowState{})&givesOrWrites != 0) {
+			mem = append(mem, v.Type())
 		}
 		return true
 	})
+	return mem
+}
+
+// captures tells if a function literal of the package can write memory of a variable out
+// of it.
+func (t *translator) captures() bool {
+	if t.litsWrite == nil {
+		found := false
+		t.eachLit(func(lit *ast.FuncLit) {
+			found = found || t.opts.source || len(t.newBodyFlow(t.litDecl(lit)).captured(lit)) > 0
+		})
+		t.litsWrite = &found
+	}
+	return *t.litsWrite
 }
 
 // addFuncCalls adds the functions that r can run because its code calls a function
@@ -555,6 +595,17 @@ func (t *translator) addFuncCalls(r *registered) bool {
 	}
 	t.addSigs(r, added)
 	return len(added) > 0
+}
+
+// litDecl gives the function that has the literal lit, or varCode.
+func (t *translator) litDecl(lit *ast.FuncLit) *ast.FuncDecl {
+	decl := t.varCode()
+	t.eachFunc(func(fd *ast.FuncDecl, _ *types.Func) {
+		if fd.Pos() <= lit.Pos() && lit.End() <= fd.End() {
+			decl = fd
+		}
+	})
+	return decl
 }
 
 // addSigs adds the functions of the program with the types sigs to the code of r.
@@ -571,35 +622,83 @@ func (t *translator) addSigs(r *registered, sigs map[string]bool) {
 	t.eachLit(func(lit *ast.FuncLit) {
 		if is(sigKey(t.typeOf(lit).(*types.Signature))) {
 			r.use.addBody(t.bodyState(t.litCode([]*ast.FuncLit{lit})))
+			r.mem = append(r.mem, t.newBodyFlow(t.litDecl(lit)).captured(lit)...)
 		}
 	})
 	for _, p := range t.allDeps() {
 		for key := range t.depFactsOf(p).sigs {
 			if is(key) {
 				r.use.vars[p] = true
+				r.use.held = r.use.held || t.depFactsOf(p).captures
 			}
 		}
 	}
 }
 
-// visible tells if the translated code can have the memory of a value of type ty next to a
-// call of lib: in a package-level variable, or in an argument. A function that nothing
-// verified uses counts if it runs lib, because it has a model too if it translates.
+// visible tells if the translated code can have the memory of a value of type ty, or a
+// part of it, or memory that it is a part of, next to a call of lib: in a package-level
+// variable, or in an argument. A function that nothing verified uses counts if it runs
+// lib, because it has a model too if it translates.
 func (t *translator) visible(ty types.Type, lib library) (found bool) {
-	t.eachFunc(func(fd *ast.FuncDecl, fn *types.Func) {
-		if u := t.stateUses[fn]; found || t.scope.skippable(fn) && (u == nil || u.runs&lib == 0) {
-			return
-		}
-		for _, p := range allParams(fn.Type().(*types.Signature)) {
-			found = found || t.canStore(types.NewPointer(p.Type()), ty, false)
-		}
-	})
-	for _, n := range t.pkg.Scope().Names() {
-		if v, ok := t.pkg.Scope().Lookup(n).(*types.Var); ok && !found {
-			found = t.canStore(types.NewPointer(v.Type()), ty, false)
+	written := t.memPlaces(types.NewPointer(ty)).slots
+	has := func(ty types.Type) {
+		for _, s := range t.memPlaces(types.NewPointer(ty)).slots {
+			found = found || !s.outside && slices.ContainsFunc(written, func(w memSlot) bool { return pointsInto(s.ty, w.ty) || pointsInto(w.ty, s.ty) })
 		}
 	}
+	t.eachVisible(lib, func(v *types.Var) {
+		has(v.Type())
+		if isGlobalVar(v) { // no value has the variable as a part
+			found = found || slices.ContainsFunc(written, func(w memSlot) bool { return pointsInto(w.ty, types.NewPointer(v.Type())) })
+		}
+	})
 	return found
+}
+
+// eachVisible calls visit for each variable whose memory the translated code can have next
+// to a call of lib: see visible.
+func (t *translator) eachVisible(lib library, visit func(v *types.Var)) {
+	t.eachFunc(func(fd *ast.FuncDecl, fn *types.Func) {
+		if u := t.stateUses[fn]; !t.scope.skippable(fn) || u != nil && u.runs&lib != 0 {
+			for _, p := range allParams(fn.Type().(*types.Signature)) {
+				visit(p)
+			}
+		}
+	})
+	for _, p := range append(t.allDeps(), t.pkg) {
+		for _, n := range p.Scope().Names() {
+			if v, ok := p.Scope().Lookup(n).(*types.Var); ok {
+				visit(v)
+			}
+		}
+	}
+}
+
+// holdsStdTarget tells if a value of type ty can hold a value of the standard library with
+// memory that a call of lib writes: a bytes.Buffer.
+func (t *translator) holdsStdTarget(ty types.Type, lib library) (found bool) {
+	typesIn(ty, func(ty types.Type) {
+		n, ok := ty.(*types.Named)
+		if !ok || types.IsInterface(n) || n.Obj().Pkg() == nil || n.Obj().Pkg() == t.pkg || t.isDep(n.Obj().Pkg()) || n.Obj().Pkg().Path() == "os" {
+			return
+		}
+		for m := range n.Methods() {
+			_, ptr := m.Signature().Recv().Type().(*types.Pointer)
+			found = found || ptr && (lib&logOutput != 0 && m.Name() == "Write" || lib&flagValues != 0 && (m.Name() == "Set" || m.Name() == "UnmarshalText"))
+		}
+	})
+	return found
+}
+
+// stdVisible is visible for a value of the standard library. The translated code can have a
+// slice of the memory of a bytes.Buffer.
+func (t *translator) stdVisible(lib library) (found bool) {
+	buffer := false
+	for _, o := range t.info.Uses {
+		buffer = buffer || o.Pkg() != nil && o.Pkg().Path() == "bytes" && strings.Contains(o.Name(), "Buffer")
+	}
+	t.eachVisible(lib, func(v *types.Var) { found = found || t.holdsStdTarget(v.Type(), lib) })
+	return found || buffer && lib&logOutput != 0 && t.visible(types.NewSlice(types.Typ[types.Byte]), lib)
 }
 
 // findRegisteredWhy completes the places that register code, after the fixed point of
@@ -613,9 +712,9 @@ func (t *translator) findRegisteredWhy() {
 		case r.why != "":
 		case r.lib&randReader != 0:
 			r.why = "can panic, and the model of a read of crypto/rand.Reader cannot"
-		case r.use.writes():
+		case r.use.writes() || r.use.held:
 			r.why = "changes a package-level variable or the heap"
-		case slices.ContainsFunc(r.mem, func(ty types.Type) bool { return ty == nil || t.visible(ty, r.lib) }):
+		case slices.ContainsFunc(r.mem, func(ty types.Type) bool { return ty == nil || t.visible(ty, r.lib) }) || r.std && t.stdVisible(r.lib):
 			r.why = "writes memory that other code can have"
 		}
 	}

@@ -60,6 +60,9 @@ type stateUse struct {
 	reads            bool   // it can run assembly with a //lean:reads line (checkReads)
 	// runs are the libraries whose registered code it can run (registered.go).
 	runs library
+	// held: it writes memory that a package-level variable of the program points to, or that
+	// a function in one can have (registered.go).
+	held bool
 	// funcCalls has the sigKey of the function values that it calls.
 	funcCalls map[string]bool
 }
@@ -91,7 +94,8 @@ func (u *stateUse) addFlags(o *stateUse) bool {
 	u.input, u.late, u.lateResult = u.input || o.input, u.late || o.late, u.lateResult || o.lateResult
 	u.waited, u.recovers, u.reads = u.waited || o.waited, u.recovers || o.recovers, u.reads || o.reads
 	u.runs |= o.runs
-	return u.runs != was.runs || u.reads != was.reads || u.input != was.input || u.late != was.late || u.lateResult != was.lateResult || u.waited != was.waited || u.recovers != was.recovers
+	u.held = u.held || o.held
+	return u.held != was.held || u.runs != was.runs || u.reads != was.reads || u.input != was.input || u.late != was.late || u.lateResult != was.lateResult || u.waited != was.waited || u.recovers != was.recovers
 }
 
 // Two elements of stateUse.dynamic: each method, and the ones of
@@ -326,8 +330,12 @@ func (t *translator) bodyState(fd *ast.FuncDecl) *stateUse {
 		switch n := n.(type) {
 		case *ast.Ident:
 			u.runs |= t.runsLibrary(n)
-			if v, ok := t.info.Uses[n].(*types.Var); ok && isGlobalVar(v) && holdsCode(v.Type()) && (v.Pkg() == t.pkg || t.isDep(v.Pkg())) {
-				u.vars[v.Pkg()] = true
+			if v, ok := t.info.Uses[n].(*types.Var); ok && isGlobalVar(v) && (v.Pkg() == t.pkg || t.isDep(v.Pkg())) {
+				if holdsCode(v.Type()) {
+					u.vars[v.Pkg()] = true
+					u.held = u.held || v.Pkg() == t.pkg && t.captures() || v.Pkg() != t.pkg && t.depFactsOf(v.Pkg()).captures
+				}
+				u.held = u.held || holdsVisible(v.Type()) && b.memory(n, flowState{})&givesOrWrites != 0
 			}
 			f, ok := t.info.Uses[n].(*types.Func)
 			if !ok {

@@ -1,0 +1,59 @@
+package translate
+
+import (
+	"strings"
+	"testing"
+)
+
+// TestRegisteredMemory: F gives a number to its argument, calls log.Print and reads the
+// number again, and setup registers a writer that can change it (issue #1399). A package has
+// one case, because a function gets one error for all the places that register code.
+func TestRegisteredMemory(t *testing.T) {
+	const (
+		sink = "type sink struct{ n byte }\nfunc (s *sink) Write(b []byte) (int, error) { s.n++; return len(b), nil }\n"
+		box  = sink + "type box struct{ s sink }\n"
+		fn   = "type fn func([]byte) (int, error)\nfunc (f fn) Write(b []byte) (int, error) { return f(b) }\n"
+		hook = "type sink struct{}\nfunc (sink) Write(b []byte) (int, error) { hook(); return len(b), nil }\n"
+		do   = "type do struct{ f func() }\nfunc (d do) Write(b []byte) (int, error) { d.f(); return len(b), nil }\n"
+	)
+	for _, c := range []struct {
+		name, code, param, place string
+		ok                       bool
+	}{
+		{"field", box + "func setup(b *box) { log.SetOutput(&b.s) }", "b *box", "b.s.n", false},
+		{"array", sink + "func setup(b *[2]sink) { log.SetOutput(&b[0]) }", "b *[2]sink", "b[0].n", false},
+		{"slice", sink + "func setup(b []sink) { log.SetOutput(&b[0]) }", "b []sink", "b[0].n", false},
+		{"address in the writer", "type box struct{ n byte }\ntype out struct{ p *byte }\nfunc (o out) Write(b []byte) (int, error) { *o.p++; return len(b), nil }\nfunc setup(b *box) { log.SetOutput(out{&b.n}) }", "b *box", "b.n", false},
+		{"part of an array field", "type box struct{ a [4]byte }\ntype out struct{ p []byte }\nfunc (o out) Write(b []byte) (int, error) { o.p[0]++; return len(b), nil }\nfunc setup(b *box) { log.SetOutput(out{b.a[:]}) }", "b *box", "b.a[0]", false},
+		{"field of the writer", sink + "func setup(s *sink) { log.SetOutput(s) }", "b *byte", "*b", false},
+		{"captured variable", fn + "func setup() *byte { var n byte; log.SetOutput(fn(func(b []byte) (int, error) { n++; return len(b), nil })); return &n }", "b *byte", "*b", false},
+		{"function in a variable", do + "func setup(b []byte) { f := func() { b[0]++ }; log.SetOutput(do{f}) }", "b []byte", "b[0]", false},
+		{"captured function", fn + "func set(f func()) { log.SetOutput(fn(func(b []byte) (int, error) { f(); return len(b), nil })) }\nfunc setup(b []byte) { set(func() { b[0]++ }) }", "b []byte", "b[0]", false},
+		{"captured result", fn + "type num struct{ n byte }\nfunc inc(f func() *num) { f().n++ }\nfunc setup(b *num) { log.SetOutput(fn(func(s []byte) (int, error) { inc(func() *num { return b }); return len(s), nil })) }", "b *num", "b.n", false},
+		{"hook", "var hook func()\n" + hook + "func setup(b []byte) { hook = func() { b[0]++ }; log.SetOutput(sink{}) }", "b []byte", "b[0]", false},
+		{"package variable", "var cur *byte\nfunc hook() { *cur++ }\n" + hook + "func setup(b []byte) { cur = &b[0]; log.SetOutput(sink{}) }", "b []byte", "b[0]", false},
+		{"unsafe", sink + "func setup(b []byte) { log.SetOutput((*sink)(unsafe.Pointer(&b[0]))) }", "b []byte", "b[0]", false},
+		{"library writer", "func setup(b []byte) { log.SetOutput(bytes.NewBuffer(b[:0])) }", "b []byte", "b[0]", false},
+		{"library writer in an interface", "type box struct{ n byte; b bytes.Buffer }\nfunc set(w io.Writer) { log.SetOutput(w) }\nfunc setup(b *box) { set(&b.b) }", "b *box", "b.n", false},
+		{"bytes of a buffer", "func setup() []byte { var b bytes.Buffer; s := b.AvailableBuffer(); log.SetOutput(&b); return s }", "b []byte", "b[0]", false},
+
+		{"another type", "type box struct{ n byte }\ntype sink struct{ n int }\nfunc (s *sink) Write(b []byte) (int, error) { s.n++; return len(b), nil }\nfunc setup(s *sink) { log.SetOutput(s) }", "b *box", "b.n", true},
+		{"captured counter", fn + "func setup() { n := byte(0); log.SetOutput(fn(func(b []byte) (int, error) { n++; return len(b), nil })) }", "b *byte", "*b", true},
+		{"captured and read", fn + "func setup(n []byte) { log.SetOutput(fn(func(b []byte) (int, error) { return len(b) + int(n[0])*0, nil })) }", "b []byte", "b[0]", true},
+		{"own buffer", "func setup() { b := new(bytes.Buffer); log.SetOutput(b) }", "b []byte", "b[0]", true},
+		{"variable with a part of the type", "var name byte = 1\n" + sink + "func setup(s *sink) { log.SetOutput(s) }", "b []byte", "b[0]", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			src := "package p\nimport (\"bytes\"; \"io\"; \"log\"; \"unsafe\")\nvar _ bytes.Reader; var _ io.Reader; var _ unsafe.Pointer\n" + c.code +
+				"\n//lean:may_panic\n//lean:ensures r == 0\nfunc F(" + c.param + ") (r byte) { " + c.place + " = 0; log.Print(\"a\"); return " + c.place + " }\n"
+			_, err := Sources(map[string][]byte{"p.go": []byte(src)}, Options{})
+			switch {
+			case c.ok && err != nil:
+				t.Error(err)
+			case !c.ok && (err == nil || !strings.Contains(err.Error(), "the function F can run code that the program registers")):
+				t.Errorf("got the error %v, want the one of issue #1399", err)
+			}
+		})
+	}
+}
