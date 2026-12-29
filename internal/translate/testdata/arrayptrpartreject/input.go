@@ -2,6 +2,11 @@
 // something else can see a write, or can keep the part.
 package arrayptrpartreject
 
+import (
+	"bytes"
+	"encoding/hex"
+)
+
 type hash struct {
 	buf [4]byte
 	n   int
@@ -81,4 +86,36 @@ var global [4]byte
 func Global(in []byte) {
 	p := &global
 	copy(p[1:], in)
+}
+
+// Trim gives a part to a library function that gives it back.
+func Trim(p *[4]byte) byte {
+	t := bytes.TrimSpace(p[1:3])
+	p[1] = 7
+	return t[0]
+}
+
+// Clone gives a part to a library function that copies it: ownedView permits only
+// results of a basic type, so that no list of functions has to be complete.
+func Clone(p *[4]byte) byte {
+	t := bytes.Clone(p[1:3])
+	p[1] = 7
+	return t[0]
+}
+
+// Encode gives a part to a library function that writes its other argument.
+func Encode(out []byte, p *[4]byte) int { return hex.Encode(out, p[1:3]) }
+
+// Literal reads a part in a function literal, before and after the write.
+func Literal(p *[4]byte) (r byte) {
+	read := func() byte { return first(p[1:3]) }
+	r = read()
+	p[1] = 7
+	return r + read()
+}
+
+// Param reads a part of an array that belongs to a function literal.
+func Param(p *[4]byte) byte {
+	read := func(q *[4]byte) byte { return first(q[1:3]) }
+	return read(p)
 }

@@ -568,6 +568,8 @@ func (f *funcCtx) ownedView(se *ast.SliceExpr) bool {
 	if fn.Pkg() == t.pkg || t.isDep(fn.Pkg()) {
 		return !t.callKeeps(call, se)
 	}
+	// sharedArgs knows by name which library functions give back a part of an
+	// argument. Here a result that could hold one is enough, also for a copy.
 	for r := range fn.Type().(*types.Signature).Results().Variables() {
 		if _, basic := r.Type().Underlying().(*types.Basic); !basic {
 			return false

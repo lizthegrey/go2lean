@@ -104,4 +104,30 @@ abbrev Text.spec : Prop :=
   ∀ (p : (Option (Slice UInt8))),
     ⦃ (p ≠ none) ∧ (((p.getD default).size : Int) = 4) ⦄ Text p ⦃ fun (r, p') => (((r.size : Int) = 4) ∧ (((r.at! (Int.toNat 0)).toNat : Int) = 65)) ∧ (((r.at! (Int.toNat 1)).toNat : Int) = (((p.getD default).at! (Int.toNat 1)).toNat : Int)) ⦄
 
+/-- `func Start(p *[4]byte, in []byte)` (input.go:72) -/
+def Start (p : (Option (Slice UInt8))) («in» : (Slice UInt8)) : GoM (Option (Slice UInt8)) := do
+  let mut p_1 := p
+  let r ← Go2Lean.Slice.copyInto (← (← Ptr.get p_1).extract 0 2) «in»
+  let v := (← (← Ptr.get p_1).splice 0 2 r.2)
+  p_1 ← Ptr.modify p_1 (fun s0 => pure v)
+  return p_1
+
+/-- The contract of `Start`. -/
+abbrev Start.spec : Prop :=
+  ∀ (p : (Option (Slice UInt8))) («in» : (Slice UInt8)),
+    ⦃ ((p ≠ none) ∧ (((p.getD default).size : Int) = 4)) ∧ ((«in».size : Int) = 3) ⦄ Start p «in» ⦃ fun p' => (((((p' ≠ none) ∧ (((p'.getD default).size : Int) = 4)) ∧ ((((p'.getD default).at! (Int.toNat 0)).toNat : Int) = ((«in».at! (Int.toNat 0)).toNat : Int))) ∧ ((((p'.getD default).at! (Int.toNat 1)).toNat : Int) = ((«in».at! (Int.toNat 1)).toNat : Int))) ∧ ((((p'.getD default).at! (Int.toNat 2)).toNat : Int) = (((p.getD default).at! (Int.toNat 2)).toNat : Int))) ∧ ((((p'.getD default).at! (Int.toNat 3)).toNat : Int) = (((p.getD default).at! (Int.toNat 3)).toNat : Int)) ⦄
+
+/-- `func After(in []byte) (r byte)` (input.go:78) -/
+def After («in» : (Slice UInt8)) : GoM UInt8 := do
+  let mut r : UInt8 := 0
+  let mut p : (Option (Slice UInt8)) := some (Slice.ofList (List.replicate 4 0) : (Slice UInt8))
+  let r_1 ← Start p «in»
+  p := r_1
+  return (← (← Ptr.get p).get 2)
+
+/-- The contract of `After`. -/
+abbrev After.spec : Prop :=
+  ∀ («in» : (Slice UInt8)),
+    ⦃ («in».size : Int) = 3 ⦄ After «in» ⦃ fun r => (r.toNat : Int) = 0 ⦄
+
 end arrayptrpart

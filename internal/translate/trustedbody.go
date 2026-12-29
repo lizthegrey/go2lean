@@ -430,9 +430,13 @@ func (f *funcCtx) checkTrustedWrites() {
 		if inout {
 			if where := t.keepsShared(f.sig, p); where != "" && use&usedKeep != 0 {
 				what := "the //lean:trusted function " + f.fd.Name.Name + " can keep the memory of its parameter " + p.Name() + " in " + where
+				fix := ""
+				if t.callsAsm(f.fd) && !docHas(f.fd.Doc, "//lean:same_pointers") {
+					fix = " If assembly gets it, and leaves each slice and pointer where it is, say so with //lean:same_pointers (see contracts.md)."
+				}
 				t.unsupportedFix(f.fd, what,
 					what+": the model does not know that the two share memory, so a later write to one would not change the other (issue #911)",
-					"Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.")
+					"Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe."+fix)
 				return
 			}
 		}

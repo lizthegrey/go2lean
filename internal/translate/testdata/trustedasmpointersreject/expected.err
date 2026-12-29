@@ -1,16 +1,37 @@
 input.go:17:1: unsupported: the //lean:trusted function NoLine can keep the memory of its parameter s in another part of the parameter: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
-    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe. If assembly gets it, and leaves each slice and pointer where it is, say so with //lean:same_pointers (see contracts.md).
+input.go:17:1: unsupported: the //lean:trusted function NoLine can run code after it returns, and uses the state (the package-level variables that change, or the heap): the model of a call has no effect after its return (issue #906)
+    Wait for the goroutine: go2lean sees it for a local sync.WaitGroup w, with w.Add(1) before the go statement, defer w.Done() first in the goroutine, and w.Wait() as a statement of the function body.
 input.go:25:1: unsupported: the //lean:trusted function Escapes can keep the memory of its parameter s in another part of the parameter: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
     Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+input.go:25:1: unsupported: the //lean:trusted function Escapes can run code after it returns, and uses the state (the package-level variables that change, or the heap): the model of a call has no effect after its return (issue #906)
+    Wait for the goroutine: go2lean sees it for a local sync.WaitGroup w, with w.Add(1) before the go statement, defer w.Done() first in the goroutine, and w.Wait() as a statement of the function body.
 input.go:34:1: unsupported: the //lean:trusted function Gives can keep the memory of its parameter s in another part of the parameter: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
     Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+input.go:34:1: unsupported: the //lean:trusted function Gives can run code after it returns, and uses the state (the package-level variables that change, or the heap): the model of a call has no effect after its return (issue #906)
+    Wait for the goroutine: go2lean sees it for a local sync.WaitGroup w, with w.Add(1) before the go statement, defer w.Done() first in the goroutine, and w.Wait() as a statement of the function body.
 input.go:43:1: unsupported: the //lean:trusted function Stores can keep the memory of its parameter src in its parameter s: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
     Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
 input.go:45:11: unsupported: a copy of a slice or map shares its memory
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:62:1: unsupported: the //lean:trusted function Other can keep the memory of its parameter s in another part of the parameter: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
-    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe. If assembly gets it, and leaves each slice and pointer where it is, say so with //lean:same_pointers (see contracts.md).
+input.go:62:1: unsupported: the //lean:trusted function Other can run code after it returns, and uses the state (the package-level variables that change, or the heap): the model of a call has no effect after its return (issue #906)
+    Wait for the goroutine: go2lean sees it for a local sync.WaitGroup w, with w.Add(1) before the go statement, defer w.Done() first in the goroutine, and w.Wait() as a statement of the function body.
 input.go:76:1: unsupported: the //lean:trusted function Deep can keep the memory of its parameter n in another part of the parameter: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
     Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+input.go:76:1: unsupported: the //lean:trusted function Deep can run code after it returns, and uses the state (the package-level variables that change, or the heap): the model of a call has no effect after its return (issue #906)
+    Wait for the goroutine: go2lean sees it for a local sync.WaitGroup w, with w.Add(1) before the go statement, defer w.Done() first in the goroutine, and w.Wait() as a statement of the function body.
 input.go:81:1: //lean:same_pointers has no arguments, and is permitted only on a //lean:trusted function that calls assembly
-input.go:86:22: //lean:same_pointers has no arguments, and is permitted only on a //lean:trusted function that calls assembly
+input.go:89:1: //lean:same_pointers has no arguments, and is permitted only on a //lean:trusted function that calls assembly
+input.go:101:5: unsupported: package storage of count may escape through Later at input.go:106:38, even if left out of the model (issue #723)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
+input.go:106:1: unsupported: the //lean:trusted function Later can run code after it returns, and uses the state (the package-level variables that change, or the heap): the model of a call has no effect after its return (issue #906)
+    Wait for the goroutine: go2lean sees it for a local sync.WaitGroup w, with w.Add(1) before the go statement, defer w.Done() first in the goroutine, and w.Wait() as a statement of the function body.
+input.go:106:26: unsupported: a function that uses a package-level variable that a function changes, and locks a mutex, uses an atomic or a channel, or starts a goroutine, itself or in a function that it calls (another goroutine can change the variable; see docs/trust.md)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
+input.go:106:38: unsupported: a package-level variable that a function changes, in a function literal (the literal does not run in the state of the package)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
+input.go:113:1: unsupported: the //lean:trusted function Interface can run code after it returns, and uses the state (the package-level variables that change, or the heap): the model of a call has no effect after its return (issue #906)
+    Wait for the goroutine: go2lean sees it for a local sync.WaitGroup w, with w.Add(1) before the go statement, defer w.Done() first in the goroutine, and w.Wait() as a statement of the function body.
+input.go:132:22: //lean:same_pointers has no arguments, and is permitted only on a //lean:trusted function that calls assembly

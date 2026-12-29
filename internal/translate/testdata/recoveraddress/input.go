@@ -84,3 +84,113 @@ func PokeParen(w *words, i int) (bad bool) {
 	w.at[i] = 1
 	return false
 }
+
+// addr gives the address, and is not trusted.
+//
+//lean:requires w != nil
+func addr(w *words) *int { return &w.a }
+
+//lean:trusted
+//lean:requires w != nil
+//lean:ensures w != nil
+func pokeHelper(w *words) {
+	*(*int)(unsafe.Add(unsafe.Pointer(addr(w)), unsafe.Offsetof(w.b))) = 5
+}
+
+// PokeHelper is the same with an address from another function, which it calls too.
+//
+//lean:requires w != nil
+//lean:ensures w != nil
+func PokeHelper(w *words, i int) (bad bool) {
+	defer recoverBlock(&bad)
+	_ = *addr(w)
+	pokeHelper(w)
+	w.at[i] = 1
+	return false
+}
+
+//lean:trusted
+//lean:requires w != nil
+//lean:ensures w != nil
+func clearAt(w *words) { clear(w.at[:]) }
+
+// ClearAt keeps no field: a slice of the array is an address in the struct.
+//
+//lean:requires w != nil
+//lean:ensures w != nil
+func ClearAt(w *words, i int) (bad bool) {
+	defer recoverBlock(&bad)
+	clearAt(w)
+	w.at[i] = 1
+	return false
+}
+
+type cell struct{ n int }
+
+//lean:requires c != nil
+func (c *cell) set() { c.n = 5 }
+
+type cells struct {
+	c  cell
+	b  int
+	xs []int
+	at [2]int
+}
+
+//lean:trusted
+//lean:requires w != nil
+//lean:ensures w != nil
+func setCell(w *cells) { w.c.set() }
+
+// SetCell keeps no field: a method of a field gets the address of the field.
+//
+//lean:requires w != nil
+//lean:ensures w != nil
+func SetCell(w *cells, i int) (bad bool) {
+	defer recoverBlock(&bad)
+	setCell(w)
+	w.at[i] = 1
+	return false
+}
+
+//lean:trusted
+//lean:requires w != nil
+//lean:ensures w != nil && w.b == old(w.b)
+func setElem(w *cells) {
+	if len(w.xs) > 0 {
+		*(&w.xs[0]) = 5
+	}
+}
+
+// SetElem keeps b: an element of a slice is not in the struct.
+//
+//lean:requires w != nil
+//lean:ensures w != nil && w.b == old(w.b)
+func SetElem(w *cells, i int) (bad bool) {
+	defer recoverBlock(&bad)
+	setElem(w)
+	w.at[i] = 1
+	return false
+}
+
+type nested struct {
+	c  cell
+	b  int
+	at [2]int
+}
+
+//lean:trusted
+//lean:requires w != nil
+//lean:ensures w != nil
+func pokeNested(w *nested) { *(*int)(unsafe.Add(unsafe.Pointer(&w.c.n), unsafe.Offsetof(w.b))) = 5 }
+
+// PokeNested keeps no field: the address of a part of a field is in the struct too.
+//
+//lean:requires w != nil
+//lean:ensures w != nil
+func PokeNested(w *nested, i int) (bad bool) {
+	defer recoverBlock(&bad)
+	pokeNested(w)
+	w.at[i] = 1
+	return false
+}

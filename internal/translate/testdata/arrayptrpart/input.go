@@ -64,3 +64,19 @@ func Text(p *[4]byte) (r string) {
 	p[0] = 'A'
 	return string(p[:])
 }
+
+// Start writes the first elements of the array.
+//
+//lean:requires p != nil && len(*p) == 4 && len(in) == 3
+//lean:ensures p != nil && len(*p) == 4 && p[0] == in[0] && p[1] == in[1] && p[2] == old(p[2]) && p[3] == old(p[3])
+func Start(p *[4]byte, in []byte) { copy(p[:2], in) }
+
+// After reads the element after the part.
+//
+//lean:requires len(in) == 3
+//lean:ensures r == 0
+func After(in []byte) (r byte) {
+	p := new([4]byte)
+	Start(p, in)
+	return p[2]
+}

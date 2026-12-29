@@ -17,6 +17,32 @@ structure words where
 /-- The zero value of `words`: its fields have the zero values of Go, which `default` of a fixed array does not give (issue #388). -/
 instance : Inhabited words := ⟨{}⟩
 
+/-- `type cell struct` -/
+structure cell where
+  n : Int64 := 0
+  deriving Repr, DecidableEq, Inhabited
+
+/-- `type cells struct` -/
+structure cells where
+  c : cell := {}
+  b : Int64 := 0
+  xs : (Slice Int64) := default
+  «at» : (Slice Int64) := Slice.ofList (List.replicate 2 0)
+  deriving Repr, DecidableEq
+
+/-- The zero value of `cells`: its fields have the zero values of Go, which `default` of a fixed array does not give (issue #388). -/
+instance : Inhabited cells := ⟨{}⟩
+
+/-- `type nested struct` -/
+structure nested where
+  c : cell := {}
+  b : Int64 := 0
+  «at» : (Slice Int64) := Slice.ofList (List.replicate 2 0)
+  deriving Repr, DecidableEq
+
+/-- The zero value of `nested`: its fields have the zero values of Go, which `default` of a fixed array does not give (issue #388). -/
+instance : Inhabited nested := ⟨{}⟩
+
 /-- `func recoverBlock(e *bool)` (input.go:9) -/
 def recoverBlock (panicking : Bool) (e : (Option Bool)) : GoM (Option Bool) := do
   let mut e_1 := e
@@ -172,5 +198,206 @@ def PokeParen (w : (Option words)) (i : Int64) : GoM (Bool × (Option words)) :=
 abbrev PokeParen.spec : Prop :=
   ∀ (w : (Option words)) (i : Int64),
     ⦃ w ≠ none ⦄ PokeParen w i ⦃ fun (bad, w') => w' ≠ none ⦄
+
+/-- `func addr(w *words) *int` (input.go:91) -/
+def addr (w : (Option words)) : GoM (Option Int64) := do
+  return some ((← Ptr.get w).a)
+
+/-- The contract of `addr`. -/
+abbrev addr.spec : Prop :=
+  ∀ (w : (Option words)),
+    ⦃ w ≠ none ⦄ addr w ⦃ fun _ => True ⦄
+
+/-- `func pokeHelper(w *words)` (input.go:96), trusted: go2lean did not translate its body. -/
+opaque pokeHelper (w : (Option words)) : GoM (Option words) :=
+  placeholder "pokeHelper" fun _ => default
+
+/-- The contract of `pokeHelper`. -/
+abbrev pokeHelper.spec : Prop :=
+  ∀ (w : (Option words)),
+    ⦃ w ≠ none ⦄ pokeHelper w ⦃ fun w' => w' ≠ none ⦄
+
+/-- The contract of `pokeHelper` is trusted (//lean:trusted). -/
+axiom pokeHelper.trusted : pokeHelper.spec
+go_spec pokeHelper.trusted
+
+/-- `func PokeHelper(w *words, i int) (bad bool)` (input.go:104) -/
+def PokeHelper (w : (Option words)) (i : Int64) : GoM (Bool × (Option words)) := do
+  match (← GoM.recovering (α := (Bool × (Option words))) (do
+        let mut w_1 := w
+        let mut bad : Bool := false
+        let _ := (← Ptr.get (← addr w_1))
+        let r ← pokeHelper w_1
+        w_1 := r
+        w_1 ← Ptr.modify w_1 (fun s0 => (do return { s0 with «at» := (← s0.«at».set i 1) }))
+        return (false, w_1))) with
+  | some (rv, w_2) =>
+    let r_1 ← recoverBlock false (some rv)
+    return ((r_1.getD default), w_2)
+  | none =>
+    let rv_1 : Bool := false
+    let w_3 : (Option words) := w.map fun v => ({ «at» := Slice.lost "recoveraddress.PokeHelper.w.*.at" (w, i) v.«at», a := GoM.lost "recoveraddress.PokeHelper.w.*.a" (w, i), b := GoM.lost "recoveraddress.PokeHelper.w.*.b" (w, i) } : words)
+    let r_2 ← recoverBlock true (some rv_1)
+    return ((r_2.getD default), w_3)
+
+/-- The contract of `PokeHelper`. -/
+abbrev PokeHelper.spec : Prop :=
+  ∀ (w : (Option words)) (i : Int64),
+    ⦃ w ≠ none ⦄ PokeHelper w i ⦃ fun (bad, w') => w' ≠ none ⦄
+
+/-- `func clearAt(w *words)` (input.go:115), trusted: go2lean did not translate its body. -/
+opaque clearAt (w : (Option words)) : GoM (Option words) :=
+  placeholder "clearAt" fun _ => default
+
+/-- The contract of `clearAt`. -/
+abbrev clearAt.spec : Prop :=
+  ∀ (w : (Option words)),
+    ⦃ w ≠ none ⦄ clearAt w ⦃ fun w' => w' ≠ none ⦄
+
+/-- The contract of `clearAt` is trusted (//lean:trusted). -/
+axiom clearAt.trusted : clearAt.spec
+go_spec clearAt.trusted
+
+/-- `func ClearAt(w *words, i int) (bad bool)` (input.go:121) -/
+def ClearAt (w : (Option words)) (i : Int64) : GoM (Bool × (Option words)) := do
+  match (← GoM.recovering (α := (Bool × (Option words))) (do
+        let mut w_1 := w
+        let mut bad : Bool := false
+        let r ← clearAt w_1
+        w_1 := r
+        w_1 ← Ptr.modify w_1 (fun s0 => (do return { s0 with «at» := (← s0.«at».set i 1) }))
+        return (false, w_1))) with
+  | some (rv, w_2) =>
+    let r_1 ← recoverBlock false (some rv)
+    return ((r_1.getD default), w_2)
+  | none =>
+    let rv_1 : Bool := false
+    let w_3 : (Option words) := w.map fun v => ({ «at» := Slice.lost "recoveraddress.ClearAt.w.*.at" (w, i) v.«at», a := GoM.lost "recoveraddress.ClearAt.w.*.a" (w, i), b := GoM.lost "recoveraddress.ClearAt.w.*.b" (w, i) } : words)
+    let r_2 ← recoverBlock true (some rv_1)
+    return ((r_2.getD default), w_3)
+
+/-- The contract of `ClearAt`. -/
+abbrev ClearAt.spec : Prop :=
+  ∀ (w : (Option words)) (i : Int64),
+    ⦃ w ≠ none ⦄ ClearAt w i ⦃ fun (bad, w') => w' ≠ none ⦄
+
+/-- `func (c *cell) set()` (input.go:131) -/
+def cell.set' (c : (Option cell)) : GoM (Option cell) := do
+  let mut c_1 := c
+  c_1 ← Ptr.modify c_1 (fun s0 => pure { s0 with n := 5 })
+  return c_1
+
+/-- The contract of `set`. -/
+abbrev cell.set'.spec : Prop :=
+  ∀ (c : (Option cell)),
+    ⦃ c ≠ none ⦄ cell.set' c ⦃ fun _ => True ⦄
+
+/-- `func setCell(w *cells)` (input.go:143), trusted: go2lean did not translate its body. -/
+opaque setCell (w : (Option cells)) : GoM (Option cells) :=
+  placeholder "setCell" fun _ => default
+
+/-- The contract of `setCell`. -/
+abbrev setCell.spec : Prop :=
+  ∀ (w : (Option cells)),
+    ⦃ w ≠ none ⦄ setCell w ⦃ fun w' => w' ≠ none ⦄
+
+/-- The contract of `setCell` is trusted (//lean:trusted). -/
+axiom setCell.trusted : setCell.spec
+go_spec setCell.trusted
+
+/-- `func SetCell(w *cells, i int) (bad bool)` (input.go:149) -/
+def SetCell (w : (Option cells)) (i : Int64) : GoM (Bool × (Option cells)) := do
+  match (← GoM.recovering (α := (Bool × (Option cells))) (do
+        let mut w_1 := w
+        let mut bad : Bool := false
+        let r ← setCell w_1
+        w_1 := r
+        w_1 ← Ptr.modify w_1 (fun s0 => (do return { s0 with «at» := (← s0.«at».set i 1) }))
+        return (false, w_1))) with
+  | some (rv, w_2) =>
+    let r_1 ← recoverBlock false (some rv)
+    return ((r_1.getD default), w_2)
+  | none =>
+    let rv_1 : Bool := false
+    let w_3 : (Option cells) := w.map fun v => ({ c := GoM.lost "recoveraddress.SetCell.w.*.c" (w, i), b := GoM.lost "recoveraddress.SetCell.w.*.b" (w, i), xs := GoM.lost "recoveraddress.SetCell.w.*.xs" (w, i), «at» := Slice.lost "recoveraddress.SetCell.w.*.at" (w, i) v.«at» } : cells)
+    let r_2 ← recoverBlock true (some rv_1)
+    return ((r_2.getD default), w_3)
+
+/-- The contract of `SetCell`. -/
+abbrev SetCell.spec : Prop :=
+  ∀ (w : (Option cells)) (i : Int64),
+    ⦃ w ≠ none ⦄ SetCell w i ⦃ fun (bad, w') => w' ≠ none ⦄
+
+/-- `func setElem(w *cells)` (input.go:159), trusted: go2lean did not translate its body. -/
+opaque setElem (w : (Option cells)) : GoM (Option cells) :=
+  placeholder "setElem" fun _ => default
+
+/-- The contract of `setElem`. -/
+abbrev setElem.spec : Prop :=
+  ∀ (w : (Option cells)),
+    ⦃ w ≠ none ⦄ setElem w ⦃ fun w' => (w' ≠ none) ∧ (((w'.getD default).b.toInt) = ((w.getD default).b.toInt)) ⦄
+
+/-- The contract of `setElem` is trusted (//lean:trusted). -/
+axiom setElem.trusted : setElem.spec
+go_spec setElem.trusted
+
+/-- `func SetElem(w *cells, i int) (bad bool)` (input.go:169) -/
+def SetElem (w : (Option cells)) (i : Int64) : GoM (Bool × (Option cells)) := do
+  match (← GoM.recovering (α := (Bool × (Option cells))) (do
+        let mut w_1 := w
+        let mut bad : Bool := false
+        let r ← setElem w_1
+        w_1 := r
+        w_1 ← Ptr.modify w_1 (fun s0 => (do return { s0 with «at» := (← s0.«at».set i 1) }))
+        return (false, w_1))) with
+  | some (rv, w_2) =>
+    let r_1 ← recoverBlock false (some rv)
+    return ((r_1.getD default), w_2)
+  | none =>
+    let rv_1 : Bool := false
+    let w_3 : (Option cells) := w.map fun v => ({ c := GoM.lost "recoveraddress.SetElem.w.*.c" (w, i), b := v.b, xs := GoM.lost "recoveraddress.SetElem.w.*.xs" (w, i), «at» := Slice.lost "recoveraddress.SetElem.w.*.at" (w, i) v.«at» } : cells)
+    let r_2 ← recoverBlock true (some rv_1)
+    return ((r_2.getD default), w_3)
+
+/-- The contract of `SetElem`. -/
+abbrev SetElem.spec : Prop :=
+  ∀ (w : (Option cells)) (i : Int64),
+    ⦃ w ≠ none ⦄ SetElem w i ⦃ fun (bad, w') => (w' ≠ none) ∧ (((w'.getD default).b.toInt) = ((w.getD default).b.toInt)) ⦄
+
+/-- `func pokeNested(w *nested)` (input.go:185), trusted: go2lean did not translate its body. -/
+opaque pokeNested (w : (Option nested)) : GoM (Option nested) :=
+  placeholder "pokeNested" fun _ => default
+
+/-- The contract of `pokeNested`. -/
+abbrev pokeNested.spec : Prop :=
+  ∀ (w : (Option nested)),
+    ⦃ w ≠ none ⦄ pokeNested w ⦃ fun w' => w' ≠ none ⦄
+
+/-- The contract of `pokeNested` is trusted (//lean:trusted). -/
+axiom pokeNested.trusted : pokeNested.spec
+go_spec pokeNested.trusted
+
+/-- `func PokeNested(w *nested, i int) (bad bool)` (input.go:191) -/
+def PokeNested (w : (Option nested)) (i : Int64) : GoM (Bool × (Option nested)) := do
+  match (← GoM.recovering (α := (Bool × (Option nested))) (do
+        let mut w_1 := w
+        let mut bad : Bool := false
+        let r ← pokeNested w_1
+        w_1 := r
+        w_1 ← Ptr.modify w_1 (fun s0 => (do return { s0 with «at» := (← s0.«at».set i 1) }))
+        return (false, w_1))) with
+  | some (rv, w_2) =>
+    let r_1 ← recoverBlock false (some rv)
+    return ((r_1.getD default), w_2)
+  | none =>
+    let rv_1 : Bool := false
+    let w_3 : (Option nested) := w.map fun v => ({ c := GoM.lost "recoveraddress.PokeNested.w.*.c" (w, i), b := GoM.lost "recoveraddress.PokeNested.w.*.b" (w, i), «at» := Slice.lost "recoveraddress.PokeNested.w.*.at" (w, i) v.«at» } : nested)
+    let r_2 ← recoverBlock true (some rv_1)
+    return ((r_2.getD default), w_3)
+
+/-- The contract of `PokeNested`. -/
+abbrev PokeNested.spec : Prop :=
+  ∀ (w : (Option nested)) (i : Int64),
+    ⦃ w ≠ none ⦄ PokeNested w i ⦃ fun (bad, w') => w' ≠ none ⦄
 
 end recoveraddress

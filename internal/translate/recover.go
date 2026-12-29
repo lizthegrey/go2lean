@@ -778,8 +778,8 @@ func hasArray(ty types.Type) bool {
 // elements (readfield.go), or a pointer of which each use reads a value of a basic
 // type behind it, so that the memory gets no other name. The model gives such a field
 // back as it was also without a panic. It is empty if p goes anywhere else, as to another package, a function value or
-// another variable, or if a trusted function takes an address in the struct: with
-// unsafe or in assembly, it reaches each field.
+// another variable, or if a trusted function takes an address in the struct, itself or in
+// a function that it calls: with unsafe or in assembly, it reaches each field.
 func (t *translator) keptFields(fd *ast.FuncDecl, p *types.Var) map[*types.Var]bool {
 	ptr, ok := types.Unalias(p.Type()).(*types.Pointer)
 	if !ok {
@@ -798,17 +798,22 @@ func (t *translator) keptFields(fd *ast.FuncDecl, p *types.Var) map[*types.Var]b
 			kept[st.Field(i).Origin()] = t.isReadField(st.Field(i))
 		}
 	}
-	seen := map[*types.Var]bool{}
-	var visit func(fd *ast.FuncDecl, p *types.Var) bool
-	visit = func(fd *ast.FuncDecl, p *types.Var) bool {
-		if seen[p] {
-			return true
-		}
-		seen[p] = true
+	type use struct {
+		p       *types.Var
+		trusted bool // a trusted function called the function, or it is one
+	}
+	seen := map[use]bool{}
+	var visit func(fd *ast.FuncDecl, p *types.Var, trusted bool) bool
+	visit = func(fd *ast.FuncDecl, p *types.Var, trusted bool) bool {
 		if fd == nil || fd.Body == nil {
 			return false
 		}
-		trusted := docHas(fd.Doc, "//lean:trusted")
+		trusted = trusted || docHas(fd.Doc, "//lean:trusted")
+		if seen[use{p, trusted}] {
+			return true
+		}
+		seen[use{p, trusted}] = true
+		callee := func(fd *ast.FuncDecl, p *types.Var) bool { return visit(fd, p, trusted) }
 		ok := true
 		var path []ast.Node // the nodes around n
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
@@ -817,14 +822,14 @@ func (t *translator) keptFields(fd *ast.FuncDecl, p *types.Var) map[*types.Var]b
 				return true
 			}
 			if id, isID := n.(*ast.Ident); isID && t.info.Uses[id] == types.Object(p) {
-				ok = ok && t.keepsIn(id, path, kept, visit) && !(trusted && t.addressIn(id, path))
+				ok = ok && t.keepsIn(id, path, kept, callee) && !(trusted && t.addressIn(id, path))
 			}
 			path = append(path, n)
 			return true
 		})
 		return ok
 	}
-	if !visit(fd, p) {
+	if !visit(fd, p, false) {
 		return nil
 	}
 	return kept

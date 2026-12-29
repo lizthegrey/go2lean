@@ -80,6 +80,52 @@ func Deep(n *node) int { return deep(n) }
 //lean:same_pointers
 func Proved(s *streams) { s.n = 1 }
 
+type counter struct{ n int }
+
+// NoAssembly calls none.
+//
+//lean:trusted
+//lean:same_pointers
+func NoAssembly(c *counter) { c.n = 1 }
+
+type ring struct {
+	n    int
+	data []byte
+}
+
+//go:noescape
+func (r *ring) reset(n int)
+
+type resetter interface{ reset(n int) }
+
+var count int
+
+// Later writes count after it returns.
+//
+//lean:trusted
+func (r *ring) Later() { go func() { count++ }() }
+
+// Interface calls the assembly through an interface too, where the line does not count: so
+// the assembly can call Later.
+//
+//lean:trusted
+//lean:same_pointers
+func Interface() {
+	x := &ring{}
+	x.reset(1)
+	var y resetter = x
+	y.reset(1)
+}
+
+// Static calls it only by name, so it has no error.
+//
+//lean:trusted
+//lean:same_pointers
+func Static() {
+	x := &ring{}
+	x.reset(1)
+}
+
 // Names gives the line an argument.
 //
 //lean:trusted

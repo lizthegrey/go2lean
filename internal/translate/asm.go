@@ -56,6 +56,22 @@ func (t *translator) samePointers(caller *ast.FuncDecl, fn *types.Func, p *types
 	return true
 }
 
+// callsAsm tells if the function fd has no body, or its body names a function of the
+// package that has none.
+func (t *translator) callsAsm(fd *ast.FuncDecl) bool {
+	found := fd.Body == nil
+	ast.Inspect(fd, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok {
+			if fn, ok := t.info.Uses[id].(*types.Func); ok {
+				d := t.declOf(fn.Origin())
+				found = found || d != nil && d.Body == nil
+			}
+		}
+		return !found
+	})
+	return found
+}
+
 // holdsPlain tells if ty is a slice of, or a pointer to, values that are
 // numbers, booleans, and slices of and pointers to such values, at most depth
 // deep.
