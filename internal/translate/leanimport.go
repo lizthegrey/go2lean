@@ -20,7 +20,6 @@ import (
 	"go/types"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -64,27 +63,23 @@ func (t *translator) leanImports() []string {
 	return slices.Compact(out)
 }
 
-// checkDepImports rejects a use of a package with //lean:import: its model
-// brings the modules into this one, where go_check_imports cannot leave them
-// out.
-func (t *translator) checkDepImports() {
-	for _, f := range t.files {
-		for _, s := range f.Imports {
-			path, _ := strconv.Unquote(s.Path.Value)
-			p, ok := t.deps[path]
-			if !ok {
-				continue
-			}
-			if m := t.depModelOfPkg(p); len(m.leanImports) > 0 {
-				t.unsupported(s, fmt.Sprintf("a use of package %s, whose model imports the Lean module %s (//lean:import)", path, m.leanImports[0]))
-			}
+// importsModules tells if the model imports a module of a //lean:import line, itself
+// (own) or through the model of a package that it imports.
+func (t *translator) importsModules(own []string) bool {
+	if len(own) > 0 {
+		return true
+	}
+	for _, p := range t.deps {
+		if t.depModelOfPkg(p).importsModules {
+			return true
 		}
 	}
+	return false
 }
 
-// checkImportsText is the last command of a model with //lean:import. It has
-// the signature of each //lean:def definition, for a second build of the
-// text without the modules.
+// checkImportsText is the last command of a model that imports modules of
+// //lean:import, or the model of such a package. It has the signature of each
+// //lean:def definition, for a second build of the text without the modules.
 func (t *translator) checkImportsText(modules []string) string {
 	var defs []*leanDef
 	for _, d := range t.leanDefs {

@@ -1093,12 +1093,13 @@ theorem F.correct : F.spec := by
 
 Only the `//lean:def` definitions can use the module. An import can also change what the rest of the file means: an instance of `HDiv Int64 Int64 Int64`, a coercion, a notation for `-`, or a name in the namespace of the package takes the place of the one that go2lean means. So the generated file ends with `go_check_imports`, which elaborates the file again without the modules and with an unknown value in place of each `//lean:def` definition. The build fails if a type, a function or a contract is not the same.
 
+A package that calls such a package needs no `//lean:import` line. Its model imports the other model, and so the modules of that one too. So its file also ends with `go_check_imports`: this build elaborates the other model again without the modules, and then the file with that model in place of the real one. This makes the build of the caller slower.
+
 The module can import the model of another package of yours. If a proof uses a `//lean:trusted` contract of that model, name both packages in `go2lean check`: it permits a trusted contract only in a model that it made in the same run.
 
 The translator rejects:
 
-- a line that is not the name of one Lean module, and a `_gen` or `_proofs` module: go2lean imports the models of Go packages itself,
-- a call of a package whose model has a `//lean:import`: its modules would come into the model of the caller, where `go_check_imports` cannot leave them out.
+- a line that is not the name of one Lean module, and a `_gen` or `_proofs` module: go2lean imports the models of Go packages itself.
 
 ## Standard library packages from their source
 

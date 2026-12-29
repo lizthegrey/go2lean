@@ -2320,8 +2320,7 @@ func (t *translator) run() (*Result, error) {
 		res.SystemRuns[i].Strings = t.sysStrings
 	}
 	modules := t.leanImports()
-	t.checkDepImports()
-	if len(modules) > 0 && len(t.errs) == 0 {
+	if len(t.errs) == 0 && t.importsModules(modules) {
 		b.WriteString("\n" + t.checkImportsText(modules))
 	}
 	fmt.Fprintf(&b, "\nend %s\n", ns)

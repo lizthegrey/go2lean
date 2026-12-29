@@ -13,7 +13,8 @@ import (
 // contracts call definitions of a Lean module of the user (//lean:import).
 // A contract that the code breaks has no proof. A module that changes the
 // meaning of the model or of a contract, and not only of the //lean:def
-// definitions, is an error. So is a trusted contract that go2lean did not make.
+// definitions, is an error, also in a package that calls one with such a module.
+// So is a trusted contract that go2lean did not make.
 func TestLeanImport(t *testing.T) {
 	if testing.Short() {
 		t.Skip("short")
@@ -67,7 +68,10 @@ func TestLeanImport(t *testing.T) {
 		{"erase", 1, "erase._F.spec is not the same without the modules of //lean:import"},
 		{"field", 1, "is not the same without the modules of //lean:import"},
 		{"added", 1, "added.F.trusted is not the same without the modules of //lean:import"},
-		{"user", 1, "whose model imports the Lean module Bridge (//lean:import)"},
+		{"user", 0, "checked 2 contracts, 0 without a proof"},
+		{"between", 0, "checked 1 contracts, 0 without a proof"},
+		{"near", 1, "near.F is not the same without the modules of //lean:import"},
+		{"far", 1, "far.F is not the same without the modules of //lean:import"},
 	} {
 		if out, code := go2lean("check", "-no-lock", "./"+c.pkg); code != c.code || !strings.Contains(out, c.want) {
 			t.Errorf("check ./%s = %d, want %d and %q in:\n%s", c.pkg, code, c.code, c.want, out)
