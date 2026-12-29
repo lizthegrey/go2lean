@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -151,15 +152,96 @@ func (t *translator) usesFuncs(u *stateUse, e ast.Expr, skip map[ast.Expr]bool) 
 	})
 }
 
-// setsReplaceAttr tells if the package can make a slog.HandlerOptions with a ReplaceAttr:
-// the type of a handler or of a writer does not show that it has such a function.
-func (t *translator) setsReplaceAttr() bool {
-	for _, o := range t.info.Uses {
-		if o.Pkg() != nil && o.Pkg().Path() == "log/slog" && (o.Name() == "HandlerOptions" || o.Name() == "ReplaceAttr") {
-			return true
+// libraryGets is what a package can give to code out of the program that keeps it, by the
+// types of the names that the package uses.
+type libraryGets struct {
+	methods map[string]bool // the names of the methods of an interface that such code gets
+	funcs   bool            // it can set a field that has a function, such as slog.HandlerOptions.ReplaceAttr
+}
+
+// findLibraryGets finds the libraryGets of the package. A value with the type io.Writer
+// does not show it: the Write of a cipher.StreamWriter runs the Encrypt of a cipher.Block.
+func (t *translator) findLibraryGets() *libraryGets {
+	g := &libraryGets{methods: map[string]bool{}}
+	outside := func(o types.Object) bool { return o.Pkg() != nil && o.Pkg() != t.pkg && !t.isDep(o.Pkg()) }
+	seen := map[types.Type]bool{}
+	var gets func(ty types.Type)
+	gets = func(ty types.Type) {
+		if seen[ty] {
+			return
+		}
+		seen[ty] = true
+		switch u := ty.Underlying().(type) { // the fields of a struct count where the program sets them
+		case *types.Interface:
+			for m := range u.Methods() {
+				g.methods[m.Name()] = true
+			}
+		case *types.Signature:
+			gets(u.Results())
+		case *types.Tuple:
+			for v := range u.Variables() {
+				gets(v.Type())
+			}
+		case *types.Map:
+			gets(u.Key())
+			gets(u.Elem())
+		case interface{ Elem() types.Type }:
+			gets(u.Elem())
 		}
 	}
-	return false
+	setsVar := func(v *types.Var) {
+		if outside(v) && (v.IsField() || types.IsInterface(v.Type())) {
+			gets(v.Type())
+			// No value of flag or sync is a writer or a handler.
+			g.funcs = g.funcs || holdsFuncValue(v.Type()) && v.Pkg().Path() != "flag" && v.Pkg().Path() != "sync"
+		}
+	}
+	for _, o := range t.info.Uses {
+		switch o := o.(type) {
+		case *types.Func: // an interface of the program can have a method of the library
+			if recv := o.Signature().Recv(); outside(o) || recv != nil && types.IsInterface(recv.Type()) {
+				gets(o.Signature().Params())
+			}
+		case *types.Var:
+			setsVar(o)
+		}
+	}
+	for _, f := range t.files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			unnamed := false // it sets fields and does not name them
+			switch n := n.(type) {
+			case *ast.CompositeLit:
+				if len(n.Elts) > 0 {
+					_, keyed := n.Elts[0].(*ast.KeyValueExpr)
+					unnamed = !keyed
+				}
+			case *ast.CallExpr:
+				unnamed = t.info.Types[n.Fun].IsType()
+			}
+			if unnamed {
+				if st, ok := t.typeOf(n.(ast.Expr)).Underlying().(*types.Struct); ok {
+					for v := range st.Fields() {
+						setsVar(v)
+					}
+				}
+			}
+			return true
+		})
+	}
+	return g
+}
+
+// programGets joins the libraryGets of the packages of the program.
+func (t *translator) programGets() *libraryGets {
+	if t.gets == nil {
+		t.gets = t.findLibraryGets()
+		for _, p := range t.allDeps() {
+			g := t.depFactsOf(p).gets
+			maps.Copy(t.gets.methods, g.methods)
+			t.gets.funcs = t.gets.funcs || g.funcs
+		}
+	}
+	return t.gets
 }
 
 // sigKey gives the types of a function, the same in each package.
@@ -339,7 +421,7 @@ func (t *translator) findRegistered() {
 			}
 			if o.open && o.why == "" {
 				r.shared = true
-				(&regWalk{t: t, r: r}).names()
+				(&regWalk{t: t, r: r}).hidden()
 			}
 			t.registered = append(t.registered, r)
 		}
@@ -444,28 +526,31 @@ type regWalk struct {
 	r *registered
 }
 
-// calls gives the names of the methods that the library calls.
-func (w *regWalk) calls() (names []string) {
+// calls gives the names of the methods that the library can call: its own, and the ones
+// that another library value which has the value calls.
+func (w *regWalk) calls() map[string]bool {
+	names := maps.Clone(w.t.programGets().methods)
 	for lib, ns := range registeredCalls {
 		if w.r.lib&lib != 0 {
-			names = append(names, ns...)
+			for _, n := range ns {
+				names[n] = true
+			}
 		}
 	}
 	return names
 }
 
-// names adds each method of the program that the library can call by its name.
-func (w *regWalk) names() {
-	for _, n := range w.calls() {
-		w.r.use.dynamic[n] = true
-	}
+// hidden adds what a value with an interface type can run.
+func (w *regWalk) hidden() {
+	maps.Copy(w.r.use.dynamic, w.calls())
+	w.r.funcs = w.r.funcs || w.t.programGets().funcs
 }
 
 // methods adds the methods of the values in a value of type ty.
 func (w *regWalk) methods(ty types.Type) {
 	names := w.calls()
 	w.t.dynMethods(ty, func(m *types.Func) {
-		if slices.Contains(names, m.Name()) {
+		if canCall(names, m.Name()) {
 			w.r.use.calls[m] = true
 		}
 	})
@@ -493,10 +578,8 @@ func (w *regWalk) unknown(ty types.Type) {
 		}
 	}
 	w.r.open = true
-	w.names()
-	if ty == nil && w.r.lib&flagValues != 0 || w.r.lib&logOutput != 0 && (w.t.setsReplaceAttr() || slices.ContainsFunc(w.t.allDeps(), func(p *types.Package) bool { return w.t.depFactsOf(p).replaces })) {
-		w.r.funcs = true
-	}
+	w.hidden()
+	w.r.funcs = w.r.funcs || ty == nil && w.r.lib&flagValues != 0
 }
 
 // value adds the code in the value e.

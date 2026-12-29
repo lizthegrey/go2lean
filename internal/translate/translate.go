@@ -866,7 +866,8 @@ type translator struct {
 	// regDeps is the result of registeringDeps, or nil before it ran.
 	registered []*registered
 	regDeps    *[]*types.Package
-	litsWrite  *bool // the result of captures, or nil before it ran
+	gets       *libraryGets // programGets
+	litsWrite  *bool        // the result of captures, or nil before it ran
 	// embedFields are the types of the embedded fields of the package (embeds).
 	embedFields map[types.Object]bool
 	// memErrors is the result of ownMemError, or nil before it ran.
