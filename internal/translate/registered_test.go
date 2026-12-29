@@ -11,9 +11,11 @@ func TestRegisteredFlagOutput(t *testing.T) {
 	for code, ok := range map[string]bool{
 		"flag.CommandLine.SetOutput(sink{})":                false,
 		"flag.CommandLine.SetOutput(os.Stdout)":             true,
+		"u := &flag.CommandLine.Usage; *u = inc":            false,
+		"for _, flag.CommandLine.Usage = range usages { }":  false,
 		`log.SetOutput(sink{}); flag.Var(value{}, "v", "")`: false, // Set runs the writer of the log
 	} {
-		src := "package p\nimport (\"flag\"; \"log\"; \"os\")\nvar _ os.FileMode\nvar N byte\ntype sink struct{}\nfunc (sink) Write(b []byte) (int, error) { N++; return len(b), nil }\n" +
+		src := "package p\nimport (\"flag\"; \"log\"; \"os\")\nvar _ os.FileMode\nvar N byte\nfunc inc() { N++ }\nvar usages = []func(){inc}\ntype sink struct{}\nfunc (sink) Write(b []byte) (int, error) { inc(); return len(b), nil }\n" +
 			"type value struct{}\nfunc (value) String() string { return \"\" }\nfunc (value) Set(string) error { log.Print(\"b\"); return nil }\nfunc setup() { " + code + " }\n//lean:may_panic\n//lean:ensures r == 0\nfunc F() (r byte) { N = 0; flag.Parse(); return N }\n"
 		_, err := Sources(map[string][]byte{"p.go": []byte(src)}, Options{})
 		if got := err == nil || !strings.Contains(err.Error(), "the function F can run code that the program registers"); got != ok {
@@ -63,6 +65,7 @@ func TestRegisteredMemory(t *testing.T) {
 		{"function value in a library value", inc + "type do struct{ f func() }\nfunc (d do) Write(b []byte) (int, error) { fs := flag.FlagSet{Usage: d.f}; fs.Parse(nil); return len(b), nil }\n" + set + "func setup() { set(do{inc}) }", "", "N", false},
 		{"function value in a type parameter", inc + "type do struct{ f func() }\nfunc run[G ~func()](g G) { g() }\nfunc (d do) Write(b []byte) (int, error) { run(d.f); return len(b), nil }\n" + set + "func setup() { set(do{inc}) }", "", "N", false},
 		{"function value for reflect", inc + "type do struct{ f func() }\nfunc (d do) Write(b []byte) (int, error) { var x any = d.f; reflect.ValueOf(x).Call(nil); return len(b), nil }\n" + set + "func setup() { set(do{inc}) }", "", "N", false},
+		{"function value from iter.Pull", "var N byte\nfunc inc(func(int) bool) { N++ }\n" + fn + "func setup() { n, _ := iter.Pull(iter.Seq[int](inc)); log.SetOutput(fn(func(b []byte) (int, error) { n(); return len(b), nil })) }", "", "N", false},
 		{"in a variable declaration", inc + "type sink struct{}\nfunc (sink) Write(b []byte) (int, error) { inc(); return len(b), nil }\nvar _ = log.New(sink{}, \"\", 0)", "", "N", false},
 		{"interface with SetOutput", inc + "type sink struct{}\nfunc (sink) Write(b []byte) (int, error) { inc(); return len(b), nil }\ntype outer interface{ SetOutput(io.Writer) }\nfunc setup(o outer) { o.SetOutput(sink{}) }", "", "N", false},
 		{"bytes of a buffer", "func setup() []byte { var b bytes.Buffer; s := b.AvailableBuffer(); log.SetOutput(&b); return s }", "b []byte", "b[0]", false},
@@ -79,7 +82,7 @@ func TestRegisteredMemory(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			src := "package p\nimport (\"bytes\"; \"flag\"; \"io\"; \"log\"; \"os\"; \"reflect\"; \"strings\"; \"unsafe\")\nvar _ flag.ErrorHandling; var _ reflect.Kind; var _ strings.Reader; var _ bytes.Reader; var _ io.Reader; var _ os.FileMode; var _ unsafe.Pointer\n" + c.code +
+			src := "package p\nimport (\"bytes\"; \"flag\"; \"io\"; \"iter\"; \"log\"; \"os\"; \"reflect\"; \"strings\"; \"unsafe\")\nvar _ flag.ErrorHandling; var _ iter.Seq[int]; var _ reflect.Kind; var _ strings.Reader; var _ bytes.Reader; var _ io.Reader; var _ os.FileMode; var _ unsafe.Pointer\n" + c.code +
 				"\n//lean:may_panic\n//lean:ensures r == 0\nfunc F(" + c.param + ") (r byte) { " + c.place + " = 0; log.Print(\"a\"); return " + c.place + " }\n"
 			_, err := Sources(map[string][]byte{"p.go": []byte(src)}, Options{})
 			switch {

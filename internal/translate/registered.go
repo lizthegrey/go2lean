@@ -154,10 +154,31 @@ func (t *translator) usesFuncs(u *stateUse, e ast.Expr, skip map[ast.Expr]bool) 
 	typesIn(t.typeOf(e), func(ty types.Type) {
 		for _, ty := range termsOf(ty) {
 			if sig, ok := ty.Underlying().(*types.Signature); ok {
-				u.funcCalls[sigKey(sig)] = true
+				u.funcCalls[sigKey(sig)], u.funcCalls[hiddenSig] = true, true
 			}
 		}
 	})
+}
+
+// hiddenSig is the sigKey of a function with another type that a function value can run:
+// see hidesFuncs.
+const hiddenSig = "hidden"
+
+// hiders are the functions of the standard library that keep a function which a function
+// of another type runs: the results of iter.Pull and reflect.MakeFunc, and the cancel
+// function of a context.
+var hiders = map[string]bool{
+	"iter.Pull": true, "iter.Pull2": true, "reflect.MakeFunc": true, "context.AfterFunc": true,
+}
+
+// hidesFuncs tells if the package uses one of hiders.
+func (t *translator) hidesFuncs() bool {
+	for _, o := range t.info.Uses {
+		if fn, ok := o.(*types.Func); ok && hiders[fn.FullName()] {
+			return true
+		}
+	}
+	return false
 }
 
 // sigKey gives the types of a function, the same in each package.
@@ -268,6 +289,15 @@ func (t *translator) findRegistered() {
 			switch n := n.(type) {
 			case *ast.Ident:
 				t.registrar(n, stack, func(lib library, name string, values []ast.Expr) { add(b, lib, name, n, values) })
+			case *ast.RangeStmt:
+				for _, l := range []ast.Expr{n.Key, n.Value} {
+					if l == nil || n.Tok != token.ASSIGN {
+						continue
+					}
+					if lib := t.placeLibrary(l); lib != 0 && b.outsidePlace(l) {
+						add(b, lib, "an assignment to "+types.ExprString(l), n, nil)
+					}
+				}
 			case *ast.AssignStmt:
 				for i, l := range n.Lhs {
 					if lib := t.placeLibrary(l); lib != 0 && b != nil && b.outsidePlace(l) {
@@ -294,13 +324,19 @@ func (t *translator) findRegistered() {
 	for _, f := range t.files {
 		for _, d := range f.Decls {
 			if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.VAR {
+				var stack []ast.Node
 				ast.Inspect(g, func(n ast.Node) bool {
+					if n == nil {
+						stack = stack[:len(stack)-1]
+						return true
+					}
 					if _, ok := n.(*ast.FuncLit); ok {
 						return false // varCode has it
 					}
 					if id, ok := n.(*ast.Ident); ok {
-						t.registrar(id, nil, func(lib library, name string, _ []ast.Expr) { add(nil, lib, name, id, nil) })
+						t.registrar(id, stack, func(lib library, name string, _ []ast.Expr) { add(nil, lib, name, id, nil) })
 					}
+					stack = append(stack, n)
 					return true
 				})
 			}
@@ -381,18 +417,11 @@ func (t *translator) registrar(id *ast.Ident, stack []ast.Node, add func(lib lib
 		add(lib, o.FullName(), nil)
 	case *types.Var:
 		lib := libraryOf(o.Pkg())
-		if lib == 0 || o.Pkg() == t.pkg || !isGlobalVar(o) {
+		if lib == 0 || o.Pkg() == t.pkg || !isGlobalVar(o) && !(o.IsField() && holdsCode(o.Type())) {
 			return
 		}
-		switch p := up().(type) {
-		case *ast.UnaryExpr:
-			if p.Op == token.AND {
-				add(lib, "the address of "+o.Pkg().Name()+"."+o.Name(), nil)
-			}
-		case *ast.RangeStmt:
-			if p.X != e {
-				add(lib, "an assignment to "+o.Pkg().Name()+"."+o.Name(), nil)
-			}
+		if p, ok := up().(*ast.UnaryExpr); ok && p.Op == token.AND { // &rand.Reader, &fs.Usage
+			add(lib, "the address of "+o.Pkg().Name()+"."+o.Name(), nil)
 		}
 	}
 }
@@ -652,6 +681,13 @@ func (t *translator) litDecl(lit *ast.FuncLit) *ast.FuncDecl {
 
 // addSigs adds the functions of the program with the types sigs to the code of r.
 func (t *translator) addSigs(r *registered, sigs map[string]bool) {
+	if sigs[hiddenSig] {
+		sigs = maps.Clone(sigs)
+		delete(sigs, hiddenSig)
+		if t.hidesFuncs() || slices.ContainsFunc(t.allDeps(), func(p *types.Package) bool { return t.depFactsOf(p).hidesFuncs }) {
+			sigs[anySig] = true
+		}
+	}
 	if len(sigs) == 0 {
 		return
 	}

@@ -287,6 +287,7 @@ type depFacts struct {
 	httpEnv     string            // a mutable resolver or logger hook (httpEnvChanges)
 	onlyCalls   map[string][]bool // the function parameters that a function only calls (translator.onlyCalls)
 	registers   bool              // translator.registers
+	hidesFuncs  bool              // translator.hidesFuncs
 	sigs        map[string]bool   // translator.ownSigs
 	captures    bool              // translator.captures
 }
@@ -303,10 +304,10 @@ type factsKey struct {
 func (t *translator) findFacts() (d *depFacts) {
 	defer func() {
 		if r := recover(); r != nil {
-			d = &depFacts{leaky: true, contextErrs: "a package that go2lean cannot read", httpErrs: "a package that go2lean cannot read", httpEnv: "a package that go2lean cannot read", registers: true, captures: true} // not known
+			d = &depFacts{leaky: true, contextErrs: "a package that go2lean cannot read", httpErrs: "a package that go2lean cannot read", httpEnv: "a package that go2lean cannot read", registers: true, hidesFuncs: true, captures: true} // not known
 		}
 	}()
-	d = &depFacts{registers: t.registers(), sigs: t.ownSigs(), noMemError: !t.ownMemError(), noErrorsMade: !t.makesErrors(), onlyCalls: map[string][]bool{}, noRetypes: map[string]bool{}}
+	d = &depFacts{registers: t.registers(), hidesFuncs: t.hidesFuncs(), sigs: t.ownSigs(), noMemError: !t.ownMemError(), noErrorsMade: !t.makesErrors(), onlyCalls: map[string][]bool{}, noRetypes: map[string]bool{}}
 	t.eachFunc(func(_ *ast.FuncDecl, fn *types.Func) { d.noRetypes[funcKey(fn)] = !t.retypes(fn) })
 	if ws := t.ownContextErrWrites(); len(ws) > 0 {
 		d.contextErrs = "the package " + t.pkg.Path() + ", which changes context." + ws[0].name
