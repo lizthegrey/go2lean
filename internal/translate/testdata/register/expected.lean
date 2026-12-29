@@ -7,13 +7,58 @@ set_option linter.unusedVariables false
 
 namespace register
 
-/-- `type lines struct` -/
-structure lines where
+/-- `type calls struct` -/
+structure calls where
+  deriving Repr, DecidableEq, Inhabited
+
+/-- `type tail struct` -/
+structure tail where
   n : Int64 := 0
   deriving Repr, DecidableEq, Inhabited
 
 /-- `type level int` -/
 abbrev level := Int64
+
+/-- `type word string` -/
+abbrev word := GoString
+
+/-- `any`: the dynamic types that go2lean knows: the basic types, the struct types and
+the named types of the package, and an error. -/
+inductive GoAny where
+  | nil
+  | bool (v : Bool)
+  | int (v : Int64)
+  | int8 (v : Int8)
+  | int16 (v : Int16)
+  | int32 (v : Int32)
+  | int64 (v : Int64)
+  | uint (v : UInt64)
+  | uint8 (v : UInt8)
+  | uint16 (v : UInt16)
+  | uint32 (v : UInt32)
+  | uint64 (v : UInt64)
+  | uintptr (v : UInt64)
+  | string (v : GoString)
+  | level (v : level)
+  | word (v : word)
+  | calls (v : calls)
+  | tail (v : tail)
+  | err (v : Go2Lean.Err)
+  deriving Inhabited
+
+@[simp, go_simp] def GoAny.isNil : GoAny → Bool
+  | .nil => true
+  | _ => false
+
+/-- An `error` as an `any`: a nil error is a nil `any`. -/
+@[simp, go_simp] def GoAny.ofError : Option Go2Lean.Err → GoAny
+  | none => .nil
+  | some e => .err e
+
+/-- The error that an `any` holds, if its dynamic type implements `error`. -/
+@[simp, go_simp] def GoAny.toError : GoAny → Option Go2Lean.Err
+  | .err e => some e
+  | _ => none
 
 /-- The package-level variables that the init functions or other functions
 write: their initial values, and then each init function, in the order of
@@ -36,7 +81,31 @@ instance : HasWorld Mem := ⟨Mem.world, fun h w => { h with world := w }, fun _
 @[simp, go_simp, heap_simp] theorem Mem.setWorld_eq (h : Mem) (w : World) :
     HasWorld.setWorld h w = { h with world := w } := rfl
 
-/-- `func ( level) String() string` (input.go:23) -/
+/-- `func ( calls) Write(b []byte) (int, error)` (input.go:28) -/
+def calls.Write (arg0 : calls) (b : (Slice UInt8)) : (HeapM Mem) (Int64 × (Option Go2Lean.Err)) := do
+  let v := ((← get).N) + 1
+  modify fun mem => { mem with N := v }
+  return (b.len, (none : Option Go2Lean.Err))
+
+/-- The contract of `Write`. -/
+abbrev calls.Write.spec : Prop :=
+  ∀ (arg0 : calls) (b : (Slice UInt8)) (h0 : Mem),
+    ⦃ fun h => h = h0 ∧ True ⦄ calls.Write arg0 b
+    ⦃ fun _ h => True ∧
+        (h.world = h0.world) ⦄
+
+/-- `func (t *tail) Write(b []byte) (int, error)` (input.go:36) -/
+def tail.Write (t : (Option tail)) (b : (Slice UInt8)) : GoM (Int64 × (Option Go2Lean.Err) × (Option tail)) := do
+  let mut t_1 := t
+  t_1 ← Ptr.modify t_1 (fun s0 => pure { s0 with n := b.len })
+  return (b.len, (none : Option Go2Lean.Err), t_1)
+
+/-- The contract of `Write`. -/
+abbrev tail.Write.spec : Prop :=
+  ∀ (t : (Option tail)) (b : (Slice UInt8)),
+    ⦃ True ⦄ tail.Write t b ⦃ fun _ => True ⦄
+
+/-- `func ( level) String() string` (input.go:45) -/
 def level.String (arg0 : level) : GoM GoString := do
   return (default : GoString)
 
@@ -45,7 +114,7 @@ abbrev level.String.spec : Prop :=
   ∀ (arg0 : level),
     ⦃ True ⦄ level.String arg0 ⦃ fun _ => True ⦄
 
-/-- `func ( level) Set(string) error` (input.go:25) -/
+/-- `func ( level) Set(string) error` (input.go:47) -/
 def level.Set (arg0 : level) (arg1 : GoString) : GoM (Option Go2Lean.Err) := do
   return (none : Option Go2Lean.Err)
 
@@ -54,7 +123,7 @@ abbrev level.Set.spec : Prop :=
   ∀ (arg0 : level) (arg1 : GoString),
     ⦃ True ⦄ level.Set arg0 arg1 ⦃ fun _ => True ⦄
 
-/-- `func Log() (r byte)` (input.go:34) -/
+/-- `func Log() (r byte)` (input.go:56) -/
 def Log : (HeapM Mem) UInt8 := do
   let mut r : UInt8 := 0
   modify fun mem => { mem with N := 1 }
@@ -67,7 +136,7 @@ abbrev Log.spec : Prop :=
     ⦃ fun h => h = h0 ∧ True ⦄ Log
     ⦃ fun r h => ((r.toNat : Int) = 1) ∧ True; fun _ => True ⦄
 
-/-- `func Flags() (r byte)` (input.go:42) -/
+/-- `func Flags() (r byte)` (input.go:64) -/
 def Flags : (HeapM Mem) UInt8 := do
   let mut r : UInt8 := 0
   modify fun mem => { mem with N := 1 }
@@ -80,5 +149,43 @@ abbrev Flags.spec : Prop :=
     ⦃ fun h => h = h0 ∧ True ⦄ Flags
     ⦃ fun r h => ((r.toNat : Int) = 1) ∧
         (h.world = h0.world); fun _ => True ⦄
+
+/-- `func (w word) String() string` (input.go:72) -/
+def word.String (w : word) : GoM GoString := do
+  return w
+
+/-- The contract of `String`. -/
+abbrev word.String.spec : Prop :=
+  ∀ (w : word),
+    ⦃ True ⦄ word.String w ⦃ fun _ => True ⦄
+
+/-- `func (w *word) Set(s string) error` (input.go:76) -/
+def word.Set (w : (Option word)) (s : GoString) : GoM ((Option Go2Lean.Err) × (Option word)) := do
+  let mut w_1 := w
+  w_1 ← Ptr.modify w_1 (fun s0 => pure s)
+  return ((none : Option Go2Lean.Err), w_1)
+
+/-- The contract of `Set`. -/
+abbrev word.Set.spec : Prop :=
+  ∀ (w : (Option word)) (s : GoString),
+    ⦃ w ≠ none ⦄ word.Set w s ⦃ fun (result, w') => result = none ⦄
+
+/-- `func Own(args []string) (string, bool)` (input.go:85) -/
+def Own (args : (Slice GoString)) : GoM (GoString × Bool) := do
+  let mut fs : (Option Go2Lean.FlagSet) := (← Std.flagNewFlagSet (GoString.ofList [111, 119, 110]))
+  let mut name : word := GoString.ofList [97]
+  let r ← (do let r ← Std.flagMutStringVar (← Ptr.get fs) (GoString.ofList [110, 97, 109, 101]) name (default : GoString); pure (r.1, some r.2))
+  name := r.1
+  fs := r.2
+  let r_1 ← (do let r ← Std.flagMutParse (← Ptr.get fs) args; pure (r.1, some r.2, Std.flagMutString r.2 (GoString.ofList [110, 97, 109, 101]) name))
+  fs := r_1.2.1
+  name := r_1.2.2
+  let err : (Option Go2Lean.Err) := r_1.1
+  return (name, err.isNone)
+
+/-- The contract of `Own`. -/
+abbrev Own.spec : Prop :=
+  ∀ (args : (Slice GoString)),
+    ⦃ True ⦄ Own args ⦃ fun _ => True; fun _ => True ⦄
 
 end register

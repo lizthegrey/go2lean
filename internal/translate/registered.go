@@ -327,6 +327,9 @@ func (t *translator) registrar(id *ast.Ident, stack []ast.Node, add func(lib lib
 			return
 		}
 		if c, ok := up().(*ast.CallExpr); ok && ast.Unparen(c.Fun) == ast.Unparen(e) {
+			if t.flagMut.regs[c] != nil {
+				return // the model of the Parse of this set has the value
+			}
 			add(lib, o.FullName(), slices.Concat([]ast.Expr{}, c.Args))
 			return
 		}
@@ -579,11 +582,12 @@ func (t *translator) addSigs(r *registered, sigs map[string]bool) {
 	}
 }
 
-// visible tells if the translated code can have the memory of a value of type ty: in
-// an argument, or in a package-level variable.
-func (t *translator) visible(ty types.Type) (found bool) {
+// visible tells if the translated code can have the memory of a value of type ty next to a
+// call of lib: in a package-level variable, or in an argument. A function that nothing
+// verified uses counts if it runs lib, because it has a model too if it translates.
+func (t *translator) visible(ty types.Type, lib library) (found bool) {
 	t.eachFunc(func(fd *ast.FuncDecl, fn *types.Func) {
-		if found || t.scope.skippable(fn) {
+		if u := t.stateUses[fn]; found || t.scope.skippable(fn) && (u == nil || u.runs&lib == 0) {
 			return
 		}
 		for _, p := range allParams(fn.Type().(*types.Signature)) {
@@ -591,7 +595,7 @@ func (t *translator) visible(ty types.Type) (found bool) {
 		}
 	})
 	for _, n := range t.pkg.Scope().Names() {
-		if v, ok := t.pkg.Scope().Lookup(n).(*types.Var); ok && !found && !t.scope.skippable(v) {
+		if v, ok := t.pkg.Scope().Lookup(n).(*types.Var); ok && !found {
 			found = t.canStore(types.NewPointer(v.Type()), ty, false)
 		}
 	}
@@ -609,33 +613,12 @@ func (t *translator) findRegisteredWhy() {
 		case r.why != "":
 		case r.lib&randReader != 0:
 			r.why = "can panic, and the model of a read of crypto/rand.Reader cannot"
-		case t.changesState(r.use):
+		case r.use.writes():
 			r.why = "changes a package-level variable or the heap"
-		case slices.ContainsFunc(r.mem, func(ty types.Type) bool { return ty == nil || t.visible(ty) }):
+		case slices.ContainsFunc(r.mem, func(ty types.Type) bool { return ty == nil || t.visible(ty, r.lib) }):
 			r.why = "writes memory that other code can have"
 		}
 	}
-}
-
-// changesState tells if code with the use u writes state that the model has.
-func (t *translator) changesState(u *stateUse) bool {
-	kept := func(o types.Object) bool { return !t.scope.skippable(o) }
-	for v := range u.eff.vars {
-		if kept(v) {
-			return true
-		}
-	}
-	for tn := range u.eff.writes {
-		if kept(tn) {
-			return true
-		}
-	}
-	for tn := range u.eff.allocs {
-		if kept(tn) {
-			return true
-		}
-	}
-	return len(u.deps) > 0
 }
 
 // writtenReceivers gives the types of the receivers whose memory a method that u calls
