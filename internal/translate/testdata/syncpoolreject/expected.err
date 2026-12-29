@@ -1,6 +1,6 @@
 input.go:16:5: unsupported: package storage of poolParam may escape through putParam at input.go:18:28, even if left out of the model (issue #723)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
-input.go:21:1: unsupported: the function GetParam can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:21:1: unsupported: the function GetParam can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:22:11: unsupported: a table from the pool poolParam: go2lean must see that nothing else uses its memory, and line 18 has a Put of a variable that is not declared with its value by :=
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -11,7 +11,7 @@ input.go:22:11: unsupported: an assertion or a case of type *[8]int on an any (g
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:23:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:33:1: unsupported: the function GetAfter can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:33:1: unsupported: the function GetAfter can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:34:11: unsupported: a table from the pool poolAfter: go2lean must see that nothing else uses its memory, and line 28 has a use of a table after its Put
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -22,7 +22,7 @@ input.go:34:11: unsupported: an assertion or a case of type *[8]int on an any (g
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:35:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:47:1: unsupported: the function GetTwice can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:47:1: unsupported: the function GetTwice can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:48:11: unsupported: a table from the pool poolTwice: go2lean must see that nothing else uses its memory, and line 41 has a use of a table after its Put
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -33,7 +33,7 @@ input.go:48:11: unsupported: an assertion or a case of type *[8]int on an any (g
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:49:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:59:1: unsupported: the function GetPost can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:59:1: unsupported: the function GetPost can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:60:11: unsupported: a table from the pool poolPost: go2lean must see that nothing else uses its memory, and line 53 has a Put in a loop of a table that is from outside the loop
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -44,7 +44,7 @@ input.go:60:11: unsupported: an assertion or a case of type *[8]int on an any (g
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:61:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:72:1: unsupported: the function GetLoop can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:72:1: unsupported: the function GetLoop can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:73:11: unsupported: a table from the pool poolLoop: go2lean must see that nothing else uses its memory, and line 67 has a Put in a loop of a table that is from outside the loop
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -55,7 +55,7 @@ input.go:73:11: unsupported: an assertion or a case of type *[8]int on an any (g
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:74:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:85:1: unsupported: the function GetRange can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:85:1: unsupported: the function GetRange can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:86:11: unsupported: a table from the pool poolRange: go2lean must see that nothing else uses its memory, and line 81 has a Put of a variable that a range sets
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -66,7 +66,7 @@ input.go:86:11: unsupported: an assertion or a case of type *[8]int on an any (g
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:87:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:95:1: unsupported: the function GetGlobal can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:95:1: unsupported: the function GetGlobal can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:96:11: unsupported: a table from the pool poolGlobal: go2lean must see that nothing else uses its memory, and line 92 has a Put of a value that is not a local variable
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -77,7 +77,7 @@ input.go:96:11: unsupported: an assertion or a case of type *[8]int on an any (g
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:97:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:109:1: unsupported: the function GetKept can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:109:1: unsupported: the function GetKept can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:110:11: unsupported: a table from the pool poolKept: go2lean must see that nothing else uses its memory, and line 105 has a Put of a table that the function uses in another way than t[i], t[a:b] in a call, a range, a comparison or an argument
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -88,7 +88,7 @@ input.go:110:11: unsupported: an assertion or a case of type *[8]int on an any (
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:111:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:123:1: unsupported: the function GetSlice can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:123:1: unsupported: the function GetSlice can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:124:11: unsupported: a table from the pool poolSlice: go2lean must see that nothing else uses its memory, and line 119 has a Put of a table that the function uses in another way than t[i], t[a:b] in a call, a range, a comparison or an argument
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -99,7 +99,7 @@ input.go:124:11: unsupported: an assertion or a case of type *[8]int on an any (
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:125:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:137:1: unsupported: the function GetCallee can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:137:1: unsupported: the function GetCallee can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:138:11: unsupported: a table from the pool poolCallee: go2lean must see that nothing else uses its memory, and line 132 has a call that gives a table to keep, which can keep it
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -110,7 +110,7 @@ input.go:138:11: unsupported: an assertion or a case of type *[8]int on an any (
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:139:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:149:1: unsupported: the function GetResult can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:149:1: unsupported: the function GetResult can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:150:11: unsupported: a table from the pool poolResult: go2lean must see that nothing else uses its memory, and line 144 has a Put of a table that the function uses in another way than t[i], t[a:b] in a call, a range, a comparison or an argument
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -121,7 +121,7 @@ input.go:150:11: unsupported: an assertion or a case of type *[8]int on an any (
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:151:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:161:1: unsupported: the function GetLiteral can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:161:1: unsupported: the function GetLiteral can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:162:11: unsupported: a table from the pool poolLiteral: go2lean must see that nothing else uses its memory, and line 156 has a Put of a table that a function literal uses
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -132,7 +132,7 @@ input.go:162:11: unsupported: an assertion or a case of type *[8]int on an any (
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:163:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:172:1: unsupported: the function GetNil can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:172:1: unsupported: the function GetNil can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:173:11: unsupported: a table from the pool poolNil: go2lean must see that nothing else uses its memory, and line 168 has a Put of a variable that can be nil: after t, ok := pool.Get().(*T), write if !ok { t = new(T) }
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -143,7 +143,7 @@ input.go:173:11: unsupported: an assertion or a case of type *[8]int on an any (
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:174:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:187:1: unsupported: the function GetGoto can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:187:1: unsupported: the function GetGoto can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:188:11: unsupported: a table from the pool poolGoto: go2lean must see that nothing else uses its memory, and line 180 has a Put in a loop of a table that is from outside the loop
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -154,7 +154,7 @@ input.go:188:11: unsupported: an assertion or a case of type *[8]int on an any (
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:189:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:195:1: unsupported: the function GetName can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:195:1: unsupported: the function GetName can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:196:11: unsupported: a table from the pool poolName: go2lean must see that nothing else uses its memory, and line 192 has a use of the pool poolName that is not Get, Put or an argument of a function that only calls Get on it
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -165,7 +165,7 @@ input.go:196:11: unsupported: an assertion or a case of type *[8]int on an any (
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:197:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:205:1: unsupported: the function GetInner can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:205:1: unsupported: the function GetInner can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:206:11: unsupported: a table from the pool poolInner: go2lean must see that nothing else uses its memory, and line 202 has a Put of a value that is not a local variable
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -178,7 +178,7 @@ input.go:207:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:211:5: unsupported: package storage of Shared may escape through Keep at input.go:301:2, even if left out of the model (issue #723)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
-input.go:214:1: unsupported: the function GetShared can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:214:1: unsupported: the function GetShared can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:215:11: unsupported: a table from the pool Shared: go2lean must see that nothing else uses its memory, and the pool Shared is exported, so another package can put a table in it
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -191,7 +191,7 @@ input.go:216:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:219:5: unsupported: package-level variables that a function changes, or with no value or a call in the value
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/61
-input.go:222:1: unsupported: the function GetMade can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:222:1: unsupported: the function GetMade can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:223:11: unsupported: a table from the pool made: go2lean must see that nothing else uses its memory, and line 219 has a value for the pool made
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -202,7 +202,7 @@ input.go:223:11: unsupported: an assertion or a case of type *[8]int on an any (
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:224:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:230:1: unsupported: the function OneResult can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:230:1: unsupported: the function OneResult can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:230:31: unsupported: a table from the pool good: go2lean must see that nothing else uses its memory, and this Get is not t, ok := good.Get().(*T), with T an array of numbers
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -213,7 +213,7 @@ input.go:230:31: unsupported: an assertion or a case of type *[8]int on an any (
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:232:5: unsupported: package-level variables that a function changes, or with no value or a call in the value
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/61
-input.go:236:1: unsupported: the function AnyIndex can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:236:1: unsupported: the function AnyIndex can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:237:11: sync.Pool.Get has no model in go2lean dev
     Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
@@ -238,7 +238,7 @@ input.go:246:33: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:247:10: unsupported: the name t
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:253:1: unsupported: the function Counted can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:253:1: unsupported: the function Counted can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:254:7: unsupported: a function that uses a package-level variable that a function changes, and locks a mutex, uses an atomic or a channel, or starts a goroutine, itself or in a function that it calls (another goroutine can change the variable; see docs/trust.md)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
@@ -249,7 +249,7 @@ input.go:254:15: unsupported: the address of a variable (two names for one value
 input.go:259:1: type sync.Pool has no model in go2lean dev
     Until it has one, use the type only in functions with //lean:trusted, whose parameters and results have types that go2lean translates.
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=sync.Pool, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync.Pool
-input.go:259:1: unsupported: the function again can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:259:1: unsupported: the function again can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:259:1: a recursive function needs a //lean:decreases comment in its doc comment, so that the proof shows that it terminates
 input.go:259:1: type sync.Pool has no model in go2lean dev
@@ -257,7 +257,7 @@ input.go:259:1: type sync.Pool has no model in go2lean dev
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=sync.Pool, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync.Pool
 input.go:260:13: unsupported: the address of a variable (two names for one value)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:265:1: unsupported: the function Again can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:265:1: unsupported: the function Again can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:266:13: unsupported: the address of a variable (two names for one value)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
@@ -265,13 +265,13 @@ input.go:270:5: unsupported: package storage of takenPool may escape through put
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
 input.go:281:1: unsupported: the //lean:trusted function taken can run code after it returns, and uses the state (the package-level variables that change, or the heap): the model of a call has no effect after its return (issue #906)
     Wait for the goroutine: go2lean sees it for a local sync.WaitGroup w, with w.Add(1) before the go statement, defer w.Done() first in the goroutine, and w.Wait() as a statement of the function body.
-input.go:281:1: unsupported: the function taken can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:281:1: unsupported: the function taken can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
-input.go:287:1: unsupported: the function Taken can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:287:1: unsupported: the function Taken can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:291:5: unsupported: package storage of poolOther may escape through Move at input.go:309:2, even if left out of the model (issue #723)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
-input.go:316:1: unsupported: the function Other can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:316:1: unsupported: the function Other can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:317:11: unsupported: a table from the pool poolOther: go2lean must see that nothing else uses its memory, and line 309 has a Put of a table from another pool, where something else can hold it
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -291,7 +291,7 @@ input.go:323:7: unsupported: the name u
 input.go:324:2: sync.Pool.Put has no model in go2lean dev
     Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=sync.Pool.Put, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync.Pool.Put
-input.go:341:1: unsupported: the function GetOtherGetter can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:341:1: unsupported: the function GetOtherGetter can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:342:11: unsupported: a table from the pool poolOtherGetter: go2lean must see that nothing else uses its memory, and line 337 has a Put of a table from another pool, where something else can hold it
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -304,7 +304,7 @@ input.go:343:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:348:5: unsupported: package storage of poolMethod may escape through Fill at input.go:357:11, even if left out of the model (issue #723)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
-input.go:369:1: unsupported: the function Method can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:369:1: unsupported: the function Method can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:370:11: unsupported: a table from the pool poolMethod: go2lean must see that nothing else uses its memory, and line 362 has a Put of a table with a method of t[i], which can get &t[i]
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -324,7 +324,7 @@ input.go:376:7: unsupported: the name u
 input.go:377:2: sync.Pool.Put has no model in go2lean dev
     Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=sync.Pool.Put, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync.Pool.Put
-input.go:388:1: unsupported: the function GetMethodValue can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:388:1: unsupported: the function GetMethodValue can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:389:11: unsupported: a table from the pool poolMethodValue: go2lean must see that nothing else uses its memory, and line 383 has a Put of a table with a method of t[i], which can get &t[i]
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -337,7 +337,7 @@ input.go:390:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:396:5: unsupported: package storage of poolFunc may escape through FillFunc at input.go:403:11, even if left out of the model (issue #723)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
-input.go:415:1: unsupported: the function Func can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:415:1: unsupported: the function Func can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:420:11: unsupported: a table from the pool poolFunc: go2lean must see that nothing else uses its memory, and line 407 has a call that gives a table to hold, where a function literal, a go statement or the library can still have it later
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -355,7 +355,7 @@ input.go:424:2: unsupported: the name u
 input.go:426:2: sync.Pool.Put has no model in go2lean dev
     Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=sync.Pool.Put, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync.Pool.Put
-input.go:442:1: unsupported: the function GetFuncTwo can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:442:1: unsupported: the function GetFuncTwo can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:443:11: unsupported: a table from the pool poolFuncTwo: go2lean must see that nothing else uses its memory, and line 438 has a call that gives a table to holdPart, where a function literal, a go statement or the library can still have it later
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -366,7 +366,7 @@ input.go:443:11: unsupported: an assertion or a case of type *[4]byte on an any 
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:444:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:458:1: unsupported: the function GetGo can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:458:1: unsupported: the function GetGo can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:459:11: unsupported: a table from the pool poolGo: go2lean must see that nothing else uses its memory, and line 453 has a call that gives a table to sendLater, where a function literal, a go statement or the library can still have it later
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -379,7 +379,7 @@ input.go:460:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:465:5: unsupported: package storage of poolElse may escape through putElse at input.go:468:14, even if left out of the model (issue #723)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
-input.go:476:1: unsupported: the function GetElse can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:476:1: unsupported: the function GetElse can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:477:11: unsupported: a table from the pool poolElse: go2lean must see that nothing else uses its memory, and line 471 has a Put of a variable that can be nil there
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -390,7 +390,7 @@ input.go:477:11: unsupported: an assertion or a case of type *[8]int on an any (
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:478:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:488:1: unsupported: the function GetDefer can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:488:1: unsupported: the function GetDefer can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:489:11: unsupported: a table from the pool poolDefer: go2lean must see that nothing else uses its memory, and line 484 has a Put of a table that another defer or go statement uses
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -401,7 +401,7 @@ input.go:489:11: unsupported: an assertion or a case of type *[8]int on an any (
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:490:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:502:1: unsupported: the function GetSame can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:502:1: unsupported: the function GetSame can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:503:11: unsupported: a table from the pool poolSame: go2lean must see that nothing else uses its memory, and line 497 has a Put of a table given to same, whose result can hold its memory
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -412,7 +412,7 @@ input.go:503:11: unsupported: an assertion or a case of type *[8]int on an any (
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:504:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:519:1: unsupported: the function GetLabel can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:519:1: unsupported: the function GetLabel can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:520:11: unsupported: a table from the pool poolLabel: go2lean must see that nothing else uses its memory, and line 511 has a Put in a function with a label
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -423,7 +423,7 @@ input.go:520:11: unsupported: an assertion or a case of type *[8]int on an any (
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:521:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:529:1: unsupported: the function GetGives can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:529:1: unsupported: the function GetGives can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:530:11: unsupported: a table from the pool poolGives: go2lean must see that nothing else uses its memory, and line 526 has a use of the pool poolGives that is not Get, Put or an argument of a function that only calls Get on it
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -434,7 +434,7 @@ input.go:530:11: unsupported: an assertion or a case of type *[8]int on an any (
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:531:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:548:1: unsupported: the function GetHidden can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:548:1: unsupported: the function GetHidden can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:549:11: unsupported: a table from the pool poolHidden: go2lean must see that nothing else uses its memory, and line 544 has a Put of a variable that does not get its value from Get, new(T) or &T{}
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -445,7 +445,7 @@ input.go:549:11: unsupported: an assertion or a case of type *[8]int on an any (
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:550:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:572:1: unsupported: the function GetAliased can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:572:1: unsupported: the function GetAliased can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:573:11: unsupported: a table from the pool poolAliased: go2lean must see that nothing else uses its memory, and line 568 has a Put of a variable that does not get its value from Get, new(T) or &T{}
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -458,7 +458,7 @@ input.go:574:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:580:5: unsupported: package storage of poolReader may escape through FillReader at input.go:585:11, even if left out of the model (issue #723)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
-input.go:595:1: unsupported: the function FReader can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:595:1: unsupported: the function FReader can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:603:11: unsupported: a table from the pool poolReader: go2lean must see that nothing else uses its memory, and line 589 has a call that gives a table to keepReader, where a function literal, a go statement or the library can still have it later
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -476,7 +476,7 @@ input.go:607:2: unsupported: the name u
 input.go:609:2: sync.Pool.Put has no model in go2lean dev
     Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=sync.Pool.Put, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync.Pool.Put
-input.go:624:1: unsupported: the function GetReaderNew can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:624:1: unsupported: the function GetReaderNew can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:625:11: unsupported: a table from the pool poolReaderNew: go2lean must see that nothing else uses its memory, and line 619 has a call that gives a table to keepNew, where a function literal, a go statement or the library can still have it later
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -487,7 +487,7 @@ input.go:625:11: unsupported: an assertion or a case of type *[4]byte on an any 
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:626:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:646:1: unsupported: the function GetRead can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:646:1: unsupported: the function GetRead can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:647:11: unsupported: a table from the pool poolRead: go2lean must see that nothing else uses its memory, and line 641 has a call that gives a table to fillFrom, where a function literal, a go statement or the library can still have it later
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -498,7 +498,7 @@ input.go:647:11: unsupported: an assertion or a case of type *[4]byte on an any 
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:648:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:661:1: unsupported: the function GetLog can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:661:1: unsupported: the function GetLog can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:662:11: unsupported: a table from the pool poolLog: go2lean must see that nothing else uses its memory, and line 656 has a call that gives a table to logTable, where a function literal, a go statement or the library can still have it later
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -511,7 +511,7 @@ input.go:663:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:666:5: unsupported: package storage of poolLogger may escape through InitLogged at input.go:674:11, even if left out of the model (issue #723)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
-input.go:686:1: unsupported: the function Logged can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:686:1: unsupported: the function Logged can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:687:11: unsupported: a table from the pool poolLogger: go2lean must see that nothing else uses its memory, and line 678 has a call that gives a table to keepLog, where a function literal, a go statement or the library can still have it later
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -531,7 +531,7 @@ input.go:693:7: unsupported: the name u
 input.go:694:2: sync.Pool.Put has no model in go2lean dev
     Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=sync.Pool.Put, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync.Pool.Put
-input.go:707:1: unsupported: the function GetOutput can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:707:1: unsupported: the function GetOutput can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:708:11: unsupported: a table from the pool poolOutput: go2lean must see that nothing else uses its memory, and line 702 has a call that gives a table to setOutput, where a function literal, a go statement or the library can still have it later
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -542,7 +542,7 @@ input.go:708:11: unsupported: an assertion or a case of type *[4]byte on an any 
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:709:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:722:1: unsupported: the function GetTrace can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:722:1: unsupported: the function GetTrace can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:723:11: unsupported: a table from the pool poolTrace: go2lean must see that nothing else uses its memory, and line 717 has a call that gives a table to startTrace, where a function literal, a go statement or the library can still have it later
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -553,7 +553,7 @@ input.go:723:11: unsupported: an assertion or a case of type *[4]byte on an any 
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:724:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:739:1: unsupported: the function GetField can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:739:1: unsupported: the function GetField can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:740:11: unsupported: a table from the pool poolField: go2lean must see that nothing else uses its memory, and line 734 has a call that gives a table to resetField, where a function literal, a go statement or the library can still have it later
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -564,7 +564,7 @@ input.go:740:11: unsupported: an assertion or a case of type *[4]byte on an any 
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:741:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:772:1: unsupported: the function Iterated can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:772:1: unsupported: the function Iterated can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:773:11: unsupported: a table from the pool poolValues: go2lean must see that nothing else uses its memory, and line 757 has a call that gives a table to keepValues, where a function literal, a go statement or the library can still have it later
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
@@ -584,7 +584,7 @@ input.go:779:2: unsupported: the name u
 input.go:781:2: sync.Pool.Put has no model in go2lean dev
     Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=sync.Pool.Put, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync.Pool.Put
-input.go:794:1: unsupported: the function GetAll can run code that the program registers in the standard library ((*log.Logger).SetOutput at input.go:698:45), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+input.go:794:1: unsupported: the function GetAll can run code that the program registers in the standard library (log.New at input.go:671:47), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
     Register code that changes only memory of its own, or do not call the library in this function.
 input.go:795:11: unsupported: a table from the pool poolAll: go2lean must see that nothing else uses its memory, and line 789 has a call that gives a table to sendAll, where a function literal, a go statement or the library can still have it later
     See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
