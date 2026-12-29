@@ -32,6 +32,8 @@ func TestRegisteredMemory(t *testing.T) {
 		{"captured result", fn + "type num struct{ n byte }\nfunc inc(f func() *num) { f().n++ }\nfunc setup(b *num) { log.SetOutput(fn(func(s []byte) (int, error) { inc(func() *num { return b }); return len(s), nil })) }", "b *num", "b.n", false},
 		{"hook", "var hook func()\n" + hook + "func setup(b []byte) { hook = func() { b[0]++ }; log.SetOutput(sink{}) }", "b []byte", "b[0]", false},
 		{"package variable", "var cur *byte\nfunc hook() { *cur++ }\n" + hook + "func setup(b []byte) { cur = &b[0]; log.SetOutput(sink{}) }", "b []byte", "b[0]", false},
+		{"result of a function", "var cur *byte\nfunc get() *byte { return cur }\nfunc hook() { *get()++ }\n" + hook + "func setup(b []byte) { cur = &b[0]; log.SetOutput(sink{}) }", "b []byte", "b[0]", false},
+		{"logger of its own", sink + "func setup(s *sink) *log.Logger { return log.New(s, \"\", 0) }", "b *sink", "b.n", false},
 		{"unsafe", sink + "func setup(b []byte) { log.SetOutput((*sink)(unsafe.Pointer(&b[0]))) }", "b []byte", "b[0]", false},
 		{"library writer", "func setup(b []byte) { log.SetOutput(bytes.NewBuffer(b[:0])) }", "b []byte", "b[0]", false},
 		{"library writer in an interface", "type box struct{ n byte; b bytes.Buffer }\nfunc set(w io.Writer) { log.SetOutput(w) }\nfunc setup(b *box) { set(&b.b) }", "b *box", "b.n", false},
@@ -40,6 +42,7 @@ func TestRegisteredMemory(t *testing.T) {
 		{"another type", "type box struct{ n byte }\ntype sink struct{ n int }\nfunc (s *sink) Write(b []byte) (int, error) { s.n++; return len(b), nil }\nfunc setup(s *sink) { log.SetOutput(s) }", "b *box", "b.n", true},
 		{"captured counter", fn + "func setup() { n := byte(0); log.SetOutput(fn(func(b []byte) (int, error) { n++; return len(b), nil })) }", "b *byte", "*b", true},
 		{"captured and read", fn + "func setup(n []byte) { log.SetOutput(fn(func(b []byte) (int, error) { return len(b) + int(n[0])*0, nil })) }", "b []byte", "b[0]", true},
+		{"logger with a library writer", "func setup() *log.Logger { return log.New(io.Discard, \"\", 0) }", "b []byte", "b[0]", true},
 		{"own buffer", "func setup() { b := new(bytes.Buffer); log.SetOutput(b) }", "b []byte", "b[0]", true},
 		{"variable with a part of the type", "var name byte = 1\n" + sink + "func setup(s *sink) { log.SetOutput(s) }", "b []byte", "b[0]", true},
 	} {

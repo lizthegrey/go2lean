@@ -29,6 +29,7 @@ const (
 // registrars are the functions that register code.
 var registrars = map[string]library{
 	"log.SetOutput": logOutput, "(*log.Logger).SetOutput": logOutput, "log/slog.SetDefault": logOutput,
+	"log.New": logOutput, "log/slog.NewLogLogger": logOutput, // other code can have the logger
 	"flag.Var": flagValues, "flag.Func": flagValues, "flag.BoolFunc": flagValues, "flag.TextVar": flagValues,
 	"(*flag.FlagSet).Var": flagValues, "(*flag.FlagSet).Func": flagValues, "(*flag.FlagSet).BoolFunc": flagValues, "(*flag.FlagSet).TextVar": flagValues,
 }
