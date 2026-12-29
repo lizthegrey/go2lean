@@ -113,3 +113,6 @@ func Kept() func([]byte) {
 
 //lean:trusted
 func Called() func([]byte) { return give.Make() }
+
+//lean:trusted
+func Boxed() func([]byte) { return give.Unbox() }

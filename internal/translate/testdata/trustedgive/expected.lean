@@ -12,6 +12,41 @@ structure num where
   n : Int64 := 0
   deriving Repr, DecidableEq, Inhabited
 
+/-- `any`: the dynamic types that go2lean knows: the basic types, the struct types and
+the named types of the package, and an error. -/
+inductive GoAny where
+  | nil
+  | bool (v : Bool)
+  | int (v : Int64)
+  | int8 (v : Int8)
+  | int16 (v : Int16)
+  | int32 (v : Int32)
+  | int64 (v : Int64)
+  | uint (v : UInt64)
+  | uint8 (v : UInt8)
+  | uint16 (v : UInt16)
+  | uint32 (v : UInt32)
+  | uint64 (v : UInt64)
+  | uintptr (v : UInt64)
+  | string (v : GoString)
+  | num (v : num)
+  | err (v : Go2Lean.Err)
+  deriving Inhabited
+
+@[simp, go_simp] def GoAny.isNil : GoAny → Bool
+  | .nil => true
+  | _ => false
+
+/-- An `error` as an `any`: a nil error is a nil `any`. -/
+@[simp, go_simp] def GoAny.ofError : Option Go2Lean.Err → GoAny
+  | none => .nil
+  | some e => .err e
+
+/-- The error that an `any` holds, if its dynamic type implements `error`. -/
+@[simp, go_simp] def GoAny.toError : GoAny → Option Go2Lean.Err
+  | .err e => some e
+  | _ => none
+
 /-- `func size() func([]byte) int` (input.go:14), trusted: go2lean did not translate its body. -/
 opaque size : GoM (Option ((Slice UInt8) → GoM Int64)) :=
   placeholder "size" fun _ => default
@@ -182,7 +217,7 @@ abbrev inside.spec : Prop :=
 axiom inside.trusted : inside.spec
 go_spec inside.trusted
 
-/-- `func back(g func([]byte)) func([]byte)` (input.go:130), trusted: go2lean did not translate its body. -/
+/-- `func back(g func([]byte)) func([]byte)` (input.go:132), trusted: go2lean did not translate its body. -/
 opaque back (g : (Option ((Slice UInt8) → GoM Unit))) : GoM (Option ((Slice UInt8) → GoM Unit)) :=
   placeholder "back" fun _ => default
 
@@ -195,7 +230,20 @@ abbrev back.spec : Prop :=
 axiom back.trusted : back.spec
 go_spec back.trusted
 
-/-- `func sum(g func(func([]byte) bool)) (n int, all []byte)` (input.go:135), trusted: go2lean did not translate its body. -/
+/-- `func given(v any) func([]byte) int` (input.go:137), trusted: go2lean did not translate its body. -/
+opaque given (v : GoAny) : GoM (Option ((Slice UInt8) → GoM Int64)) :=
+  placeholder "given" fun _ => default
+
+/-- The contract of `given`. -/
+abbrev given.spec : Prop :=
+  ∀ (v : GoAny),
+    ⦃ True ⦄ given v ⦃ fun _ => True ⦄
+
+/-- The contract of `given` is trusted (//lean:trusted). -/
+axiom given.trusted : given.spec
+go_spec given.trusted
+
+/-- `func sum(g func(func([]byte) bool)) (n int, all []byte)` (input.go:145), trusted: go2lean did not translate its body. -/
 opaque sum (g : (Option ((Option ((Slice UInt8) → GoM Bool)) → GoM Unit))) : GoM (Int64 × (Slice UInt8)) :=
   placeholder "sum" fun _ => default
 
@@ -208,7 +256,7 @@ abbrev sum.spec : Prop :=
 axiom sum.trusted : sum.spec
 go_spec sum.trusted
 
-/-- `func lines(g func([]byte)) func([]byte) int` (input.go:151), trusted: go2lean did not translate its body. -/
+/-- `func lines(g func([]byte)) func([]byte) int` (input.go:161), trusted: go2lean did not translate its body. -/
 opaque lines (g : (Option ((Slice UInt8) → GoM Unit))) : GoM (Option ((Slice UInt8) → GoM Int64)) :=
   placeholder "lines" fun _ => default
 
@@ -221,7 +269,7 @@ abbrev lines.spec : Prop :=
 axiom lines.trusted : lines.spec
 go_spec lines.trusted
 
-/-- `func Runs() (r byte)` (input.go:167) -/
+/-- `func Runs() (r byte)` (input.go:177) -/
 def Runs : GoM UInt8 := do
   let mut r : UInt8 := 0
   let b : (Slice UInt8) := (Slice.ofList [1] : (Slice UInt8))

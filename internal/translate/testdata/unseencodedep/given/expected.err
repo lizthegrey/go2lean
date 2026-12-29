@@ -48,3 +48,5 @@ given.go:109:7: unsupported: the //lean:trusted function Kept can give the trans
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
 given.go:115:42: unsupported: the //lean:trusted function Called can give the translated code the function in Make, which go2lean does not know: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
+given.go:118:41: unsupported: the //lean:trusted function Boxed can give the translated code a function from give.Unbox that can write its argument: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
+    Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.

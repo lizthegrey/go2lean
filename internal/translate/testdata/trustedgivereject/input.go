@@ -7,6 +7,9 @@ import (
 	"errors"
 	"io"
 	"maps"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
 	"slices"
 	"sync"
 )
@@ -234,3 +237,29 @@ func Interface() func([]byte) {
 	s.set()
 	return h.f
 }
+
+type maker interface{ get() func([]byte) }
+
+type own struct{}
+
+func (own) get() func([]byte) { return fill }
+
+// Dynamic gets it from a method that go2lean does not know.
+//
+//lean:trusted
+func Dynamic() func([]byte) {
+	var m maker = own{}
+	return m.get()
+}
+
+// Client gets a function that the library has.
+//
+//lean:trusted
+func Client(s *httptest.Server) func(*http.Request, []*http.Request) error {
+	return s.Client().CheckRedirect
+}
+
+// Expand writes its first argument.
+//
+//lean:trusted
+func Expand() func(dst, tpl, src []byte, m []int) []byte { return regexp.MustCompile("a").Expand }

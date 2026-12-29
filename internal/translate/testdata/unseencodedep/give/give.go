@@ -102,3 +102,18 @@ func Mk() Sizer { return St }
 
 // Twice gives a number.
 func Twice(n int) int { return 2 * n }
+
+// Box is a generic type.
+type Box[T any] struct{ V T }
+
+// Get gives a function that writes its argument. It is left out of the model.
+func (b Box[T]) Get() func([]byte) {
+	_ = make(chan [3]func())
+	return Fill
+}
+
+// Unbox gives the function of Box.Get. It is left out of the model.
+func Unbox() func([]byte) {
+	_ = make(chan [3]func())
+	return Box[int]{}.Get()
+}

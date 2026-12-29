@@ -100,7 +100,9 @@ func inside() func([]byte) int {
 	f := func(c []byte) { c[0] = 7 }
 	f(b)
 	f = fill
-	f(b)
+	if f != nil {
+		f(b)
+	}
 	fill(b)
 	zero[byte](b)
 	runs(fill)
@@ -128,6 +130,14 @@ func inside() func([]byte) int {
 //
 //lean:trusted
 func back(g func([]byte)) func([]byte) { return func(b []byte) { g(b) } }
+
+// given gives the function in the value that it gets, which is of the translated code.
+//
+//lean:trusted
+func given(v any) func([]byte) int {
+	f, _ := v.(func([]byte) int)
+	return f
+}
 
 // sum reads what the iterator gives, and copies it.
 //
