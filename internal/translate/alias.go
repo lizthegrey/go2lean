@@ -456,17 +456,25 @@ func (f *funcCtx) consumedView(se *ast.SliceExpr) bool {
 		// come from the caller (arrays are values). A write cannot happen
 		// between the slice expression and its use, and the call that uses it
 		// writes no part of the same array (see arrayReadClash).
-		if why := f.arrayPartPlace(se.X); why != "" {
+		if why := f.arrayPartPlace(se.X); why != "" && !f.ownedView(se) {
 			return false
 		}
 		if call, ok := f.parentOf(se).(*ast.CallExpr); ok && f.arrayReadClash(call, se) {
 			return false
 		}
 	case *types.Pointer:
-		// All of an array behind a pointer that owns it, as an argument, if the
-		// call writes no part of the array.
+		// An array behind a pointer that owns it, if the call writes no part of
+		// the array.
 		call, ok := f.parentOf(se).(*ast.CallExpr)
-		return ok && f.pointerArrayArg(call, se) && !f.arrayReadClash(call, se)
+		if ok && f.arrayReadClash(call, se) {
+			return false
+		}
+		if ok && f.pointerArrayArg(call, se) {
+			return true
+		}
+		if !f.ownedView(se) {
+			return false
+		}
 	default:
 		return false
 	}
@@ -534,6 +542,38 @@ func (f *funcCtx) consumedView(se *ast.SliceExpr) bool {
 		return true
 	}
 	return false
+}
+
+// ownedView tells if se is a part of an array behind a pointer that owns it, and
+// its use cannot keep it: an index, a conversion, a built-in function, a function
+// of the program that does not keep it, or one of a library that writes no
+// argument and gives back only values of basic types.
+func (f *funcCtx) ownedView(se *ast.SliceExpr) bool {
+	t := f.t
+	if _, ok := f.ownedArray(se); !ok {
+		return false
+	}
+	call, ok := f.parentOf(se).(*ast.CallExpr)
+	if !ok || t.info.Types[call.Fun].IsType() || t.info.Types[call.Fun].IsBuiltin() {
+		return true
+	}
+	switch f.parentOf(call).(type) {
+	case *ast.GoStmt, *ast.DeferStmt:
+		return false
+	}
+	fn := t.calledFunc(call)
+	if fn == nil {
+		return false
+	}
+	if fn.Pkg() == t.pkg || t.isDep(fn.Pkg()) {
+		return !t.callKeeps(call, se)
+	}
+	for r := range fn.Type().(*types.Signature).Results().Variables() {
+		if _, basic := r.Type().Underlying().(*types.Basic); !basic {
+			return false
+		}
+	}
+	return len(t.inoutArgs(call)) == 0
 }
 
 // rewriteAliases rewrites the aliases to a known place in each function of

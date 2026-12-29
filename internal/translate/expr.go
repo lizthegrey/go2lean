@@ -279,7 +279,7 @@ func (f *funcCtx) expr(e ast.Expr) val {
 		}
 		if f.fd != nil {
 			if call := f.callOfArg(e); call != nil {
-				if b, ok := f.ownedPointerArrayCopy(call, e); ok {
+				if b, ok := f.ownedPointerArrayCopy(call, e); ok && b.wholeCopy {
 					x := f.value(e.X)
 					if b.indirect {
 						x = f.deref(x)
@@ -288,7 +288,8 @@ func (f *funcCtx) expr(e ast.Expr) val {
 				}
 			}
 		}
-		if _, ptr := t.typeOf(e.X).Underlying().(*types.Pointer); ptr {
+		_, ptr := t.typeOf(e.X).Underlying().(*types.Pointer)
+		if ptr {
 			// len(p[:]) still evaluates the implicit dereference and can
 			// panic. The view cannot outlive this immediate observation.
 			if f.fd != nil && e.Low == nil && e.High == nil && !e.Slice3 {
@@ -296,12 +297,18 @@ func (f *funcCtx) expr(e ast.Expr) val {
 					return val{s: f.deref(f.value(e.X))}
 				}
 			}
-			if f.fd != nil && (f.isBorrowArg(e) || f.consumedView(e)) {
+			if f.fd == nil || !f.isBorrowArg(e) && !f.consumedView(e) {
+				return val{s: t.unsupported(e, "a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)")}
+			}
+			if e.Low == nil && e.High == nil {
 				return val{s: f.deref(f.value(e.X))}
 			}
-			return val{s: t.unsupported(e, "a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)")}
 		}
-		base := atom(f.value(e.X))
+		base := f.value(e.X)
+		if ptr {
+			base = f.deref(base)
+		}
+		base = atom(base)
 		slice := func(x string) string {
 			lo, hi := f.partBounds(e, x)
 			if e.Slice3 {

@@ -31,7 +31,7 @@ type borrow struct {
 	addr bool
 	// part is the argument place[lo:hi], or nil.
 	part *ast.SliceExpr
-	// wholeCopy borrows an entire array behind an owned pointer for copy.
+	// wholeCopy borrows an entire array behind an owned pointer for copy or clear.
 	// If indirect, Go's implicit dereference is part of the place.
 	wholeCopy, indirect bool
 	// reads are the variables that the indexes and bounds of the place read.
@@ -147,31 +147,50 @@ func (f *funcCtx) borrowOf(call *ast.CallExpr, a ast.Expr) (borrow, string, bool
 	}
 }
 
-// ownedPointerArrayCopy recognizes copy(p[:], src), clear(p[:]) and a full
-// slice of an array field of *p. The new value has the length of the array, so
-// all of it can go back to the place. The source of a copy cannot rebind the
-// pointer between the read and the write-back.
+// ownedPointerArrayCopy recognizes copy(p[i:j], src), clear(p[i:j]) and a slice
+// of an array field of *p, where p owns the array. The elements go back to the
+// place after the call. The source of a copy and the bounds have no call, so
+// nothing can rebind the pointer between the read and the write-back.
 func (f *funcCtx) ownedPointerArrayCopy(call *ast.CallExpr, se *ast.SliceExpr) (borrow, bool) {
 	t := f.t
 	isCopy := isBuiltinCall(t.info, call, "copy") && len(call.Args) == 2
 	if !isCopy && !isBuiltinCall(t.info, call, "clear") || ast.Unparen(call.Args[0]) != se ||
-		se.Low != nil || se.High != nil || se.Slice3 || isCopy && hasCall(t.info, call.Args[1]) || f.litOf(se) != nil {
+		se.Slice3 || isCopy && hasCall(t.info, call.Args[1]) {
 		return borrow{}, false
 	}
 	switch f.parentOf(call).(type) {
 	case *ast.GoStmt, *ast.DeferStmt:
 		return borrow{}, false
 	}
-	placeType := t.typeOf(se.X)
-	_, indirect := placeType.Underlying().(*types.Pointer)
-	if indirect {
-		if !isIdent(se.X) {
+	indirect, ok := f.ownedArray(se)
+	if !ok {
+		return borrow{}, false
+	}
+	b := borrow{place: se.X, part: se, wholeCopy: se.Low == nil && se.High == nil, indirect: indirect}
+	for _, i := range []ast.Expr{se.Low, se.High} {
+		if i != nil && !f.addReads(&b, i) {
 			return borrow{}, false
 		}
-		placeType = placeType.Underlying().(*types.Pointer).Elem()
 	}
-	if _, ok := placeType.Underlying().(*types.Array); !ok || mayShare(placeType) {
-		return borrow{}, false
+	return b, true
+}
+
+// ownedArray tells if se is a slice of an array behind a pointer that owns it:
+// p[i:j], or p.a[i:j] of an array field. indirect: se.X is the pointer.
+func (f *funcCtx) ownedArray(se *ast.SliceExpr) (indirect, ok bool) {
+	t := f.t
+	if f.litOf(se) != nil {
+		return false, false
+	}
+	placeType := t.typeOf(se.X)
+	if ptr, isPtr := placeType.Underlying().(*types.Pointer); isPtr {
+		if !isIdent(se.X) {
+			return false, false
+		}
+		indirect, placeType = true, ptr.Elem()
+	}
+	if _, isArray := placeType.Underlying().(*types.Array); !isArray || mayShare(placeType) {
+		return false, false
 	}
 	root := se.X
 	for {
@@ -179,25 +198,22 @@ func (f *funcCtx) ownedPointerArrayCopy(call *ast.CallExpr, se *ast.SliceExpr) (
 		case *ast.SelectorExpr:
 			sel := t.info.Selections[x]
 			if sel == nil || sel.Kind() != types.FieldVal || len(sel.Index()) != 1 {
-				return borrow{}, false
+				return false, false
 			}
 			if _, ptr := t.typeOf(x.X).Underlying().(*types.Pointer); ptr && !isIdent(x.X) {
-				return borrow{}, false
+				return false, false
 			}
 			root = x.X
 		case *ast.StarExpr:
 			if !isIdent(x.X) {
-				return borrow{}, false
+				return false, false
 			}
 			root = x.X
 		case *ast.Ident:
-			v, ok := t.info.Uses[x].(*types.Var)
-			if !ok || isGlobalVar(v) || !f.ownedArrayPointer(v) {
-				return borrow{}, false
-			}
-			return borrow{place: se.X, part: se, wholeCopy: true, indirect: indirect}, true
+			v, isVar := t.info.Uses[x].(*types.Var)
+			return indirect, isVar && !isGlobalVar(v) && f.ownedArrayPointer(v)
 		default:
-			return borrow{}, false
+			return false, false
 		}
 	}
 }
