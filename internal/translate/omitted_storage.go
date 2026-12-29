@@ -74,6 +74,16 @@ func (t *translator) checkOmittedStorage(decls []*ast.GenDecl, allFuncs, sequent
 			stack = append(stack, n)
 			return true
 		})
+		if !omitted {
+			t.storedStorage(d.node, func(id *ast.Ident) {
+				if vs := vars[t.info.Uses[id]]; vs != nil && !t.stateRejected[vs] {
+					what := "the package-level variable " + id.Name + ", which can share memory with other code"
+					t.unsupportedFix(vs, what, what+": "+d.obj.Name()+" at "+t.filePos(id.Pos())+" gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)",
+						"Give the variable a copy: slices.Clone(x) or maps.Clone(x).")
+					t.stateRejected[vs] = true
+				}
+			})
+		}
 	}
 }
 

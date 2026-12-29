@@ -1,3 +1,5 @@
+input.go:28:5: unsupported: the package-level variable gl, which can share memory with other code: Len at input.go:32:26 gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)
+    Give the variable a copy: slices.Clone(x) or maps.Clone(x).
 input.go:57:1: unsupported: the //lean:trusted function ranged can keep the memory of its parameter k in the package-level variable heapnamelen.gl []int: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
     Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
 input.go:57:1: unsupported: the //lean:trusted function ranged uses code that gives a slice or a map of a //lean:heap node a second name: the model copies it
