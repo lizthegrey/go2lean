@@ -630,10 +630,10 @@ func (t *translator) dropSelfSlices(fd *ast.FuncDecl) {
 	}
 }
 
-// selfSlice gives the variable s of a statement s = s[:len(s)] or
+// selfSlice gives the local variable s of a statement s = s[:len(s)] or
 // s = s[:len(s):len(s)], or nil. full tells if it is the second one, after which the
 // capacity of s is its length.
-func (t *translator) selfSlice(st ast.Stmt) (v types.Object, full bool) {
+func (t *translator) selfSlice(st ast.Stmt) (v *types.Var, full bool) {
 	as, ok := st.(*ast.AssignStmt)
 	if !ok || as.Tok != token.ASSIGN || len(as.Lhs) != 1 || len(as.Rhs) != 1 {
 		return nil, false
@@ -643,8 +643,8 @@ func (t *translator) selfSlice(st ast.Stmt) (v types.Object, full bool) {
 	if !ok || !ok2 || se.High == nil || !isSliceType(t.typeOf(id)) {
 		return nil, false
 	}
-	v = t.info.Uses[id]
-	if v == nil || !t.isUseOf(se.X, v) || se.Low != nil || !t.isLenOf(se.High, se.X) || se.Max != nil && !t.isLenOf(se.Max, se.X) {
+	v, _ = t.info.Uses[id].(*types.Var)
+	if v == nil || isGlobalVar(v) || !t.isUseOf(se.X, v) || se.Low != nil || !t.isLenOf(se.High, se.X) || se.Max != nil && !t.isLenOf(se.Max, se.X) {
 		return nil, false
 	}
 	return v, se.Max != nil
