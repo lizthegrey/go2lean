@@ -66,6 +66,8 @@ func TestRegisteredMemory(t *testing.T) {
 		{"function value in a type parameter", inc + "type do struct{ f func() }\nfunc run[G ~func()](g G) { g() }\nfunc (d do) Write(b []byte) (int, error) { run(d.f); return len(b), nil }\n" + set + "func setup() { set(do{inc}) }", "", "N", false},
 		{"function value for reflect", inc + "type do struct{ f func() }\nfunc (d do) Write(b []byte) (int, error) { var x any = d.f; reflect.ValueOf(x).Call(nil); return len(b), nil }\n" + set + "func setup() { set(do{inc}) }", "", "N", false},
 		{"function value from iter.Pull", "var N byte\nfunc inc(func(int) bool) { N++ }\n" + fn + "func setup() { n, _ := iter.Pull(iter.Seq[int](inc)); log.SetOutput(fn(func(b []byte) (int, error) { n(); return len(b), nil })) }", "", "N", false},
+		{"function value from a method of the library", "var N byte\nfunc split([]byte, bool) (int, []byte, error) { N++; return 0, nil, nil }\n" + fn + "func setup(s *bufio.Scanner) { s.Split(split); next := s.Scan; log.SetOutput(fn(func(b []byte) (int, error) { next(); return len(b), nil })) }", "", "N", false},
+		{"function value with a function that changes nothing", "var N byte\nfunc one(y func(int) bool) { y(1) }\n" + fn + "func setup() { n, _ := iter.Pull(iter.Seq[int](one)); log.SetOutput(fn(func(b []byte) (int, error) { n(); return len(b), nil })) }", "", "N", true},
 		{"in a variable declaration", inc + "type sink struct{}\nfunc (sink) Write(b []byte) (int, error) { inc(); return len(b), nil }\nvar _ = log.New(sink{}, \"\", 0)", "", "N", false},
 		{"interface with SetOutput", inc + "type sink struct{}\nfunc (sink) Write(b []byte) (int, error) { inc(); return len(b), nil }\ntype outer interface{ SetOutput(io.Writer) }\nfunc setup(o outer) { o.SetOutput(sink{}) }", "", "N", false},
 		{"bytes of a buffer", "func setup() []byte { var b bytes.Buffer; s := b.AvailableBuffer(); log.SetOutput(&b); return s }", "b []byte", "b[0]", false},
@@ -82,7 +84,7 @@ func TestRegisteredMemory(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			src := "package p\nimport (\"bytes\"; \"flag\"; \"io\"; \"iter\"; \"log\"; \"os\"; \"reflect\"; \"strings\"; \"unsafe\")\nvar _ flag.ErrorHandling; var _ iter.Seq[int]; var _ reflect.Kind; var _ strings.Reader; var _ bytes.Reader; var _ io.Reader; var _ os.FileMode; var _ unsafe.Pointer\n" + c.code +
+			src := "package p\nimport (\"bufio\"; \"bytes\"; \"flag\"; \"io\"; \"iter\"; \"log\"; \"os\"; \"reflect\"; \"strings\"; \"unsafe\")\nvar _ flag.ErrorHandling; var _ bufio.Scanner; var _ iter.Seq[int]; var _ reflect.Kind; var _ strings.Reader; var _ bytes.Reader; var _ io.Reader; var _ os.FileMode; var _ unsafe.Pointer\n" + c.code +
 				"\n//lean:may_panic\n//lean:ensures r == 0\nfunc F(" + c.param + ") (r byte) { " + c.place + " = 0; log.Print(\"a\"); return " + c.place + " }\n"
 			_, err := Sources(map[string][]byte{"p.go": []byte(src)}, Options{})
 			switch {

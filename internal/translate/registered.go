@@ -4,7 +4,6 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"maps"
 	"slices"
 	"strings"
 )
@@ -60,10 +59,6 @@ func registrarOf(fn *types.Func) library {
 	return registrars[fn.FullName()]
 }
 
-// replaceAttr is the sigKey of slog.HandlerOptions.ReplaceAttr: the type of a handler
-// or of a writer does not show that it has such a function.
-const replaceAttr = "[]string,log/slog.Attr:log/slog.Attr"
-
 // libraryOf gives the library of a package with one of the registrars, or with a
 // variable that a program can set to code of its own.
 func libraryOf(p *types.Package) library {
@@ -87,10 +82,10 @@ type registered struct {
 	at  string // what registers it, and where
 	use *stateUse
 	// open: the value can come from another package, which can have the types and
-	// the functions that this one does not see. sigs has the sigKey of the
-	// functions that it can be, or can hold.
+	// the functions that this one does not see.
 	open bool
-	sigs map[string]bool
+	// funcs: it can be or hold a function value that go2lean does not know (addFuncs).
+	funcs bool
 	// shared: other code can have the memory of the value.
 	shared bool
 	mem    []types.Type // of the memory of other code that it writes
@@ -123,10 +118,7 @@ func (t *translator) runsLibrary(id *ast.Ident) library {
 	return 0
 }
 
-// anySig is the sigKey of a function with a type parameter.
-const anySig = "any"
-
-// usesFuncs adds to u the functions that the code with the expression e can call because it
+// usesFuncs records in u that the code with the expression e can call a function because it
 // has the value of e, itself or by giving it to other code: a function value, or a value
 // that has one in it, such as a *sync.Pool. skip has the expressions that the code only
 // selects a field or a method of the program from, or compares with nil.
@@ -153,28 +145,17 @@ func (t *translator) usesFuncs(u *stateUse, e ast.Expr, skip map[ast.Expr]bool) 
 	}
 	typesIn(t.typeOf(e), func(ty types.Type) {
 		for _, ty := range termsOf(ty) {
-			if sig, ok := ty.Underlying().(*types.Signature); ok {
-				u.funcCalls[sigKey(sig)], u.funcCalls[hiddenSig] = true, true
-			}
+			_, ok := ty.Underlying().(*types.Signature)
+			u.funcs = u.funcs || ok
 		}
 	})
 }
 
-// hiddenSig is the sigKey of a function with another type that a function value can run:
-// see hidesFuncs.
-const hiddenSig = "hidden"
-
-// hiders are the functions of the standard library that keep a function which a function
-// of another type runs: the results of iter.Pull and reflect.MakeFunc, and the cancel
-// function of a context.
-var hiders = map[string]bool{
-	"iter.Pull": true, "iter.Pull2": true, "reflect.MakeFunc": true, "context.AfterFunc": true,
-}
-
-// hidesFuncs tells if the package uses one of hiders.
-func (t *translator) hidesFuncs() bool {
+// setsReplaceAttr tells if the package can make a slog.HandlerOptions with a ReplaceAttr:
+// the type of a handler or of a writer does not show that it has such a function.
+func (t *translator) setsReplaceAttr() bool {
 	for _, o := range t.info.Uses {
-		if fn, ok := o.(*types.Func); ok && hiders[fn.FullName()] {
+		if o.Pkg() != nil && o.Pkg().Path() == "log/slog" && (o.Name() == "HandlerOptions" || o.Name() == "ReplaceAttr") {
 			return true
 		}
 	}
@@ -183,13 +164,6 @@ func (t *translator) hidesFuncs() bool {
 
 // sigKey gives the types of a function, the same in each package.
 func sigKey(sig *types.Signature) string {
-	generic := false
-	typesIn(types.NewTuple(append(slices.Collect(sig.Params().Variables()), slices.Collect(sig.Results().Variables())...)...), func(ty types.Type) {
-		generic = generic || isTypeParam(ty)
-	})
-	if generic {
-		return anySig
-	}
 	key := func(vs *types.Tuple) string {
 		var s []string
 		for v := range vs.Variables() {
@@ -212,12 +186,25 @@ func (t *translator) eachLit(visit func(*ast.FuncLit)) {
 	}
 }
 
-// ownSigs gives the sigKey of each function and function literal of the package.
-func (t *translator) ownSigs() map[string]bool {
-	sigs := map[string]bool{}
-	t.eachFunc(func(_ *ast.FuncDecl, fn *types.Func) { sigs[sigKey(fn.Type().(*types.Signature))] = true })
-	t.eachLit(func(lit *ast.FuncLit) { sigs[sigKey(t.typeOf(lit).(*types.Signature))] = true })
-	return sigs
+// valueNames gives the functions of the package that a use of their name makes a function
+// value: each use but a call.
+func (t *translator) valueNames() map[*types.Func]bool {
+	called := map[*ast.Ident]bool{}
+	for _, f := range t.files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			if c, ok := n.(*ast.CallExpr); ok {
+				called[calleeIdent(c)] = true
+			}
+			return true
+		})
+	}
+	names := map[*types.Func]bool{}
+	for id, o := range t.info.Uses {
+		if fn, ok := o.(*types.Func); ok && !called[id] {
+			names[fn.Origin()] = true
+		}
+	}
+	return names
 }
 
 // registers tells if the package has a place that can register code, on the syntax.
@@ -269,7 +256,7 @@ func (t *translator) allDeps() []*types.Package {
 func (t *translator) findRegistered() {
 	t.registered = nil
 	add := func(b *bodyFlow, lib library, name string, at ast.Node, values []ast.Expr) {
-		r := &registered{lib: lib, at: name + " at " + t.filePos(at.Pos()), use: newStateUse(), sigs: map[string]bool{}}
+		r := &registered{lib: lib, at: name + " at " + t.filePos(at.Pos()), use: newStateUse()}
 		w := &regWalk{t: t, b: b, r: r}
 		for _, v := range values {
 			w.value(v)
@@ -345,7 +332,7 @@ func (t *translator) findRegistered() {
 	// A function of another package can register a value of this one.
 	for _, p := range t.registeringDeps() {
 		for _, o := range t.depModelOfPkg(p).registered {
-			r := &registered{lib: o.lib, at: o.at, use: newStateUse(), sigs: maps.Clone(o.sigs), open: o.open, std: o.std, why: o.why}
+			r := &registered{lib: o.lib, at: o.at, use: newStateUse(), funcs: o.funcs, open: o.open, std: o.std, why: o.why}
 			r.use.runs = o.use.runs
 			for _, ty := range o.mem {
 				r.mem = append(r.mem, t.here(ty))
@@ -358,7 +345,9 @@ func (t *translator) findRegistered() {
 		}
 	}
 	for _, r := range t.registered {
-		t.addSigs(r, r.sigs)
+		if r.funcs {
+			t.addFuncs(r)
+		}
 	}
 }
 
@@ -492,7 +481,7 @@ func (w *regWalk) unknown(ty types.Type) {
 		typesIn(ty, func(ty types.Type) {
 			switch u := ty.Underlying().(type) {
 			case *types.Signature:
-				w.r.open, w.r.sigs[sigKey(u)] = true, true
+				w.r.open, w.r.funcs = true, true
 			case *types.Interface:
 				for m := range u.Methods() {
 					w.r.use.dynamic[m.Name()] = true
@@ -505,11 +494,8 @@ func (w *regWalk) unknown(ty types.Type) {
 	}
 	w.r.open = true
 	w.names()
-	if w.r.lib&logOutput != 0 {
-		w.r.sigs[replaceAttr] = true
-	}
-	if ty == nil && w.r.lib&flagValues != 0 {
-		w.r.sigs["string:error"], w.r.sigs[":"] = true, true
+	if ty == nil && w.r.lib&flagValues != 0 || w.r.lib&logOutput != 0 && (w.t.setsReplaceAttr() || slices.ContainsFunc(w.t.allDeps(), func(p *types.Package) bool { return w.t.depFactsOf(p).replaces })) {
+		w.r.funcs = true
 	}
 }
 
@@ -595,6 +581,9 @@ func (w *regWalk) value(e ast.Expr) {
 		switch o := t.info.Uses[id].(type) {
 		case *types.Func:
 			if t.isStd(o) {
+				if o.Signature().Recv() != nil { // csv.NewWriter(w).Flush runs w
+					w.r.open, w.r.shared, w.r.funcs = true, true, true
+				}
 				return
 			}
 			if recv := o.Type().(*types.Signature).Recv(); recv == nil || !types.IsInterface(recv.Type()) {
@@ -655,19 +644,6 @@ func (t *translator) captures() bool {
 	return *t.litsWrite
 }
 
-// addFuncCalls adds the functions that r can run because its code calls a function
-// value that it can hold, and tells if there are new ones.
-func (t *translator) addFuncCalls(r *registered) bool {
-	added := map[string]bool{}
-	for key := range r.use.funcCalls {
-		if r.open && !r.sigs[key] {
-			r.sigs[key], added[key] = true, true
-		}
-	}
-	t.addSigs(r, added)
-	return len(added) > 0
-}
-
 // litDecl gives the function that has the literal lit, or varCode.
 func (t *translator) litDecl(lit *ast.FuncLit) *ast.FuncDecl {
 	decl := t.varCode()
@@ -679,37 +655,24 @@ func (t *translator) litDecl(lit *ast.FuncLit) *ast.FuncDecl {
 	return decl
 }
 
-// addSigs adds the functions of the program with the types sigs to the code of r.
-func (t *translator) addSigs(r *registered, sigs map[string]bool) {
-	if sigs[hiddenSig] {
-		sigs = maps.Clone(sigs)
-		delete(sigs, hiddenSig)
-		if t.hidesFuncs() || slices.ContainsFunc(t.allDeps(), func(p *types.Package) bool { return t.depFactsOf(p).hidesFuncs }) {
-			sigs[anySig] = true
-		}
-	}
-	if len(sigs) == 0 {
-		return
-	}
-	is := func(key string) bool { return key == anySig || sigs[key] || sigs[anySig] }
-	t.eachFunc(func(_ *ast.FuncDecl, fn *types.Func) {
-		if is(sigKey(fn.Type().(*types.Signature))) {
+// addFuncs adds to the code of r each function of the program that a function value can
+// run. The type of the value does not tell which one: the Scan of a bufio.Scanner runs a
+// bufio.SplitFunc, and a function from iter.Pull runs an iter.Seq.
+func (t *translator) addFuncs(r *registered) {
+	r.funcs = true
+	names := t.valueNames()
+	t.eachFunc(func(fd *ast.FuncDecl, fn *types.Func) {
+		if fd.Recv != nil || names[fn] {
 			r.use.calls[fn] = true
 		}
 	})
 	t.eachLit(func(lit *ast.FuncLit) {
-		if is(sigKey(t.typeOf(lit).(*types.Signature))) {
-			r.use.addBody(t.bodyState(t.litCode([]*ast.FuncLit{lit})))
-			r.mem = append(r.mem, t.newBodyFlow(t.litDecl(lit)).captured(lit)...)
-		}
+		r.use.addBody(t.bodyState(t.litCode([]*ast.FuncLit{lit})))
+		r.mem = append(r.mem, t.newBodyFlow(t.litDecl(lit)).captured(lit)...)
 	})
 	for _, p := range t.allDeps() {
-		for key := range t.depFactsOf(p).sigs {
-			if is(key) {
-				r.use.vars[p] = true
-				r.use.held = r.use.held || t.depFactsOf(p).captures
-			}
-		}
+		r.use.vars[p] = true
+		r.use.held = r.use.held || t.depFactsOf(p).captures
 	}
 }
 
