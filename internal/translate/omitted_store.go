@@ -58,7 +58,7 @@ func (t *translator) enclosing(n ast.Node) *ast.FuncDecl {
 func (b *bodyFlow) detached(e ast.Expr) bool {
 	t := b.t
 	e = ast.Unparen(e)
-	if isNil(t.info, e) || !sharesMemory(t.typeOf(e)) && !isTypeParam(t.typeOf(e)) {
+	if isNil(t.info, e) || !sharesMemory(t.typeOf(e)) {
 		return true
 	}
 	switch x := e.(type) {

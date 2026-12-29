@@ -48,6 +48,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 	"sort"
 )
 
@@ -195,10 +196,13 @@ func stateTypeWhy(ty types.Type, inContainer bool) string {
 }
 
 // sharesMemory tells if a value of type ty holds a slice or a map: a copy of
-// it shares memory.
+// it shares memory. A type parameter does if one of the types of its constraint does.
 func sharesMemory(ty types.Type) bool {
 	if isHeapPtr(ty) {
 		return false
+	}
+	if isTypeParam(ty) {
+		return slices.ContainsFunc(termsOf(ty), sharesMemory)
 	}
 	switch u := ty.Underlying().(type) {
 	case *types.Slice, *types.Map, *types.Pointer:

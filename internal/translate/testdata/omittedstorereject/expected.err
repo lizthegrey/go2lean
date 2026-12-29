@@ -14,3 +14,7 @@ input.go:82:5: unsupported: the package-level variable twice, which can share me
     Give the variable a copy: slices.Clone(x) or maps.Clone(x).
 input.go:93:5: unsupported: the package-level variable slots, which can share memory with other code: Slots at input.go:98:3 gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)
     Give the variable a copy: slices.Clone(x) or maps.Clone(x).
+input.go:105:5: unsupported: the package-level variable gen, which can share memory with other code: Generic at input.go:108:32 gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)
+    Give the variable a copy: slices.Clone(x) or maps.Clone(x).
+input.go:113:5: unsupported: the package-level variable genLit, which can share memory with other code: GenericField at input.go:116:50 gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)
+    Give the variable a copy: slices.Clone(x) or maps.Clone(x).

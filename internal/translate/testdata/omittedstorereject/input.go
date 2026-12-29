@@ -101,3 +101,19 @@ func Slots() {
 
 //lean:ensures true
 func Slot() int { return len(slots[0]) }
+
+var gen []byte
+
+// Generic keeps a slice whose type is a type parameter.
+func Generic[S ~[]byte](b S) { gen = b }
+
+//lean:ensures true
+func Gen() int { return len(gen) }
+
+var genLit state
+
+// GenericField puts it in a struct.
+func GenericField[S interface{ ~[]byte }](b S) { genLit = state{b} }
+
+//lean:ensures true
+func GenLit() int { return len(genLit.b) }
