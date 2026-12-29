@@ -47,7 +47,8 @@ var errorCalls = []string{"As", "Error", "Format", "GoString", "Is", "Unwrap"}
 // error, or an interface of the standard library. The model of a call of such
 // a method uses only the value. So it is an error if the program has a type
 // that can be the value, with a method that uses the state, writes its
-// receiver or reads an input.
+// receiver or reads an input, or with a Write that writes its argument
+// (issue #1396).
 func (f *funcCtx) checkTrustedMethods() {
 	t := f.t
 	t.trustedValues(t.funcObj(f.fd), func(ty types.Type, out bool) {
@@ -63,25 +64,52 @@ func (f *funcCtx) checkTrustedMethods() {
 					calls = append(calls, i.Method(k).Name())
 				}
 			}
-			why := t.unsafeMethod(ty.Underlying().(*types.Interface), calls)
+			why := t.unsafeMethod(ty.Underlying().(*types.Interface), calls, false)
 			if why == "" {
 				return false
 			}
 			what := "the //lean:trusted function " + f.fd.Name.Name + " can give " + types.TypeString(ty, t.qualifier) + " a value of the program whose method " + why
+			reads := "receiver"
+			if strings.HasSuffix(why, "its argument") {
+				reads = "argument"
+			}
 			t.unsupportedFix(f.fd, what,
 				what+": the model of a call of the method has only its result, as a function of the value (issue #905)",
-				"Change the method so that it only reads its receiver, or do not give the value back.")
+				"Change the method so that it only reads its "+reads+", or do not give the value back.")
 			return true
 		})
 	})
 }
 
+// logWriterError rejects the call c, which gives the io.Writer of a logger, if the program
+// has one whose Write writes its argument (issue #1396). Code that is not translated can
+// put it in a logger: a //lean:trusted function, or an init function.
+func (f *funcCtx) logWriterError(c *ast.CallExpr) string {
+	t := f.t
+	if t.paramUses == nil {
+		t.findParamUses()
+	}
+	why := t.unsafeMethod(t.typeOf(c).Underlying().(*types.Interface), []string{"Write"}, true)
+	if why == "" {
+		return ""
+	}
+	what := "the io.Writer of a logger in a program whose method " + why
+	return t.unsupportedFix(c, what,
+		what+": code that go2lean does not translate can put it in the logger, and the model of w.Write(b) does not write b (issue #1396)",
+		"Change the method so that it only reads its argument: the documentation of io.Writer says that it must.")
+}
+
 // unsafeMethod gives a method with a name in calls, of a type of the program
-// that has the methods of i, that uses the state, writes its receiver or reads
-// an input, with the reason. It is "" if there is none.
-func (t *translator) unsafeMethod(i *types.Interface, calls []string) string {
-	why := func(u *stateUse, use memUse) string {
+// that has the methods of i, that uses the state, writes its receiver, reads
+// an input, or is a Write that writes its argument, with the reason. With onlyArg
+// it looks only for the last one. It is "" if there is none.
+func (t *translator) unsafeMethod(i *types.Interface, calls []string, onlyArg bool) string {
+	why := func(name string, u *stateUse, use, arg memUse) string {
 		switch {
+		case name == "Write" && arg&(usedWrite|usedAppend) != 0:
+			return "can write its argument"
+		case onlyArg:
+			return ""
 		case u == nil:
 			return "has no body"
 		case u.uses:
@@ -117,7 +145,7 @@ func (t *translator) unsafeMethod(i *types.Interface, calls []string) string {
 		if n == nil || !slices.Contains(calls, m.Name()) || !t.embeds(n) && !has(own[n.Obj()]) {
 			continue
 		}
-		if w := why(t.stateUses[m], t.paramUse(m, 0)); w != "" {
+		if w := why(m.Name(), t.stateUses[m], t.paramUse(m, 0), t.paramUse(m, 1)); w != "" {
 			return funcKey(m) + " " + w
 		}
 	}
@@ -145,7 +173,7 @@ func (t *translator) unsafeMethod(i *types.Interface, calls []string) string {
 			if !ok || !slices.Contains(calls, name) || !embeds[p.Path()+"."+recv] && !has(methods[recv]) {
 				continue
 			}
-			if w := why(u, u.recv); w != "" {
+			if w := why(name, u, u.recv, u.arg); w != "" {
 				return p.Name() + "." + key + " " + w
 			}
 		}

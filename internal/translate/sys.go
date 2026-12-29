@@ -476,6 +476,9 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 			// Panic panics (issues #462, #606): an outcome in GoIO, no result.
 			return f.outputCall(c, path, name+"Result"), sysStmt, true
 		case "log.Writer":
+			if e := f.logWriterError(c); e != "" {
+				return e, sysValue, true
+			}
 			return "Std.logWriter", sysValue, true
 		case "fmt.Print", "fmt.Println", "fmt.Printf":
 			return f.outputCall(c, path, name), sysStmt, true
@@ -742,6 +745,9 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 	case "log.Logger.Writer":
 		if s := t.info.Selections[sel]; s != nil && len(s.Index()) > 1 {
 			return t.unsupported(c, "a promoted Writer method"), sysValue, true
+		}
+		if e := f.logWriterError(c); e != "" {
+			return e, sysValue, true
 		}
 		return "Std.loggerWriter " + atom(f.value(sel.X)), sysValue, true
 	case "log.Logger.Flags", "log.Logger.Prefix":

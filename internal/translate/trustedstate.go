@@ -56,7 +56,7 @@ type stateUse struct {
 	// waited: it has a goroutine that writes, and waits for it unless it
 	// panics. recovers: it can go on after a panic of the code that it calls.
 	waited, recovers bool
-	recv             memUse // what a method can do with its receiver (paramUses)
+	recv, arg        memUse // what a method can do with its receiver and its first argument (paramUses)
 	reads            bool   // it can run assembly with a //lean:reads line (checkReads)
 }
 
@@ -252,7 +252,7 @@ func (t *translator) bodyState(fd *ast.FuncDecl) *stateUse {
 	u.late, u.lateResult = len(b.late) > 0, b.lateLocals()
 	u.waited, u.recovers, u.reads = b.waitedWrites(), b.recovers(), len(namesIn(fd, "reads")) > 0
 	if fd.Recv != nil {
-		u.recv = t.paramUse(t.funcObj(fd), 0)
+		u.recv, u.arg = t.paramUse(t.funcObj(fd), 0), t.paramUse(t.funcObj(fd), 1)
 	}
 	ast.Inspect(fd.Body, func(n ast.Node) bool {
 		if n == nil {
