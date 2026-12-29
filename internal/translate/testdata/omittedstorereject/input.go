@@ -187,3 +187,12 @@ func Named() (x []byte) {
 
 //lean:ensures true
 func LenNamed() int { return len(named) }
+
+var arrParam []byte
+
+type paramHolder[A ~[1]byte] struct{ buf A }
+
+func (h *paramHolder[A]) Use() { arrParam = h.buf[:] }
+
+//lean:ensures true
+func ArrParam() int { return len(arrParam) }

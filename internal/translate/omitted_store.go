@@ -100,11 +100,13 @@ func (b *bodyFlow) newCall(e ast.Expr) bool {
 
 // slicesArray tells if x is a slice of an array, which is the memory of the array itself.
 func (t *translator) slicesArray(x *ast.SliceExpr) bool {
-	switch t.typeOf(x.X).Underlying().(type) {
-	case *types.Array, *types.Pointer:
-		return true
-	}
-	return false
+	return slices.ContainsFunc(termsOf(t.typeOf(x.X)), func(ty types.Type) bool {
+		switch ty.Underlying().(type) {
+		case *types.Array, *types.Pointer:
+			return true
+		}
+		return false
+	})
 }
 
 // fromLibrary tells if e is a call of the standard library that gives only new memory.
