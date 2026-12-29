@@ -3,6 +3,8 @@
 package omittedstore
 
 import (
+	"bytes"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -70,3 +72,30 @@ func Split(s string) { words = state{words: strings.Split(s, ","), n: 1} }
 
 //lean:ensures true
 func Words() int { return len(words.words) }
+
+var slots [2][]byte
+
+// Slots gives each place a slice of its own.
+func Slots(b []byte) {
+	for i := 0; i < 2; i++ {
+		slots[i] = slices.Clone(b)
+	}
+	slots[0] = bytes.Clone(b)
+}
+
+//lean:ensures true
+func Slot() int { return len(slots[0]) }
+
+var table = map[int]int{}
+
+func SetTable(m map[int]int) { table = maps.Clone(m) }
+
+func NewTable() { table = make(map[int]int) }
+
+//lean:ensures true
+func Table() int { return len(table) }
+
+func Head(n int) {
+	x := make([]byte, n)
+	cur = x[:n/2]
+}

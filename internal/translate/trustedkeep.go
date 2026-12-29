@@ -246,7 +246,7 @@ func (b *bodyFlow) newValue(e ast.Expr, v *types.Var) bool {
 	case *ast.Ident:
 		return v != nil && t.info.Uses[x] == v
 	case *ast.SliceExpr:
-		return b.newValue(x.X, v)
+		return !t.slicesArray(x) && b.newValue(x.X, v)
 	case *ast.UnaryExpr:
 		_, ok := ast.Unparen(x.X).(*ast.CompositeLit)
 		return ok && x.Op == token.AND && b.newValue(x.X, v)

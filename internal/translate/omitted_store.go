@@ -33,7 +33,7 @@ func (t *translator) storedStorage(n ast.Node, visit func(id *ast.Ident)) {
 				if !b.fromLibrary(as.Rhs[0]) {
 					visit(id)
 				}
-			case !t.freshDeep(as.Rhs[i], l) && (hasIndex(l) || !b.detached(as.Rhs[i])):
+			case !t.freshDeep(as.Rhs[i], l) && !b.newCall(as.Rhs[i]) && (hasIndex(l) || !b.detached(as.Rhs[i])):
 				visit(id) // a loop can give the same memory to two places with an index
 			}
 		}
@@ -63,7 +63,7 @@ func (b *bodyFlow) detached(e ast.Expr) bool {
 	}
 	switch x := e.(type) {
 	case *ast.SliceExpr:
-		return b.detached(x.X)
+		return !t.slicesArray(x) && b.detached(x.X)
 	case *ast.CompositeLit:
 		return !slices.ContainsFunc(x.Elts, func(el ast.Expr) bool {
 			if kv, ok := el.(*ast.KeyValueExpr); ok {
@@ -78,7 +78,7 @@ func (b *bodyFlow) detached(e ast.Expr) bool {
 		case isBuiltinCall(t.info, x, "make"):
 			return true
 		}
-		return isPkgFunc(t.info, x, "slices", "Clone") || isPkgFunc(t.info, x, "bytes", "Clone") || isPkgFunc(t.info, x, "maps", "Clone") || b.fromLibrary(x)
+		return b.newCall(x)
 	case *ast.Ident:
 		v, ok := t.info.Uses[x].(*types.Var)
 		if !ok || isGlobalVar(v) || b.results[v] || b.litResults[v] || !b.isFresh(v) {
@@ -87,6 +87,22 @@ func (b *bodyFlow) detached(e ast.Expr) bool {
 		return !slices.ContainsFunc(b.uses[v], func(id *ast.Ident) bool {
 			return id != x && b.memory(id, flowState{})&^(usedWrite|usedAppend) != 0
 		})
+	}
+	return false
+}
+
+// newCall tells if e is a call that gives new memory each time.
+func (b *bodyFlow) newCall(e ast.Expr) bool {
+	c, ok := ast.Unparen(e).(*ast.CallExpr)
+	i := b.t.info
+	return ok && (isPkgFunc(i, c, "slices", "Clone") || isPkgFunc(i, c, "bytes", "Clone") || isPkgFunc(i, c, "maps", "Clone") || b.fromLibrary(c))
+}
+
+// slicesArray tells if x is a slice of an array, which is the memory of the array itself.
+func (t *translator) slicesArray(x *ast.SliceExpr) bool {
+	switch t.typeOf(x.X).Underlying().(type) {
+	case *types.Array, *types.Pointer:
+		return true
 	}
 	return false
 }

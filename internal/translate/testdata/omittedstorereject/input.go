@@ -2,7 +2,11 @@
 // give a package-level variable memory that other code has too (issue #1431).
 package omittedstorereject
 
-import "errors"
+import (
+	"bytes"
+	"errors"
+	"flag"
+)
 
 var cur []byte
 
@@ -117,3 +121,69 @@ func GenericField[S interface{ ~[]byte }](b S) { genLit = state{b} }
 
 //lean:ensures true
 func GenLit() int { return len(genLit.b) }
+
+type holder struct{ buf [4]byte }
+
+var arr []byte
+
+// Use gives the memory of the array itself.
+func (h *holder) Use() { arr = h.buf[:] }
+
+//lean:ensures true
+func Arr() int { return len(arr) }
+
+var arrAppend []byte
+
+func (h *holder) Append() { arrAppend = append(h.buf[:0], 1) }
+
+//lean:ensures true
+func ArrAppend() int { return len(arrAppend) }
+
+var arrLocal []byte
+
+func Local(p *[4]byte) {
+	x := (*p)[:]
+	arrLocal = x
+}
+
+//lean:ensures true
+func ArrLocal() int { return len(arrLocal) }
+
+var arrCall []byte
+
+func Cut(h *holder) { arrCall, _ = bytes.CutSuffix(h.buf[:], nil) }
+
+//lean:ensures true
+func ArrCall() int { return len(arrCall) }
+
+var arrOwn []byte
+
+// Own gives its caller the array too.
+func Own() *[4]byte {
+	var a [4]byte
+	arrOwn = a[:]
+	return &a
+}
+
+//lean:ensures true
+func ArrOwn() int { return len(arrOwn) }
+
+var args []string
+
+// Args gets the slice that each caller of flag.Args gets.
+func Args() { args = flag.Args() }
+
+//lean:ensures true
+func NumArgs() int { return len(args) }
+
+var named []byte
+
+// Named gives its caller the slice in a named result.
+func Named() (x []byte) {
+	x = make([]byte, 1)
+	named = x
+	return
+}
+
+//lean:ensures true
+func LenNamed() int { return len(named) }

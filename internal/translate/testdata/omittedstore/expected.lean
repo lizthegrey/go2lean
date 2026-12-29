@@ -16,10 +16,12 @@ structure state where
 /-- The package-level variables that the init functions or other functions
 write: their initial values, and then each init function, in the order of
 the source. -/
-def initVars : GoM ((Slice UInt8) × state) := do
+def initVars : GoM ((Slice UInt8) × state × (Slice (Slice UInt8)) × (GoMap Int64 Int64)) := do
   let v0 : (Slice UInt8) := default
   let v1 : state := {}
-  pure (v0, v1)
+  let v2 : (Slice (Slice UInt8)) := Slice.ofList (List.replicate 2 default)
+  let v3 : (GoMap Int64 Int64) := (GoMap.ofList [] : (GoMap Int64 Int64))
+  pure (v0, v1, v2, v3)
 
 /-- The state of the package (issues #90, #134): the world of the inputs,
 one store for each type marked `//lean:heap`, and the package-level
@@ -28,7 +30,9 @@ functions. -/
 structure Mem where
   world : World := {}
   cur : (Slice UInt8) := (GoM.valueD initVars (GoM.initFailed "omittedstore")).1
-  words : state := (GoM.valueD initVars (GoM.initFailed "omittedstore")).2
+  words : state := (GoM.valueD initVars (GoM.initFailed "omittedstore")).2.1
+  slots : (Slice (Slice UInt8)) := (GoM.valueD initVars (GoM.initFailed "omittedstore")).2.2.1
+  table : (GoMap Int64 Int64) := (GoM.valueD initVars (GoM.initFailed "omittedstore")).2.2.2
   deriving Inhabited
 
 instance : HasWorld Mem := ⟨Mem.world, fun h w => { h with world := w }, fun _ _ => rfl⟩
@@ -36,7 +40,7 @@ instance : HasWorld Mem := ⟨Mem.world, fun h w => { h with world := w }, fun _
 @[simp, go_simp, heap_simp] theorem Mem.setWorld_eq (h : Mem) (w : World) :
     HasWorld.setWorld h w = { h with world := w } := rfl
 
-/-- `func Add(b []byte)` (input.go:34) -/
+/-- `func Add(b []byte)` (input.go:36) -/
 def Add (b : (Slice UInt8)) : (HeapM Mem) Unit := do
   let v := b
   let v_1 := (← ((← get).cur).pushAll v)
@@ -49,9 +53,11 @@ abbrev Add.spec : Prop :=
     ⦃ fun h => h = h0 ∧ True ⦄ Add b
     ⦃ fun _ h => True ∧
         (h.world = h0.world) ∧
-        (h.words = h0.words) ⦄
+        (h.words = h0.words) ∧
+        (h.slots = h0.slots) ∧
+        (h.table = h0.table) ⦄
 
-/-- `func Reset()` (input.go:40) -/
+/-- `func Reset()` (input.go:42) -/
 def Reset : (HeapM Mem) Unit := do
   modify fun mem => { mem with cur := (default : (Slice UInt8)) }
   pure ()
@@ -62,9 +68,11 @@ abbrev Reset.spec : Prop :=
     ⦃ fun h => h = h0 ∧ True ⦄ Reset
     ⦃ fun _ h => True ∧
         (h.world = h0.world) ∧
-        (h.words = h0.words) ⦄
+        (h.words = h0.words) ∧
+        (h.slots = h0.slots) ∧
+        (h.table = h0.table) ⦄
 
-/-- `func bump()` (input.go:48) -/
+/-- `func bump()` (input.go:50) -/
 def bump : (HeapM Mem) Unit := do
   if (((← get).cur).len) > 0 then
     let v := (← ((← get).cur).get 0) + 1
@@ -79,9 +87,11 @@ abbrev bump.spec : Prop :=
     ⦃ fun h => h = h0 ∧ True ⦄ bump
     ⦃ fun _ h => True ∧
         (h.world = h0.world) ∧
-        (h.words = h0.words) ⦄
+        (h.words = h0.words) ∧
+        (h.slots = h0.slots) ∧
+        (h.table = h0.table) ⦄
 
-/-- `func F(b []byte) (r byte)` (input.go:56) -/
+/-- `func F(b []byte) (r byte)` (input.go:58) -/
 def F (b : (Slice UInt8)) : (HeapM Mem) (UInt8 × (Slice UInt8)) := do
   let mut b_1 := b
   let mut r : UInt8 := 0
@@ -95,9 +105,11 @@ abbrev F.spec : Prop :=
     ⦃ fun h => h = h0 ∧ ((b.size : Int) = 1) ⦄ F b
     ⦃ fun (r, b') h => ((r.toNat : Int) = 0) ∧
         (h.world = h0.world) ∧
-        (h.words = h0.words) ⦄
+        (h.words = h0.words) ∧
+        (h.slots = h0.slots) ∧
+        (h.table = h0.table) ⦄
 
-/-- `func Words() int` (input.go:72) -/
+/-- `func Words() int` (input.go:74) -/
 def Words : (HeapM Mem) Int64 := do
   return (((← get).words).words).len
 
@@ -108,6 +120,53 @@ abbrev Words.spec : Prop :=
     ⦃ fun _ h => True ∧
         (h.world = h0.world) ∧
         (h.cur = h0.cur) ∧
-        (h.words = h0.words) ⦄
+        (h.words = h0.words) ∧
+        (h.slots = h0.slots) ∧
+        (h.table = h0.table) ⦄
+
+/-- `func Slot() int` (input.go:87) -/
+def Slot : (HeapM Mem) Int64 := do
+  return (← ((← get).slots).get 0).len
+
+/-- The contract of `Slot`. -/
+abbrev Slot.spec : Prop :=
+  ∀ (h0 : Mem),
+    ⦃ fun h => h = h0 ∧ True ⦄ Slot
+    ⦃ fun _ h => True ∧
+        (h.world = h0.world) ∧
+        (h.cur = h0.cur) ∧
+        (h.words = h0.words) ∧
+        (h.slots = h0.slots) ∧
+        (h.table = h0.table) ⦄
+
+/-- `func NewTable()` (input.go:93) -/
+def NewTable : (HeapM Mem) Unit := do
+  modify fun mem => { mem with table := (GoMap.make : (GoMap Int64 Int64)) }
+  pure ()
+
+/-- The contract of `NewTable`. -/
+abbrev NewTable.spec : Prop :=
+  ∀ (h0 : Mem),
+    ⦃ fun h => h = h0 ∧ True ⦄ NewTable
+    ⦃ fun _ h => True ∧
+        (h.world = h0.world) ∧
+        (h.cur = h0.cur) ∧
+        (h.words = h0.words) ∧
+        (h.slots = h0.slots) ⦄
+
+/-- `func Table() int` (input.go:96) -/
+def Table : (HeapM Mem) Int64 := do
+  return ((← get).table).len
+
+/-- The contract of `Table`. -/
+abbrev Table.spec : Prop :=
+  ∀ (h0 : Mem),
+    ⦃ fun h => h = h0 ∧ True ⦄ Table
+    ⦃ fun _ h => True ∧
+        (h.world = h0.world) ∧
+        (h.cur = h0.cur) ∧
+        (h.words = h0.words) ∧
+        (h.slots = h0.slots) ∧
+        (h.table = h0.table) ⦄
 
 end omittedstore
