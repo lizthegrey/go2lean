@@ -20,8 +20,8 @@ import (
 //     An int64 variable x is x.toInt in Lean.
 //   - Go / and % truncate toward zero, so they are Int.tdiv and Int.tmod.
 //   - In //lean:ensures, result is the result of the function. If the
-//     function has more than one unnamed result, they are result0, result1, ….
-//     Named results have their names.
+//     function has more than one, they are result0, result1, …. A named result
+//     has its name, unless that is _.
 //   - == on two conditions is "if and only if".
 //
 //   - forall i, j int :: e and exists i int :: e quantify over mathematical
@@ -80,32 +80,34 @@ func (f *funcCtx) contracts() (requires, ensures []string) {
 	// The names of the results in contracts.
 	res := f.sig.Results()
 	resObjs := map[types.Object]string{}
-	if res.Len() > 0 && res.At(0).Name() != "" {
-		for i := 0; i < res.Len(); i++ {
-			r := res.At(i)
+	for i := 0; i < res.Len(); i++ {
+		r := res.At(i)
+		if r.Name() != "" {
 			n := f.declare(r, r.Name(), i)
 			f.results = append(f.results, r)
 			f.resultNames = append(f.resultNames, n)
-			resObjs[r] = n
-		}
-	} else {
-		for i := 0; i < res.Len(); i++ {
-			name := "result"
-			if res.Len() > 1 {
-				name = fmt.Sprintf("result%d", i)
-			}
-			n := f.declare(nil, name, i)
-			f.resultNames = append(f.resultNames, n)
-			if scope.Lookup(name) != nil {
-				// A parameter has this name; contracts cannot name the result.
+			if r.Name() != "_" {
+				resObjs[r] = n
 				continue
 			}
-			v := types.NewVar(token.NoPos, t.pkg, name, res.At(i).Type())
-			scope.Insert(v)
-			resObjs[v] = n
-			if t.embedLow != nil {
-				t.embedLow.nameResult(f.fd, name, i)
-			}
+		}
+		name := "result"
+		if res.Len() > 1 {
+			name = fmt.Sprintf("result%d", i)
+		}
+		if r.Name() == "" {
+			f.resultNames = append(f.resultNames, f.declare(nil, name, i))
+		}
+		if scope.Lookup(name) != nil {
+			// A parameter or a named result has this name; contracts cannot name
+			// the result.
+			continue
+		}
+		v := types.NewVar(token.NoPos, t.pkg, name, r.Type())
+		scope.Insert(v)
+		resObjs[v] = f.resultNames[i]
+		if t.embedLow != nil {
+			t.embedLow.nameResult(f.fd, name, i)
 		}
 	}
 

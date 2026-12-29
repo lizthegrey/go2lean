@@ -35,7 +35,7 @@ A contract is a Go expression, type-checked by `go/types` in the scope of the fu
 - **Integers are mathematical.** `x + 1` does not overflow in a contract. An `int64` value `x` is `x.toInt` in Lean. This is on purpose: the contract says what the program must compute, and the proof must find overflow in the code.
 - `/` and `%` truncate toward zero, as in Go (`Int.tdiv`, `Int.tmod`).
 - `==` between two conditions means "if and only if".
-- `result` is the result of the function. With more than one unnamed result: `result0`, `result1`, …. Named results have their names.
+- `result` is the result of the function. With more than one: `result0`, `result1`, …. A named result has its name, but one with the name `_` is `result<i>` too: `func f() (_ int, err error)` has `result0` and `err`.
 - `forall i, j int :: e` and `exists i int :: e` quantify over mathematical integers. A quantifier extends to the end of its parentheses.
 - `a ==> b` means "a implies b". It has the lowest precedence: `p && q ==> r` is `(p && q) ==> r`.
 - `old(x)` is the value of the parameter `x` at the call. In `//lean:ensures`, a slice parameter that the function writes is its final value; `old(a)` is its value at the call.
