@@ -772,9 +772,12 @@ func hasArray(ty types.Type) bool {
 }
 
 // keptFields gives the fields of the struct behind the pointer parameter p of
-// fd that no code can write in a call of fd: a field of a basic type that fd,
-// and each function of the package that gets p from it, only reads. It is
-// empty if p goes anywhere else, as to another package, a function value or
+// fd that no code can write in a call of fd, nor the memory behind them: fd, and
+// each function of the package that gets p from it, only reads the field. It is a
+// field of a basic type, a //lean:reads slice, which has its own checks of the
+// elements (readfield.go), or a pointer of which each use reads a value of a basic
+// type behind it, so that the memory gets no other name. The model gives such a field
+// back as it was also without a panic. It is empty if p goes anywhere else, as to another package, a function value or
 // another variable, or if a trusted function takes an address in the struct: with
 // unsafe or in assembly, it reaches each field.
 func (t *translator) keptFields(fd *ast.FuncDecl, p *types.Var) map[*types.Var]bool {
@@ -788,8 +791,11 @@ func (t *translator) keptFields(fd *ast.FuncDecl, p *types.Var) map[*types.Var]b
 	}
 	kept := map[*types.Var]bool{}
 	for i := 0; i < st.NumFields(); i++ {
-		if _, ok := st.Field(i).Type().Underlying().(*types.Basic); ok {
+		switch st.Field(i).Type().Underlying().(type) {
+		case *types.Basic, *types.Pointer:
 			kept[st.Field(i).Origin()] = true
+		case *types.Slice:
+			kept[st.Field(i).Origin()] = t.isReadField(st.Field(i))
 		}
 	}
 	seen := map[*types.Var]bool{}
@@ -856,7 +862,9 @@ func (t *translator) keepsIn(id *ast.Ident, path []ast.Node, kept map[*types.Var
 			return false
 		}
 		if _, ptr := types.Unalias(ps[k].Type()).(*types.Pointer); !ptr {
-			return k == 0 && sig.Recv() != nil && !types.IsInterface(ps[k].Type()) // *p is copied
+			// *p is copied, and the copy has the same pointers.
+			maps.DeleteFunc(kept, func(v *types.Var, _ bool) bool { return isPointerType(v.Type()) })
+			return k == 0 && sig.Recv() != nil && !types.IsInterface(ps[k].Type())
 		}
 		return visit(t.declOf(fn), ps[k])
 	}
@@ -882,15 +890,36 @@ func (t *translator) keepsIn(id *ast.Ident, path []ast.Node, kept map[*types.Var
 			return ok && call.Fun == e && arg(call, -1)
 		}
 		read := true
+		if v := sel.Obj().(*types.Var); isPointerType(v.Type()) {
+			// Go to the value that the code reads behind the pointer.
+		behind:
+			for {
+				switch y := outer.(type) {
+				case *ast.StarExpr:
+				case *ast.SelectorExpr:
+					if t.info.Selections[y].Kind() != types.FieldVal {
+						break behind
+					}
+				case *ast.IndexExpr:
+					if y.X != e {
+						break behind
+					}
+				default:
+					break behind
+				}
+				outer, e = up(outer.(ast.Expr))
+			}
+			_, read = t.typeOf(e).Underlying().(*types.Basic)
+		}
 		switch y := outer.(type) {
 		case *ast.AssignStmt:
-			read = !slices.Contains(y.Lhs, e)
+			read = read && !slices.Contains(y.Lhs, e)
 		case *ast.IncDecStmt, *ast.SelectorExpr:
 			read = false // a method of the type of the field can write it
 		case *ast.RangeStmt:
-			read = y.Key != e && y.Value != e
+			read = read && y.Key != e && y.Value != e
 		case *ast.UnaryExpr:
-			read = y.Op != token.AND
+			read = read && y.Op != token.AND
 		}
 		if !read {
 			delete(kept, sel.Obj().(*types.Var).Origin())
