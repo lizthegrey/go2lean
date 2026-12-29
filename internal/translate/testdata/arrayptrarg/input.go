@@ -2,6 +2,8 @@
 // with other arguments: the call writes it, or only reads it.
 package arrayptrarg
 
+import "encoding/binary"
+
 type state struct{ n int }
 
 //lean:requires s != nil && len(tab) == 4
@@ -40,3 +42,13 @@ func Read(s *state, p *[4]byte) (r byte) {
 	s.run(7, p[:])
 	return r
 }
+
+//lean:requires len(b) == 4
+//lean:ensures len(b) == 4
+func put(b []byte, x uint16) { binary.LittleEndian.PutUint16(b[1:], x) }
+
+// Put gives the array to a call that writes it with encoding/binary.
+//
+//lean:requires p != nil && len(*p) == 4
+//lean:ensures p != nil && len(*p) == 4
+func Put(p *[4]byte) { put(p[:], 7) }

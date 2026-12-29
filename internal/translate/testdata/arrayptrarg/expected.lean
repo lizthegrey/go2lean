@@ -12,7 +12,7 @@ structure state where
   n : Int64 := 0
   deriving Repr, DecidableEq, Inhabited
 
-/-- `func (s *state) run(k byte, tab []byte)` (input.go:9) -/
+/-- `func (s *state) run(k byte, tab []byte)` (input.go:11) -/
 def state.run (s : (Option state)) (k : UInt8) (tab : (Slice UInt8)) : GoM ((Option state) × (Slice UInt8)) := do
   let mut s_1 := s
   let mut tab_1 := tab
@@ -25,7 +25,7 @@ abbrev state.run.spec : Prop :=
   ∀ (s : (Option state)) (k : UInt8) (tab : (Slice UInt8)),
     ⦃ (s ≠ none) ∧ ((tab.size : Int) = 4) ⦄ state.run s k tab ⦃ fun (s', tab') => ((((tab'.size : Int) = 4) ∧ (((tab'.at! (Int.toNat 0)).toNat : Int) = (k.toNat : Int))) ∧ (((tab'.at! (Int.toNat 1)).toNat : Int) = ((tab.at! (Int.toNat 1)).toNat : Int))) ∧ (((s'.getD default).n.toInt) = 1) ⦄
 
-/-- `func at(tab []byte, i int) (r byte)` (input.go:16) -/
+/-- `func at(tab []byte, i int) (r byte)` (input.go:18) -/
 def «at» (tab : (Slice UInt8)) (i : Int64) : GoM UInt8 := do
   let mut r : UInt8 := 0
   return (← tab.get i)
@@ -35,7 +35,7 @@ abbrev «at».spec : Prop :=
   ∀ (tab : (Slice UInt8)) (i : Int64),
     ⦃ (0 ≤ i.toInt) ∧ (i.toInt < (tab.size : Int)) ⦄ «at» tab i ⦃ fun r => (r.toNat : Int) = ((tab.at! i.toInt.toNat).toNat : Int) ⦄
 
-/-- `func Param(s *state, p *[4]byte)` (input.go:22) -/
+/-- `func Param(s *state, p *[4]byte)` (input.go:24) -/
 def Param (s : (Option state)) (p : (Option (Slice UInt8))) : GoM ((Option state) × (Option (Slice UInt8))) := do
   let mut s_1 := s
   let mut p_1 := p
@@ -50,7 +50,7 @@ abbrev Param.spec : Prop :=
   ∀ (s : (Option state)) (p : (Option (Slice UInt8))),
     ⦃ ((s ≠ none) ∧ (p ≠ none)) ∧ (((p.getD default).size : Int) = 4) ⦄ Param s p ⦃ fun (s', p') => (((((p'.getD default).at! (Int.toNat 0)).toNat : Int) = 5) ∧ ((((p'.getD default).at! (Int.toNat 1)).toNat : Int) = (((p.getD default).at! (Int.toNat 1)).toNat : Int))) ∧ (((s'.getD default).n.toInt) = 1) ⦄
 
-/-- `func Local(s *state) (r byte)` (input.go:28) -/
+/-- `func Local(s *state) (r byte)` (input.go:30) -/
 def Local (s : (Option state)) : GoM (UInt8 × (Option state)) := do
   let mut s_1 := s
   let mut r : UInt8 := 0
@@ -66,7 +66,7 @@ abbrev Local.spec : Prop :=
   ∀ (s : (Option state)),
     ⦃ s ≠ none ⦄ Local s ⦃ fun (r, s') => (r.toNat : Int) = 6 ⦄
 
-/-- `func Read(s *state, p *[4]byte) (r byte)` (input.go:38) -/
+/-- `func Read(s *state, p *[4]byte) (r byte)` (input.go:40) -/
 def Read (s : (Option state)) (p : (Option (Slice UInt8))) : GoM (UInt8 × (Option state) × (Option (Slice UInt8))) := do
   let mut s_1 := s
   let mut p_1 := p
@@ -82,5 +82,30 @@ def Read (s : (Option state)) (p : (Option (Slice UInt8))) : GoM (UInt8 × (Opti
 abbrev Read.spec : Prop :=
   ∀ (s : (Option state)) (p : (Option (Slice UInt8))),
     ⦃ ((s ≠ none) ∧ (p ≠ none)) ∧ (((p.getD default).size : Int) = 4) ⦄ Read s p ⦃ fun (r, s', p') => ((r.toNat : Int) = (((p.getD default).at! (Int.toNat 0)).toNat : Int)) ∧ ((((p'.getD default).at! (Int.toNat 0)).toNat : Int) = 7) ⦄
+
+/-- `func put(b []byte, x uint16)` (input.go:48) -/
+def put (b : (Slice UInt8)) (x : UInt16) : GoM (Slice UInt8) := do
+  let mut b_1 := b
+  let r ← Std.binaryLittlePutUint16 (← b_1.extract 1 b_1.len) x
+  b_1 := (← b_1.splice 1 b_1.len r)
+  return b_1
+
+/-- The contract of `put`. -/
+abbrev put.spec : Prop :=
+  ∀ (b : (Slice UInt8)) (x : UInt16),
+    ⦃ (b.size : Int) = 4 ⦄ put b x ⦃ fun b' => (b'.size : Int) = 4 ⦄
+
+/-- `func Put(p *[4]byte)` (input.go:54) -/
+def Put (p : (Option (Slice UInt8))) : GoM (Option (Slice UInt8)) := do
+  let mut p_1 := p
+  let r ← put (← Ptr.get p_1) 7
+  let v := (← (← Ptr.get p_1).splice 0 (← Ptr.get p_1).len r)
+  p_1 ← Ptr.modify p_1 (fun s0 => pure v)
+  return p_1
+
+/-- The contract of `Put`. -/
+abbrev Put.spec : Prop :=
+  ∀ (p : (Option (Slice UInt8))),
+    ⦃ (p ≠ none) ∧ (((p.getD default).size : Int) = 4) ⦄ Put p ⦃ fun p' => (p' ≠ none) ∧ (((p'.getD default).size : Int) = 4) ⦄
 
 end arrayptrarg

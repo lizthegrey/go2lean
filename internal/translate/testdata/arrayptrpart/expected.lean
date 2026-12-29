@@ -16,6 +16,15 @@ structure Hash where
 /-- The zero value of `Hash`: its fields have the zero values of Go, which `default` of a fixed array does not give (issue #388). -/
 instance : Inhabited Hash := ⟨{}⟩
 
+/-- `type Mixer struct` -/
+structure Mixer where
+  v : (Slice UInt32) := Slice.ofList (List.replicate 1 0)
+  buf : (Slice UInt8) := Slice.ofList (List.replicate 16 0)
+  deriving Repr, DecidableEq
+
+/-- The zero value of `Mixer`: its fields have the zero values of Go, which `default` of a fixed array does not give (issue #388). -/
+instance : Inhabited Mixer := ⟨{}⟩
+
 /-- `func (h *Hash) Fill(in []byte)` (input.go:18) -/
 def Hash.Fill (h : (Option Hash)) («in» : (Slice UInt8)) : GoM (Option Hash) := do
   let mut h_1 := h
@@ -80,7 +89,19 @@ abbrev Word.spec : Prop :=
   ∀ (v : (Option (Slice UInt32))) (buf : (Option (Slice UInt8))) (i : Int64),
     ⦃ ((((v ≠ none) ∧ (((v.getD default).size : Int) = 1)) ∧ ((buf = none) ∨ (((buf.getD default).size : Int) = 16))) ∧ (0 ≤ i.toInt)) ∧ (i.toInt ≤ 12) ⦄ Word v buf i ⦃ fun v' => (buf = none) → ((((v'.getD default).at! (Int.toNat 0)).toNat : Int) = (((v.getD default).at! (Int.toNat 0)).toNat : Int)) ⦄
 
-/-- `func (h *Hash) Field(i int) (r byte)` (input.go:54) -/
+/-- `func (m *Mixer) Mix()` (input.go:61) -/
+def Mixer.Mix (m : (Option Mixer)) : GoM (Option Mixer) := do
+  let mut m_1 := m
+  let r ← Word (some ((← Ptr.get m_1).v)) (some ((← Ptr.get m_1).buf)) 4
+  m_1 ← Ptr.modify m_1 (fun s0 => pure { s0 with v := r.getD default })
+  return m_1
+
+/-- The contract of `Mix`. -/
+abbrev Mixer.Mix.spec : Prop :=
+  ∀ (m : (Option Mixer)),
+    ⦃ ((m ≠ none) ∧ ((((m.getD default).v).size : Int) = 1)) ∧ ((((m.getD default).buf).size : Int) = 16) ⦄ Mixer.Mix m ⦃ fun m' => ((((m'.getD default).buf).size : Int) = 16) ∧ (((((m'.getD default).buf).at! (Int.toNat 3)).toNat : Int) = ((((m.getD default).buf).at! (Int.toNat 3)).toNat : Int)) ⦄
+
+/-- `func (h *Hash) Field(i int) (r byte)` (input.go:67) -/
 def Hash.Field (h : (Option Hash)) (i : Int64) : GoM (UInt8 × (Option Hash)) := do
   let mut h_1 := h
   let mut r : UInt8 := 0
@@ -92,7 +113,7 @@ abbrev Hash.Field.spec : Prop :=
   ∀ (h : (Option Hash)) (i : Int64),
     ⦃ (((h ≠ none) ∧ ((((h.getD default).buf).size : Int) = 4)) ∧ (0 ≤ i.toInt)) ∧ (i.toInt < 4) ⦄ Hash.Field h i ⦃ fun (r, h') => ((r.toNat : Int) = ((((h.getD default).buf).at! i.toInt.toNat).toNat : Int)) ∧ (((h'.getD default).used.toInt) = i.toInt) ⦄
 
-/-- `func Text(p *[4]byte) (r string)` (input.go:63) -/
+/-- `func Text(p *[4]byte) (r string)` (input.go:76) -/
 def Text (p : (Option (Slice UInt8))) : GoM (GoString × (Option (Slice UInt8))) := do
   let mut p_1 := p
   let mut r : GoString := default
@@ -104,7 +125,7 @@ abbrev Text.spec : Prop :=
   ∀ (p : (Option (Slice UInt8))),
     ⦃ (p ≠ none) ∧ (((p.getD default).size : Int) = 4) ⦄ Text p ⦃ fun (r, p') => (((r.size : Int) = 4) ∧ (((r.at! (Int.toNat 0)).toNat : Int) = 65)) ∧ (((r.at! (Int.toNat 1)).toNat : Int) = (((p.getD default).at! (Int.toNat 1)).toNat : Int)) ⦄
 
-/-- `func Start(p *[4]byte, in []byte)` (input.go:72) -/
+/-- `func Start(p *[4]byte, in []byte)` (input.go:85) -/
 def Start (p : (Option (Slice UInt8))) («in» : (Slice UInt8)) : GoM (Option (Slice UInt8)) := do
   let mut p_1 := p
   let r ← Go2Lean.Slice.copyInto (← (← Ptr.get p_1).extract 0 2) «in»
@@ -117,7 +138,7 @@ abbrev Start.spec : Prop :=
   ∀ (p : (Option (Slice UInt8))) («in» : (Slice UInt8)),
     ⦃ ((p ≠ none) ∧ (((p.getD default).size : Int) = 4)) ∧ ((«in».size : Int) = 3) ⦄ Start p «in» ⦃ fun p' => (((((p' ≠ none) ∧ (((p'.getD default).size : Int) = 4)) ∧ ((((p'.getD default).at! (Int.toNat 0)).toNat : Int) = ((«in».at! (Int.toNat 0)).toNat : Int))) ∧ ((((p'.getD default).at! (Int.toNat 1)).toNat : Int) = ((«in».at! (Int.toNat 1)).toNat : Int))) ∧ ((((p'.getD default).at! (Int.toNat 2)).toNat : Int) = (((p.getD default).at! (Int.toNat 2)).toNat : Int))) ∧ ((((p'.getD default).at! (Int.toNat 3)).toNat : Int) = (((p.getD default).at! (Int.toNat 3)).toNat : Int)) ⦄
 
-/-- `func After(in []byte) (r byte)` (input.go:78) -/
+/-- `func After(in []byte) (r byte)` (input.go:91) -/
 def After («in» : (Slice UInt8)) : GoM UInt8 := do
   let mut r : UInt8 := 0
   let mut p : (Option (Slice UInt8)) := some (Slice.ofList (List.replicate 4 0) : (Slice UInt8))

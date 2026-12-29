@@ -47,6 +47,19 @@ func Word(v *[1]uint32, buf *[16]byte, i int) {
 	}
 }
 
+// Mixer has the two arrays that Word gets.
+type Mixer struct {
+	v   [1]uint32
+	buf [16]byte
+}
+
+// Mix gives Word two addresses: Word writes behind the first and only reads
+// behind the second.
+//
+//lean:requires m != nil && len(m.v) == 1 && len(m.buf) == 16
+//lean:ensures len(m.buf) == 16 && m.buf[3] == old(m.buf[3])
+func (m *Mixer) Mix() { Word(&m.v, &m.buf, 4) }
+
 // Field reads a part of an array field.
 //
 //lean:requires h != nil && len(h.buf) == 4 && 0 <= i && i < 4
