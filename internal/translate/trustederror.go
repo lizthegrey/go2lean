@@ -52,7 +52,7 @@ func (f *funcCtx) checkTrustedMethods() {
 	t := f.t
 	t.trustedValues(t.funcObj(f.fd), func(ty types.Type, out bool) {
 		walkFlow(ty, out, func(ty types.Type, out bool) bool {
-			if !out || isTypeParam(ty) || !isError(ty) && t.closedSum(ty) {
+			if !out || !types.IsInterface(ty) || isTypeParam(ty) || !isError(ty) && t.closedSum(ty) {
 				return false
 			}
 			calls := errorCalls

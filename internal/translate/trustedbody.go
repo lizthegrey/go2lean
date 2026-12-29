@@ -167,6 +167,10 @@ type bodyFlow struct {
 	waited     []ast.Node           // the start of each goroutine that the body waits for
 	fresh      map[*types.Var]uint8 // see isFresh
 	escapes    map[*ast.FuncLit]int // see litRuns
+	// given are the parameters with a function of the translated code, which writes nothing
+	// (bodyWrites), and follows the variables that gives looks at.
+	given   []*types.Var
+	follows map[*types.Var]bool
 	// followed is the parameter that param follows, or nil.
 	followed *types.Var
 	// pass is the last pass of findParamUses that ran the body, and asked are
@@ -203,7 +207,7 @@ func (t *translator) newBodyFlow(fd *ast.FuncDecl) *bodyFlow {
 	for i := 0; i < res.Len(); i++ {
 		b.results[res.At(i)] = true
 	}
-	b.fresh, b.escapes = map[*types.Var]uint8{}, map[*ast.FuncLit]int{}
+	b.fresh, b.escapes, b.follows = map[*types.Var]uint8{}, map[*ast.FuncLit]int{}, map[*types.Var]bool{}
 	b.findLate()
 	return b
 }
@@ -1162,7 +1166,7 @@ func (b *bodyFlow) into(lhs []ast.Expr, i, n int, st flowState, flow flowTo) (us
 				l, to.direct = x.X, false
 			case *ast.Ident:
 				v, _ := t.info.ObjectOf(x).(*types.Var)
-				if v == nil || isGlobalVar(v) {
+				if v == nil || isGlobalVar(v) || !within(b.fd, v.Pos()) { // litWrites: a variable around the literal
 					return use | b.lost()
 				}
 				flow(v, to)

@@ -1,0 +1,12 @@
+given.go:8:41: unsupported: the //lean:trusted function Named can give the translated code the function Fill, which can write its argument: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
+    Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
+given.go:11:42: unsupported: the //lean:trusted function Result can give the translated code a function from give.Left that can write its argument: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
+    Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
+given.go:14:44: unsupported: the //lean:trusted function Argument can give the translated code a function from give.Run that can write its argument: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
+    Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
+given.go:17:44: unsupported: the //lean:trusted function Variable can give the translated code the function in Var, which go2lean does not know: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
+    Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
+given.go:20:42: unsupported: the //lean:trusted function Hidden can give the translated code a function from give.Hidden that can write its argument: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
+    Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
+given.go:23:41: unsupported: the //lean:trusted function Chain can give the translated code a function from give.Chain that can write its argument: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
+    Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.

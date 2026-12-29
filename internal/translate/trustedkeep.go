@@ -446,6 +446,9 @@ func (b *bodyFlow) funcUse(fun ast.Expr, j, n int, st flowState, flow flowTo) me
 			return use
 		}
 		if v, ok := t.info.Uses[id].(*types.Var); ok {
+			if slices.Contains(b.given, v) {
+				return 0
+			}
 			if _, ok := b.paramIndex(id); ok && !slices.ContainsFunc(b.uses[v], b.assigned) {
 				// The translated code gives a function that keeps nothing.
 				return usedWrite | usedGiven

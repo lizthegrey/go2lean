@@ -34,7 +34,7 @@ func flowOf(out bool) flow {
 	return takes
 }
 
-// walkFlow calls visit for each interface and type parameter in a value of
+// walkFlow calls visit for each interface, function and type parameter in a value of
 // type ty that a trusted function gives (out is true: a result) or gets (out
 // is false: a parameter, whose own parameters it gives), with the direction of
 // that part. It stops if visit gives true.
@@ -74,7 +74,7 @@ func walkFlow(ty types.Type, out bool, visit func(ty types.Type, out bool) bool)
 				}
 			}
 		case *types.Signature:
-			return walk(u.Params(), !out) || walk(u.Results(), out)
+			return visit(ty, out) || walk(u.Params(), !out) || walk(u.Results(), out)
 		case *types.Tuple:
 			for i := 0; i < u.Len(); i++ {
 				if walk(u.At(i).Type(), out) {
@@ -91,7 +91,7 @@ func walkFlow(ty types.Type, out bool, visit func(ty types.Type, out bool) bool)
 // gives through a value of type ty (see walkFlow), or gives nil.
 func (t *translator) handsOut(ty types.Type, out bool) (h types.Type) {
 	walkFlow(ty, out, func(ty types.Type, out bool) bool {
-		if out && !isTypeParam(ty) && t.closedSum(ty) {
+		if out && types.IsInterface(ty) && !isTypeParam(ty) && t.closedSum(ty) {
 			h = ty
 		}
 		return h != nil
