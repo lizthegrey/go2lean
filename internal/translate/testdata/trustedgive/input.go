@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"io"
 	"slices"
+	"strings"
 )
 
 //lean:trusted
@@ -131,14 +132,6 @@ func inside() func([]byte) int {
 //lean:trusted
 func back(g func([]byte)) func([]byte) { return func(b []byte) { g(b) } }
 
-// given gives the function in the value that it gets, which is of the translated code.
-//
-//lean:trusted
-func given(v any) func([]byte) int {
-	f, _ := v.(func([]byte) int)
-	return f
-}
-
 // sum reads what the iterator gives, and copies it.
 //
 //lean:trusted
@@ -184,4 +177,14 @@ func Runs() (r byte) {
 	f(b)
 	_, _ = sum(func(yield func([]byte) bool) { yield(b) })
 	return b[0]
+}
+
+// Text writes a strings.Builder through an interface: no method of it can put a function in it.
+//
+//lean:may_panic
+func Text() string {
+	var x strings.Builder
+	var w interface{ WriteString(string) (int, error) } = &x
+	w.WriteString("a")
+	return x.String()
 }

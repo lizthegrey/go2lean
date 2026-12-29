@@ -224,6 +224,20 @@ func As(err error) func([]byte) {
 	return f
 }
 
+// Assert gets it from an error that another trusted function can have made.
+//
+//lean:trusted
+func Assert(err error) func([]byte) { return err.(fn) }
+
+type held struct{ f func([]byte) }
+
+func (held) Error() string { return "" }
+
+// Unpack gets it from a struct in an interface.
+//
+//lean:trusted
+func Unpack(x any) func([]byte) { return x.(held).f }
+
 type setter interface{ set() }
 
 func (h *hook) set() { h.f = fill }

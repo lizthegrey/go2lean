@@ -209,7 +209,7 @@ func (t *translator) givenWriters(fd *ast.FuncDecl, visit func(at ast.Node, what
 				}
 			}
 		case *ast.TypeAssertExpr:
-			if n.Type != nil && !fromCaller(n.X) && holdsWriter(t.typeOf(n.Type), t.typeArgs) && b.gives(n) {
+			if n.Type != nil && holdsWriter(t.typeOf(n.Type), t.typeArgs) && b.gives(n) {
 				visit(n, "the function in an interface, which go2lean does not know")
 			}
 		case *ast.CaseClause:

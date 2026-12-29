@@ -64,33 +64,37 @@ input.go:209:6: unsupported: the //lean:trusted function Target can give the tra
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
 input.go:223:17: unsupported: the //lean:trusted function As can give the translated code what other code puts in memory that it gets in an interface: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
-input.go:229:30: unsupported: the function fill as a value: it writes its slice or pointer parameter, and a function value cannot write its arguments in the model
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:236:17: unsupported: the //lean:trusted function Interface can give the translated code what other code puts in memory that it gets in an interface: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
+input.go:230:46: unsupported: the //lean:trusted function Assert can give the translated code the function in an interface, which go2lean does not know: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
-input.go:245:40: unsupported: the function fill as a value: it writes its slice or pointer parameter, and a function value cannot write its arguments in the model
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:252:11: unsupported: the //lean:trusted function Dynamic can give the translated code a function from trustedgivereject.get that can write its argument: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
+input.go:239:42: unsupported: the //lean:trusted function Unpack can give the translated code the function in an interface, which go2lean does not know: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
-input.go:258:1: type net/http/httptest.Server has no model in go2lean dev
+input.go:243:30: unsupported: the function fill as a value: it writes its slice or pointer parameter, and a function value cannot write its arguments in the model
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:250:17: unsupported: the //lean:trusted function Interface can give the translated code what other code puts in memory that it gets in an interface: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
+    Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
+input.go:259:40: unsupported: the function fill as a value: it writes its slice or pointer parameter, and a function value cannot write its arguments in the model
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:266:11: unsupported: the //lean:trusted function Dynamic can give the translated code a function from trustedgivereject.get that can write its argument: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
+    Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
+input.go:272:1: type net/http/httptest.Server has no model in go2lean dev
     Until it has one, use the type only in functions with //lean:trusted, whose parameters and results have types that go2lean translates.
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=net%2Fhttp%2Fhttptest.Server, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+net%2Fhttp%2Fhttptest.Server
-input.go:258:1: type net/http.Request has no model in go2lean dev
+input.go:272:1: type net/http.Request has no model in go2lean dev
     Until it has one, use the type only in functions with //lean:trusted, whose parameters and results have types that go2lean translates.
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=net%2Fhttp.Request, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+net%2Fhttp.Request
-input.go:258:1: type net/http.Request has no model in go2lean dev
+input.go:272:1: type net/http.Request has no model in go2lean dev
     Until it has one, use the type only in functions with //lean:trusted, whose parameters and results have types that go2lean translates.
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=net%2Fhttp.Request, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+net%2Fhttp.Request
-input.go:258:1: type net/http/httptest.Server has no model in go2lean dev
+input.go:272:1: type net/http/httptest.Server has no model in go2lean dev
     Until it has one, use the type only in functions with //lean:trusted, whose parameters and results have types that go2lean translates.
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=net%2Fhttp%2Fhttptest.Server, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+net%2Fhttp%2Fhttptest.Server
-input.go:258:1: unsupported: the //lean:trusted function Client can give a value of the interface any to the translated code, and the model of the interface has no case for a value such as a pointer, a generic struct or a type of another package, which the body can put in it (issue #867)
+input.go:272:1: unsupported: the //lean:trusted function Client can give a value of the interface any to the translated code, and the model of the interface has no case for a value such as a pointer, a generic struct or a type of another package, which the body can put in it (issue #867)
     Give the struct itself, and convert it to the interface in code that go2lean translates.
-input.go:258:1: unsupported: the //lean:trusted function Client reads an input (or which empty slice it has), and it can give a function value that does: a function value of the model gives the same result for the same arguments
+input.go:272:1: unsupported: the //lean:trusted function Client reads an input (or which empty slice it has), and it can give a function value that does: a function value of the model gives the same result for the same arguments
     Give the values, not a function, or make the function value in code that go2lean translates.
-input.go:258:1: unsupported: the //lean:trusted function Client can write the memory of its parameter s after it returns, in a goroutine or through a value that the standard library keeps: the model of a call has no effect after its return (issue #906)
+input.go:272:1: unsupported: the //lean:trusted function Client can write the memory of its parameter s after it returns, in a goroutine or through a value that the standard library keeps: the model of a call has no effect after its return (issue #906)
     Wait for the goroutine: go2lean sees it for a local sync.WaitGroup w, with w.Add(1) before the go statement, defer w.Done() first in the goroutine, and w.Wait() as a statement of the function body.
-input.go:259:11: unsupported: the //lean:trusted function Client can give the translated code a function from httptest.Client, which go2lean does not know: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
+input.go:273:11: unsupported: the //lean:trusted function Client can give the translated code a function from httptest.Client, which go2lean does not know: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
-input.go:265:91: unsupported: the //lean:trusted function Expand can give the translated code the function Expand, which can write its argument: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
+input.go:279:91: unsupported: the //lean:trusted function Expand can give the translated code the function Expand, which can write its argument: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.

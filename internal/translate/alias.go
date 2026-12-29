@@ -754,8 +754,8 @@ func (f *funcCtx) aliasOf(def ast.Stmt, lhs ast.Expr, e ast.Expr) *alias {
 		return nil
 	}
 	v, ok := t.info.Defs[id].(*types.Var)
-	if !ok || types.IsInterface(v.Type()) {
-		return nil // var i I = &x: the methods of i are not the ones of x
+	if !ok || types.IsInterface(v.Type()) && fillable(t.typeOf(e), true) {
+		return nil // var i I = &x: a method of i can put a function in x (checkTrustedGive)
 	}
 	a := &alias{v: v, id: id, def: def, value: ast.Unparen(e)}
 	switch x := a.value.(type) {
