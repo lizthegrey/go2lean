@@ -936,7 +936,7 @@ func (t *translator) addressIn(id *ast.Ident, path []ast.Node) bool {
 	var e ast.Expr = id
 	// inside tells if a part of e is in the struct.
 	inside := func() bool {
-		if e == id {
+		if ast.Unparen(e) == id {
 			return true
 		}
 		switch t.typeOf(e).Underlying().(type) {

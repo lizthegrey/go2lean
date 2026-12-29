@@ -68,3 +68,19 @@ func SetAt(w *words, i int) (bad bool) {
 	w.at[i] = 1
 	return false
 }
+
+//lean:trusted
+//lean:requires w != nil
+//lean:ensures w != nil
+func pokeParen(w *words) { *(*int)(unsafe.Add(unsafe.Pointer(&(w).a), unsafe.Offsetof(w.b))) = 5 }
+
+// PokeParen is the same with parentheses around the parameter.
+//
+//lean:requires w != nil
+//lean:ensures w != nil
+func PokeParen(w *words, i int) (bad bool) {
+	defer recoverBlock(&bad)
+	pokeParen(w)
+	w.at[i] = 1
+	return false
+}

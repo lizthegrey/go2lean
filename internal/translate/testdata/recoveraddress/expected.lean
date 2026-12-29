@@ -137,4 +137,40 @@ abbrev SetAt.spec : Prop :=
   ∀ (w : (Option words)) (i : Int64),
     ⦃ w ≠ none ⦄ SetAt w i ⦃ fun (bad, w') => (w' ≠ none) ∧ (((w'.getD default).b.toInt) = ((w.getD default).b.toInt)) ⦄
 
+/-- `func pokeParen(w *words)` (input.go:75), trusted: go2lean did not translate its body. -/
+opaque pokeParen (w : (Option words)) : GoM (Option words) :=
+  placeholder "pokeParen" fun _ => default
+
+/-- The contract of `pokeParen`. -/
+abbrev pokeParen.spec : Prop :=
+  ∀ (w : (Option words)),
+    ⦃ w ≠ none ⦄ pokeParen w ⦃ fun w' => w' ≠ none ⦄
+
+/-- The contract of `pokeParen` is trusted (//lean:trusted). -/
+axiom pokeParen.trusted : pokeParen.spec
+go_spec pokeParen.trusted
+
+/-- `func PokeParen(w *words, i int) (bad bool)` (input.go:81) -/
+def PokeParen (w : (Option words)) (i : Int64) : GoM (Bool × (Option words)) := do
+  match (← GoM.recovering (α := (Bool × (Option words))) (do
+        let mut w_1 := w
+        let mut bad : Bool := false
+        let r ← pokeParen w_1
+        w_1 := r
+        w_1 ← Ptr.modify w_1 (fun s0 => (do return { s0 with «at» := (← s0.«at».set i 1) }))
+        return (false, w_1))) with
+  | some (rv, w_2) =>
+    let r_1 ← recoverBlock false (some rv)
+    return ((r_1.getD default), w_2)
+  | none =>
+    let rv_1 : Bool := false
+    let w_3 : (Option words) := w.map fun v => ({ «at» := Slice.lost "recoveraddress.PokeParen.w.*.at" (w, i) v.«at», a := GoM.lost "recoveraddress.PokeParen.w.*.a" (w, i), b := GoM.lost "recoveraddress.PokeParen.w.*.b" (w, i) } : words)
+    let r_2 ← recoverBlock true (some rv_1)
+    return ((r_2.getD default), w_3)
+
+/-- The contract of `PokeParen`. -/
+abbrev PokeParen.spec : Prop :=
+  ∀ (w : (Option words)) (i : Int64),
+    ⦃ w ≠ none ⦄ PokeParen w i ⦃ fun (bad, w') => w' ≠ none ⦄
+
 end recoveraddress
