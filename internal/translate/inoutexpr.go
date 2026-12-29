@@ -99,6 +99,7 @@ func (f *funcCtx) hoistInout(ind int, direct *ast.CallExpr, lhs []ast.Expr, expr
 			reads = append(reads, l)
 		}
 	}
+	isCopy := func(c *ast.CallExpr) bool { return isBuiltinCall(t.info, c, "copy") }
 	for _, c := range sites {
 		if why[c] != "" {
 			continue
@@ -110,9 +111,9 @@ func (f *funcCtx) hoistInout(ind int, direct *ast.CallExpr, lhs []ast.Expr, expr
 			why[c] = "the call is in a function that uses the heap or a variable of the package that changes"
 		case atomic:
 			why[c] = "the call is in a statement with an atomic operation"
-		case t.rec[t.calledFunc(c).Origin()] != nil:
+		case !isCopy(c) && t.rec[t.calledFunc(c).Origin()] != nil:
 			why[c] = "it is a call of a recursive function"
-		case !t.onlyLocks(t.calledFunc(c)):
+		case isCopy(c) || !t.onlyLocks(t.calledFunc(c)):
 			if name := f.readsBeside(c, reads); name != "" {
 				why[c] = "the statement also uses " + name + ", which can have the memory that the call writes: Go does not say which is first"
 			}
@@ -140,9 +141,12 @@ func (t *translator) noCall(c *ast.CallExpr) bool {
 	return t.info.Types[c.Fun].IsType() || isBuiltinCall(t.info, c, "len") || isBuiltinCall(t.info, c, "cap")
 }
 
-// plainInout tells if c is a call of a function of the program with one result
-// that writes an argument.
+// plainInout tells if c is copy(dst, src), or a call of a function of the program with
+// one result that writes an argument.
 func (t *translator) plainInout(c *ast.CallExpr) bool {
+	if isBuiltinCall(t.info, c, "copy") {
+		return len(c.Args) == 2
+	}
 	fn := t.calledFunc(c)
 	if fn == nil || fn.Pkg() != t.pkg && !t.isDep(fn.Pkg()) || t.stateWrite(c) != nil {
 		return false

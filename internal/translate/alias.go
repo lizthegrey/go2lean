@@ -1172,6 +1172,11 @@ func (f *funcCtx) aliasUseRule(a *alias, u *ast.Ident) string {
 			(isNil(t.info, p.X) || isNil(t.info, p.Y)) {
 			return ""
 		}
+	case *ast.SliceExpr:
+		// copy(b[i:j], c) and copy(c, b[i:j]) use the part at once.
+		if a.kind == aliasPart && f.copiedAlias(p) {
+			return ""
+		}
 	case *ast.CallExpr:
 		if a.kind == aliasPart && f.spreadOfAppend(p, u) {
 			// append(r, b...) copies the elements of the part (issue
@@ -1183,10 +1188,10 @@ func (f *funcCtx) aliasUseRule(a *alias, u *ast.Ident) string {
 		}
 		if id, ok := ast.Unparen(p.Fun).(*ast.Ident); ok {
 			if b, ok := t.info.Uses[id].(*types.Builtin); ok {
-				if b.Name() == "len" && a.kind == aliasPart {
+				if a.kind == aliasPart && (b.Name() == "len" || b.Name() == "copy" && f.copiedAlias(u)) {
 					return ""
 				}
-				return RuleAlias // append, copy, cap
+				return RuleAlias // append, cap
 			}
 		}
 		if tv, ok := t.info.Types[p.Fun]; ok && tv.IsType() {
@@ -1202,6 +1207,17 @@ func (f *funcCtx) aliasUseRule(a *alias, u *ast.Ident) string {
 		return RuleHeap // a second name that lives on
 	}
 	return RuleAlias
+}
+
+// copiedAlias tells if e, a slice of elements that hold no memory, is an argument of
+// copy. If it is a part of an alias, the rewrite makes a part of a part (copiedPart).
+func (f *funcCtx) copiedAlias(e ast.Expr) bool {
+	if se, ok := e.(*ast.SliceExpr); ok && se.Slice3 {
+		return false
+	}
+	call := f.callOfArg(e)
+	s, ok := f.t.typeOf(e).Underlying().(*types.Slice)
+	return ok && call != nil && isBuiltinCall(f.t.info, call, "copy") && !mayHold(s.Elem())
 }
 
 // rewriteAlias rewrites the alias a in the body: the declaration and each

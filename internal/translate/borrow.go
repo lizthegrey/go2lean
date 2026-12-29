@@ -138,6 +138,16 @@ func (f *funcCtx) borrowOf(call *ast.CallExpr, a ast.Expr) (borrow, string, bool
 			}
 			shared = true
 			p = ast.Unparen(x.X)
+		case *ast.SliceExpr:
+			// A part of a part, as an alias b := a[i:j] gives in copy(b[k:], c).
+			if !f.copiedPart(x) {
+				return b, "a place that is not in a variable", false
+			}
+			if !f.addReads(&b, x.Low) || !f.addReads(&b, x.High) {
+				return b, "a bound with a call", false
+			}
+			shared = true
+			p = ast.Unparen(x.X)
 		case *ast.StarExpr:
 			shared = true
 			p = ast.Unparen(x.X)
@@ -145,6 +155,19 @@ func (f *funcCtx) borrowOf(call *ast.CallExpr, a ast.Expr) (borrow, string, bool
 			return b, "a place that is not in a variable", false
 		}
 	}
+}
+
+// copiedPart tells if se is the slice x in an argument x[i:j] of copy, where x is a
+// part of a slice and its elements hold no memory. copy uses the part of the part at
+// once, and keeps no slice.
+func (f *funcCtx) copiedPart(se *ast.SliceExpr) bool {
+	outer, ok := f.parentOf(se).(*ast.SliceExpr)
+	if !ok || ast.Unparen(outer.X) != se || outer.Slice3 || se.Slice3 {
+		return false
+	}
+	call := f.callOfArg(outer)
+	s, ok := f.t.typeOf(se.X).Underlying().(*types.Slice)
+	return ok && call != nil && isBuiltinCall(f.t.info, call, "copy") && !mayHold(s.Elem())
 }
 
 // ownedPointerArrayCopy recognizes copy(p[i:j], src), clear(p[i:j]) and a slice
@@ -408,6 +431,9 @@ func isRefType(ty types.Type) bool {
 // addReads adds the variables that the index e reads to b. It is false if
 // e has a call: the write back evaluates the index again.
 func (f *funcCtx) addReads(b *borrow, e ast.Expr) bool {
+	if e == nil {
+		return true
+	}
 	if hasCall(f.t.info, e) {
 		return false
 	}
@@ -572,16 +598,32 @@ func (f *funcCtx) writeBack(b borrow, r string, ind int) {
 			x = f.deref(x)
 			b.place = &ast.StarExpr{Star: b.place.Pos(), X: b.place}
 		}
-		lo, hi := "0", x+".len"
-		if b.part.Low != nil {
-			lo = atom(f.intIndex(b.part.Low))
+		outer, isPart := ast.Unparen(b.place).(*ast.SliceExpr)
+		if isPart {
+			// A part of a part (copiedPart): the inner part goes back first.
+			part := f.tmp("part")
+			f.line(ind, fmt.Sprintf("let %s := %s", part, strip(x)))
+			x = part
 		}
-		if b.part.High != nil {
-			hi = atom(f.intIndex(b.part.High))
+		v = f.splice(b.part, x, r)
+		if isPart {
+			b.place = outer.X
+			v = f.splice(outer, atom(f.value(outer.X)), v)
 		}
-		v = fmt.Sprintf("(← %s.splice %s %s %s)", x, lo, hi, atom(r))
 	}
 	f.assign(b.place, v, ind)
+}
+
+// splice gives the slice x with the elements r in the part se of it.
+func (f *funcCtx) splice(se *ast.SliceExpr, x, r string) string {
+	lo, hi := "0", x+".len"
+	if se.Low != nil {
+		lo = atom(f.intIndex(se.Low))
+	}
+	if se.High != nil {
+		hi = atom(f.intIndex(se.High))
+	}
+	return fmt.Sprintf("(← %s.splice %s %s %s)", x, lo, hi, atom(r))
 }
 
 // placeSteps gives the root variable of a place and its steps, for the

@@ -83,8 +83,12 @@ func (t *translator) findFullSlices() {
 	}
 }
 
-// isFullSlice tells if e is a variable of findFullSlices.
+// isFullSlice tells if e is a variable of findFullSlices, or a part x[i:] of one: a part
+// with no upper bound ends where x and its capacity end.
 func (t *translator) isFullSlice(e ast.Expr) bool {
+	if se, ok := ast.Unparen(e).(*ast.SliceExpr); ok && se.High == nil {
+		return t.isFullSlice(se.X)
+	}
 	id, ok := ast.Unparen(e).(*ast.Ident)
 	return ok && t.fullSlices[t.info.Uses[id]]
 }

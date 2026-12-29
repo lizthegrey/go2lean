@@ -320,7 +320,7 @@ func (f *funcCtx) expr(e ast.Expr) val {
 			}
 			return fmt.Sprintf("%s.slice %s %s", x, lo, hi)
 		}
-		if e.High == nil {
+		if e.High == nil || t.isFullSlice(e.X) {
 			return f.withSliceBase(base, slice)
 		}
 		return val{s: "(← " + slice(base) + ")"}
@@ -865,7 +865,10 @@ func (f *funcCtx) call(c *ast.CallExpr) val {
 				return val{s: cur}
 			case "copy":
 				if r, ok := f.hoisted[c]; ok {
-					return val{s: r} // n += copy(dst, src)
+					return val{s: r}
+				}
+				if why := f.inoutWhy[c]; why != "" {
+					return val{s: t.unsupportedFix(c, "builtin copy", "builtin copy in an expression: "+why, "Give the count to a variable in a statement of its own.")}
 				}
 			case "delete":
 				return val{s: t.unsupported(c, "delete other than as a statement on a map variable")}
