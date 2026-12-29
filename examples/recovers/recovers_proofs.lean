@@ -25,6 +25,16 @@ theorem Copy.correct : Copy.spec := by
   go_verify_panic [Copy]
 go_spec Copy.correct
 
+theorem fill.correct : fill.spec := by
+  intro dst i src
+  go_verify_panic [fill]
+go_spec fill.correct
+
+theorem Write.correct : Write.spec := by
+  intro dst i src
+  go_verify_panic [Write]
+go_spec Write.correct
+
 theorem Index.correct : Index.spec := by
   intro s i
   go_verify_panic [Index]

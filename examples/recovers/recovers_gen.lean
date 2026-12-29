@@ -67,7 +67,41 @@ abbrev Copy.spec : Prop :=
   ∀ (dst : (Slice UInt8)) (src : (Slice UInt8)),
     ⦃ True ⦄ Copy dst src ⦃ fun (n, err, dst') => ((dst'.size : Int) = (dst.size : Int)) ∧ (((src.size : Int) ≤ (dst'.size : Int)) → ((err = none) ∧ (n.toInt = (src.size : Int)))) ∧ (((src.size : Int) > (dst'.size : Int)) → ((errorsIs err ErrShort = true) ∧ (n.toInt = 0))) ∧ ((err = none) → (∀ (k : Int), ((0 ≤ k) ∧ (k < (src.size : Int))) → (((dst'.at! k.toNat).toNat : Int) = ((src.at! k.toNat).toNat : Int)))) ⦄
 
-/-- `func Index(s []int, i int) (v int, err error)` (recovers.go:58) -/
+/-- `func fill(dst []byte, i int, src []byte)` (recovers.go:71) -/
+def fill (dst : (Slice UInt8)) (i : Int64) (src : (Slice UInt8)) : GoM (Slice UInt8) := do
+  let mut dst_1 := dst
+  let r ← Go2Lean.Slice.copyInto (← dst_1.extract i (← dst_1.within (i + src.len))) src
+  dst_1 := (← dst_1.splice i (i + src.len) r.2)
+  return dst_1
+
+/-- The contract of `fill`. -/
+abbrev fill.spec : Prop :=
+  ∀ (dst : (Slice UInt8)) (i : Int64) (src : (Slice UInt8)),
+    ⦃ ((0 ≤ i.toInt) ∧ (i.toInt ≤ 1000)) ∧ ((src.size : Int) ≤ 1000) ⦄ fill dst i src ⦃ fun dst' => ((dst'.size : Int) = (dst.size : Int)) ∧ ((i.toInt + (src.size : Int)) ≤ (dst'.size : Int)); GoError.onPanic ((i.toInt + (src.size : Int)) > (dst.size : Int)) ⦄
+
+/-- `func Write(dst []byte, i int, src []byte) (err error)` (recovers.go:59) -/
+def Write (dst : (Slice UInt8)) (i : Int64) (src : (Slice UInt8)) : GoM ((Option Go2Lean.Err) × (Slice UInt8)) := do
+  match (← GoM.recovering (α := ((Option Go2Lean.Err) × (Slice UInt8))) (do
+        let mut dst_1 := dst
+        let mut err : (Option Go2Lean.Err) := none
+        let r ← fill dst_1 i src
+        dst_1 := r
+        return ((none : Option Go2Lean.Err), dst_1))) with
+  | some (rv, dst_2) =>
+    let r_1 ← recoverBlock false (some rv)
+    return ((r_1.getD default), dst_2)
+  | none =>
+    let rv_1 : (Option Go2Lean.Err) := none
+    let dst_3 : (Slice UInt8) := Slice.lost "github.com/kitproj/go2lean/examples/recovers.Write.dst" (dst, i, src) dst
+    let r_2 ← recoverBlock true (some rv_1)
+    return ((r_2.getD default), dst_3)
+
+/-- The contract of `Write`. -/
+abbrev Write.spec : Prop :=
+  ∀ (dst : (Slice UInt8)) (i : Int64) (src : (Slice UInt8)),
+    ⦃ ((0 ≤ i.toInt) ∧ (i.toInt ≤ 1000)) ∧ ((src.size : Int) ≤ 1000) ⦄ Write dst i src ⦃ fun (err, dst') => ((dst'.size : Int) = (dst.size : Int)) ∧ ((err ≠ none) ↔ ((i.toInt + (src.size : Int)) > (dst'.size : Int))) ⦄
+
+/-- `func Index(s []int, i int) (v int, err error)` (recovers.go:78) -/
 def Index (s : (Slice Int64)) (i : Int64) : GoM (Int64 × (Option Go2Lean.Err)) := do
   match (← GoM.recovering (α := (Int64 × (Option Go2Lean.Err))) (do
         let mut v : Int64 := 0
@@ -87,7 +121,7 @@ abbrev Index.spec : Prop :=
   ∀ (s : (Slice Int64)) (i : Int64),
     ⦃ True ⦄ Index s i ⦃ fun (v, err) => ((err = none) ↔ ((0 ≤ i.toInt) ∧ (i.toInt < (s.size : Int)))) ∧ ((err = none) → (v.toInt = ((s.at! i.toInt.toNat).toInt))) ∧ ((err ≠ none) → (v.toInt = 0)) ⦄
 
-/-- `func Div(a int, b int) (_ int, err error)` (recovers.go:66) -/
+/-- `func Div(a int, b int) (_ int, err error)` (recovers.go:86) -/
 def Div (a : Int64) (b : Int64) : GoM (Int64 × (Option Go2Lean.Err)) := do
   match (← GoM.recovering (α := (Int64 × (Option Go2Lean.Err))) (do
         let mut arg0 : Int64 := 0
@@ -107,7 +141,7 @@ abbrev Div.spec : Prop :=
   ∀ (a : Int64) (b : Int64),
     ⦃ True ⦄ Div a b ⦃ fun (arg0, err) => (err ≠ none) ↔ (b.toInt = 0) ⦄
 
-/-- `func quiet()` (recovers.go:72) -/
+/-- `func quiet()` (recovers.go:92) -/
 def quiet (panicking : Bool) : GoM Unit := do
   pure ()
   pure ()
@@ -117,7 +151,7 @@ abbrev quiet.spec : Prop :=
   ∀ (panicking : Bool),
     ⦃ True ⦄ quiet panicking ⦃ fun _ => True ⦄
 
-/-- `func First(s []int) int` (recovers.go:78) -/
+/-- `func First(s []int) int` (recovers.go:98) -/
 def First (s : (Slice Int64)) : GoM Int64 := do
   match (← GoM.recovering (α := Int64) (do
         return (← s.get 0))) with
@@ -134,7 +168,7 @@ abbrev First.spec : Prop :=
   ∀ (s : (Slice Int64)),
     ⦃ True ⦄ First s ⦃ fun result => (((s.size : Int) > 0) → (result.toInt = ((s.at! (Int.toNat 0)).toInt))) ∧ (((s.size : Int) = 0) → (result.toInt = 0)) ⦄
 
-/-- `func Plain() error` (recovers.go:86) -/
+/-- `func Plain() error` (recovers.go:106) -/
 def Plain : GoM (Option Go2Lean.Err) := do
   let mut err : (Option Go2Lean.Err) := none
   let r ← recoverBlock false (some err)

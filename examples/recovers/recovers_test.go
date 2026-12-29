@@ -13,6 +13,13 @@ func TestRecovers(t *testing.T) {
 	if n, err := Copy(dst, []byte("abcd")); n != 0 || !errors.Is(err, ErrShort) {
 		t.Errorf("Copy of 4 bytes = %d, %v", n, err)
 	}
+	room := make([]byte, 3, 10)
+	if err := Write(room, 1, []byte("ab")); err != nil || string(room[1:]) != "ab" {
+		t.Errorf("Write = %v, %q", err, room)
+	}
+	if err := Write(room, 2, []byte("ab")); !errors.Is(err, ErrShort) {
+		t.Errorf("Write past the length = %v", err)
+	}
 	if v, err := Index([]int{4, 5}, 1); v != 5 || err != nil {
 		t.Errorf("Index = %d, %v", v, err)
 	}

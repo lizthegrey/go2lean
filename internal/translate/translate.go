@@ -603,6 +603,9 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 	t.markHeapTypes()
 	// The tables from a sync.Pool (pool.go), before any analysis of the package.
 	t.rewritePools()
+	// The slices with no room past their length (fullslice.go), before
+	// rewriteAliases removes the statements that say so.
+	t.findFullSlices()
 	// Aliases to a known place become the place (issue #86), before any
 	// analysis of the package.
 	t.rewriteAliases()
@@ -626,6 +629,7 @@ type translator struct {
 	comp       map[*types.Func]int    // the strongly connected set of calls of each function (findCycles)
 	lifted     map[string]*liftedFunc // the functions made from function literals (closurelift.go)
 	jumps      *jumpInfo              // the loops made from labels and goto (jumps.go)
+	fullSlices map[types.Object]bool  // the slices with no room past their length (fullslice.go)
 	readFields map[*types.Var]bool    // the fields with //lean:reads, once computed (readfield.go)
 	pools      *poolInfo              // the tables from a sync.Pool (pool.go)
 	unions     *unionSwitches         // the type switches on a type parameter (unionswitch.go)
