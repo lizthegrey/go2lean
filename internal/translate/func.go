@@ -351,6 +351,7 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 	} else {
 		t.checkHandOut(fd.Body)
 	}
+	f.checkRegistered()
 	f.checkParamWrites(fd.Body, allPs)
 	f.t.stateCopies(f.fd.Body)
 	f.checkBig(f.fd.Body)

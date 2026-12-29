@@ -1,0 +1,691 @@
+package translate
+
+import (
+	"go/ast"
+	"go/token"
+	"go/types"
+	"maps"
+	"slices"
+	"strings"
+)
+
+// Code of the program that the standard library runs because other code of the
+// program registered it (issue #1399): log.Print runs the Write of the writer
+// that log.SetOutput got. The model of such a call changes nothing of the
+// program, so the registered code must not change the state, or memory that the
+// translated code has. Each function of the program can register it, also one
+// that go2lean leaves out of the model, such as an init function.
+
+// library is a set of the parts of the standard library that keep code of the
+// program and run it in a call that has a model.
+type library uint8
+
+const (
+	logOutput  library = 1 << iota // log.Print and log.Writer: the writer, or the handler of slog.SetDefault
+	flagValues                     // flag.Parse: the methods of a flag.Value, and the functions of flag.Func
+	randReader                     // a Read of crypto/rand.Reader
+)
+
+// registrars are the functions that register code.
+var registrars = map[string]library{
+	"log.SetOutput": logOutput, "(*log.Logger).SetOutput": logOutput, "log/slog.SetDefault": logOutput,
+	"flag.Var": flagValues, "flag.Func": flagValues, "flag.BoolFunc": flagValues, "flag.TextVar": flagValues,
+	"(*flag.FlagSet).Var": flagValues, "(*flag.FlagSet).Func": flagValues, "(*flag.FlagSet).BoolFunc": flagValues, "(*flag.FlagSet).TextVar": flagValues,
+}
+
+// registeredCalls are the methods of the registered values that the library calls.
+var registeredCalls = map[library][]string{
+	logOutput:  {"Write", "Enabled", "Handle", "WithAttrs", "WithGroup", "XORKeyStream"},
+	flagValues: {"Set", "String", "IsBoolFlag", "Get", "MarshalText", "UnmarshalText"},
+}
+
+// registrarMethods are the methods of registrars with their sigKey: a program can call
+// one through an interface of its own.
+var registrarMethods = map[string]library{
+	"SetOutput io.Writer:": logOutput, "Var flag.Value,string,string:": flagValues,
+	"Func string,string,func(string) error:": flagValues, "BoolFunc string,string,func(string) error:": flagValues,
+	"TextVar encoding.TextUnmarshaler,string,encoding.TextMarshaler,string:": flagValues,
+}
+
+// registrarOf gives the library in which fn registers code, or 0.
+func registrarOf(fn *types.Func) library {
+	sig := fn.Type().(*types.Signature)
+	if sig.Recv() != nil && types.IsInterface(sig.Recv().Type()) {
+		return registrarMethods[fn.Name()+" "+sigKey(sig)]
+	}
+	return registrars[fn.FullName()]
+}
+
+// replaceAttr is the sigKey of slog.HandlerOptions.ReplaceAttr: the type of a handler
+// or of a writer does not show that it has such a function.
+const replaceAttr = "[]string,log/slog.Attr:log/slog.Attr"
+
+// libraryOf gives the library of a package with one of the registrars, or with a
+// variable that a program can set to code of its own.
+func libraryOf(p *types.Package) library {
+	if p == nil {
+		return 0
+	}
+	switch p.Path() {
+	case "log", "log/slog":
+		return logOutput
+	case "flag":
+		return flagValues
+	case "crypto/rand":
+		return randReader
+	}
+	return 0
+}
+
+// registered is a place that registers code.
+type registered struct {
+	lib library
+	at  string // what registers it, and where
+	use *stateUse
+	// open: the value can come from another package, which can have the types and
+	// the functions that this one does not see. sigs has the sigKey of the
+	// functions that it can be, or can hold.
+	open bool
+	sigs map[string]bool
+	// shared: other code can have the memory of the value.
+	shared bool
+	mem    []types.Type // of the memory of other code that it writes
+	why    string       // what the code changes, or ""
+}
+
+// runsLibrary gives the libraries whose registered code a use of id can run.
+func (t *translator) runsLibrary(id *ast.Ident) library {
+	switch o := t.info.Uses[id].(type) {
+	case *types.Func:
+		lib, starts := libraryOf(o.Pkg()), []string{"Print", "Fatal", "Panic", "Output", "Writer", "Debug", "Info", "Warn", "Error", "Log"}
+		if lib == flagValues {
+			starts = []string{"Parse", "Set"}
+		}
+		if lib == randReader || lib != 0 && registrarOf(o) == 0 && slices.ContainsFunc(starts, func(s string) bool { return strings.HasPrefix(o.Name(), s) }) {
+			return lib
+		}
+	case *types.Var:
+		// A variable of the program can have the value of rand.Reader.
+		if libraryOf(o.Pkg()) == randReader || isGlobalVar(o) && (o.Pkg() == t.pkg || t.isDep(o.Pkg())) && !isError(o.Type()) && t.holdsInterface(o.Type()) {
+			return randReader
+		}
+	}
+	return 0
+}
+
+// anySig is the sigKey of a function with a type parameter.
+const anySig = "any"
+
+// sigKey gives the types of a function, the same in each package.
+func sigKey(sig *types.Signature) string {
+	generic := false
+	typesIn(types.NewTuple(append(slices.Collect(sig.Params().Variables()), slices.Collect(sig.Results().Variables())...)...), func(ty types.Type) {
+		generic = generic || isTypeParam(ty)
+	})
+	if generic {
+		return anySig
+	}
+	key := func(vs *types.Tuple) string {
+		var s []string
+		for v := range vs.Variables() {
+			s = append(s, types.TypeString(v.Type(), nil))
+		}
+		return strings.Join(s, ",")
+	}
+	return key(sig.Params()) + ":" + key(sig.Results())
+}
+
+// eachLit calls visit for each function literal of the package.
+func (t *translator) eachLit(visit func(*ast.FuncLit)) {
+	for _, f := range t.files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			if lit, ok := n.(*ast.FuncLit); ok {
+				visit(lit)
+			}
+			return true
+		})
+	}
+}
+
+// ownSigs gives the sigKey of each function and function literal of the package.
+func (t *translator) ownSigs() map[string]bool {
+	sigs := map[string]bool{}
+	t.eachFunc(func(_ *ast.FuncDecl, fn *types.Func) { sigs[sigKey(fn.Type().(*types.Signature))] = true })
+	t.eachLit(func(lit *ast.FuncLit) { sigs[sigKey(t.typeOf(lit).(*types.Signature))] = true })
+	return sigs
+}
+
+// registers tells if the package has a place that can register code, on the syntax.
+func (t *translator) registers() bool {
+	for _, o := range t.info.Uses {
+		switch o := o.(type) {
+		case *types.Func:
+			if registrarOf(o) != 0 {
+				return true
+			}
+		case *types.Var:
+			// flag.Usage = f, rand.Reader = r, *log.Default() = *l
+			if o.Pkg() != t.pkg && isGlobalVar(o) && libraryOf(o.Pkg()) != 0 {
+				return true
+			}
+		}
+		if o.Name() == "Default" && o.Pkg() != nil && o.Pkg().Path() == "log" {
+			return true
+		}
+	}
+	return false
+}
+
+// registeringDeps gives the other packages of the program that can register code,
+// themselves or with a function of a package that they import.
+func (t *translator) registeringDeps() []*types.Package {
+	if t.regDeps == nil {
+		can := func(p *types.Package) bool { return t.isDep(p) && t.depFactsOf(p).registers }
+		out := []*types.Package{}
+		for _, p := range t.allDeps() {
+			if can(p) || slices.ContainsFunc(t.importsOf(p), can) {
+				out = append(out, p)
+			}
+		}
+		t.regDeps = &out
+	}
+	return *t.regDeps
+}
+
+// allDeps gives each package of the program that this one imports, directly or not.
+// programImports does not have one that no declaration of the package between them names
+// (issue #1422).
+func (t *translator) allDeps() []*types.Package {
+	return slices.DeleteFunc(slices.Clone(t.importsOf(t.pkg)), func(p *types.Package) bool { return !t.isDep(p) })
+}
+
+// findRegistered finds the places of the package that register code, before the
+// fixed point of findStateUses, which completes their use.
+func (t *translator) findRegistered() {
+	t.registered = nil
+	add := func(b *bodyFlow, lib library, name string, at ast.Node, values []ast.Expr) {
+		r := &registered{lib: lib, at: name + " at " + t.filePos(at.Pos()), use: newStateUse(), sigs: map[string]bool{}}
+		w := &regWalk{t: t, b: b, r: r}
+		for _, v := range values {
+			w.value(v)
+		}
+		if values == nil {
+			w.unknown(nil)
+		}
+		t.registered = append(t.registered, r)
+	}
+	walk := func(b *bodyFlow, root ast.Node) {
+		var stack []ast.Node
+		ast.Inspect(root, func(n ast.Node) bool {
+			if n == nil {
+				stack = stack[:len(stack)-1]
+				return true
+			}
+			switch n := n.(type) {
+			case *ast.Ident:
+				t.registrar(n, stack, func(lib library, name string, values []ast.Expr) { add(b, lib, name, n, values) })
+			case *ast.AssignStmt:
+				for i, l := range n.Lhs {
+					if lib := t.placeLibrary(l); lib != 0 && b != nil && b.outsidePlace(l) {
+						r := n.Rhs[0]
+						if len(n.Lhs) == len(n.Rhs) {
+							r = n.Rhs[i]
+						}
+						add(b, lib, "an assignment to "+types.ExprString(l), n, []ast.Expr{r})
+					}
+				}
+			}
+			stack = append(stack, n)
+			return true
+		})
+	}
+	t.eachFunc(func(fd *ast.FuncDecl, _ *types.Func) {
+		if fd.Body != nil {
+			walk(t.newBodyFlow(fd), fd.Body)
+		}
+	})
+	if fd := t.varCode(); fd != nil {
+		walk(t.newBodyFlow(fd), fd.Body)
+	}
+	for _, f := range t.files {
+		for _, d := range f.Decls {
+			if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.VAR {
+				ast.Inspect(g, func(n ast.Node) bool {
+					if _, ok := n.(*ast.FuncLit); ok {
+						return false // varCode has it
+					}
+					if id, ok := n.(*ast.Ident); ok {
+						t.registrar(id, nil, func(lib library, name string, _ []ast.Expr) { add(nil, lib, name, id, nil) })
+					}
+					return true
+				})
+			}
+		}
+	}
+	// A function of another package can register a value of this one.
+	for _, p := range t.registeringDeps() {
+		for _, o := range t.depModelOfPkg(p).registered {
+			r := &registered{lib: o.lib, at: o.at, use: newStateUse(), sigs: maps.Clone(o.sigs), open: o.open, why: o.why}
+			for _, ty := range o.mem {
+				r.mem = append(r.mem, t.here(ty))
+			}
+			if o.open && o.why == "" {
+				r.shared = true
+				(&regWalk{t: t, r: r}).names()
+			}
+			t.registered = append(t.registered, r)
+		}
+	}
+	for _, r := range t.registered {
+		t.addSigs(r, r.sigs)
+	}
+}
+
+// here gives the type ty of another package as this one has it, or nil if it does not
+// have the type.
+func (t *translator) here(ty types.Type) types.Type {
+	if p, ok := ty.(*types.Pointer); ok {
+		ty = types.Unalias(p.Elem())
+	}
+	if n, ok := ty.(*types.Named); ok && n.Obj().Pkg() != nil {
+		for _, p := range t.allDeps() {
+			if p.Path() == n.Obj().Pkg().Path() {
+				if tn, ok := p.Scope().Lookup(n.Obj().Name()).(*types.TypeName); ok {
+					return types.NewPointer(tn.Type())
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// registrar calls add if the use id of a name, in the nodes of stack, registers
+// code: with its values if it is a call, and with nil if they are not known.
+func (t *translator) registrar(id *ast.Ident, stack []ast.Node, add func(lib library, name string, values []ast.Expr)) {
+	i := len(stack) - 1
+	var e ast.Expr = id
+	up := func() ast.Node {
+		for ; i >= 0; i-- {
+			switch p := stack[i].(type) {
+			case *ast.ParenExpr:
+				e = p
+				continue
+			case *ast.SelectorExpr:
+				if p.Sel == id {
+					e = p
+					continue
+				}
+			}
+			return stack[i]
+		}
+		return nil
+	}
+	switch o := t.info.Uses[id].(type) {
+	case *types.Func:
+		lib := registrarOf(o)
+		if lib == 0 {
+			return
+		}
+		if c, ok := up().(*ast.CallExpr); ok && ast.Unparen(c.Fun) == ast.Unparen(e) {
+			add(lib, o.FullName(), slices.Concat([]ast.Expr{}, c.Args))
+			return
+		}
+		add(lib, o.FullName(), nil)
+	case *types.Var:
+		lib := libraryOf(o.Pkg())
+		if lib == 0 || o.Pkg() == t.pkg || !isGlobalVar(o) {
+			return
+		}
+		switch p := up().(type) {
+		case *ast.UnaryExpr:
+			if p.Op == token.AND {
+				add(lib, "the address of "+o.Pkg().Name()+"."+o.Name(), nil)
+			}
+		case *ast.RangeStmt:
+			if p.X != e {
+				add(lib, "an assignment to "+o.Pkg().Name()+"."+o.Name(), nil)
+			}
+		}
+	}
+}
+
+// placeLibrary gives the library whose code can use the place e of an assignment.
+func (t *translator) placeLibrary(e ast.Expr) (lib library) {
+	ast.Inspect(e, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok {
+			if v, ok := t.info.Uses[id].(*types.Var); ok && v.Pkg() != t.pkg {
+				lib |= libraryOf(v.Pkg())
+			}
+		}
+		if x, ok := n.(ast.Expr); ok && t.typeOf(x) != nil {
+			ty := types.Unalias(t.typeOf(x))
+			if p, ok := ty.Underlying().(*types.Pointer); ok {
+				ty = types.Unalias(p.Elem())
+			}
+			if n, ok := ty.(*types.Named); ok && n.Obj().Pkg() != t.pkg {
+				lib |= libraryOf(n.Obj().Pkg())
+			}
+		}
+		return true
+	})
+	return lib
+}
+
+// regWalk finds the code in a registered value.
+type regWalk struct {
+	t *translator
+	b *bodyFlow // the function that registers it, or nil
+	r *registered
+}
+
+// calls gives the names of the methods that the library calls.
+func (w *regWalk) calls() (names []string) {
+	for lib, ns := range registeredCalls {
+		if w.r.lib&lib != 0 {
+			names = append(names, ns...)
+		}
+	}
+	return names
+}
+
+// names adds each method of the program that the library can call by its name.
+func (w *regWalk) names() {
+	for _, n := range w.calls() {
+		w.r.use.dynamic[n] = true
+	}
+}
+
+// methods adds the methods of the values in a value of type ty.
+func (w *regWalk) methods(ty types.Type) {
+	names := w.calls()
+	w.t.dynMethods(ty, func(m *types.Func) {
+		if slices.Contains(names, m.Name()) {
+			w.r.use.calls[m] = true
+		}
+	})
+}
+
+// unknown adds what a value of type ty can be if go2lean knows only its type. ty is
+// nil if it does not know the type.
+func (w *regWalk) unknown(ty types.Type) {
+	w.r.shared = true
+	if ty != nil {
+		w.methods(ty)
+		typesIn(ty, func(ty types.Type) {
+			switch u := ty.Underlying().(type) {
+			case *types.Signature:
+				w.r.open, w.r.sigs[sigKey(u)] = true, true
+			case *types.Interface:
+				for m := range u.Methods() {
+					w.r.use.dynamic[m.Name()] = true
+				}
+			}
+		})
+		if !w.t.holdsInterface(ty) {
+			return
+		}
+	}
+	w.r.open = true
+	w.names()
+	if w.r.lib&logOutput != 0 {
+		w.r.sigs[replaceAttr] = true
+	}
+	if ty == nil && w.r.lib&flagValues != 0 {
+		w.r.sigs["string:error"], w.r.sigs[":"] = true, true
+	}
+}
+
+// value adds the code in the value e.
+func (w *regWalk) value(e ast.Expr) {
+	t := w.t
+	e = ast.Unparen(e)
+	tv := t.info.Types[e]
+	if tv.Value != nil || tv.IsNil() || tv.IsType() {
+		return
+	}
+	switch x := e.(type) {
+	case *ast.FuncLit:
+		w.r.use.addBody(t.bodyState(t.litCode([]*ast.FuncLit{x})))
+		w.captured(x)
+		return
+	case *ast.CompositeLit:
+		w.methods(tv.Type)
+		for _, el := range x.Elts {
+			if kv, ok := el.(*ast.KeyValueExpr); ok {
+				if _, isStruct := tv.Type.Underlying().(*types.Struct); !isStruct {
+					w.value(kv.Key)
+				}
+				el = kv.Value
+			}
+			w.value(el)
+		}
+		return
+	case *ast.UnaryExpr:
+		if lit, ok := ast.Unparen(x.X).(*ast.CompositeLit); ok && x.Op == token.AND {
+			w.methods(tv.Type)
+			w.value(lit)
+			return
+		}
+	case *ast.CallExpr:
+		if isBuiltinCall(t.info, x, "new") {
+			w.methods(tv.Type)
+			return
+		}
+		if t.info.Types[x.Fun].IsType() {
+			w.methods(tv.Type)
+			w.value(x.Args[0])
+			return
+		}
+		if fn := t.callee(x); fn != nil && t.isStd(fn) {
+			// The library made the result from its arguments: io.MultiWriter(w, v).
+			if sel, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && t.info.Selections[sel] != nil {
+				w.value(sel.X)
+			}
+			for _, a := range x.Args {
+				w.value(a)
+			}
+			return
+		} else if fn != nil && t.otherModule(fn.Pkg()) {
+			// The result can call each method of an argument.
+			for _, a := range x.Args {
+				w.value(a)
+				t.dynMethods(t.typeOf(a), func(m *types.Func) { w.r.use.calls[m] = true })
+				if t.holdsInterface(t.typeOf(a)) {
+					w.r.use.dynamic[anyMethod] = true
+				}
+			}
+		}
+	case *ast.Ident, *ast.SelectorExpr:
+		id, ok := x.(*ast.Ident)
+		if !ok {
+			id = x.(*ast.SelectorExpr).Sel
+		}
+		switch o := t.info.Uses[id].(type) {
+		case *types.Func:
+			if t.isStd(o) {
+				return
+			}
+			if recv := o.Type().(*types.Signature).Recv(); recv == nil || !types.IsInterface(recv.Type()) {
+				w.r.use.calls[o.Origin()] = true
+				w.r.shared = true // the receiver of a method value
+				return
+			}
+		case *types.Var:
+			if isGlobalVar(o) && o.Pkg() != t.pkg && !t.isDep(o.Pkg()) && !t.otherModule(o.Pkg()) {
+				return // io.Discard
+			}
+			if _, isIdent := x.(*ast.Ident); isIdent && w.b != nil && !types.IsInterface(o.Type()) && !t.holdsInterface(o.Type()) && !holdsCode(o.Type()) && len(w.b.uses[o]) == 1 && w.b.isFresh(o) {
+				w.methods(o.Type())
+				return
+			}
+		}
+	}
+	w.unknown(tv.Type)
+}
+
+// captured finds a write of the function literal to memory of a variable out of it.
+func (w *regWalk) captured(lit *ast.FuncLit) {
+	ast.Inspect(lit.Body, func(n ast.Node) bool {
+		id, ok := n.(*ast.Ident)
+		if !ok {
+			return true
+		}
+		v, ok := w.t.info.Uses[id].(*types.Var)
+		if !ok || v.IsField() || isGlobalVar(v) || lit.Pos() <= v.Pos() && v.Pos() < lit.End() || !holdsVisible(v.Type()) {
+			return true
+		}
+		if w.b.isTarget(id) || w.b.memory(id, flowState{})&(usedWrite|opaqueWrite) != 0 {
+			w.r.mem = append(w.r.mem, v.Type())
+		}
+		return true
+	})
+}
+
+// addFuncCalls adds the functions that r can run because its code calls a function
+// value that it can hold, and tells if there are new ones.
+func (t *translator) addFuncCalls(r *registered) bool {
+	added := map[string]bool{}
+	for key := range r.use.funcCalls {
+		if r.open && !r.sigs[key] {
+			r.sigs[key], added[key] = true, true
+		}
+	}
+	t.addSigs(r, added)
+	return len(added) > 0
+}
+
+// addSigs adds the functions of the program with the types sigs to the code of r.
+func (t *translator) addSigs(r *registered, sigs map[string]bool) {
+	if len(sigs) == 0 {
+		return
+	}
+	is := func(key string) bool { return key == anySig || sigs[key] || sigs[anySig] }
+	t.eachFunc(func(_ *ast.FuncDecl, fn *types.Func) {
+		if is(sigKey(fn.Type().(*types.Signature))) {
+			r.use.calls[fn] = true
+		}
+	})
+	t.eachLit(func(lit *ast.FuncLit) {
+		if is(sigKey(t.typeOf(lit).(*types.Signature))) {
+			r.use.addBody(t.bodyState(t.litCode([]*ast.FuncLit{lit})))
+		}
+	})
+	for _, p := range t.allDeps() {
+		for key := range t.depFactsOf(p).sigs {
+			if is(key) {
+				r.use.vars[p] = true
+			}
+		}
+	}
+}
+
+// visible tells if the translated code can have the memory of a value of type ty: in
+// an argument, or in a package-level variable.
+func (t *translator) visible(ty types.Type) (found bool) {
+	t.eachFunc(func(fd *ast.FuncDecl, fn *types.Func) {
+		if found || t.scope.skippable(fn) {
+			return
+		}
+		for _, p := range allParams(fn.Type().(*types.Signature)) {
+			found = found || t.canStore(types.NewPointer(p.Type()), ty, false)
+		}
+	})
+	for _, n := range t.pkg.Scope().Names() {
+		if v, ok := t.pkg.Scope().Lookup(n).(*types.Var); ok && !found && !t.scope.skippable(v) {
+			found = t.canStore(types.NewPointer(v.Type()), ty, false)
+		}
+	}
+	return found
+}
+
+// findRegisteredWhy completes the places that register code, after the fixed point of
+// findStateUses.
+func (t *translator) findRegisteredWhy() {
+	for _, r := range t.registered {
+		if r.shared {
+			r.mem = append(r.mem, t.writtenReceivers(r.use)...)
+		}
+		switch {
+		case r.why != "":
+		case r.lib&randReader != 0:
+			r.why = "can panic, and the model of a read of crypto/rand.Reader cannot"
+		case t.changesState(r.use):
+			r.why = "changes a package-level variable or the heap"
+		case slices.ContainsFunc(r.mem, func(ty types.Type) bool { return ty == nil || t.visible(ty) }):
+			r.why = "writes memory that other code can have"
+		}
+	}
+}
+
+// changesState tells if code with the use u writes state that the model has.
+func (t *translator) changesState(u *stateUse) bool {
+	kept := func(o types.Object) bool { return !t.scope.skippable(o) }
+	for v := range u.eff.vars {
+		if kept(v) {
+			return true
+		}
+	}
+	for tn := range u.eff.writes {
+		if kept(tn) {
+			return true
+		}
+	}
+	for tn := range u.eff.allocs {
+		if kept(tn) {
+			return true
+		}
+	}
+	return len(u.deps) > 0
+}
+
+// writtenReceivers gives the types of the receivers whose memory a method that u calls
+// writes, or nil for one that go2lean does not know.
+func (t *translator) writtenReceivers(u *stateUse) (out []types.Type) {
+	add := func(m *types.Func) {
+		if recv := m.Type().(*types.Signature).Recv(); recv != nil && t.paramUse(m, 0)&(usedWrite|opaqueWrite) != 0 {
+			out = append(out, recv.Type())
+		}
+	}
+	for m := range u.calls {
+		add(m)
+	}
+	for _, m := range t.allMethods() {
+		if canCall(u.dynamic, m.Name()) {
+			add(m)
+		}
+	}
+	for _, p := range t.allDeps() {
+		for key, o := range t.depModelOfPkg(p).stateUses {
+			recv, name, ok := strings.Cut(key, ".")
+			if !ok || !canCall(u.dynamic, name) || o.recv&(usedWrite|opaqueWrite) == 0 {
+				continue
+			}
+			if tn, ok := p.Scope().Lookup(recv).(*types.TypeName); ok {
+				out = append(out, types.NewPointer(tn.Type()))
+			} else {
+				out = append(out, nil)
+			}
+		}
+	}
+	return out
+}
+
+// checkRegistered rejects a function that can run registered code that changes
+// something that the model has.
+func (f *funcCtx) checkRegistered() {
+	t := f.t
+	u := t.stateUses[t.funcObj(f.fd)]
+	if u == nil || u.runs == 0 {
+		return
+	}
+	for _, r := range t.registered {
+		if r.lib&u.runs == 0 || r.why == "" {
+			continue
+		}
+		what := "the function " + f.fd.Name.Name + " can run code that the program registers in the standard library, and this code " + r.why
+		t.unsupportedFix(f.fd, what,
+			"the function "+f.fd.Name.Name+" can run code that the program registers in the standard library ("+r.at+"), and this code "+r.why+": the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)",
+			"Register code that changes only memory of its own, or do not call the library in this function.")
+		return
+	}
+}

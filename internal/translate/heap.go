@@ -369,7 +369,7 @@ func (t *translator) heapDirect(n ast.Node) bool {
 func (t *translator) findHeap(funcs []*ast.FuncDecl) {
 	t.heapFuncs = map[*types.Func]bool{}
 	t.findCodeRuns()
-	if t.opts.Imported || t.hasTrusted() {
+	if t.opts.Imported || t.hasTrusted() || t.registers() || len(t.registeringDeps()) > 0 {
 		t.findStateUses()
 	} else {
 		t.stateUses = map[*types.Func]*stateUse{}

@@ -862,6 +862,10 @@ type translator struct {
 	// stateUses is what each function can do to the state (trustedstate.go),
 	// for the trusted functions and for the packages that import this one.
 	stateUses map[*types.Func]*stateUse
+	// registered are the places that register code in the standard library, and
+	// regDeps is the result of registeringDeps, or nil before it ran.
+	registered []*registered
+	regDeps    *[]*types.Package
 	// embedFields are the types of the embedded fields of the package (embeds).
 	embedFields map[types.Object]bool
 	// memErrors is the result of ownMemError, or nil before it ran.

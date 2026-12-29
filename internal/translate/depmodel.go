@@ -69,7 +69,8 @@ type depModel struct {
 	inert       map[string]bool
 	// stateUses is what each function can do to the state, also if the model
 	// does not have it (trustedstate.go).
-	stateUses map[string]*stateUse
+	stateUses  map[string]*stateUse
+	registered []*registered // see translator.registered
 	// inputs are the functions that run in GoIO, by funcKey, and embeds are the
 	// types of embedded fields and the types that have one, by typeKey
 	// (translator.embeds).
@@ -285,6 +286,8 @@ type depFacts struct {
 	httpErrs    string            // likewise for net/http.ErrServerClosed
 	httpEnv     string            // a mutable resolver or logger hook (httpEnvChanges)
 	onlyCalls   map[string][]bool // the function parameters that a function only calls (translator.onlyCalls)
+	registers   bool              // translator.registers
+	sigs        map[string]bool   // translator.ownSigs
 }
 
 // factsKey is a key of Options.depFacts: an import path, and whether the
@@ -299,10 +302,10 @@ type factsKey struct {
 func (t *translator) findFacts() (d *depFacts) {
 	defer func() {
 		if r := recover(); r != nil {
-			d = &depFacts{leaky: true, contextErrs: "a package that go2lean cannot read", httpErrs: "a package that go2lean cannot read", httpEnv: "a package that go2lean cannot read"} // not known
+			d = &depFacts{leaky: true, contextErrs: "a package that go2lean cannot read", httpErrs: "a package that go2lean cannot read", httpEnv: "a package that go2lean cannot read", registers: true} // not known
 		}
 	}()
-	d = &depFacts{noMemError: !t.ownMemError(), noErrorsMade: !t.makesErrors(), onlyCalls: map[string][]bool{}, noRetypes: map[string]bool{}}
+	d = &depFacts{registers: t.registers(), sigs: t.ownSigs(), noMemError: !t.ownMemError(), noErrorsMade: !t.makesErrors(), onlyCalls: map[string][]bool{}, noRetypes: map[string]bool{}}
 	t.eachFunc(func(_ *ast.FuncDecl, fn *types.Func) { d.noRetypes[funcKey(fn)] = !t.retypes(fn) })
 	if ws := t.ownContextErrWrites(); len(ws) > 0 {
 		d.contextErrs = "the package " + t.pkg.Path() + ", which changes context." + ws[0].name
@@ -409,6 +412,7 @@ func (t *translator) depModelOfPkg(p *types.Package) *depModel {
 		m.sync[funcKey(fn)] = true
 	}
 	m.mayBlock = dt.mayBlockNames()
+	m.registered = dt.registered
 	m.stateUses = map[string]*stateUse{}
 	for fn, u := range dt.stateUses {
 		m.stateUses[funcKey(fn)] = u
