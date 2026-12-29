@@ -775,7 +775,8 @@ func hasArray(ty types.Type) bool {
 // fd that no code can write in a call of fd: a field of a basic type that fd,
 // and each function of the package that gets p from it, only reads. It is
 // empty if p goes anywhere else, as to another package, a function value or
-// another variable.
+// another variable, or if a trusted function takes an address in the struct: with
+// unsafe or in assembly, it reaches each field.
 func (t *translator) keptFields(fd *ast.FuncDecl, p *types.Var) map[*types.Var]bool {
 	ptr, ok := types.Unalias(p.Type()).(*types.Pointer)
 	if !ok {
@@ -801,15 +802,16 @@ func (t *translator) keptFields(fd *ast.FuncDecl, p *types.Var) map[*types.Var]b
 		if fd == nil || fd.Body == nil {
 			return false
 		}
+		trusted := docHas(fd.Doc, "//lean:trusted")
 		ok := true
-		var path []ast.Node // the nodes around n, without parentheses
+		var path []ast.Node // the nodes around n
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			if n == nil {
 				path = path[:len(path)-1]
 				return true
 			}
 			if id, isID := n.(*ast.Ident); isID && t.info.Uses[id] == types.Object(p) {
-				ok = ok && t.keepsIn(id, path, kept, visit)
+				ok = ok && t.keepsIn(id, path, kept, visit) && !(trusted && t.addressIn(id, path))
 			}
 			path = append(path, n)
 			return true
@@ -894,6 +896,48 @@ func (t *translator) keepsIn(id *ast.Ident, path []ast.Node, kept map[*types.Var
 			delete(kept, sel.Obj().(*types.Var).Origin())
 		}
 		return true
+	}
+	return false
+}
+
+// addressIn tells if the use of a pointer parameter, with the nodes around it,
+// takes the address of a part of the struct behind it: &p.f, p.f[:] of an array, or
+// p.f.m(). An address in other memory, as &p.s[i] of a slice, is not one.
+func (t *translator) addressIn(id *ast.Ident, path []ast.Node) bool {
+	var e ast.Expr = id
+	// inside tells if a part of e is in the struct.
+	inside := func() bool {
+		if e == id {
+			return true
+		}
+		switch t.typeOf(e).Underlying().(type) {
+		case *types.Struct, *types.Array:
+			return true
+		}
+		return false
+	}
+	for i := len(path) - 1; i >= 0; i-- {
+		switch x := path[i].(type) {
+		case *ast.ParenExpr:
+		case *ast.UnaryExpr:
+			return x.Op == token.AND
+		case *ast.SliceExpr:
+			return x.X == e && inside()
+		case *ast.SelectorExpr:
+			if t.info.Selections[x].Kind() != types.FieldVal {
+				return path[i] != path[len(path)-1] // p.m() is a call with p
+			}
+			if !inside() {
+				return false
+			}
+		case *ast.IndexExpr:
+			if x.X != e || !inside() {
+				return false
+			}
+		default:
+			return false
+		}
+		e = path[i].(ast.Expr)
 	}
 	return false
 }
