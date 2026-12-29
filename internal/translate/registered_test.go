@@ -5,6 +5,23 @@ import (
 	"testing"
 )
 
+// TestRegisteredFlagOutput: flag.Parse writes the usage to the writer of SetOutput, and a
+// flag.Value can run the code that another library has.
+func TestRegisteredFlagOutput(t *testing.T) {
+	for code, ok := range map[string]bool{
+		"flag.CommandLine.SetOutput(sink{})":                false,
+		"flag.CommandLine.SetOutput(os.Stdout)":             true,
+		`log.SetOutput(sink{}); flag.Var(value{}, "v", "")`: false, // Set runs the writer of the log
+	} {
+		src := "package p\nimport (\"flag\"; \"log\"; \"os\")\nvar _ os.FileMode\nvar N byte\ntype sink struct{}\nfunc (sink) Write(b []byte) (int, error) { N++; return len(b), nil }\n" +
+			"type value struct{}\nfunc (value) String() string { return \"\" }\nfunc (value) Set(string) error { log.Print(\"b\"); return nil }\nfunc setup() { " + code + " }\n//lean:may_panic\n//lean:ensures r == 0\nfunc F() (r byte) { N = 0; flag.Parse(); return N }\n"
+		_, err := Sources(map[string][]byte{"p.go": []byte(src)}, Options{})
+		if got := err == nil || !strings.Contains(err.Error(), "the function F can run code that the program registers"); got != ok {
+			t.Errorf("%s: got the error %v", code, err)
+		}
+	}
+}
+
 // TestRegisteredMemory: F gives a number to its argument, calls log.Print and reads the
 // number again, and setup registers a writer that can change it (issue #1399). A package has
 // one case, because a function gets one error for all the places that register code.
@@ -14,6 +31,8 @@ func TestRegisteredMemory(t *testing.T) {
 		box  = sink + "type box struct{ s sink }\n"
 		fn   = "type fn func([]byte) (int, error)\nfunc (f fn) Write(b []byte) (int, error) { return f(b) }\n"
 		hook = "type sink struct{}\nfunc (sink) Write(b []byte) (int, error) { hook(); return len(b), nil }\n"
+		set  = "func set(w io.Writer) { log.SetOutput(w) }\n"
+		inc  = "var N byte\nfunc inc() { N++ }\n"
 		do   = "type do struct{ f func() }\nfunc (d do) Write(b []byte) (int, error) { d.f(); return len(b), nil }\n"
 	)
 	for _, c := range []struct {
@@ -38,8 +57,18 @@ func TestRegisteredMemory(t *testing.T) {
 		{"library writer", "func setup(b []byte) { log.SetOutput(bytes.NewBuffer(b[:0])) }", "b []byte", "b[0]", false},
 		{"library writer in an interface", "type box struct{ n byte; b bytes.Buffer }\nfunc set(w io.Writer) { log.SetOutput(w) }\nfunc setup(b *box) { set(&b.b) }", "b *box", "b.n", false},
 		{"address of a package variable", sink + "var S sink\nfunc setup() { log.SetOutput(&S) }", "", "S.n", false},
+		{"function value of a writer", inc + do + set + "func setup() { set(do{inc}) }", "", "N", false},
+		{"function value for the library", "var N byte\nfunc inc(r rune) rune { N++; return r }\ntype do struct{ f func(rune) rune }\nfunc (d do) Write(b []byte) (int, error) { strings.Map(d.f, \"a\"); return len(b), nil }\n" + set + "func setup() { set(do{inc}) }", "", "N", false},
+		{"function value in a range", "var N byte\nfunc inc(func() bool) { N++ }\ntype do struct{ f func(func() bool) }\nfunc (d do) Write(b []byte) (int, error) { for range d.f {}; return len(b), nil }\n" + set + "func setup() { set(do{inc}) }", "", "N", false},
+		{"function value in a library value", inc + "type do struct{ f func() }\nfunc (d do) Write(b []byte) (int, error) { fs := flag.FlagSet{Usage: d.f}; fs.Parse(nil); return len(b), nil }\n" + set + "func setup() { set(do{inc}) }", "", "N", false},
+		{"function value in a type parameter", inc + "type do struct{ f func() }\nfunc run[G ~func()](g G) { g() }\nfunc (d do) Write(b []byte) (int, error) { run(d.f); return len(b), nil }\n" + set + "func setup() { set(do{inc}) }", "", "N", false},
+		{"function value for reflect", inc + "type do struct{ f func() }\nfunc (d do) Write(b []byte) (int, error) { var x any = d.f; reflect.ValueOf(x).Call(nil); return len(b), nil }\n" + set + "func setup() { set(do{inc}) }", "", "N", false},
+		{"in a variable declaration", inc + "type sink struct{}\nfunc (sink) Write(b []byte) (int, error) { inc(); return len(b), nil }\nvar _ = log.New(sink{}, \"\", 0)", "", "N", false},
+		{"interface with SetOutput", inc + "type sink struct{}\nfunc (sink) Write(b []byte) (int, error) { inc(); return len(b), nil }\ntype outer interface{ SetOutput(io.Writer) }\nfunc setup(o outer) { o.SetOutput(sink{}) }", "", "N", false},
 		{"bytes of a buffer", "func setup() []byte { var b bytes.Buffer; s := b.AvailableBuffer(); log.SetOutput(&b); return s }", "b []byte", "b[0]", false},
 
+		{"function value that is only compared", inc + "type do struct{ f func() }\nfunc (d do) Write(b []byte) (int, error) { if d.f == nil { return 0, nil }; return len(b), nil }\n" + set + "func setup(f func()) { set(do{f}) }", "", "N", true},
+		{"function value of another type", inc + "type do struct{ f func(rune) rune }\nfunc (d do) Write(b []byte) (int, error) { strings.Map(d.f, \"a\"); return len(b), nil }\n" + set + "func setup(f func(rune) rune) { set(do{f}) }", "", "N", true},
 		{"another type", "type box struct{ n byte }\ntype sink struct{ n int }\nfunc (s *sink) Write(b []byte) (int, error) { s.n++; return len(b), nil }\nfunc setup(s *sink) { log.SetOutput(s) }", "b *box", "b.n", true},
 		{"captured counter", fn + "func setup() { n := byte(0); log.SetOutput(fn(func(b []byte) (int, error) { n++; return len(b), nil })) }", "b *byte", "*b", true},
 		{"captured and read", fn + "func setup(n []byte) { log.SetOutput(fn(func(b []byte) (int, error) { return len(b) + int(n[0])*0, nil })) }", "b []byte", "b[0]", true},
@@ -50,7 +79,7 @@ func TestRegisteredMemory(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			src := "package p\nimport (\"bytes\"; \"io\"; \"log\"; \"os\"; \"unsafe\")\nvar _ bytes.Reader; var _ io.Reader; var _ os.FileMode; var _ unsafe.Pointer\n" + c.code +
+			src := "package p\nimport (\"bytes\"; \"flag\"; \"io\"; \"log\"; \"os\"; \"reflect\"; \"strings\"; \"unsafe\")\nvar _ flag.ErrorHandling; var _ reflect.Kind; var _ strings.Reader; var _ bytes.Reader; var _ io.Reader; var _ os.FileMode; var _ unsafe.Pointer\n" + c.code +
 				"\n//lean:may_panic\n//lean:ensures r == 0\nfunc F(" + c.param + ") (r byte) { " + c.place + " = 0; log.Print(\"a\"); return " + c.place + " }\n"
 			_, err := Sources(map[string][]byte{"p.go": []byte(src)}, Options{})
 			switch {

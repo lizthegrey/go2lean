@@ -63,7 +63,7 @@ type stateUse struct {
 	// held: it writes memory that a package-level variable of the program points to, or that
 	// a function in one can have (registered.go).
 	held bool
-	// funcCalls has the sigKey of the function values that it calls.
+	// funcCalls has the sigKey of the function values that it can call (usesFuncs).
 	funcCalls map[string]bool
 }
 
@@ -313,9 +313,13 @@ func (t *translator) bodyState(fd *ast.FuncDecl) *stateUse {
 	if fd.Recv != nil {
 		u.recv, u.arg = t.paramUse(t.funcObj(fd), 0), t.paramUse(t.funcObj(fd), 1)
 	}
+	skip := map[ast.Expr]bool{}
 	ast.Inspect(fd.Body, func(n ast.Node) bool {
 		if n == nil {
 			return true
+		}
+		if e, ok := n.(ast.Expr); ok {
+			t.usesFuncs(u, e, skip)
 		}
 		u.input = u.input || b.readsUnseen(n)
 		u.uses = u.uses || t.heapDirect(n)
@@ -348,11 +352,6 @@ func (t *translator) bodyState(fd *ast.FuncDecl) *stateUse {
 				u.calls[f] = true
 			}
 		case *ast.CallExpr:
-			if tv := t.info.Types[n.Fun]; tv.IsValue() && t.callee(n) == nil {
-				if sig, ok := tv.Type.Underlying().(*types.Signature); ok {
-					u.funcCalls[sigKey(sig)] = true
-				}
-			}
 			t.argsState(u, n)
 		case *ast.AssignStmt:
 			if slices.ContainsFunc(n.Lhs, b.outsidePlace) {

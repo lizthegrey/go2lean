@@ -24,6 +24,7 @@ const (
 	logOutput  library = 1 << iota // log.Print and log.Writer: the writer, or the handler of slog.SetDefault
 	flagValues                     // flag.Parse: the methods of a flag.Value, and the functions of flag.Func
 	randReader                     // a Read of crypto/rand.Reader
+	flagOutput                     // flag.Parse with a wrong flag: the writer of (*flag.FlagSet).SetOutput
 )
 
 // registrars are the functions that register code.
@@ -31,19 +32,21 @@ var registrars = map[string]library{
 	"log.SetOutput": logOutput, "(*log.Logger).SetOutput": logOutput, "log/slog.SetDefault": logOutput,
 	"log.New": logOutput, "log/slog.NewLogLogger": logOutput, // other code can have the logger
 	"flag.Var": flagValues, "flag.Func": flagValues, "flag.BoolFunc": flagValues, "flag.TextVar": flagValues,
-	"(*flag.FlagSet).Var": flagValues, "(*flag.FlagSet).Func": flagValues, "(*flag.FlagSet).BoolFunc": flagValues, "(*flag.FlagSet).TextVar": flagValues,
+	"(*flag.FlagSet).SetOutput": flagOutput,
+	"(*flag.FlagSet).Var":       flagValues, "(*flag.FlagSet).Func": flagValues, "(*flag.FlagSet).BoolFunc": flagValues, "(*flag.FlagSet).TextVar": flagValues,
 }
 
 // registeredCalls are the methods of the registered values that the library calls.
 var registeredCalls = map[library][]string{
 	logOutput:  {"Write", "Enabled", "Handle", "WithAttrs", "WithGroup", "XORKeyStream"},
 	flagValues: {"Set", "String", "IsBoolFlag", "Get", "MarshalText", "UnmarshalText"},
+	flagOutput: {"Write"},
 }
 
 // registrarMethods are the methods of registrars with their sigKey: a program can call
 // one through an interface of its own.
 var registrarMethods = map[string]library{
-	"SetOutput io.Writer:": logOutput, "Var flag.Value,string,string:": flagValues,
+	"SetOutput io.Writer:": logOutput | flagOutput, "Var flag.Value,string,string:": flagValues,
 	"Func string,string,func(string) error:": flagValues, "BoolFunc string,string,func(string) error:": flagValues,
 	"TextVar encoding.TextUnmarshaler,string,encoding.TextMarshaler,string:": flagValues,
 }
@@ -71,7 +74,7 @@ func libraryOf(p *types.Package) library {
 	case "log", "log/slog":
 		return logOutput
 	case "flag":
-		return flagValues
+		return flagValues | flagOutput
 	case "crypto/rand":
 		return randReader
 	}
@@ -102,13 +105,16 @@ func (t *translator) runsLibrary(id *ast.Ident) library {
 	switch o := t.info.Uses[id].(type) {
 	case *types.Func:
 		lib, starts := libraryOf(o.Pkg()), []string{"Print", "Fatal", "Panic", "Output", "Writer", "Debug", "Info", "Warn", "Error", "Log"}
-		if lib == flagValues {
-			starts = []string{"Parse", "Set"}
+		if lib&flagValues != 0 {
+			starts = []string{"Parse", "Set", "PrintDefaults", "Output"}
 		}
 		if lib == randReader || lib != 0 && registrarOf(o) == 0 && slices.ContainsFunc(starts, func(s string) bool { return strings.HasPrefix(o.Name(), s) }) {
 			return lib
 		}
 	case *types.Var:
+		if lib := libraryOf(o.Pkg()); lib&flagValues != 0 && o.Name() == "Usage" {
+			return lib // it calls PrintDefaults
+		}
 		// A variable of the program can have the value of rand.Reader.
 		if libraryOf(o.Pkg()) == randReader || isGlobalVar(o) && (o.Pkg() == t.pkg || t.isDep(o.Pkg())) && !isError(o.Type()) && t.holdsInterface(o.Type()) {
 			return randReader
@@ -119,6 +125,40 @@ func (t *translator) runsLibrary(id *ast.Ident) library {
 
 // anySig is the sigKey of a function with a type parameter.
 const anySig = "any"
+
+// usesFuncs adds to u the functions that the code with the expression e can call because it
+// has the value of e, itself or by giving it to other code: a function value, or a value
+// that has one in it, such as a *sync.Pool. skip has the expressions that the code only
+// selects a field or a method of the program from, or compares with nil.
+func (t *translator) usesFuncs(u *stateUse, e ast.Expr, skip map[ast.Expr]bool) {
+	switch x := e.(type) {
+	case *ast.ParenExpr:
+		if skip[x] {
+			skip[x.X] = true
+		}
+		return
+	case *ast.FuncLit:
+		return // bodyState has its body
+	case *ast.BinaryExpr:
+		if isNil(t.info, x.X) || isNil(t.info, x.Y) {
+			skip[x.X], skip[x.Y] = true, true
+		}
+	case *ast.SelectorExpr:
+		if s := t.info.Selections[x]; s != nil && (s.Kind() == types.FieldVal || s.Obj().Pkg() == t.pkg || t.isDep(s.Obj().Pkg())) {
+			skip[x.X] = true
+		}
+	}
+	if _, ok := t.info.Uses[identOf(e)].(*types.Func); ok || skip[e] || !t.info.Types[e].IsValue() {
+		return
+	}
+	typesIn(t.typeOf(e), func(ty types.Type) {
+		for _, ty := range termsOf(ty) {
+			if sig, ok := ty.Underlying().(*types.Signature); ok {
+				u.funcCalls[sigKey(sig)] = true
+			}
+		}
+	})
+}
 
 // sigKey gives the types of a function, the same in each package.
 func sigKey(sig *types.Signature) string {
@@ -270,6 +310,7 @@ func (t *translator) findRegistered() {
 	for _, p := range t.registeringDeps() {
 		for _, o := range t.depModelOfPkg(p).registered {
 			r := &registered{lib: o.lib, at: o.at, use: newStateUse(), sigs: maps.Clone(o.sigs), open: o.open, std: o.std, why: o.why}
+			r.use.runs = o.use.runs
 			for _, ty := range o.mem {
 				r.mem = append(r.mem, t.here(ty))
 			}
@@ -686,7 +727,7 @@ func (t *translator) holdsStdTarget(ty types.Type, lib library) (found bool) {
 		}
 		for m := range n.Methods() {
 			_, ptr := m.Signature().Recv().Type().(*types.Pointer)
-			found = found || ptr && (lib&logOutput != 0 && m.Name() == "Write" || lib&flagValues != 0 && (m.Name() == "Set" || m.Name() == "UnmarshalText"))
+			found = found || ptr && (lib&(logOutput|flagOutput) != 0 && m.Name() == "Write" || lib&flagValues != 0 && (m.Name() == "Set" || m.Name() == "UnmarshalText"))
 		}
 	})
 	return found
@@ -700,12 +741,22 @@ func (t *translator) stdVisible(lib library) (found bool) {
 		buffer = buffer || o.Pkg() != nil && o.Pkg().Path() == "bytes" && strings.Contains(o.Name(), "Buffer")
 	}
 	t.eachVisible(lib, func(v *types.Var) { found = found || t.holdsStdTarget(v.Type(), lib) })
-	return found || buffer && lib&logOutput != 0 && t.visible(types.NewSlice(types.Typ[types.Byte]), lib)
+	return found || buffer && lib&(logOutput|flagOutput) != 0 && t.visible(types.NewSlice(types.Typ[types.Byte]), lib)
 }
 
 // findRegisteredWhy completes the places that register code, after the fixed point of
 // findStateUses.
 func (t *translator) findRegisteredWhy() {
+	// The registered code can run a library too: a writer of a log that calls flag.Parse.
+	for range t.registered {
+		for _, u := range t.stateUses {
+			for _, r := range t.registered {
+				if r.lib&u.runs != 0 {
+					u.runs |= r.use.runs
+				}
+			}
+		}
+	}
 	for _, r := range t.registered {
 		if r.shared {
 			r.mem = append(r.mem, t.writtenReceivers(r.use)...)
