@@ -54,6 +54,26 @@ structure loud where
 structure hidden where
   deriving Repr, DecidableEq, Inhabited
 
+/-- `type dict struct` -/
+structure dict where
+  «at» : (Slice UInt16) := Slice.ofList (List.replicate 4 0)
+  n : Int64 := 0
+  deriving Repr, DecidableEq
+
+/-- The zero value of `dict`: its fields have the zero values of Go, which `default` of a fixed array does not give (issue #388). -/
+instance : Inhabited dict := ⟨{}⟩
+
+/-- `type coder struct` -/
+structure coder where
+  out : (Slice UInt8) := Slice.ofList (List.replicate 4 0)
+  text : (Slice UInt8) := default
+  dict : (Option _root_.recovered.dict) := none
+  next : (Option _root_.recovered.dict) := none
+  deriving Repr, DecidableEq
+
+/-- The zero value of `coder`: its fields have the zero values of Go, which `default` of a fixed array does not give (issue #388). -/
+instance : Inhabited coder := ⟨{}⟩
+
 /-- `type noter interface`: the struct types of the package that implement it, or nil. -/
 inductive noter where
   | nil
@@ -714,5 +734,63 @@ def Notes (n : noter) : GoM Unit := do
 abbrev Notes.spec : Prop :=
   ∀ (n : noter),
     ⦃ True ⦄ Notes n ⦃ fun _ => True ⦄
+
+/-- `func (c *coder) find(i int) int` (input.go:383) -/
+def coder.find (c : (Option coder)) (i : Int64) : GoM Int64 := do
+  return ((conv (← ((← Ptr.get ((← Ptr.get c).dict)).«at»).get (i &&& (3 : Int64))) : Int64) + (conv (← ((← Ptr.get c).text).get i) : Int64)) + ((← Ptr.get ((← Ptr.get c).dict)).n)
+
+/-- The contract of `find`. -/
+abbrev coder.find.spec : Prop :=
+  ∀ (c : (Option coder)) (i : Int64),
+    ⦃ (((c ≠ none) ∧ (((c.getD default).dict) ≠ none)) ∧ (0 ≤ i.toInt)) ∧ (i.toInt < (((c.getD default).text).size : Int)) ⦄ coder.find c i ⦃ fun _ => True ⦄
+
+/-- `func Code(c *coder, i int) (n int, err error)` (input.go:391) -/
+def Code (c : (Option coder)) (i : Int64) : GoM (Int64 × (Option Go2Lean.Err) × (Option coder)) := do
+  match (← GoM.recovering (α := (Int64 × (Option Go2Lean.Err) × (Option coder))) (do
+        let mut c_1 := c
+        let mut n : Int64 := 0
+        let mut err : (Option Go2Lean.Err) := none
+        n := (← coder.find c_1 i)
+        c_1 ← Ptr.modify c_1 (fun s0 => (do return { s0 with next := (← Ptr.modify s0.next (fun s2 => pure { s2 with n := n })) }))
+        c_1 ← Ptr.modify c_1 (fun s0 => (do return { s0 with out := (← s0.out.set i 1) }))
+        return (n, (none : Option Go2Lean.Err), c_1))) with
+  | some (rv, rv_1, c_2) =>
+    let r ← recoverBlock false (some rv_1)
+    return (rv, (r.getD default), c_2)
+  | none =>
+    let rv_2 : Int64 := GoM.lost "recovered.Code.n" (c, i)
+    let rv_3 : (Option Go2Lean.Err) := none
+    let c_3 : (Option coder) := c.map fun v => ({ out := Slice.lost "recovered.Code.c.*.out" (c, i) v.out, text := v.text, dict := v.dict, next := GoM.lost "recovered.Code.c.*.next" (c, i) } : coder)
+    let r_1 ← recoverBlock true (some rv_3)
+    return (rv_2, (r_1.getD default), c_3)
+
+/-- The contract of `Code`. -/
+abbrev Code.spec : Prop :=
+  ∀ (c : (Option coder)) (i : Int64),
+    ⦃ ((((c ≠ none) ∧ (((c.getD default).dict) ≠ none)) ∧ (((c.getD default).next) ≠ none)) ∧ (0 ≤ i.toInt)) ∧ (i.toInt < (((c.getD default).text).size : Int)) ⦄ Code c i ⦃ fun (n, err, c') => (((c' ≠ none) ∧ (((c'.getD default).dict) ≠ none)) ∧ (((((c'.getD default).dict).getD default).n.toInt) = ((((c.getD default).dict).getD default).n.toInt))) ∧ (((((c'.getD default).text).size : Int) = (((c.getD default).text).size : Int)) ∧ (((((c'.getD default).text).at! i.toInt.toNat).toNat : Int) = ((((c.getD default).text).at! i.toInt.toNat).toNat : Int))) ∧ ((err ≠ none) ↔ (i.toInt ≥ 4)) ⦄
+
+/-- `func Name(c *coder, i int) (err error)` (input.go:403) -/
+def Name (c : (Option coder)) (i : Int64) : GoM ((Option Go2Lean.Err) × (Option coder)) := do
+  match (← GoM.recovering (α := ((Option Go2Lean.Err) × (Option coder))) (do
+        let mut c_1 := c
+        let mut err : (Option Go2Lean.Err) := none
+        let _ := (← Ptr.get c_1).dict
+        c_1 ← Ptr.modify c_1 (fun s0 => (do return { s0 with dict := (← Ptr.modify s0.dict (fun s2 => pure { s2 with n := 1 })) }))
+        c_1 ← Ptr.modify c_1 (fun s0 => pure { s0 with text := (default : (Slice UInt8)) })
+        c_1 ← Ptr.modify c_1 (fun s0 => (do return { s0 with out := (← s0.out.set i 1) }))
+        return ((none : Option Go2Lean.Err), c_1))) with
+  | some (rv, c_2) =>
+    let r ← recoverBlock false (some rv)
+    return ((r.getD default), c_2)
+  | none =>
+    let rv_1 : (Option Go2Lean.Err) := none
+    let c_3 : (Option coder) := c.map fun v => ({ out := Slice.lost "recovered.Name.c.*.out" (c, i) v.out, text := GoM.lost "recovered.Name.c.*.text" (c, i), dict := GoM.lost "recovered.Name.c.*.dict" (c, i), next := v.next } : coder)
+    let r_1 ← recoverBlock true (some rv_1)
+    return ((r_1.getD default), c_3)
+
+/-- The contract of `Name`. -/
+abbrev Name.spec : Prop :=
+  ∀ (c : (Option coder)) (i : Int64),
+    ⦃ (c ≠ none) ∧ (((c.getD default).dict) ≠ none) ⦄ Name c i ⦃ fun (err, c') => c' ≠ none ⦄
 
 end recovered

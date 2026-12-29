@@ -363,3 +363,48 @@ func (hidden) note() { recover() }
 
 // Notes calls a method that can be one that recovers: a plain call.
 func Notes(n noter) { n.note() }
+
+type dict struct {
+	at [4]uint16
+	n  int
+}
+
+type coder struct {
+	out  [4]byte
+	text []byte //lean:reads
+	dict *dict
+	next *dict
+}
+
+// find reads numbers behind a pointer field, and elements of a //lean:reads field.
+//
+//lean:requires c != nil && c.dict != nil && 0 <= i && i < len(c.text)
+//lean:ensures true
+func (c *coder) find(i int) int { return int(c.dict.at[i&3]) + int(c.text[i]) + (*c.dict).n }
+
+// Code keeps text and dict after a panic, and not next.
+//
+//lean:requires c != nil && c.dict != nil && c.next != nil && 0 <= i && i < len(c.text)
+//lean:ensures c != nil && c.dict != nil && c.dict.n == old(c.dict.n)
+//lean:ensures len(c.text) == len(old(c.text)) && c.text[i] == old(c.text[i])
+//lean:ensures (err != nil) == (i >= 4)
+func Code(c *coder, i int) (n int, err error) {
+	defer recoverBlock(&err)
+	n = c.find(i)
+	c.next.n = n
+	c.out[i] = 1
+	return n, nil
+}
+
+// Name writes the memory behind dict with another name, and sets text.
+//
+//lean:requires c != nil && c.dict != nil
+//lean:ensures c != nil
+func Name(c *coder, i int) (err error) {
+	defer recoverBlock(&err)
+	x := c.dict
+	x.n = 1
+	c.text = nil
+	c.out[i] = 1
+	return nil
+}
