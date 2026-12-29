@@ -400,7 +400,7 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 		f.body(stmts, ind, ensures)
 	}
 	if recoverDefer {
-		f.recoverBody(func(ind int) { body(fd.Body.List[1:], ind) })
+		f.recoverBody(body)
 	} else {
 		body(fd.Body.List, 1)
 	}

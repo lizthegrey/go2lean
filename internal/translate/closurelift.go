@@ -44,7 +44,8 @@ import (
 // other one is passed by its address.
 //
 // A literal that is a value (passed, stored, returned, compared, or the call
-// of a defer or a go statement) stays as it is, and checkClosure decides.
+// of a defer or a go statement) stays as it is, and checkClosure decides. The
+// call of a defer is lifted if it calls recover (deferredRecover).
 // Only literals that checkClosure would reject are lifted, so the code that
 // go2lean translates without this keeps its translation.
 
@@ -643,7 +644,7 @@ func (l *lifter) candidates() {
 		switch n := n.(type) {
 		case *ast.CallExpr:
 			// func(…) { … }(…)
-			if lit, ok := ast.Unparen(n.Fun).(*ast.FuncLit); ok && !l.started(n) {
+			if lit, ok := ast.Unparen(n.Fun).(*ast.FuncLit); ok && (!l.started(n) || l.deferredRecover(n)) {
 				add(&liftedLit{lit: lit, calls: []*ast.CallExpr{n}})
 			}
 		case *ast.AssignStmt:
@@ -740,6 +741,16 @@ func (l *lifter) started(c *ast.CallExpr) bool {
 	return false
 }
 
+// deferredRecover tells if c is the call of defer func(…) { … }(…), and the literal
+// calls recover itself. The lifted function is the deferred one too, so its recover has
+// the same value. A variable that is written goes by its address, and each other one has
+// the same value at the defer and when the literal runs.
+func (l *lifter) deferredRecover(c *ast.CallExpr) bool {
+	lit, ok := ast.Unparen(c.Fun).(*ast.FuncLit)
+	_, deferred := l.parent[c].(*ast.DeferStmt)
+	return ok && deferred && len(recoverCalls(l.info, lit.Body)) > 0
+}
+
 // varDecl gives s if it is var v, w func(…): one spec with no values that
 // declares v.
 func varDecl(info *types.Info, s ast.Stmt, v *types.Var) *ast.DeclStmt {
@@ -802,12 +813,14 @@ func (l *lifter) setBeforeCalled(id *ast.Ident, c *liftedLit) bool {
 }
 
 // docOf gives the //lean: comment directly before the statement that sets the
-// literal, or before its var statement: the contract of the function.
+// literal, before its var statement, or before the defer: the contract of the function.
 func (l *lifter) docOf(c *liftedLit) *ast.CommentGroup {
-	if c.bind == nil {
-		return nil
+	var before []ast.Node
+	if c.bind != nil {
+		before = append(before, c.bind)
+	} else if d, ok := l.parent[c.calls[0]].(*ast.DeferStmt); ok {
+		before = append(before, d)
 	}
-	before := []ast.Node{c.bind}
 	if c.decl != nil {
 		before = append(before, c.decl)
 	}
@@ -1357,9 +1370,13 @@ func (l *lifter) keepNeeded() {
 
 // needed tells if checkClosure rejects the literal: it writes a captured
 // variable or memory behind one, a captured variable changes after the
-// literal is made, it calls itself, or it has named results.
+// literal is made, it calls itself, or it has named results. A deferred literal
+// that calls recover is an error too.
 func (l *lifter) needed(c *liftedLit) bool {
 	info := l.info
+	if c.v == nil && l.deferredRecover(c.calls[0]) {
+		return true
+	}
 	if r := info.TypeOf(c.lit).(*types.Signature).Results(); r.Len() > 0 && r.At(0).Name() != "" {
 		return true
 	}
@@ -1539,6 +1556,10 @@ func (l *lifter) render(w *liftText, n ast.Node, cur *liftedLit) {
 					blank(n.Pos(), n.End())
 					return false
 				}
+			}
+		case *ast.DeferStmt:
+			if c := l.called(n.Call); c != nil && c.doc != nil {
+				blank(c.doc.Pos(), c.doc.End())
 			}
 		case *ast.CallExpr:
 			c := l.called(n)

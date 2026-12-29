@@ -19,7 +19,8 @@ import (
 // model of a function f that calls recover() has a first parameter, panicking,
 // and recover() != nil is panicking = true. A plain call of f passes false.
 //
-// A function F that starts with defer f(&err) has this model:
+// A function F that starts with defer f(&err) has this model (a deferred literal that
+// calls recover is a function f too: closurelift.go):
 //
 //	match (← GoM.recovering (do the rest of F)) with
 //	| some (n, err, dst) => the deferred call with false; return its results
@@ -41,13 +42,15 @@ const panicking = "panicking"
 
 // recoverCalls gives the calls of recover in n, but not those in a function
 // literal, which is a function of its own.
-func (t *translator) recoverCalls(n ast.Node) []*ast.CallExpr {
+func (t *translator) recoverCalls(n ast.Node) []*ast.CallExpr { return recoverCalls(t.info, n) }
+
+func recoverCalls(info *types.Info, n ast.Node) []*ast.CallExpr {
 	var out []*ast.CallExpr
 	ast.Inspect(n, func(n ast.Node) bool {
 		if _, ok := n.(*ast.FuncLit); ok {
 			return false
 		}
-		if c, ok := n.(*ast.CallExpr); ok && isBuiltinCall(t.info, c, "recover") {
+		if c, ok := n.(*ast.CallExpr); ok && isBuiltinCall(info, c, "recover") {
 			out = append(out, c)
 		}
 		return true
@@ -318,16 +321,16 @@ func (f *funcCtx) checkRecoverDefer() bool {
 	}
 	fn := t.callee(d.Call)
 	reject := func(n ast.Node, what, fix string) bool {
-		t.unsupportedFix(n, "a deferred recover: "+what, "a deferred call of "+fn.Name()+", which calls recover: "+what, fix)
+		t.unsupportedFix(n, "a deferred recover: "+what, t.deferredText(fn)+": "+what, fix)
 		return false
 	}
 	if !t.recovers(fn) || docHas(t.declOf(fn).Doc, "//lean:trusted") {
 		return reject(d, "the function is //lean:trusted, a method, or in another package, so the model does not know what it does after a panic",
 			"Defer a function of the package, with no receiver, that go2lean translates.")
 	}
-	if f.fd.Body.List[0] != ast.Stmt(d) {
+	if at := slices.Index(f.fd.Body.List, ast.Stmt(d)); at < 0 || !f.guards(f.fd.Body.List[:at]) {
 		return reject(d, "the defer is not the first statement of the function",
-			"Make it the first statement, or put the code after it in a function of its own.")
+			"Make it the first statement, or put the code after it in a function of its own. Only constants and statements if c { return x } can be before it.")
 	}
 	defers := 0
 	ast.Inspect(f.fd.Body, func(n ast.Node) bool {
@@ -378,6 +381,51 @@ func (f *funcCtx) checkRecoverDefer() bool {
 		return ok
 	})
 	return ok
+}
+
+// deferredText names the deferred function fn, or the literal that it was, in an error.
+func (t *translator) deferredText(fn *types.Func) string {
+	if t.lifted[fn.Name()] != nil {
+		return "a deferred function literal that calls recover"
+	}
+	return "a deferred call of " + fn.Name() + ", which calls recover"
+}
+
+// guards tells if each statement declares constants, or is if c { return x }, where
+// nothing writes an argument or reads a named result. Such a return does not run a defer after it, and a
+// panic there is one of the function. No variable of these statements is in the rest of
+// the function, so the model has them before GoM.recovering.
+func (f *funcCtx) guards(stmts []ast.Stmt) bool {
+	t := f.t
+	for _, s := range stmts {
+		if d, ok := s.(*ast.DeclStmt); ok && d.Decl.(*ast.GenDecl).Tok == token.CONST {
+			continue
+		}
+		guard, ok := s.(*ast.IfStmt)
+		if !ok || guard.Init != nil || guard.Else != nil || len(guard.Body.List) != 1 {
+			return false
+		}
+		ret, ok := guard.Body.List[0].(*ast.ReturnStmt)
+		if !ok || len(ret.Results) == 0 && f.sig.Results().Len() > 0 {
+			return false
+		}
+		ast.Inspect(guard, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.FuncLit:
+				ok = false
+			case *ast.CallExpr:
+				ok = ok && len(t.inoutArgs(n)) == 0
+			case *ast.Ident:
+				v, isVar := t.info.Uses[n].(*types.Var)
+				ok = ok && !(isVar && f.isNamedResult(v))
+			}
+			return ok
+		})
+		if !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // checkPanicDefers gives an error for a deferred call that Go runs after a
@@ -532,11 +580,12 @@ func (f *funcCtx) writtenInBody(d *ast.DeferStmt, r types.Object) bool {
 	return found
 }
 
-// recoverBody writes the body of a function that starts with a deferred
-// recover. body writes the rest of the function at an indent.
-func (f *funcCtx) recoverBody(body func(ind int)) {
+// recoverBody writes the body of a function with a deferred recover. The statements
+// before the defer are guards. body writes the ones after it at an indent.
+func (f *funcCtx) recoverBody(body func(stmts []ast.Stmt, ind int)) {
 	t := f.t
-	d := f.fd.Body.List[0].(*ast.DeferStmt)
+	d := t.recoverDefer(f.fd)
+	at := slices.Index(f.fd.Body.List, ast.Stmt(d))
 	call := d.Call
 	fn := t.callee(call)
 	params := fn.Type().(*types.Signature).Params()
@@ -546,6 +595,9 @@ func (f *funcCtx) recoverBody(body func(ind int)) {
 	changed := map[types.Object]string{}
 	for p, n := range f.paramNames {
 		changed[p], f.names[p] = f.names[p], n
+	}
+	for _, s := range f.fd.Body.List[:at] {
+		f.stmt(s, 1)
 	}
 	args := make([]string, len(call.Args))
 	result := make([]int, len(call.Args)) // the result whose address it gets, or -1
@@ -575,7 +627,7 @@ func (f *funcCtx) recoverBody(body func(ind int)) {
 		}
 		if readsResult(a) {
 			t.unsupportedFix(a, "an argument of a deferred recover that reads a named result",
-				"an argument of a deferred call of "+fn.Name()+", which calls recover, that reads a named result (the result is still zero there)",
+				"an argument of "+t.deferredText(fn)+", that reads a named result (the result is still zero there)",
 				"Pass the zero value.")
 			return
 		}
@@ -585,9 +637,15 @@ func (f *funcCtx) recoverBody(body func(ind int)) {
 			f.line(1, fmt.Sprintf("let %s : %s := %s", args[i], t.leanType(params.At(i).Type(), a), strip(f.valueAs(a, params.At(i).Type()))))
 		}
 	}
+	if !ok && t.lifted[fn.Name()] != nil {
+		t.unsupportedFix(call, "a variable in a deferred recover that is not a named result, or holds memory",
+			"a deferred function literal that calls recover, and uses a variable that is not a named result and that changes or holds a slice, a map or a pointer",
+			"Set only named results in it, and read only values that hold no slice, map or pointer and do not change.")
+		return
+	}
 	if !ok {
 		t.unsupportedFix(call, "an argument of a deferred recover that is not the address of a named result, a number or a string",
-			"an argument of a deferred call of "+fn.Name()+", which calls recover, that is not the address of a named result (each at most once), a number or a string",
+			"an argument of "+t.deferredText(fn)+", that is not the address of a named result (each at most once), a number or a string",
 			"Pass &err for a named result err, and values that hold no slice, map or pointer.")
 		return
 	}
@@ -604,7 +662,7 @@ func (f *funcCtx) recoverBody(body func(ind int)) {
 	}
 	f.line(1, "match (← "+recovering+" (α := "+f.resultTypeText+") (do")
 	start := f.b.Len()
-	body(4)
+	body(f.fd.Body.List[at+1:], 4)
 	text := f.b.String()
 	f.b.Reset()
 	f.b.WriteString(text[:start] + strings.TrimSuffix(text[start:], "\n") + ")) with\n")
@@ -661,7 +719,7 @@ func (f *funcCtx) recoverBody(body func(ind int)) {
 			v = f.lostMemory(ty, fmt.Sprintf("(%s : %s)", strip(v), t.leanType(ty, f.fd)), f.results[i].Name(), 3)
 			if f.lostLength {
 				t.unsupportedFix(d, "a deferred recover: the function assigns a result with an array in it",
-					"a deferred call of "+fn.Name()+", which calls recover: the function assigns "+f.results[i].Name()+", a result with an array in it whose length the model does not know after a panic",
+					t.deferredText(fn)+": the function assigns "+f.results[i].Name()+", a result with an array in it whose length the model does not know after a panic",
 					"Assign a local variable, and return it.")
 			}
 		}

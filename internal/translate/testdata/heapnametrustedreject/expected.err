@@ -58,7 +58,15 @@ input.go:145:1: unsupported: the //lean:trusted function l3 takes the address of
     Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
 input.go:149:1: unsupported: the //lean:trusted function l4 takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
     Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
-input.go:151:30: unsupported: defer of a function literal (put the code before each return, or in a function of its own)
+input.go:151:30: unsupported: a deferred function literal that calls recover: the function (or one that it calls) uses the heap or a package-level variable that changes, and the model does not know their state after a panic
+    Use them in the caller.
+input.go:151:49: unsupported: a copy of a pointer in a function that writes through a pointer
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:151:49: unsupported: recover that is not the first thing that the function does, or a second one (it can have a value only once, and a deferred function that does not get to it lets the panic go on)
+    Start the function with r := recover(), if r := recover(); r != nil or if recover() != nil.
+input.go:151:49: unsupported: builtin recover
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:151:49: unsupported: an assertion or a case of type *int on an any (go2lean has basic types, errors, structs of the package, named types of the package that are not functions and have no Error method, and interfaces)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:155:1: unsupported: the //lean:trusted function l5 takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
     Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
