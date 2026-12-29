@@ -45,3 +45,60 @@ func Hidden() func([]byte) {
 	_ = make(chan [3]func())
 	return Var
 }
+
+// Hook has a function in a field.
+type Hook struct {
+	F func([]byte)
+	N int
+}
+
+// Hooks has one behind a pointer.
+type Hooks struct{ P *Hook }
+
+// Len gives no function.
+func (h Hook) Len() int { return h.N }
+
+// Fill writes the field.
+func (h *Hook) Fill() { h.F = Fill }
+
+// New gives such a value.
+func New() Hook { return Hook{Fill, 1} }
+
+// The functions are in a part of these.
+var (
+	Tab      = []func([]byte){Fill}
+	Arr      = [1]func([]byte){Fill}
+	St       = Hook{Fill, 1}
+	Any  any = Fill
+	Make     = func() func([]byte) { return Fill }
+)
+
+// As gives the T in x.
+func As[T any](x any) T { return x.(T) }
+
+// Put writes the field behind its argument.
+func Put(h Hooks) { h.P.F = Fill }
+
+// Run2 calls a method of its argument.
+func Run2[P interface{ Fill() }](p P) { p.Fill() }
+
+// Set writes the T in x.
+func Set[T any](p *T, x any) { *p = x.(T) }
+
+// Reg has the last value of Add, and FillReg writes it.
+var Reg Hooks
+
+// Add keeps p.
+func (h *Hooks) Add(p *Hook) { h.P = p }
+
+// FillReg writes the field of the value in Reg.
+func FillReg() { Reg.P.Fill() }
+
+// Sizer gives no function.
+type Sizer interface{ Len() int }
+
+// Mk gives one.
+func Mk() Sizer { return St }
+
+// Twice gives a number.
+func Twice(n int) int { return 2 * n }

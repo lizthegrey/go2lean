@@ -2,6 +2,7 @@ package translate
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 	"slices"
 )
@@ -22,33 +23,68 @@ import (
 // checkTrustedGives rejects a trusted function that can give the translated code a function
 // that writes its argument.
 func (f *funcCtx) checkTrustedGives() {
-	if !f.t.givesFuncs(f.t.funcObj(f.fd)) {
+	if !f.t.givesFuncs(f.t.funcObj(f.fd), true) {
 		return
 	}
 	f.t.givenWriters(f.fd, func(at ast.Node, what string) {
-		what = "the //lean:trusted function " + f.fd.Name.Name + " can give the translated code " + what
-		f.t.unsupportedFix(at, what,
-			what+": a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)",
-			"Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.")
+		f.t.writerReject(at, "the //lean:trusted function "+f.fd.Name.Name+" can give the translated code "+what)
 	})
 }
 
+func (t *translator) writerReject(at ast.Node, what string) {
+	t.unsupportedFix(at, what,
+		what+": a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)",
+		"Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.")
+}
+
 // givesFuncs tells if the types of fn let its body give its caller a function that gets
-// memory: func([]byte) in a result, or in a parameter of a function that it gets.
-func (t *translator) givesFuncs(fn *types.Func) (found bool) {
-	t.trustedValues(fn, func(ty types.Type, out bool) {
-		walkFlow(ty, out, func(ty types.Type, out bool) bool {
-			found = found || out && getsVisible(ty)
-			return found
-		})
+// memory: func([]byte) in a result, in memory that a parameter leads to, or in a parameter of
+// a function that it gets. The receiver counts only with recv.
+func (t *translator) givesFuncs(fn *types.Func, recv bool) bool {
+	return holdsWriter(fn.Type().(*types.Signature).Results(), t.typeArgs) || t.givesParams(fn, recv, t.typeArgs)
+}
+
+// givesParams is givesFuncs without the results.
+func (t *translator) givesParams(fn *types.Func, recv, params bool) bool {
+	sig := fn.Type().(*types.Signature)
+	return slices.ContainsFunc(allParams(sig), func(p *types.Var) bool {
+		return (recv || p != sig.Recv()) && (flowsWriter(p.Type(), false, params) || !t.isStd(fn) && fillable(p.Type(), params))
 	})
-	return found
 }
 
 // getsVisible tells if ty is a function type with a parameter that can have memory.
 func getsVisible(ty types.Type) bool {
 	sig, ok := ty.Underlying().(*types.Signature)
 	return ok && slices.ContainsFunc(slices.Collect(sig.Params().Variables()), func(p *types.Var) bool { return holdsVisible(p.Type()) })
+}
+
+// flowsWriter tells if a trusted function can give such a function through a value of type ty
+// that it gives (out) or gets. With params, a type parameter can be one.
+func flowsWriter(ty types.Type, out, params bool) (found bool) {
+	walkFlow(ty, out, func(ty types.Type, out bool) bool {
+		found = found || out && (getsVisible(ty) || params && isTypeParam(ty))
+		return found
+	})
+	return found
+}
+
+// holdsWriter tells if a value of type ty can have such a function in it.
+func holdsWriter(ty types.Type, params bool) bool { return flowsWriter(ty, true, params) }
+
+// fillable tells if code that gets a value of type ty can put such a function in memory that
+// the giver of the value has too.
+func fillable(ty types.Type, params bool) (found bool) {
+	typesIn(ty, func(ty types.Type) {
+		if isTypeParam(ty) {
+			found = found || params
+			return
+		}
+		switch ty.Underlying().(type) {
+		case *types.Pointer, *types.Slice, *types.Map, *types.Chan:
+			found = found || holdsWriter(ty, params)
+		}
+	})
+	return found
 }
 
 // givesArgs tells if ty is the type of an iterator, or of another function that can give
@@ -58,15 +94,30 @@ func givesArgs(ty types.Type) bool {
 	return ok && slices.ContainsFunc(slices.Collect(sig.Params().Variables()), func(p *types.Var) bool { return getsVisible(p.Type()) })
 }
 
+// writesThroughT tells if the trusted function fd can give such a function as a value of a
+// type parameter: func Get[T any]() T. The caller has the type argument (checkHandOut).
+func (t *translator) writesThroughT(fd *ast.FuncDecl) (found bool) {
+	fn := t.funcObj(fd)
+	if sig := fn.Type().(*types.Signature); fd.Body == nil || sig.TypeParams().Len() == 0 && sig.RecvTypeParams().Len() == 0 {
+		return false
+	}
+	defer func(old bool) { t.typeArgs = old }(t.typeArgs)
+	t.typeArgs = true
+	if t.givesFuncs(fn, true) {
+		t.givenWriters(fd, func(ast.Node, string) { found = true })
+	}
+	return found
+}
+
 // findWriters finds the functions of the package that can give their caller a function that
 // writes its argument. It is for a package that another one imports: a function that is left
 // out of the model there has no other check.
 func (t *translator) findWriters() {
-	t.writers = map[*types.Func]bool{}
+	t.writers, t.typeArgs = map[*types.Func]bool{}, true
 	for changed := true; changed; {
 		changed = false
 		t.eachFunc(func(fd *ast.FuncDecl, fn *types.Func) {
-			if fd.Body != nil && !t.writers[fn] && t.givesFuncs(fn) {
+			if fd.Body != nil && !t.writers[fn] && t.givesFuncs(fn, true) {
 				t.givenWriters(fd, func(ast.Node, string) { t.writers[fn], changed = true, true })
 			}
 		})
@@ -85,6 +136,25 @@ func (t *translator) givenWriters(fd *ast.FuncDecl, visit func(at ast.Node, what
 		c, ok := ast.Unparen(e).(*ast.CallExpr)
 		return ok && t.isStdCall(c)
 	}
+	// Code that go2lean does not see can put a function behind a pointer in an interface:
+	// errors.As(err, &f), or a method of the program.
+	fromCaller := func(e ast.Expr) bool {
+		id, ok := ast.Unparen(e).(*ast.Ident)
+		if !ok || t.writers != nil {
+			return false
+		}
+		v, ok := t.info.ObjectOf(id).(*types.Var)
+		return ok && slices.Contains(given, v)
+	}
+	fill := func(e ast.Expr) {
+		if isTypeParam(t.typeOf(e)) && fromCaller(e) {
+			return // checkTrustedWrites has the memory of a T
+		}
+		if fillable(t.typeOf(e), t.typeArgs) {
+			visit(e, "what other code puts in memory that it gets in an interface")
+		}
+	}
+	t.intoInterface(fd.Body, t.funcObj(fd).Type().(*types.Signature), fill)
 	ast.Inspect(fd.Body, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.FuncLit:
@@ -97,10 +167,25 @@ func (t *translator) givenWriters(fd *ast.FuncDecl, visit func(at ast.Node, what
 				return true
 			}
 			for _, e := range []ast.Expr{n.Key, n.Value} {
-				if id, ok := e.(*ast.Ident); ok && id.Name != "_" {
-					if v := t.info.ObjectOf(id).(*types.Var); holdsVisible(v.Type()) && b.param(v)&^usedHeld != 0 {
-						visit(id, "a loop body that can write or keep its variable "+id.Name)
+				if e == nil {
+					continue
+				}
+				id, ok := ast.Unparen(e).(*ast.Ident)
+				if !ok {
+					if holdsVisible(t.typeOf(e)) {
+						visit(e, "a loop body that can keep what the iterator gives it")
 					}
+					continue
+				}
+				if id.Name == "_" {
+					continue
+				}
+				v, harmless := t.info.ObjectOf(id).(*types.Var), usedHeld
+				if s, ok := v.Type().Underlying().(*types.Slice); ok && noPointer(s.Elem()) {
+					harmless |= opaqueWrite // a slice of numbers has no memory in it
+				}
+				if holdsVisible(v.Type()) && b.param(v)&^harmless != 0 {
+					visit(id, "a loop body that can write or keep its variable "+id.Name)
 				}
 			}
 		case *ast.CallExpr:
@@ -108,22 +193,46 @@ func (t *translator) givenWriters(fd *ast.FuncDecl, visit func(at ast.Node, what
 			if t.info.Types[n.Fun].IsType() || !t.isStdCall(n) {
 				return true
 			}
-			for _, a := range n.Args {
+			fn, args := t.callee(n), n.Args
+			if fn.Type().(*types.Signature).Recv() != nil {
+				args = append([]ast.Expr{nil}, args...)
+			}
+			for i, a := range args {
+				if a == nil {
+					continue
+				}
+				if ty := paramType(fn, n, i); types.IsInterface(ty) && !isTypeParam(ty) {
+					fill(a)
+				}
 				if givesArgs(t.typeOf(a)) && !fromStd(a) {
 					visit(a, "a function of the library that can keep what the iterator gives it")
 				}
 			}
+		case *ast.TypeAssertExpr:
+			if n.Type != nil && !fromCaller(n.X) && holdsWriter(t.typeOf(n.Type), t.typeArgs) && b.gives(n) {
+				visit(n, "the function in an interface, which go2lean does not know")
+			}
+		case *ast.CaseClause:
+			if v, ok := t.info.Implicits[n].(*types.Var); ok && holdsWriter(v.Type(), t.typeArgs) && slices.ContainsFunc(b.uses[v], func(id *ast.Ident) bool { return b.gives(id) }) {
+				visit(n, "the function in an interface, which go2lean does not know")
+			}
 		case *ast.Ident:
 			switch o := t.info.Uses[n].(type) {
 			case *types.Var:
-				if isGlobalVar(o) && (o.Pkg() != t.pkg || t.writers != nil) && b.gives(b.named(n)) && getsVisible(o.Type()) {
+				if isGlobalVar(o) && (o.Pkg() != t.pkg || t.writers != nil) && holdsWriter(o.Type(), t.typeArgs) && b.gives(b.named(n)) {
 					visit(n, "the function in "+o.Name()+", which go2lean does not know")
 				}
 			case *types.Func:
-				if e := b.named(n); b.gives(e) && getsVisible(t.typeOf(e)) && t.funcWrites(e, o) {
+				e := b.named(n)
+				c, ok := b.parent[e].(*ast.CallExpr)
+				call := ok && c.Fun == e
+				if b.gives(e) && getsVisible(t.typeOf(e)) && t.funcWrites(e, o) {
 					visit(n, "the function "+o.Name()+", which can write its argument")
-				} else if t.isWriter(o.Origin()) {
+				} else if t.isWriter(o.Origin()) && t.instGives(n, o) && (!call || t.givesParams(o.Origin(), true, true) || b.gives(c)) || t.typeArgs && t.isBoundMethod(e) {
 					visit(n, "a function from "+o.Pkg().Name()+"."+o.Name()+" that can write its argument")
+				} else if call && t.isStd(o) && holdsWriter(t.typeOf(c), t.typeArgs) && b.gives(c) &&
+					!slices.ContainsFunc(c.Args, func(a ast.Expr) bool { return holdsWriter(t.typeOf(a), t.typeArgs) }) {
+					visit(n, "a function from "+o.Pkg().Name()+"."+o.Name()+", which go2lean does not know") // errors.AsType
 				}
 			}
 		}
@@ -131,14 +240,50 @@ func (t *translator) givenWriters(fd *ast.FuncDecl, visit func(at ast.Node, what
 	})
 }
 
-// isWriter tells if findWriters has fn, a function of the program.
+// isWriter tells if findWriters or findHandOut has fn, a function of the program.
 func (t *translator) isWriter(fn *types.Func) bool {
+	if r := fn.Type().(*types.Signature).Recv(); r != nil && types.IsInterface(r.Type()) {
+		return !t.isStd(fn) && t.givesFuncs(fn, false)
+	}
 	if !t.isDep(fn.Pkg()) {
-		return t.writers[fn]
+		return t.writers[fn] || t.handOut[fn]&writes != 0
 	}
 	t.depInOut(fn) // analyses the package
 	s := t.opts.depSum[fn.Pkg().Path()][funcKey(fn)]
 	return s == nil || s.writer
+}
+
+// instGives tells if the use id of the function fn can give such a function, for an fn that
+// isWriter has. A generic one can do it only for some type arguments.
+func (t *translator) instGives(id *ast.Ident, fn *types.Func) bool {
+	args := t.info.Instances[id].TypeArgs
+	if r := fn.Type().(*types.Signature).Recv(); r != nil {
+		ty := types.Unalias(r.Type())
+		if p, ok := ty.(*types.Pointer); ok {
+			ty = types.Unalias(p.Elem())
+		}
+		if n, ok := ty.(*types.Named); ok {
+			args = n.TypeArgs()
+		}
+	}
+	if args.Len() == 0 {
+		return true
+	}
+	for a := range args.Types() {
+		if holdsWriter(a, t.typeArgs) {
+			return true
+		}
+	}
+	sig := fn.Origin().Type().(*types.Signature)
+	return holdsWriter(sig.Results(), false) || slices.ContainsFunc(allParams(sig), func(p *types.Var) bool {
+		return holdsWriter(p.Type(), false) || flowsWriter(p.Type(), false, false)
+	})
+}
+
+// isBoundMethod tells if e is x.m, for an x whose type is a type parameter.
+func (t *translator) isBoundMethod(e ast.Expr) bool {
+	sel, ok := e.(*ast.SelectorExpr)
+	return ok && t.info.Selections[sel] != nil && holdsTypeParam(t.info.Selections[sel].Recv()) && types.IsInterface(t.info.Selections[sel].Recv())
 }
 
 // named gives the expression that names a function or a variable by id: x.id, or id[T].
@@ -158,17 +303,37 @@ func (b *bodyFlow) named(id *ast.Ident) ast.Expr {
 	return e
 }
 
-// gives tells if the body does more with e, a function value or a local variable that has
-// one, than to call it, or to give it to a function that only calls it.
+// gives tells if the body does more with e, a function value or a place that has one, than to
+// call it, or to give it to a function that only calls it.
 func (b *bodyFlow) gives(e ast.Expr) bool {
 	t := b.t
 	up := b.parent[e]
 	for {
-		p, ok := up.(*ast.ParenExpr)
-		if !ok {
+		part := false
+		switch p := up.(type) {
+		case *ast.ParenExpr, *ast.StarExpr, *ast.TypeAssertExpr:
+			part = true
+		case *ast.UnaryExpr:
+			part = p.Op == token.ARROW
+		case *ast.IndexExpr:
+			part = p.X == e
+		case *ast.SliceExpr:
+			part = p.X == e
+		case *ast.SelectorExpr:
+			if s := t.info.Selections[p]; s != nil && s.Kind() == types.MethodVal {
+				c, ok := b.parent[p].(*ast.CallExpr)
+				return t.givesFuncs(s.Obj().(*types.Func), false) || ok && b.fills(c)
+			}
+			part = true
+		}
+		if !part {
 			break
 		}
-		e, up = p, b.parent[p]
+		e = up.(ast.Expr)
+		up = b.parent[e]
+		if tv, ok := t.info.Types[e]; ok && !holdsWriter(tv.Type, t.typeArgs) && !givesArgs(tv.Type) {
+			return false // s.n, for a struct with a function and a number
+		}
 	}
 	to := func(l ast.Expr) bool {
 		id, ok := l.(*ast.Ident)
@@ -179,6 +344,9 @@ func (b *bodyFlow) gives(e ast.Expr) bool {
 			return false
 		}
 		v, ok := t.info.ObjectOf(id).(*types.Var)
+		if ok && !holdsWriter(v.Type(), t.typeArgs) && !givesArgs(v.Type()) {
+			return false // the index of a range
+		}
 		if !ok || isGlobalVar(v) || b.results[v] {
 			return true
 		}
@@ -195,6 +363,9 @@ func (b *bodyFlow) gives(e ast.Expr) bool {
 	switch p := up.(type) {
 	case *ast.CallExpr:
 		if p.Fun == e {
+			return t.callee(p) == nil && b.fills(p) || holdsWriter(t.typeOf(p), t.typeArgs) && b.gives(p)
+		}
+		if isBuiltinCall(t.info, p, "len") || isBuiltinCall(t.info, p, "cap") {
 			return false
 		}
 		if t.info.Types[p.Fun].IsType() {
@@ -210,8 +381,8 @@ func (b *bodyFlow) gives(e ast.Expr) bool {
 		if fn.Type().(*types.Signature).Recv() != nil {
 			i++
 		}
-		// The library calls it, but a sync.Map or an atomic can have it for later.
-		return t.keepsArgs(fn) || !isFuncType(paramType(fn, p, i)) || hiding(fn.Type().(*types.Signature).Results(), func() bool { return false })
+		// The library calls it, but a sync.Map or a sync.OnceValue can have it for later.
+		return !isFuncType(paramType(fn, p, i)) || hiding(fn.Type().(*types.Signature).Results(), func() bool { return false })
 	case *ast.AssignStmt:
 		if i := slices.Index(p.Rhs, e); i >= 0 && len(p.Lhs) == len(p.Rhs) {
 			return to(p.Lhs[i])
@@ -223,9 +394,23 @@ func (b *bodyFlow) gives(e ast.Expr) bool {
 	case *ast.BinaryExpr, *ast.ExprStmt:
 		return false // f == nil
 	case *ast.RangeStmt:
-		return p.X != e
+		if p.X != e {
+			return true
+		}
+		if isFuncType(t.typeOf(e)) {
+			return false
+		}
+		return slices.ContainsFunc([]ast.Expr{p.Key, p.Value}, func(l ast.Expr) bool {
+			return l != nil && to(l)
+		})
 	}
 	return true
+}
+
+// fills tells if a function that go2lean does not know gets memory in the call c that can
+// have a function in it.
+func (b *bodyFlow) fills(c *ast.CallExpr) bool {
+	return slices.ContainsFunc(c.Args, func(a ast.Expr) bool { return fillable(b.t.typeOf(a), b.t.typeArgs) })
 }
 
 // litWrites tells if the function literal lit can write its argument. It looks at lit as at

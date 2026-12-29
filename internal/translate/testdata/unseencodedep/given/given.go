@@ -2,7 +2,10 @@
 // (issue #1393).
 package given
 
-import "unseencodedep/give"
+import (
+	"sync"
+	"unseencodedep/give"
+)
 
 //lean:trusted
 func Named() func([]byte) { return give.Fill }
@@ -32,3 +35,81 @@ func F() (r byte) {
 	f(b)
 	return b[0]
 }
+
+//lean:trusted
+func Element() func([]byte) { return give.Tab[0] }
+
+//lean:trusted
+func Array() func([]byte) { return give.Arr[0] }
+
+//lean:trusted
+func Field() func([]byte) { return give.St.F }
+
+//lean:trusted
+func Assert() func([]byte) { return give.Any.(func([]byte)) }
+
+//lean:trusted
+func Switch() func([]byte) {
+	switch f := give.Any.(type) {
+	case func([]byte):
+		return f
+	}
+	return nil
+}
+
+//lean:trusted
+func Range() (g func([]byte)) {
+	for _, f := range give.Tab {
+		g = f
+	}
+	return g
+}
+
+//lean:trusted
+func Instance() func([]byte) { return give.As[func([]byte)](give.Any) }
+
+//lean:trusted
+func Generic[T any]() T { return give.As[T](give.Any) }
+
+// Twice and Via give the function of Generic.
+//
+//lean:trusted
+func Twice() func([]byte) { return Generic[func([]byte)]() }
+
+func Via[T any]() T { return Generic[T]() }
+
+//lean:may_panic
+//lean:ensures true
+func Calls() {
+	_ = Generic[int]()
+	_ = Generic[func([]byte)]()
+	_ = Via[func([]byte)]()
+}
+
+//lean:trusted
+func Once() func([]byte) { return sync.OnceValue(give.Make)() }
+
+//lean:trusted
+func Behind() func([]byte) {
+	var h give.Hook
+	give.Put(give.Hooks{P: &h})
+	return h.F
+}
+
+//lean:trusted
+func Bound() func([]byte) {
+	var h give.Hook
+	give.Run2(&h)
+	return h.F
+}
+
+//lean:trusted
+func Kept() func([]byte) {
+	var h give.Hook
+	give.Reg.Add(&h)
+	give.FillReg()
+	return h.F
+}
+
+//lean:trusted
+func Called() func([]byte) { return give.Make() }

@@ -3,6 +3,7 @@
 package trustedgive
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/sha256"
 	"io"
@@ -111,6 +112,14 @@ func inside() func([]byte) int {
 	for c := range slices.Values(e) {
 		last = c
 	}
+	s := bufio.NewScanner(bytes.NewReader(b))
+	s.Split(func(d []byte, end bool) (int, []byte, error) {
+		clear(d)
+		return len(d), nil, nil
+	})
+	for s.Scan() {
+		last = s.Bytes()
+	}
 	n := len(b) + len(last) + len(slices.Collect(slices.Values(e)))
 	return func(c []byte) int { return n + len(c) }
 }
@@ -128,6 +137,10 @@ func sum(g func(func([]byte) bool)) (n int, all []byte) {
 		size := func() int { return len(b) }
 		n += size()
 		all = append(all, b...)
+		c := slices.Clone(b)
+		if len(c) > 0 {
+			c[0] = 7
+		}
 	}
 	return n, all
 }

@@ -837,6 +837,7 @@ type translator struct {
 	// parameters (trustedbody.go), if the package has a trusted function.
 	paramUses map[*types.Func][]memUse
 	writers   map[*types.Func]bool             // findWriters (trustedgive.go)
+	typeArgs  bool                             // there, a type parameter can be a function type
 	otherPtrs map[types.Type][]*types.TypeName // otherPointers (trustedstate.go)
 	// openMethods is of opensMethod.
 	openMethods map[string][]types.Type

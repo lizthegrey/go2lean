@@ -19,12 +19,26 @@ abbrev size.spec : Prop :=
 axiom size.trusted : size.spec
 go_spec size.trusted
 
-/-- `func F() (r byte)` (givenok.go:12) -/
+/-- `func count() func([]byte) int` (givenok.go:13), trusted: go2lean did not translate its body. -/
+opaque count : GoM (Option ((Slice UInt8) → GoM Int64)) :=
+  placeholder "count" fun _ => default
+
+/-- The contract of `count`. -/
+abbrev count.spec : Prop :=
+  ⦃ True ⦄ count ⦃ fun _ => True ⦄
+
+/-- The contract of `count` is trusted (//lean:trusted). -/
+axiom count.trusted : count.spec
+go_spec count.trusted
+
+/-- `func F() (r byte)` (givenok.go:26) -/
 def F : GoM UInt8 := do
   let mut r : UInt8 := 0
   let b : (Slice UInt8) := (Slice.ofList [1] : (Slice UInt8))
   let f : (Option ((Slice UInt8) → GoM Int64)) := (← size)
   let _ := (← GoFunc.call1 f b)
+  let g : (Option ((Slice UInt8) → GoM Int64)) := (← count)
+  let _ := (← GoFunc.call1 g b)
   return (← b.get 0)
 
 /-- The contract of `F`. -/

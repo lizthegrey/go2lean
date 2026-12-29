@@ -4,6 +4,7 @@ package trustedgivereject
 
 import (
 	"encoding/hex"
+	"errors"
 	"io"
 	"maps"
 	"slices"
@@ -183,4 +184,53 @@ func Own() func(func([]byte), []byte) {
 		g = fill
 		g(b)
 	}
+}
+
+// Target has a loop whose variable is not a name, or is in parentheses.
+//
+//lean:trusted
+func Target(g func(func([]byte) bool)) {
+	var c []byte
+	for (c) = range g {
+	}
+	c[0] = 7
+	var s struct{ c []byte }
+	for s.c = range g {
+	}
+	s.c[0] = 7
+	l := make([][]byte, 1)
+	for l[0] = range g {
+	}
+	l[0][0] = 7
+	m := map[int][]byte{}
+	for m[0] = range g {
+	}
+	m[0][0] = 7
+}
+
+type fn func([]byte)
+
+func (fn) Error() string { return "" }
+
+// As gets the function from an error.
+//
+//lean:trusted
+func As(err error) func([]byte) {
+	var f fn
+	errors.As(err, &f)
+	return f
+}
+
+type setter interface{ set() }
+
+func (h *hook) set() { h.f = fill }
+
+// Interface gets it from a method that go2lean does not know.
+//
+//lean:trusted
+func Interface() func([]byte) {
+	var h hook
+	var s setter = &h
+	s.set()
+	return h.f
 }
