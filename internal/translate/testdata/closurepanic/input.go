@@ -70,3 +70,25 @@ func Method() (r byte) {
 	run(x.check)
 	return x.b[0]
 }
+
+//lean:trusted
+func runErr(f func(error)) {
+	defer func() { recover() }()
+	f(nil)
+}
+
+//lean:may_panic
+func check(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+
+// Named uses a named function that panics with an error.
+//
+//lean:ensures r == 0
+func Named() (r byte) {
+	b := []byte{0}
+	runErr(check)
+	return b[0]
+}

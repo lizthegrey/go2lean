@@ -94,4 +94,39 @@ def Method : GoM UInt8 := do
 abbrev Method.spec : Prop :=
   ⦃ True ⦄ Method ⦃ fun r => (r.toNat : Int) = 0 ⦄
 
+/-- `func runErr(f func(error))` (input.go:75), trusted: go2lean did not translate its body. -/
+opaque runErr (f : (Option ((Option Go2Lean.Err) → GoM Unit))) : GoM Unit :=
+  placeholder "runErr" fun _ => default
+
+/-- The contract of `runErr`. -/
+abbrev runErr.spec : Prop :=
+  ∀ (f : (Option ((Option Go2Lean.Err) → GoM Unit))),
+    ⦃ True ⦄ runErr f ⦃ fun _ => True ⦄
+
+/-- The contract of `runErr` is trusted (//lean:trusted). -/
+axiom runErr.trusted : runErr.spec
+go_spec runErr.trusted
+
+/-- `func check(err error)` (input.go:81) -/
+def check (err : (Option Go2Lean.Err)) : GoM Unit := do
+  if err.isSome then
+    throw (.panic "panic")
+  pure ()
+
+/-- The contract of `check`. -/
+abbrev check.spec : Prop :=
+  ∀ (err : (Option Go2Lean.Err)),
+    ⦃ True ⦄ check err ⦃ fun _ => True; fun _ => True ⦄
+
+/-- `func Named() (r byte)` (input.go:90) -/
+def Named : GoM UInt8 := do
+  let mut r : UInt8 := 0
+  let b : (Slice UInt8) := (Slice.ofList [0] : (Slice UInt8))
+  let _ ← runErr (some check)
+  return (← b.get 0)
+
+/-- The contract of `Named`. -/
+abbrev Named.spec : Prop :=
+  ⦃ True ⦄ Named ⦃ fun r => (r.toNat : Int) = 0 ⦄
+
 end closurepanic

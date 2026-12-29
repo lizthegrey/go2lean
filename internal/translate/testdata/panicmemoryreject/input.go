@@ -5,6 +5,9 @@ package panicmemoryreject
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
+	"io"
 	"net"
 )
 
@@ -62,6 +65,101 @@ func address() {
 	}
 }
 
+func fill(b []byte) error { return bufError{b} }
+
+// The error of a function of the program, of a writer that the caller gives, and of a
+// function of the library that gets an error, can have t.
+//
+//lean:may_panic
+func ownError() {
+	if err := fill(t); err != nil {
+		panic(err)
+	}
+}
+
+//lean:may_panic
+func writerError(w io.Writer) {
+	if _, err := w.Write(t); err != nil {
+		panic(err)
+	}
+}
+
+//lean:may_panic
+func wrapped() {
+	err := fmt.Errorf("wrapped: %w", bufError{t})
+	panic(err)
+}
+
+//lean:may_panic
+func wrappedAny() {
+	var a any = bufError{t}
+	err := fmt.Errorf("wrapped: %w", a)
+	panic(err)
+}
+
+//lean:may_panic
+func joined() {
+	err := errors.Join(bufError{t}, nil)
+	panic(err)
+}
+
+type table struct{ get func() []byte }
+
+type funcError struct{ get func() []byte }
+
+func (e funcError) Error() string { return "func" }
+
+func (b box) get() []byte { return b.b }
+
+// The code that recovers a function can call it, and write what it gives.
+//
+//lean:may_panic
+func function() { panic(func() []byte { return t }) }
+
+//lean:may_panic
+func functionInStruct() { panic(table{func() []byte { return t }}) }
+
+//lean:may_panic
+func functionInMap() { panic(map[string]func() []byte{"t": func() []byte { return t }}) }
+
+//lean:may_panic
+func functionInError() { panic(funcError{func() []byte { return t }}) }
+
+//lean:may_panic
+func functionLocal() { panic(func() []byte { u := t; return u }) }
+
+//lean:may_panic
+func functionMethod() { panic(box{t}.get) }
+
+//lean:may_panic
+func functionTakes() { panic(func(f func([]byte)) { f(t) }) }
+
+//lean:may_panic
+func functionVariable() { f := func(k func([]byte)) { k(t) }; panic(f) }
+
+//lean:may_panic
+func bangFunc(f func(func([]byte))) { panic(f) }
+
+//lean:may_panic
+func functionParam() { bangFunc(func(f func([]byte)) { f(t) }) }
+
+//lean:may_panic
+func functionTypeParam() { generic(func(f func([]byte)) { f(t) }) }
+
+//lean:may_panic
+func functionInAny() { panic([]any{table{func() []byte { return t }}}) }
+
+//lean:may_panic
+func functionConverted() { panic(error(funcError{func() []byte { return t }})) }
+
+//lean:may_panic
+func variable() { f := bang; f(t) }
+
+func apply(f func([]byte), b []byte) { f(b) }
+
+//lean:may_panic
+func applied() { apply(bang, t) }
+
 //lean:trusted
 func set() {
 	defer func() { recover().([]byte)[0] = 7 }()
@@ -77,7 +175,7 @@ func F() (r byte) { set(); return t[0] }
 //
 //lean:may_panic
 //lean:ensures true
-func All() {
+func All(w io.Writer) {
 	local()
 	inStruct()
 	inError()
@@ -86,4 +184,23 @@ func All() {
 	literal()
 	made()
 	library()
+	ownError()
+	writerError(w)
+	wrapped()
+	wrappedAny()
+	joined()
+	function()
+	functionInStruct()
+	functionInMap()
+	functionInError()
+	functionLocal()
+	functionMethod()
+	functionTakes()
+	functionVariable()
+	functionParam()
+	functionTypeParam()
+	functionInAny()
+	functionConverted()
+	variable()
+	applied()
 }

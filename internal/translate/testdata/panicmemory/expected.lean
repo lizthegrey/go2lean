@@ -83,7 +83,41 @@ abbrev Decode.spec : Prop :=
   ∀ (dst : (Slice UInt8)),
     ⦃ True ⦄ Decode dst ⦃ fun _ => True; fun _ => True ⦄
 
-/-- `func Own(b []byte)` (input.go:67) -/
+/-- `func Function()` (input.go:67) -/
+def Function : GoM Unit := do
+  let c : (Slice UInt8) := (← Std.slicesClone t)
+  throw (.panic "panic")
+  pure ()
+
+/-- The contract of `Function`. -/
+abbrev Function.spec : Prop :=
+  ⦃ True ⦄ Function ⦃ fun _ => True; fun _ => True ⦄
+
+/-- `func each(f func(int) error) error` (input.go:79) -/
+def each (f : (Option (Int64 → GoM (Option Go2Lean.Err)))) : GoM (Option Go2Lean.Err) := do
+  if f.isNone then
+    return (none : Option Go2Lean.Err)
+  return (← GoFunc.call1 f 1)
+
+/-- The contract of `each`. -/
+abbrev each.spec : Prop :=
+  ∀ (f : (Option (Int64 → GoM (Option Go2Lean.Err)))),
+    ⦃ True ⦄ each f ⦃ fun _ => True ⦄
+
+/-- `func Walk()` (input.go:73) -/
+def Walk : GoM Unit := do
+  let err : (Option Go2Lean.Err) := (← each (some (fun (arg0 : Int64) => do
+      let _ := (← t.get 0)
+      return (none : Option Go2Lean.Err))))
+  if err.isSome then
+    throw (.panic "panic")
+  pure ()
+
+/-- The contract of `Walk`. -/
+abbrev Walk.spec : Prop :=
+  ⦃ True ⦄ Walk ⦃ fun _ => True; fun _ => True ⦄
+
+/-- `func Own(b []byte)` (input.go:90) -/
 def Own (b : (Slice UInt8)) : GoM Unit := do
   throw (.panic "panic")
   pure ()
@@ -93,7 +127,7 @@ abbrev Own.spec : Prop :=
   ∀ (b : (Slice UInt8)),
     ⦃ True ⦄ Own b ⦃ fun _ => True; fun _ => True ⦄
 
-/-- `func First() (r byte)` (input.go:72) -/
+/-- `func First() (r byte)` (input.go:95) -/
 def First : GoM UInt8 := do
   let mut r : UInt8 := 0
   return (← t.get 0)

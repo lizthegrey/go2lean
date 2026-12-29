@@ -60,6 +60,29 @@ func Decode(dst []byte) {
 	}
 }
 
+// Function panics with a function that has only new memory.
+//
+//lean:may_panic
+//lean:ensures true
+func Function() { c := slices.Clone(t); panic(func() []byte { return c }) }
+
+// Walk panics with the error of a function that gets a literal which reads t.
+//
+//lean:may_panic
+//lean:ensures true
+func Walk() {
+	if err := each(func(int) error { _ = t[0]; return nil }); err != nil {
+		panic(err)
+	}
+}
+
+func each(f func(int) error) error {
+	if f == nil {
+		return nil
+	}
+	return f(1)
+}
+
 // Own panics with the memory of its caller.
 //
 //lean:may_panic

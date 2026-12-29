@@ -714,7 +714,7 @@ func (b *codeBody) run(visit func(at ast.Node, u codeUse)) {
 		switch n := n.(type) {
 		case *ast.CallExpr:
 			if t.info.Types[n.Fun].IsType() || t.info.Types[n.Fun].IsBuiltin() {
-				if isBuiltinCall(t.info, n, "panic") && holdsMemory(t.typeOf(n.Args[0]), map[types.Type]bool{}) {
+				if isBuiltinCall(t.info, n, "panic") && (holdsMemory(t.typeOf(n.Args[0]), map[types.Type]bool{}) || holdsFuncOnly(t.typeOf(n.Args[0]))) {
 					visit(n, codeUse{panics: true})
 				}
 				return true

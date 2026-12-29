@@ -94,3 +94,54 @@ func GivenLiteral() (r byte) {
 	set(func() { call(func(c []byte) { panic(c) }, b) })
 	return b[0]
 }
+
+//lean:trusted
+func setResult(f func()) {
+	defer func() { recover().(func() []byte)()[0] = 7 }()
+	f()
+}
+
+// Function panics with a function that gives the memory.
+//
+//lean:ensures r == 0
+func Function() (r byte) {
+	b := []byte{0}
+	setResult(func() { panic(func() []byte { return b }) })
+	return b[0]
+}
+
+type table struct{ get func() []byte }
+
+// FunctionInStruct is Function with a struct.
+//
+//lean:ensures r == 0
+func FunctionInStruct() (r byte) {
+	b := []byte{0}
+	setResult(func() { panic(table{func() []byte { return b }}) })
+	return b[0]
+}
+
+//lean:trusted
+func setTakes(f func()) {
+	defer func() { recover().(func(func([]byte)))(func(b []byte) { b[0] = 7 }) }()
+	f()
+}
+
+// FunctionTakes panics with a function that gives the memory to its argument.
+//
+//lean:ensures r == 0
+func FunctionTakes() (r byte) {
+	b := []byte{0}
+	setTakes(func() { panic(func(k func([]byte)) { k(b) }) })
+	return b[0]
+}
+
+// FunctionVariable is FunctionTakes with a local variable.
+//
+//lean:ensures r == 0
+func FunctionVariable() (r byte) {
+	b := []byte{0}
+	k := func(k func([]byte)) { k(b) }
+	setTakes(func() { panic(k) })
+	return b[0]
+}

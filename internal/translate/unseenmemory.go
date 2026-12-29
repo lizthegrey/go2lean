@@ -32,6 +32,9 @@ type memFlow struct {
 	held map[*types.Var]bool   // the local variables that can have it too
 	// visit gets the function values that get the memory at a node.
 	visit func(at ast.Node, u codeUse)
+	// code says that a function has the memory of each variable that it uses. That is so for
+	// a panic: the code that recovers a function can call it, and write what it gives.
+	code bool
 }
 
 // findCodeGets computes codeRun.gets and codeRun.table: a least fixed point. A function
@@ -94,7 +97,16 @@ func (t *translator) isConstVar(v *types.Var) bool {
 // With table, these are the package-level variables, so a function of the program can
 // have the memory with no argument.
 func (b *codeBody) handed(from func(*types.Var) bool, table bool, visit func(ast.Node, codeUse)) {
-	m := &memFlow{codeBody: b, from: from, held: map[*types.Var]bool{}, visit: visit}
+	b.flow(&memFlow{codeBody: b, from: from, visit: visit}, table)
+	b.flow(&memFlow{codeBody: b, from: from, code: true, visit: func(at ast.Node, u codeUse) {
+		if u.panics {
+			visit(at, codeUse{panics: true})
+		}
+	}}, table)
+}
+
+func (b *codeBody) flow(m *memFlow, table bool) {
+	m.held = map[*types.Var]bool{}
 	for n := -1; n != len(m.held); {
 		n = len(m.held)
 		var stack []ast.Node
@@ -107,8 +119,9 @@ func (b *codeBody) handed(from func(*types.Var) bool, table bool, visit func(ast
 			case *ast.Ident:
 				switch o := b.t.info.Uses[n].(type) {
 				case *types.Var:
-					if from(o) || m.held[o] {
+					if m.from(o) || m.held[o] {
 						m.follow(n, stack)
+						m.capture(o, stack)
 					}
 				case *types.Func:
 					if table {
@@ -123,6 +136,15 @@ func (b *codeBody) handed(from func(*types.Var) bool, table bool, visit func(ast
 			stack = append(stack, n)
 			return true
 		})
+	}
+}
+
+// capture follows the function literals around a use of o, a variable of the code around them.
+func (m *memFlow) capture(o *types.Var, stack []ast.Node) {
+	for i, n := range stack {
+		if lit, ok := n.(*ast.FuncLit); ok && m.code && !within(lit, o.Pos()) {
+			m.follow(lit, stack[:i])
+		}
 	}
 }
 
@@ -149,7 +171,7 @@ func (m *memFlow) give(at ast.Node, u codeUse) {
 				if r := m.t.codeRunOf(fn); r != nil {
 					for _, u := range r.gets {
 						if u.any() {
-							m.visit(n, codeUse{open: true})
+							m.visit(n, codeUse{open: true, panics: u.panics})
 						}
 					}
 				}
@@ -225,7 +247,7 @@ func (m *memFlow) name(id *ast.Ident, fn *types.Func, stack []ast.Node) {
 
 // hold records that the local variable v can have the memory.
 func (m *memFlow) hold(v types.Object) {
-	if v, ok := v.(*types.Var); ok && !isGlobalVar(v) && holdsMemory(v.Type(), map[types.Type]bool{}) {
+	if v, ok := v.(*types.Var); ok && !isGlobalVar(v) && m.canHold(v.Type()) {
 		m.held[v] = true
 	}
 }
@@ -260,15 +282,27 @@ func (m *memFlow) holdIn(l ast.Expr) {
 // holds tells if the value of e can have memory of the variable that it reads.
 func (m *memFlow) holds(e ast.Expr) bool {
 	ty := m.t.typeOf(e)
+	if c, ok := e.(*ast.CallExpr); ok && m.t.info.Types[c.Fun].IsType() && isError(ty) {
+		return m.holds(c.Args[0]) // panic(error(e)): the translator does not look at the conversion
+	}
 	if tup, ok := ty.(*types.Tuple); ok {
 		for i := range tup.Len() {
-			if holdsMemory(tup.At(i).Type(), map[types.Type]bool{}) {
+			if m.canHold(tup.At(i).Type()) {
 				return true
 			}
 		}
 		return false
 	}
-	return ty != nil && holdsMemory(ty, map[types.Type]bool{})
+	return ty != nil && m.canHold(ty)
+}
+
+// canHold tells if a value of type ty can have the memory. An error of the model has no
+// function in it.
+func (m *memFlow) canHold(ty types.Type) bool {
+	if m.code {
+		return !isError(ty) && (holdsFuncOnly(ty) || holdsMemory(ty, map[types.Type]bool{}))
+	}
+	return holdsMemory(ty, map[types.Type]bool{})
 }
 
 // follow follows the value of e, a use of a variable with the memory, to the places that
@@ -314,6 +348,11 @@ func (m *memFlow) follow(e ast.Expr, stack []ast.Node) {
 			if !ok || ast.Unparen(c.Fun) != x {
 				if r := t.codeRunOf(t.info.Uses[x.Sel].(*types.Func)); r != nil && r.gets[-1].any() {
 					m.visit(x, codeUse{open: true})
+				}
+				if m.code {
+					e = stack[i+1].(ast.Expr) // the method value has its receiver
+					i++
+					continue
 				}
 				return
 			}
@@ -612,11 +651,12 @@ func (t *translator) checkLitPanic(lit *ast.FuncLit, from func(*types.Var) bool)
 	})
 }
 
-// panicsWithArg tells if fn can panic with the memory of an argument or of its receiver.
+// panicsWithArg tells if fn can panic with the memory of an argument or of its receiver. An
+// error is no such argument, as in checkLitPanic.
 func (t *translator) panicsWithArg(fn *types.Func) bool {
 	if r := t.codeRunOf(fn); r != nil {
-		for _, u := range r.gets {
-			if u.panics {
+		for i, u := range r.gets {
+			if u.panics && (i < 0 || !isError(fn.Type().(*types.Signature).Params().At(i).Type())) {
 				return true
 			}
 		}
