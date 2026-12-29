@@ -90,6 +90,16 @@ def extract (a : Slice α) (lo hi : GoInt) : GoM (Slice α) := a.slice lo hi
   unfold extract
   exact slice_spec a lo hi
 
+/-- The upper bound `hi` of a slice expression on a slice `a` that has no room
+past its length, as after `a = a[:len(a):len(a)]`: Go panics for `hi > len(a)`. -/
+def within (a : Slice α) (hi : GoInt) : GoM GoInt :=
+  if hi.toInt ≤ a.size then pure hi else throw (.panic "slice bounds out of range")
+
+@[spec] theorem within_spec (a : Slice α) (hi : GoInt) :
+    ⦃ hi.toInt ≤ a.size ⦄ a.within hi ⦃ fun r => r = hi ⦄ := by
+  vcgen [within]
+  contradiction
+
 /-- The index in `a` of the element `k` of the part `a[lo:hi]`: `lo + k`. A
 use of an alias `b := a[lo:hi]` is the place (issue #86): `b[k]` is
 `a[lo:hi][k]`, that is `a[a.partIdx lo hi k]`. It stops if

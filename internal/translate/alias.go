@@ -604,26 +604,9 @@ func (t *translator) rewriteAliases() {
 func (t *translator) dropSelfSlices(fd *ast.FuncDecl) {
 	f := t.newAliasCtx(fd)
 	self := func(st ast.Stmt) bool {
-		as, ok := st.(*ast.AssignStmt)
-		if !ok || as.Tok != token.ASSIGN || len(as.Lhs) != 1 || len(as.Rhs) != 1 {
-			return false
-		}
-		id, ok := ast.Unparen(as.Lhs[0]).(*ast.Ident)
-		se, ok2 := ast.Unparen(as.Rhs[0]).(*ast.SliceExpr)
-		if !ok || !ok2 || se.High == nil || !isSliceType(t.typeOf(id)) {
-			return false
-		}
-		v := t.info.Uses[id]
-		is := func(e ast.Expr) bool {
-			x, ok := ast.Unparen(e).(*ast.Ident)
-			return ok && v != nil && t.info.Uses[x] == v
-		}
-		length := func(e ast.Expr) bool {
-			c, ok := ast.Unparen(e).(*ast.CallExpr)
-			return ok && isBuiltinCall(t.info, c, "len") && is(c.Args[0])
-		}
+		v, _ := t.selfSlice(st)
 		_, param := f.paramNames[v]
-		return param && is(se.X) && se.Low == nil && length(se.High) && (se.Max == nil || length(se.Max))
+		return v != nil && param
 	}
 	var lists []*[]ast.Stmt
 	ast.Inspect(fd.Body, func(n ast.Node) bool {
@@ -645,6 +628,32 @@ func (t *translator) dropSelfSlices(fd *ast.FuncDecl) {
 			*l = slices.DeleteFunc(slices.Clone(*l), self)
 		}
 	}
+}
+
+// selfSlice gives the variable s of a statement s = s[:len(s)] or
+// s = s[:len(s):len(s)], or nil. full tells if it is the second one, after which the
+// capacity of s is its length.
+func (t *translator) selfSlice(st ast.Stmt) (v types.Object, full bool) {
+	as, ok := st.(*ast.AssignStmt)
+	if !ok || as.Tok != token.ASSIGN || len(as.Lhs) != 1 || len(as.Rhs) != 1 {
+		return nil, false
+	}
+	id, ok := ast.Unparen(as.Lhs[0]).(*ast.Ident)
+	se, ok2 := ast.Unparen(as.Rhs[0]).(*ast.SliceExpr)
+	if !ok || !ok2 || se.High == nil || !isSliceType(t.typeOf(id)) {
+		return nil, false
+	}
+	v = t.info.Uses[id]
+	if v == nil || !t.isUseOf(se.X, v) || se.Low != nil || !t.isLenOf(se.High, se.X) || se.Max != nil && !t.isLenOf(se.Max, se.X) {
+		return nil, false
+	}
+	return v, se.Max != nil
+}
+
+// isUseOf tells if e is the variable v.
+func (t *translator) isUseOf(e ast.Expr, v types.Object) bool {
+	x, ok := ast.Unparen(e).(*ast.Ident)
+	return ok && t.info.Uses[x] == v
 }
 
 // newAliasCtx makes the context of a function for the checks of

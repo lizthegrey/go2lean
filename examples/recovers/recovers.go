@@ -50,6 +50,26 @@ func Copy(dst, src []byte) (n int, err error) {
 	return di, nil
 }
 
+// Write copies src into dst at i, or gives an error if dst is too short. With its
+// first statement after the defer, dst has no room past its length, so that Go panics.
+//
+//lean:requires 0 <= i && i <= 1000 && len(src) <= 1000
+//lean:ensures len(dst) == len(old(dst))
+//lean:ensures (err != nil) == (i+len(src) > len(dst))
+func Write(dst []byte, i int, src []byte) (err error) {
+	defer recoverBlock(&err)
+	dst = dst[:len(dst):len(dst)]
+	fill(dst, i, src)
+	return nil
+}
+
+// fill gets only slices with no room past their length.
+//
+//lean:requires 0 <= i && i <= 1000 && len(src) <= 1000
+//lean:on_panic i+len(src) > len(dst)
+//lean:ensures len(dst) == len(old(dst)) && i+len(src) <= len(dst)
+func fill(dst []byte, i int, src []byte) { copy(dst[i:i+len(src)], src) }
+
 // Index gives s[i], or an error if there is none.
 //
 //lean:ensures (err == nil) == (0 <= i && i < len(s))
