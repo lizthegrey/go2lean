@@ -676,11 +676,12 @@ func (t *translator) eachVisible(lib library, visit func(v *types.Var)) {
 }
 
 // holdsStdTarget tells if a value of type ty can hold a value of the standard library with
-// memory that a call of lib writes: a bytes.Buffer.
+// memory that a call of lib writes: a bytes.Buffer. A write to an *os.File, which has an
+// internal/poll.FD, changes no memory that the program can read.
 func (t *translator) holdsStdTarget(ty types.Type, lib library) (found bool) {
 	typesIn(ty, func(ty types.Type) {
 		n, ok := ty.(*types.Named)
-		if !ok || types.IsInterface(n) || n.Obj().Pkg() == nil || n.Obj().Pkg() == t.pkg || t.isDep(n.Obj().Pkg()) || n.Obj().Pkg().Path() == "os" {
+		if !ok || types.IsInterface(n) || n.Obj().Pkg() == nil || n.Obj().Pkg() == t.pkg || t.isDep(n.Obj().Pkg()) || n.Obj().Pkg().Path() == "os" || n.Obj().Pkg().Path() == "internal/poll" {
 			return
 		}
 		for m := range n.Methods() {

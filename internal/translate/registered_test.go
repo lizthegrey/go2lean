@@ -37,18 +37,20 @@ func TestRegisteredMemory(t *testing.T) {
 		{"unsafe", sink + "func setup(b []byte) { log.SetOutput((*sink)(unsafe.Pointer(&b[0]))) }", "b []byte", "b[0]", false},
 		{"library writer", "func setup(b []byte) { log.SetOutput(bytes.NewBuffer(b[:0])) }", "b []byte", "b[0]", false},
 		{"library writer in an interface", "type box struct{ n byte; b bytes.Buffer }\nfunc set(w io.Writer) { log.SetOutput(w) }\nfunc setup(b *box) { set(&b.b) }", "b *box", "b.n", false},
+		{"address of a package variable", sink + "var S sink\nfunc setup() { log.SetOutput(&S) }", "", "S.n", false},
 		{"bytes of a buffer", "func setup() []byte { var b bytes.Buffer; s := b.AvailableBuffer(); log.SetOutput(&b); return s }", "b []byte", "b[0]", false},
 
 		{"another type", "type box struct{ n byte }\ntype sink struct{ n int }\nfunc (s *sink) Write(b []byte) (int, error) { s.n++; return len(b), nil }\nfunc setup(s *sink) { log.SetOutput(s) }", "b *box", "b.n", true},
 		{"captured counter", fn + "func setup() { n := byte(0); log.SetOutput(fn(func(b []byte) (int, error) { n++; return len(b), nil })) }", "b *byte", "*b", true},
 		{"captured and read", fn + "func setup(n []byte) { log.SetOutput(fn(func(b []byte) (int, error) { return len(b) + int(n[0])*0, nil })) }", "b []byte", "b[0]", true},
 		{"logger with a library writer", "func setup() *log.Logger { return log.New(io.Discard, \"\", 0) }", "b []byte", "b[0]", true},
+		{"logger with a writer of the caller, next to a file", "func setup(w io.Writer) *log.Logger { return log.New(w, \"\", 0) }", "f *os.File, b []byte", "b[0]", true},
 		{"own buffer", "func setup() { b := new(bytes.Buffer); log.SetOutput(b) }", "b []byte", "b[0]", true},
 		{"variable with a part of the type", "var name byte = 1\n" + sink + "func setup(s *sink) { log.SetOutput(s) }", "b []byte", "b[0]", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			src := "package p\nimport (\"bytes\"; \"io\"; \"log\"; \"unsafe\")\nvar _ bytes.Reader; var _ io.Reader; var _ unsafe.Pointer\n" + c.code +
+			src := "package p\nimport (\"bytes\"; \"io\"; \"log\"; \"os\"; \"unsafe\")\nvar _ bytes.Reader; var _ io.Reader; var _ os.FileMode; var _ unsafe.Pointer\n" + c.code +
 				"\n//lean:may_panic\n//lean:ensures r == 0\nfunc F(" + c.param + ") (r byte) { " + c.place + " = 0; log.Print(\"a\"); return " + c.place + " }\n"
 			_, err := Sources(map[string][]byte{"p.go": []byte(src)}, Options{})
 			switch {
