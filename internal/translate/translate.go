@@ -959,6 +959,7 @@ func lean_entry[T any](x T) T { return x }
 func lean_decimal(s string) int { return 0 }
 func lean_returns(call any) bool { return true }
 func lean_panicking() bool { return false }
+func lean_ended() bool { return false }
 `
 
 // stdModel is the Lean model of a Go standard library function (see

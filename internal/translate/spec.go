@@ -1239,6 +1239,18 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 			return c.errorf("panicking() needs a function that calls recover")
 		}
 		return specVal{s: "(" + c.f.panicking + " = true)", kind: kProp}
+	case "lean_ended":
+		// The binder of the invariant (invariantHead). An invariant that a jump
+		// uses is also a part of the invariant of another loop, whose binder it
+		// would name there.
+		loop, ok := c.f.curLoop.(ast.Stmt)
+		_, label := loop.(*ast.LabeledStmt)
+		if !ok || c.d.kind != "invariant" {
+			c.errorf("ended() is permitted only in an invariant of a loop")
+		} else if label || c.f.t.jumps.leavesOrTarget(loop) {
+			c.errorf("ended() is not permitted in a loop that a goto, or a break or continue of an outer loop, leaves or goes to")
+		}
+		return specVal{s: "(done = true)", kind: kProp}
 	case "lean_iterations":
 		if c.f.rangeCounter == "" {
 			return c.errorf("iterations() is permitted only in an invariant of a range loop")
@@ -1365,6 +1377,7 @@ func hasIntType(binders string) bool {
 //	decimal(s)             →  lean_decimal(s)
 //	returns(f(x))          →  lean_returns(f(x))
 //	panicking()            →  lean_panicking()
+//	ended()                →  lean_ended()
 func rewriteContract(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	// A quantifier at the top level extends to the end of s.
@@ -1515,7 +1528,7 @@ func rewriteArgs(s string) (string, error) {
 }
 
 // contractFuncs are the functions that only contracts have.
-var contractFuncs = []string{"old", "perm", "length", "has", "iterations", "entry", "decimal", "returns", "panicking"}
+var contractFuncs = []string{"old", "perm", "length", "has", "iterations", "entry", "decimal", "returns", "panicking", "ended"}
 
 // quantifierAt tells if s has "forall " or "exists " at i, as a word.
 func quantifierAt(s string, i int) (string, bool) {

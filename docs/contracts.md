@@ -63,6 +63,24 @@ A contract is a Go expression, type-checked by `go/types` in the scope of the fu
 - A **float cannot be used in a contract**: an expression of type `float64` or `float32` is an error. Lean's `=` on a `Float` is not the `==` of Go (NaN, and `0` and `-0`), and a proof knows no value of a float. Contracts about a function with floats state what it does not return as a float, for example `//lean:ensures -2 <= result && result <= 3` for a function that classifies a number.
 - On a parameter that is a function (`f func(int) int`): `f(x)` is the value that `f` returns for `x`, or the zero value if the call panics (`GoM.valueD` in Lean). `returns(f(x))` is true if the call does not panic. A quantifier gives the argument as a mathematical integer, and the call uses the integer of the parameter type with that value. The caller must prove `returns(f(x))` for each call that the function makes, so a function that calls `f` needs `//lean:requires forall y int :: returns(f(y))` (or a guard, `forall y int :: 0 <= y ==> returns(f(y))`), and the contract can say what `f(x)` is: `//lean:requires forall y int :: f(y) > y`, `//lean:ensures result == f(f(x))`. A function literal or a named function at the call must have each of these facts proved. For example: `//lean:requires forall y int :: returns(f(y)) && f(y) >= 0`. A quantifier can have a type name after the variables (`forall c rune :: returns(f(c))`) so that the variable has the type of the argument of `f`; the quantifier is still over the mathematical integers, and the call uses the value in the type of the parameter. The `strings` functions that take a function of a rune (`strings.IndexFunc`, `strings.Map` and others) need this fact for each call that they make (see `examples/strfuncs`). The same holds for a field of a function type of a struct parameter or of the result (issue #91): `o.Apply(x)` and `returns(o.Apply(x))`, as in `//lean:requires forall y int :: returns(o.Apply(y))` and `//lean:ensures result == o.Apply(o.Apply(x))` (see `examples/funcfields`). A contract cannot call another kind of function.
 
+## In a loop
+
+In `//lean:invariant` of a loop, `ended()` is true when the loop has ended, because its condition is false or at a `break`. It is false before the loop and between the passes. So an invariant can state a fact that holds only at the end, which a loop with a `break` needs, because the proof does not know there that the condition is false:
+
+```go
+//lean:invariant 0 <= i && i <= n
+//lean:invariant ended() ==> i == n || a[i] != b[i]
+//lean:decreases n - i
+for i < n {
+	if a[i] != b[i] {
+		break
+	}
+	i++
+}
+```
+
+The proof shows the fact where the condition is false and at each `break`. In a loop with a `return`, it need not hold at the `return`, as for each other invariant (see "Loops" in [subset.md](subset.md)). `ended()` is an error in a loop that a `goto`, or a `break` or `continue` with the label of an outer loop, leaves or goes to.
+
 ## In a range loop
 
 In `//lean:invariant` of `for i, v := range a`, `i` is the number of iterations that are done (from 0 to `len(a)`). The translator adds `0 <= i <= len(a)` and `len(a)` does not change.

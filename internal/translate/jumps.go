@@ -921,6 +921,24 @@ type loopFacts struct {
 	post  ast.Stmt
 }
 
+// leavesOrTarget tells if a jump leaves the loop s for another place than its
+// end, or goes from an inner loop to s.
+func (j *jumpInfo) leavesOrTarget(s ast.Stmt) bool {
+	if j.exits[s] != nil || j.regions[s] != nil {
+		return true
+	}
+	o := s
+	if c := j.orig[s]; c != nil {
+		o = c
+	}
+	for _, x := range j.exits {
+		if slices.ContainsFunc(x.to, func(t jumpTarget) bool { return t.loop == o }) {
+			return true
+		}
+	}
+	return false
+}
+
 // enterLoop records the contracts of a loop.
 func (f *funcCtx) enterLoop(s ast.Stmt, invs []string, dec string, post ast.Stmt) *loopFacts {
 	j := f.t.jumps
