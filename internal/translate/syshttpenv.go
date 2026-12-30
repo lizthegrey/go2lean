@@ -19,6 +19,7 @@ var sysHTTPHooks = map[string]map[string]bool{
 
 var sysHTTPVars = map[string]map[string]int{
 	"io":       {"Discard": 1},
+	"os":       {"Stdout": 1, "Stderr": 1},
 	"net/http": {"ErrBodyNotAllowed": 1, "ErrContentLength": 1, "ErrHijacked": 1},
 }
 
@@ -28,6 +29,17 @@ func (t *translator) ownHTTPHook() (string, ast.Node) {
 			path, _ := strconv.Unquote(imp.Path.Value)
 			if names := sysHTTPVars[path]; len(names) != 0 {
 				ws := contextErrWrites(f, func(e ast.Expr) string {
+					if path == "os" {
+						if ptr, ok := ast.Unparen(e).(*ast.StarExpr); ok {
+							e = ptr.X
+						}
+						if sel, ok := ast.Unparen(e).(*ast.SelectorExpr); ok && isHTTPStream(t.info, sel.Sel) {
+							return sel.Sel.Name
+						}
+						if id, ok := ast.Unparen(e).(*ast.Ident); ok && isHTTPStream(t.info, id) {
+							return id.Name
+						}
+					}
 					if v := t.stdVarPart(e); v != nil && v.Pkg().Path() == path && names[v.Name()] != 0 {
 						return v.Name()
 					}
@@ -112,19 +124,22 @@ func safeHTTPLogRefs(f *ast.File, info *types.Info) map[*ast.Ident]bool {
 		if id == nil || id.Name != "SetOutput" {
 			return true
 		}
-		if info != nil {
-			path, name, ptr := sysNamed(info.TypeOf(c.Args[0]))
-			safe[id] = ptr && path == "os" && name == "File"
-			return true
-		}
 		if sel, ok := ast.Unparen(c.Args[0]).(*ast.SelectorExpr); ok {
-			if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Obj == nil && files[pkg.Name] {
+			if info != nil {
+				safe[id] = isHTTPStream(info, sel.Sel)
+			} else if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Obj == nil && files[pkg.Name] {
 				safe[id] = sel.Sel.Name == "Stdout" || sel.Sel.Name == "Stderr"
 			}
 		}
 		return true
 	})
 	return safe
+}
+
+func isHTTPStream(info *types.Info, id *ast.Ident) bool {
+	v, ok := info.Uses[id].(*types.Var)
+	return ok && v.Pkg() != nil && v.Pkg().Path() == "os" && v.Parent() == v.Pkg().Scope() &&
+		(v.Name() == "Stdout" || v.Name() == "Stderr")
 }
 
 func (t *translator) httpEnvChanges(at ast.Node) {
@@ -142,7 +157,7 @@ func (t *translator) httpEnvChanges(at ast.Node) {
 			return
 		}
 	}
-	for _, path := range []string{"io", "net/http"} {
+	for _, path := range []string{"io", "net/http", "os"} {
 		if why := t.systemErrModuleWrite(path, sysHTTPVars[path]); why != "" {
 			t.unsupported(at, "a concurrent HTTP server and "+why)
 			return
