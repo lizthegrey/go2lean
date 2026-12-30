@@ -101,7 +101,40 @@ abbrev Count.spec : Prop :=
   ∀ (dst : (Slice UInt8)) (src : (Slice UInt8)),
     ⦃ ((dst.size : Int) = 2) ∧ ((src.size : Int) = 1) ⦄ Count dst src ⦃ fun (n, dst') => (((n.toNat : Int) = 1) ∧ (((dst'.at! (Int.toNat 0)).toNat : Int) = ((src.at! (Int.toNat 0)).toNat : Int))) ∧ (((dst'.at! (Int.toNat 1)).toNat : Int) = ((dst.at! (Int.toNat 1)).toNat : Int)) ⦄
 
-/-- `func First(dst []byte, src []byte) (r byte)` (input.go:66) -/
+/-- `func Tally(dst []byte, src []byte) (n int)` (input.go:66) -/
+def Tally (dst : (Slice UInt8)) (src : (Slice UInt8)) : GoM (Int64 × (Slice UInt8)) := do
+  let mut dst_1 := dst
+  let mut n : Int64 := 0
+  let mut a : (Slice Int64) := (Slice.ofList [3, 5] : (Slice Int64))
+  let r ← Go2Lean.Slice.copyInto dst_1 src
+  dst_1 := r.2
+  let v := (← a.get 0) + r.1
+  a ← a.set 0 v
+  return ((← a.get 0), dst_1)
+
+/-- The contract of `Tally`. -/
+abbrev Tally.spec : Prop :=
+  ∀ (dst : (Slice UInt8)) (src : (Slice UInt8)),
+    ⦃ ((dst.size : Int) = 2) ∧ ((src.size : Int) = 1) ⦄ Tally dst src ⦃ fun (n, dst') => ((n.toInt = 4) ∧ (((dst'.at! (Int.toNat 0)).toNat : Int) = ((src.at! (Int.toNat 0)).toNat : Int))) ∧ (((dst'.at! (Int.toNat 1)).toNat : Int) = ((dst.at! (Int.toNat 1)).toNat : Int)) ⦄
+
+/-- `func Inner(dst []byte, src []byte) (n int)` (input.go:76) -/
+def Inner (dst : (Slice UInt8)) (src : (Slice UInt8)) : GoM (Int64 × (Slice UInt8)) := do
+  let mut dst_1 := dst
+  let mut n : Int64 := 0
+  let r ← Go2Lean.Slice.copyInto dst_1 src
+  dst_1 := r.2
+  let dst_2 : (Slice UInt8) := (Slice.ofList [1, 2] : (Slice UInt8))
+  let k : Int64 := r.1
+  n := k
+  let _ := dst_2
+  return (n, dst_1)
+
+/-- The contract of `Inner`. -/
+abbrev Inner.spec : Prop :=
+  ∀ (dst : (Slice UInt8)) (src : (Slice UInt8)),
+    ⦃ ((dst.size : Int) = 1) ∧ ((src.size : Int) = 1) ⦄ Inner dst src ⦃ fun (n, dst') => (((dst'.size : Int) = 1) ∧ (((dst'.at! (Int.toNat 0)).toNat : Int) = ((src.at! (Int.toNat 0)).toNat : Int))) ∧ (n.toInt = 1) ⦄
+
+/-- `func First(dst []byte, src []byte) (r byte)` (input.go:89) -/
 def First (dst : (Slice UInt8)) (src : (Slice UInt8)) : GoM (UInt8 × (Slice UInt8)) := do
   let mut dst_1 := dst
   let mut r : UInt8 := 0
@@ -116,7 +149,7 @@ abbrev First.spec : Prop :=
   ∀ (dst : (Slice UInt8)) (src : (Slice UInt8)),
     ⦃ (dst.size : Int) = 1 ⦄ First dst src ⦃ fun (r, dst') => ((src.size : Int) > 0) → ((r.toNat : Int) = ((src.at! (Int.toNat 0)).toNat : Int)) ⦄
 
-/-- `func Full(a []byte, b []byte, n int)` (input.go:78) -/
+/-- `func Full(a []byte, b []byte, n int)` (input.go:101) -/
 def Full (a : (Slice UInt8)) (b : (Slice UInt8)) (n : Int64) : GoM (Slice UInt8) := do
   let mut a_1 := a
   let _ := (← a_1.slice 1 a_1.len)
@@ -130,7 +163,7 @@ abbrev Full.spec : Prop :=
   ∀ (a : (Slice UInt8)) (b : (Slice UInt8)) (n : Int64),
     ⦃ ((a.size : Int) = 4) ∧ (0 ≤ n.toInt) ⦄ Full a b n ⦃ fun a' => n.toInt ≤ 3; GoError.onPanic (n.toInt > 3) ⦄
 
-/-- `func Room(a []byte, b []byte, n int)` (input.go:88) -/
+/-- `func Room(a []byte, b []byte, n int)` (input.go:111) -/
 def Room (a : (Slice UInt8)) (b : (Slice UInt8)) (n : Int64) : GoM (Slice UInt8) := do
   let mut a_1 := a
   let _ := (← a_1.slice 1 (← a_1.within 2))

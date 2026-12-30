@@ -59,6 +59,29 @@ func Count(dst, src []byte) (n uint) {
 	return n
 }
 
+// Tally adds the count to an element.
+//
+//lean:requires len(dst) == 2 && len(src) == 1
+//lean:ensures n == 4 && dst[0] == src[0] && dst[1] == old(dst[1])
+func Tally(dst, src []byte) (n int) {
+	a := [2]int{3, 5}
+	a[0] += copy(dst, src)
+	return a[0]
+}
+
+// Inner has a new variable dst for the bytes, and the copy writes the parameter.
+//
+//lean:requires len(dst) == 1 && len(src) == 1
+//lean:ensures len(dst) == 1 && dst[0] == src[0] && n == 1
+func Inner(dst, src []byte) (n int) {
+	{
+		dst, k := []byte{1, 2}, copy(dst, src)
+		n = k
+		_ = dst
+	}
+	return n
+}
+
 // First uses the count in a condition, which sees the write.
 //
 //lean:requires len(dst) == 1

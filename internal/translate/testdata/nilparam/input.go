@@ -34,6 +34,19 @@ func Plain(p *T) {
 	p = nil
 }
 
+// Reused sets p with :=, which also declares n (issue #1458).
+//
+//lean:requires p != nil
+//lean:ensures p != nil && p.n == 5 && result == 5
+func Reused(p *T) int {
+	p.n = 5
+	p, n := nil, p.n
+	if p != nil {
+		p.n = 6
+	}
+	return n
+}
+
 // Twice keeps the first value.
 //
 //lean:requires p != nil

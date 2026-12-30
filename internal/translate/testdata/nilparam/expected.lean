@@ -51,7 +51,26 @@ abbrev Plain.spec : Prop :=
   ∀ (p : (Option T)),
     ⦃ p ≠ none ⦄ Plain p ⦃ fun p' => (p' ≠ none) ∧ (((p'.getD default).n.toInt) = 5) ⦄
 
-/-- `func Twice(p *T) bool` (input.go:41) -/
+/-- `func Reused(p *T) int` (input.go:41) -/
+def Reused (p : (Option T)) : GoM (Int64 × (Option T)) := do
+  let mut p_1 := p
+  let mut p_kept : Option (Option T) := none
+  p_1 ← Ptr.modify p_1 (fun s0 => pure { s0 with n := 5 })
+  let t := (none : (Option T))
+  let t_1 := (← Ptr.get p_1).n
+  p_kept := some (p_kept.getD p_1)
+  p_1 := t
+  let n : Int64 := t_1
+  if p_1.isSome then
+    p_1 ← Ptr.modify p_1 (fun s0 => pure { s0 with n := 6 })
+  return (n, (p_kept.getD p_1))
+
+/-- The contract of `Reused`. -/
+abbrev Reused.spec : Prop :=
+  ∀ (p : (Option T)),
+    ⦃ p ≠ none ⦄ Reused p ⦃ fun (result, p') => ((p' ≠ none) ∧ (((p'.getD default).n.toInt) = 5)) ∧ (result.toInt = 5) ⦄
+
+/-- `func Twice(p *T) bool` (input.go:54) -/
 def Twice (p : (Option T)) : GoM (Bool × (Option T)) := do
   let mut p_1 := p
   let mut p_kept : Option (Option T) := none
@@ -67,7 +86,7 @@ abbrev Twice.spec : Prop :=
   ∀ (p : (Option T)),
     ⦃ p ≠ none ⦄ Twice p ⦃ fun (result, p') => ((p' ≠ none) ∧ (((p'.getD default).n.toInt) = 5)) ∧ (result = true) ⦄
 
-/-- `func Maybe(p *T)` (input.go:52) -/
+/-- `func Maybe(p *T)` (input.go:65) -/
 def Maybe (p : (Option T)) : GoM (Option T) := do
   let mut p_1 := p
   let mut p_kept : Option (Option T) := none
@@ -82,7 +101,7 @@ abbrev Maybe.spec : Prop :=
   ∀ (p : (Option T)),
     ⦃ True ⦄ Maybe p ⦃ fun p' => ((p' = none) ↔ (p = none)) ∧ ((p' ≠ none) → (((p'.getD default).n.toInt) = 1)) ⦄
 
-/-- `func fill(p *T, v int) int` (input.go:59) -/
+/-- `func fill(p *T, v int) int` (input.go:72) -/
 def fill (p : (Option T)) (v : Int64) : GoM (Int64 × (Option T)) := do
   let mut p_1 := p
   if p_1.isNone then
@@ -95,7 +114,7 @@ abbrev fill.spec : Prop :=
   ∀ (p : (Option T)) (v : Int64),
     ⦃ True ⦄ fill p v ⦃ fun _ => True ⦄
 
-/-- `func Calls(p *T) int` (input.go:71) -/
+/-- `func Calls(p *T) int` (input.go:84) -/
 def Calls (p : (Option T)) : GoM (Int64 × (Option T)) := do
   let mut p_1 := p
   let mut p_kept : Option (Option T) := none
@@ -112,7 +131,7 @@ abbrev Calls.spec : Prop :=
   ∀ (p : (Option T)),
     ⦃ p ≠ none ⦄ Calls p ⦃ fun (result, p') => ((p' ≠ none) ∧ (((p'.getD default).n.toInt) = 7)) ∧ (result.toInt = (-1)) ⦄
 
-/-- `func Caller() int` (input.go:80) -/
+/-- `func Caller() int` (input.go:93) -/
 def Caller : GoM Int64 := do
   let mut x : T := ({ n := 3 } : T)
   let r ← Plain (some x)
@@ -123,7 +142,7 @@ def Caller : GoM Int64 := do
 abbrev Caller.spec : Prop :=
   ⦃ True ⦄ Caller ⦃ fun result => result.toInt = 5 ⦄
 
-/-- `func Loop(p *T, n int) int` (input.go:87) -/
+/-- `func Loop(p *T, n int) int` (input.go:100) -/
 def Loop (p : (Option T)) (n : Int64) : GoM (Int64 × (Option T)) := do
   let mut p_1 := p
   let mut p_kept : Option (Option T) := none

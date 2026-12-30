@@ -48,6 +48,21 @@ func Max(a, b []byte) {
 // Deep is a part of a part of a part.
 func Deep(a, b []byte) { copy(a[1:][1:][1:], b) }
 
+// Memory: the elements hold memory.
+func Memory(d, e [][]byte) { copy(d[1:][1:], e) }
+
+// Third is a part with a third bound.
+func Third(d, e []byte) { copy(d[1:][1:2:2], e) }
+
+// Capped is a part of a part with a third bound.
+func Capped(d, e []byte) { copy(d[1:3:3][1:], e) }
+
+// Reused: the caller keeps its slice, and := assigns d (issue #1458).
+func Reused(d, s []byte) int {
+	d, n := nil, copy(d, s)
+	return len(d) + n
+}
+
 func set(p []byte) { p[0] = 1 }
 
 // Call: only copy takes a part of a part.

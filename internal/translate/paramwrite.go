@@ -129,7 +129,9 @@ func (f *funcCtx) checkParamWrites(body *ast.BlockStmt, params []*types.Var) {
 				}
 				// In a function literal, the check of closures rejects
 				// an assignment to a variable of the function around it.
-				if lits == 0 && n.Tok == token.ASSIGN {
+				// d, n := nil, 1 also assigns a d that its scope already
+				// has. A range with := always declares new variables.
+				if lits == 0 && (n.Tok == token.ASSIGN || n.Tok == token.DEFINE) {
 					set(l, r, n)
 				}
 				write(l, false, false)
