@@ -113,6 +113,31 @@ func missingOutcome(r SystemReport) string {
 	return ""
 }
 
+// TestSystemsHiddenRace tests which programs have a race that a default case
+// hides in the model of run-diff (issue #941): one that is there only if the
+// model goes past a panic of the program itself is none.
+func TestSystemsHiddenRace(t *testing.T) {
+	res, err := translate.Dir(filepath.Join("..", "explore", "testdata", "hiddenrace"), translate.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	models, err := systemModels(res, needLean(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"MisusePanic": "panic", "RoomPanic": "panic race", "UnlockRace": "race", "BothRace": "waitgroup", "BothOK": ""} {
+		var got []string
+		for _, outcome := range []string{sysPanic, sysRace, sysWGRace} {
+			if models[name].has[outcome] {
+				got = append(got, outcome)
+			}
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("%s: the model has %v, want %q", name, got, want)
+		}
+	}
+}
+
 // TestSystemsSites tests that a run makes the statements of its own system
 // slow: a race that needs two slow statements is hard to find with those of the
 // whole package.

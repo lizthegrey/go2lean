@@ -36,6 +36,7 @@ type sysFunc struct {
 	index   map[*ast.FuncDecl]int // the number of each function of the system
 	code    []string              // Lean Instr terms
 	pos     []string
+	at      []token.Pos // the position of each instruction
 	locals  map[types.Object]int
 	params  map[types.Object]bool // the parameters
 	invEnv  []types.Object        // the variables of the quantifiers around a condition
@@ -398,6 +399,8 @@ func (t *translator) systemDecl(entry *ast.FuncDecl, funcs []*ast.FuncDecl) stri
 	var parts []string
 	var invs []sysInvariant
 	var main *sysFunc
+	var fns []*sysFunc
+	errs := len(t.errs)
 	for _, fd := range order {
 		if docHas(fd.Doc, mayBlockDirective) {
 			t.errorf(fd.Pos(), "%s is not permitted on %s, a function of a //lean:system program: its proofs are about each run of the program, also one that does not end", mayBlockDirective, fd.Name.Name)
@@ -420,6 +423,10 @@ func (t *translator) systemDecl(entry *ast.FuncDecl, funcs []*ast.FuncDecl) stri
 			main = sf
 		}
 		parts = append(parts, sf.lean())
+		fns = append(fns, sf)
+	}
+	if len(t.errs) == errs {
+		t.sysRecvOrder(fns)
 	}
 	name := leanName(entry.Name.Name)
 	var b strings.Builder
@@ -746,6 +753,7 @@ func (sf *sysFunc) emit(n ast.Node, instr string) int {
 	p := sf.t.fset.Position(n.Pos())
 	sf.code = append(sf.code, instr)
 	sf.pos = append(sf.pos, fmt.Sprintf("%s:%d", filepath.Base(p.Filename), p.Line))
+	sf.at = append(sf.at, n.Pos())
 	return len(sf.code) - 1
 }
 
@@ -1119,7 +1127,7 @@ func (sf *sysFunc) stmt(s ast.Stmt, index map[*ast.FuncDecl]int) {
 			sf.errorf(s, "defer of a call that reads a shared variable")
 		}
 		instrs := append([]string{}, sf.code[before:]...)
-		sf.code, sf.pos = saved[:before], savedPos[:before]
+		sf.code, sf.pos, sf.at = saved[:before], savedPos[:before], sf.at[:before]
 		sf.defers = append(sf.defers, sysDefer{code: instrs, guard: guard})
 	case *ast.ReturnStmt:
 		var vals []string
@@ -2078,7 +2086,7 @@ func (sf *sysFunc) expr(e ast.Expr) string {
 				return fmt.Sprintf("(.var %d)", res)
 			}
 			// No read on the right side: one expression, as before.
-			sf.code, sf.pos, sf.fixups = sf.code[:at], sf.pos[:at], sf.fixups[:fixups-1]
+			sf.code, sf.pos, sf.at, sf.fixups = sf.code[:at], sf.pos[:at], sf.at[:at], sf.fixups[:fixups-1]
 			sf.nlocals = locals
 			if e.Op == token.LAND {
 				return "(.mul (.not (.not " + x + ")) (.not (.not " + y + ")))"

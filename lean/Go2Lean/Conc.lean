@@ -22,7 +22,8 @@ each at an instruction that uses the same cell, at least one of the two
 writes it, and they are not both atomic operations (`cellRaced`). An `Add` of a
 `WaitGroup` that can be the first one, from the counter 0, is in a race with a
 `Wait` in the same way (`wgRaced`): Go can panic there, or its race detector
-reports the two.
+reports the two. The search for a race has more steps than the program: see
+`hiddenSteps`.
 
 Values are integers, and lists of values, in this model. The arithmetic of a
 program wraps at the size of its type, as in Go (`Expr.wrap`); the arithmetic
@@ -720,26 +721,114 @@ race with a `Wait`. -/
 def raced (sys : Sys) (s : St) : Bool :=
   cellRaced sys s || wgRaced sys s
 
+/-- The `select` with these cases, of goroutine `i`, can take its `default`
+case though a case can run with the channels as they are now: for the search
+for a data race only (see `hiddenStep`). A closed channel stays closed, so its
+case stops the `default` case. If each other goroutine is at its end, no
+goroutine is left that could have filled or emptied the channel. -/
+def hidesDefault (sys : Sys) (s : St) (i : Nat) (p : Proc) (cases : List SelCase) : Bool :=
+  let chan := fun (e : Expr) =>
+    if e.int p.locals < 0 then none else s.chans[idx (e.int p.locals)]?
+  let closed := cases.any fun c =>
+    match c with
+    | .send ch _ _ | .recv ch _ _ _ => ((chan ch).map (·.closed)).getD false
+  let ready := cases.any fun c =>
+    match c with
+    | .send ch _ _ => ((chan ch).map fun c => decide (c.buf.length < c.cap)).getD false
+    | .recv ch _ _ _ => ((chan ch).map fun c => !c.buf.isEmpty).getD false
+  ready && !closed &&
+    (List.range s.procs.length).any fun j => j != i && instrOf sys (s.procs.getD j default) != .halt
+
+/-- The step of goroutine `i` that only the search for a data race has (issue #941).
+
+A `default` case that runs because a buffered channel is full (or empty) shows
+that another goroutine has sent (or received). In Go this puts no order between
+the two goroutines: a send or a receive that does not happen synchronizes
+nothing. So in `go func() { x = 1; ch <- 1 }()` with
+`select { case ch <- 2: default: use(x) }` the two uses of `x` are a data race,
+and in the states of `Reachable` the write is always before the read.
+
+Take a run with two conflicting uses that Go does not order, and keep only the
+operations that Go orders before one of them. The search has to find that run
+too. An operation that is not kept can be one that the run needs in the model:
+
+- The send (or the receive) of another goroutine that filled (or emptied) the
+  channel before a `default` case. So here the `default` case can run without it.
+- The `Lock`, `RLock` or `Add` of another goroutine before an `Unlock`,
+  `RUnlock` or `Done`: Go orders an `Unlock` before the next `Lock`, and not a
+  `Lock` before its `Unlock`. So here an operation that has no `Lock` goes on,
+  and is no panic. After an `Unlock` of an `RWMutex` no reader has the lock, also
+  if the `RUnlock` of a reader is not kept: Go orders it only before the `Lock`
+  that this `Unlock` ends. A counter of a `WaitGroup` does not go below 0.
+- A `Done` of another goroutine before an `Add`: the counter can then be too
+  large here, and that is no panic.
+
+In a program with no panic, the last two can come only after such a `default`
+case. The check rejects some programs with no race in Go: those with a `default`
+case that never runs, or that can run in Go only later than the search lets it
+run. -/
+def hiddenStep (sys : Sys) (s : St) (i : Nat) (p : Proc) : List St :=
+  let ev := fun (e : Expr) => idx (e.int p.locals)
+  match instrOf sys p with
+  | .select cases (some t) => if hidesDefault sys s i p cases then [setProc s i (goto sys p t)] else []
+  | .unlock mu => if s.mutexes.getD (ev mu) false then [] else [setProc s i (advanceIn sys p)]
+  | .rwUnlock mu =>
+    if (s.rwMutexes.getD (ev mu) default).writer == .held then []
+    else [setProc { s with rwMutexes := s.rwMutexes.set (ev mu) default } i (advanceIn sys p)]
+  | .runlock mu =>
+    if (s.rwMutexes.getD (ev mu) default).readers = 0 then [setProc s i (advanceIn sys p)] else []
+  | .wgAdd wg n =>
+    let v := s.wgs.getD (ev wg) 0 + n.int p.locals
+    if v < 0 || 2147483647 < v then
+      [setProc { s with wgs := s.wgs.set (ev wg) (max v 0) } i (advanceIn sys { p with first := false })]
+    else []
+  | _ => []
+
+/-- The steps of `hiddenStep` for each goroutine. -/
+def hiddenSteps (sys : Sys) (s : St) : List St :=
+  if s.panicked then [] else
+  (List.range s.procs.length).flatMap fun i =>
+    hiddenStep sys s i (s.procs.getD i default)
+
+/-- The states after one step, for the search for a data race. -/
+def raceSuccessors (sys : Sys) (s : St) : List St :=
+  successors sys s ++ hiddenSteps sys s
+
+/-- The states that the search for a data race can reach: each state of
+`Reachable`, and those after a step of `hiddenSteps`. A deadlock, a panic or a
+false condition in one of the others says nothing about the program. -/
+inductive RaceReachable (sys : Sys) : St → Prop where
+  | init : RaceReachable sys (initial sys)
+  | step {s t : St} : RaceReachable sys s → t ∈ raceSuccessors sys s → RaceReachable sys t
+
 /-- The states that the system can reach. -/
 inductive Reachable (sys : Sys) : St → Prop where
   | init : Reachable sys (initial sys)
   | step {s t : St} : Reachable sys s → t ∈ successors sys s → Reachable sys t
 
-/-- A set of states: the reachable states after at most `fuel` rounds. -/
-def closure (sys : Sys) : Nat → List St → List St
+/-- A set of states: those that `step` reaches after at most `fuel` rounds. -/
+def closureOf (step : St → List St) : Nat → List St → List St
   | 0, S => S
   | n + 1, S =>
-    let next := (S.flatMap (successors sys)).eraseDups.filter (fun t => !S.contains t)
-    if next.isEmpty then S else closure sys n (S ++ next)
+    let next := (S.flatMap step).eraseDups.filter (fun t => !S.contains t)
+    if next.isEmpty then S else closureOf step n (S ++ next)
+
+/-- A set of states: the reachable states after at most `fuel` rounds. -/
+def closure (sys : Sys) : Nat → List St → List St := closureOf (successors sys)
 
 /-- The check: the set has the initial state, every step from a state in the
 set goes to a state in the set, and no state in it is deadlocked or panicked
-or has a data race. -/
+or has a data race. And the same for the data race with the steps of
+`raceSuccessors`. -/
 def check (sys : Sys) (fuel : Nat) : Bool :=
   let S := closure sys fuel [initial sys]
-  S.contains (initial sys) &&
+  let R := closureOf (raceSuccessors sys) fuel [initial sys]
+  (S.contains (initial sys) &&
   S.all (fun s => (successors sys s).all (fun t => S.contains t)) &&
-  S.all (fun s => !deadlocked sys s && !s.panicked && !raced sys s)
+  S.all (fun s => !deadlocked sys s && !s.panicked && !raced sys s)) &&
+  (R.contains (initial sys) &&
+  R.all (fun s => (raceSuccessors sys s).all (fun t => R.contains t)) &&
+  R.all (fun s => !raced sys s))
 
 theorem reachable_mem {sys : Sys} {S : List St} (hinit : initial sys ∈ S)
     (hclosed : ∀ s ∈ S, ∀ t ∈ successors sys s, t ∈ S) :
@@ -749,26 +838,39 @@ theorem reachable_mem {sys : Sys} {S : List St} (hinit : initial sys ∈ S)
   | init => exact hinit
   | step _ ht ih => exact hclosed _ ih _ ht
 
+theorem raceReachable_mem {sys : Sys} {S : List St} (hinit : initial sys ∈ S)
+    (hclosed : ∀ s ∈ S, ∀ t ∈ raceSuccessors sys s, t ∈ S) :
+    ∀ s, RaceReachable sys s → s ∈ S := by
+  intro s h
+  induction h with
+  | init => exact hinit
+  | step _ ht ih => exact hclosed _ ih _ ht
+
+/-- No reachable state is deadlocked or panicked or has a data race, and no
+state of the search for a data race (`RaceReachable`) has one. -/
+def Safe (sys : Sys) : Prop :=
+  (∀ s, Reachable sys s →
+    deadlocked sys s = false ∧ s.panicked = false ∧ raced sys s = false) ∧
+  ∀ s, RaceReachable sys s → raced sys s = false
+
 /-- If the check passes, no reachable state is deadlocked or panicked or has
 a data race: the program cannot deadlock, it does not panic (send on a
 closed channel, close of a closed channel, a negative WaitGroup counter,
 unlock of an unlocked mutex, a use of a nil pointer), and it has no data
-race and no `Add` of a WaitGroup in a race with a `Wait` (`raced`). -/
-theorem check_sound (sys : Sys) (fuel : Nat) (h : check sys fuel = true) :
-    ∀ s, Reachable sys s →
-      deadlocked sys s = false ∧ s.panicked = false ∧ raced sys s = false := by
+race and no `Add` of a WaitGroup in a race with a `Wait` (`raced`), also none
+that a `default` case hides (`hiddenSteps`). -/
+theorem check_sound (sys : Sys) (fuel : Nat) (h : check sys fuel = true) : Safe sys := by
   simp only [check, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem] at h
-  obtain ⟨⟨hinit, hclosed⟩, hsafe⟩ := h
-  intro s hs
-  have hm := reachable_mem hinit (fun s hs t ht => by simpa using hclosed s hs t ht) s hs
-  have := hsafe s hm
-  simp only [Bool.not_eq_eq_eq_not, Bool.not_true] at this
-  exact ⟨this.1.1, this.1.2, this.2⟩
-
-/-- No reachable state is deadlocked or panicked or has a data race. -/
-def Safe (sys : Sys) : Prop :=
-  ∀ s, Reachable sys s →
-    deadlocked sys s = false ∧ s.panicked = false ∧ raced sys s = false
+  obtain ⟨⟨⟨hinit, hclosed⟩, hsafe⟩, ⟨hinitR, hclosedR⟩, hsafeR⟩ := h
+  constructor
+  · intro s hs
+    have hm := reachable_mem hinit (fun s hs t ht => by simpa using hclosed s hs t ht) s hs
+    have := hsafe s hm
+    simp only [Bool.not_eq_eq_eq_not, Bool.not_true] at this
+    exact ⟨this.1.1, this.1.2, this.2⟩
+  · intro s hs
+    have hm := raceReachable_mem hinitR (fun s hs t ht => by simpa using hclosedR s hs t ht) s hs
+    simpa using hsafeR s hm
 
 /-! ## Invariants
 
@@ -1071,8 +1173,29 @@ def entryOK (sys : Sys) (C : Cert) (term : Bool) (e : Entry) : Bool :=
   !deadlocked sys s && !s.panicked && !raced sys s &&
   (!term || ((!js.isEmpty || allDone sys s) && (!mainDone sys s || allDone sys s)))
 
-def checkCert (sys : Sys) (C : Cert) (term : Bool) : Bool :=
+/-- The checks of one entry of the search for a data race. -/
+def raceEntryOK (sys : Sys) (C : Cert) (e : Entry) : Bool :=
+  successorsOK C false 0 (raceSuccessors sys e.1) e.2.2 && !raced sys e.1
+
+/-- The certificates of a system: the reachable states, and the states of
+the search for a data race (`RaceReachable`). The second one is `nil` if no
+reachable state has a step of `hiddenSteps`: the two sets are then the same. -/
+structure Certs where
+  states : Cert
+  race : Cert
+  deriving Inhabited, Lean.ToExpr
+
+/-- The check of the reachable states. -/
+def checkStates (sys : Sys) (C : Cert) (term : Bool) : Bool :=
   (C.get? 0).map (·.1) == some (initial sys) && C.all (entryOK sys C term)
+
+/-- The check of the search for a data race. -/
+def checkRace (sys : Sys) (C : Certs) : Bool :=
+  C.states.all (fun e => (hiddenSteps sys e.1).isEmpty) ||
+  ((C.race.get? 0).map (·.1) == some (initial sys) && C.race.all (raceEntryOK sys C.race))
+
+def checkCert (sys : Sys) (C : Certs) (term : Bool) : Bool :=
+  checkStates sys C.states term && checkRace sys C
 
 theorem successorsOK_mem {C : Cert} {term : Bool} {r : Nat} {ts : List St} {js : List Nat}
     (h : successorsOK C term r ts js = true) :
@@ -1101,9 +1224,9 @@ theorem successorsOK_nil {C : Cert} {term : Bool} {r : Nat} {ts : List St}
   | nil => rfl
   | cons => simp [successorsOK] at h
 
-theorem cert_mem {sys : Sys} {C : Cert} {term : Bool} (h : checkCert sys C term = true) :
+theorem cert_mem {sys : Sys} {C : Cert} {term : Bool} (h : checkStates sys C term = true) :
     ∀ s, Reachable sys s → ∃ e ∈ C.toList, e.1 = s := by
-  simp only [checkCert, Bool.and_eq_true, Cert.all_iff] at h
+  simp only [checkStates, Bool.and_eq_true, Cert.all_iff] at h
   obtain ⟨hinit, hall⟩ := h
   intro s hs
   induction hs with
@@ -1119,13 +1242,60 @@ theorem cert_mem {sys : Sys} {C : Cert} {term : Bool} (h : checkCert sys C term 
     obtain ⟨e', he', heq, _⟩ := successorsOK_mem hok.1.1.1.1 _ ht
     exact ⟨e', he', heq⟩
 
+/-- A certificate that passes the check proves that the search for a data
+race finds none. -/
+theorem cert_race {sys : Sys} {C : Certs} {term : Bool} (h : checkCert sys C term = true) :
+    ∀ s, RaceReachable sys s → raced sys s = false := by
+  simp only [checkCert, checkRace, Bool.and_eq_true, Bool.or_eq_true, Cert.all_iff] at h
+  obtain ⟨hstates, hnone | ⟨hinit, hall⟩⟩ := h
+  · -- No hidden step: each state of the search is a reachable state.
+    have hreach : ∀ s, RaceReachable sys s → Reachable sys s := by
+      intro s hs
+      induction hs with
+      | init => exact .init
+      | step _ ht ih =>
+        obtain ⟨e, he, rfl⟩ := cert_mem hstates _ ih
+        have hno := hnone e he
+        simp only [List.isEmpty_iff] at hno
+        rw [raceSuccessors, hno, List.append_nil] at ht
+        exact .step ih ht
+    intro s hs
+    obtain ⟨e, he, rfl⟩ := cert_mem hstates s (hreach s hs)
+    simp only [checkStates, Bool.and_eq_true, Cert.all_iff] at hstates
+    have hok := hstates.2 e he
+    obtain ⟨s, r, js⟩ := e
+    simp only [entryOK, Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hok
+    exact hok.1.2
+  · have hmem : ∀ s, RaceReachable sys s → ∃ e ∈ C.race.toList, e.1 = s := by
+      intro s hs
+      induction hs with
+      | init =>
+        cases hC : C.race.get? 0 with
+        | none => simp [hC] at hinit
+        | some e => exact ⟨e, Cert.get?_mem hC, by simpa [hC] using hinit⟩
+      | step _ ht ih =>
+        obtain ⟨e, he, rfl⟩ := ih
+        have hok := hall e he
+        simp only [raceEntryOK, Bool.and_eq_true] at hok
+        obtain ⟨e', he', heq, _⟩ := successorsOK_mem hok.1 _ ht
+        exact ⟨e', he', heq⟩
+    intro s hs
+    obtain ⟨e, he, rfl⟩ := hmem s hs
+    have hok := hall e he
+    simp only [raceEntryOK, Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hok
+    exact hok.2
+
 /-- A certificate that passes the check proves that no reachable state is
-deadlocked or panicked or has a data race. -/
-theorem cert_safe (sys : Sys) (C : Cert) (term : Bool) (h : checkCert sys C term = true) :
+deadlocked or panicked or has a data race, and that the search for a data race
+finds none. -/
+theorem cert_safe (sys : Sys) (C : Certs) (term : Bool) (h : checkCert sys C term = true) :
     Safe sys := by
+  refine ⟨?_, cert_race h⟩
+  simp only [checkCert, Bool.and_eq_true] at h
+  replace h := h.1
   intro s hs
   obtain ⟨e, he, rfl⟩ := cert_mem h s hs
-  simp only [checkCert, Bool.and_eq_true, Cert.all_iff] at h
+  simp only [checkStates, Bool.and_eq_true, Cert.all_iff] at h
   have hok := h.2 e he
   obtain ⟨s, r, js⟩ := e
   simp only [entryOK, Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hok
@@ -1133,10 +1303,13 @@ theorem cert_safe (sys : Sys) (C : Cert) (term : Bool) (h : checkCert sys C term
 
 /-- A certificate with `term` that passes the check proves that every
 execution ends with each goroutine at its end. -/
-theorem cert_terminates (sys : Sys) (C : Cert) (h : checkCert sys C true = true) :
+theorem cert_terminates (sys : Sys) (Cs : Certs) (h : checkCert sys Cs true = true) :
     Terminates sys := by
+  simp only [checkCert, Bool.and_eq_true] at h
+  replace h := h.1
+  generalize Cs.states = C at h
   have hmem := cert_mem h
-  simp only [checkCert, Bool.and_eq_true, Cert.all_iff] at h
+  simp only [checkStates, Bool.and_eq_true, Cert.all_iff] at h
   have hall := h.2
   -- By induction on the layer of the entry.
   have key : ∀ r, ∀ e ∈ C.toList, e.2.1 = r →
@@ -1167,16 +1340,17 @@ theorem cert_terminates (sys : Sys) (C : Cert) (h : checkCert sys C true = true)
   simpa [hdone] using hok.2.2
 
 /-- The condition `e` is true in each state of the certificate. -/
-def checkInv (C : Cert) (e : SExpr) : Bool :=
-  C.all fun en => holds e en.1
+def checkInv (C : Certs) (e : SExpr) : Bool :=
+  C.states.all fun en => holds e en.1
 
 /-- A certificate that passes the check, and where the condition `e` is true
 in each state, proves that `e` is true in each reachable state. -/
-theorem cert_always (sys : Sys) (C : Cert) (term : Bool) (e : SExpr)
+theorem cert_always (sys : Sys) (C : Certs) (term : Bool) (e : SExpr)
     (h : checkCert sys C term = true) (hi : checkInv C e = true) :
     Always sys (fun s => holds e s = true) := by
+  simp only [checkCert, Bool.and_eq_true] at h
   intro s hs
-  obtain ⟨en, hen, rfl⟩ := cert_mem h s hs
+  obtain ⟨en, hen, rfl⟩ := cert_mem h.1 s hs
   exact Cert.all_iff.mp hi en hen
 
 deriving instance Hashable for Val, Frame, Proc, Chan, RWWriter, RWMutex, Ctx, St
@@ -1223,18 +1397,19 @@ def St.size (s : St) : Nat :=
   s.chans.foldl (fun n c => n + vals c.buf) n + s.wgs.length + s.mutexes.length +
     s.rwMutexes.length + s.ctxs.length
 
-/-- The certificate of a system, or none if it has more than `limit` states, or
-if these have more than `100 * limit` values: the states of a program can grow
-without end. It is compiled code that no proof depends on: the kernel checks its result. -/
-def certificate (sys : Sys) (limit : Nat) : Option Cert := Id.run do
-  let mut states := #[initial sys]
-  let mut index : Std.HashMap St Nat := Std.HashMap.emptyWithCapacity.insert (initial sys) 0
+/-- The certificate of the states that `step` reaches from `start`, or none if
+there are more than `limit` states, or if these have more than `100 * limit`
+values: the states of a program can grow without end. It is compiled code that
+no proof depends on: the kernel checks its result. -/
+def certificateOf (step : St → List St) (start : St) (limit : Nat) : Option Cert := Id.run do
+  let mut states := #[start]
+  let mut index : Std.HashMap St Nat := Std.HashMap.emptyWithCapacity.insert start 0
   let mut succs : Array (List Nat) := #[]
   let mut size := 0
   while h : succs.size < states.size do
     if states.size > limit || size > 100 * limit then return none
     let mut js := []
-    for t in successors sys states[succs.size] do
+    for t in step states[succs.size] do
       match index[t]? with
       | some j => js := j :: js
       | none =>
@@ -1247,6 +1422,13 @@ def certificate (sys : Sys) (limit : Nat) : Option Cert := Id.run do
   let entries := states.mapIdx fun i s => (s, layer.getD i 0, succs.getD i [])
   return some (.ofArray entries (entries.size.log2 + 1) 0 1)
 
+/-- The certificates of a system, or none if one of them is too large (see
+`certificateOf`). -/
+def certificate (sys : Sys) (limit : Nat) : Option Certs := do
+  let states ← certificateOf (successors sys) (initial sys) limit
+  if states.all (fun e => (hiddenSteps sys e.1).isEmpty) then return ⟨states, .nil⟩
+  return ⟨states, ← certificateOf (raceSuccessors sys) (initial sys) limit⟩
+
 open Lean Elab Term Meta in
 /-- `conc_cert% sys` computes the certificate of `sys` with compiled code,
 and puts it in the term as a literal. The kernel checks it (`checkCert`). -/
@@ -1256,7 +1438,7 @@ elab "conc_cert% " sys:term : term => do
   let certE := mkApp2 (mkConst ``certificate) sysE (toExpr limit)
   -- The search does not count for maxHeartbeats: that is for the elaborator.
   let beats ← IO.getNumHeartbeats
-  let cert ← unsafe evalExpr (Option Cert) (← inferType certE) certE
+  let cert ← unsafe evalExpr (Option Certs) (← inferType certE) certE
   IO.setNumHeartbeats beats
   match cert with
   | some C => return toExpr C
@@ -1274,31 +1456,38 @@ def stepLabel (s : St) : Nat → Nat × Nat × Nat := fun i =>
   (i, p.fid, p.pc)
 
 /-- Breadth-first search for a deadlocked or panicked state, a state with a
-race (`raced`), or a state where one of the conditions `invs` is false. -/
-partial def findBad (sys : Sys) (invs : List SExpr) (fuel : Nat) (frontier : List Path)
-    (seen : List St) : Option Path × Nat :=
+race (`raced`), or a state where one of the conditions `invs` is false. With
+`race`, it is the search for a data race (`RaceReachable`), and finds only
+that. It gives the states that it has seen too. -/
+partial def findBad (sys : Sys) (invs : List SExpr) (race : Bool) (fuel : Nat)
+    (frontier : List Path) (seen : List St) : Option Path × List St :=
   match fuel with
-  | 0 => (none, seen.length)
+  | 0 => (none, seen)
   | fuel + 1 =>
-    match frontier.find? (fun (s, _) =>
-        deadlocked sys s || s.panicked || raced sys s || invs.any (fun e => !holds e s)) with
-    | some bad => (some bad, seen.length)
+    match frontier.find? (fun (s, _) => raced sys s ||
+        !race && (deadlocked sys s || s.panicked || invs.any (fun e => !holds e s))) with
+    | some bad => (some bad, seen)
     | none =>
       let next := frontier.flatMap fun (s, path) =>
         if s.panicked then [] else
         (List.range s.procs.length).flatMap fun i =>
           let p := s.procs.getD i default
-          (stepProc sys s i p ++ rendezvous sys s i p).map fun t => (t, path ++ [stepLabel s i])
+          (stepProc sys s i p ++ rendezvous sys s i p ++ (if race then hiddenStep sys s i p else [])).map
+            fun t => (t, path ++ [stepLabel s i])
       let fresh := next.foldl (fun (acc : List Path × List St) (t, path) =>
         if acc.2.contains t then acc else (acc.1 ++ [(t, path)], acc.2 ++ [t])) ([], seen)
-      if fresh.1.isEmpty then (none, fresh.2.length) else findBad sys invs fuel fresh.1 fresh.2
+      if fresh.1.isEmpty then (none, fresh.2) else findBad sys invs race fuel fresh.1 fresh.2
 
 /-- Print the result of the search: the steps to a bad state, with the Go
 position of each step. `invs` are the `//lean:always` conditions, each with
 its Go text. -/
 def explore (sys : Sys) (invs : List (String × SExpr) := []) (fuel : Nat := 100000) :
     IO UInt32 := do
-  let (bad, n) := findBad sys (invs.map (·.2)) fuel [(initial sys, [])] [initial sys]
+  let (found, seen) := findBad sys (invs.map (·.2)) false fuel [(initial sys, [])] [initial sys]
+  let n := seen.length
+  -- The search for a data race that a default case hides.
+  let hidden := found.isNone && seen.any (fun s => !(hiddenSteps sys s).isEmpty)
+  let bad := if hidden then (findBad sys [] true fuel [(initial sys, [])] [initial sys]).1 else found
   match bad with
   | none =>
     let also := if invs.isEmpty then "" else s!", and each invariant holds,"
@@ -1306,11 +1495,15 @@ def explore (sys : Sys) (invs : List (String × SExpr) := []) (fuel : Nat := 100
     return 0
   | some (s, path) =>
     let broken := invs.filter fun (_, e) => !holds e s
-    if s.panicked then IO.println "PANIC"
+    if s.panicked && !hidden then IO.println "PANIC"
     else if cellRaced sys s then IO.println "DATA RACE"
     else if wgRaced sys s then IO.println "WAITGROUP RACE"
     else if deadlocked sys s then IO.println "DEADLOCK"
     else for (text, _) in broken do IO.println s!"INVARIANT {text} is false"
+    if hidden then
+      IO.println "that the default case of a select hides: in Go, a default case that runs because \
+        a buffered channel is full or empty puts no order between the goroutines, so here it can \
+        run at any time"
     IO.println s!"after {path.length} steps:"
     for (g, fid, pc) in path do
       let f := sys.funcs.getD fid default
@@ -1362,14 +1555,15 @@ partial def Val.text : Val → String
 
 /-- The reachable states and the numbers of the successors of each one, or
 `none` for the successors if there are more than `limit` states. -/
-partial def graph (sys : Sys) (limit : Nat) : Array St × Option (Array (Array Nat)) := Id.run do
-  let mut states := #[initial sys]
-  let mut index : Std.HashMap St Nat := Std.HashMap.ofList [(initial sys, 0)]
+partial def graph (sys : Sys) (limit : Nat) (step : St → List St := successors sys)
+    (start : List St := [initial sys]) : Array St × Option (Array (Array Nat)) := Id.run do
+  let mut states := (Std.HashSet.ofList start).toArray
+  let mut index : Std.HashMap St Nat := Std.HashMap.ofList (states.mapIdx (fun i s => (s, i))).toList
   let mut succs : Array (Array Nat) := #[]
   while succs.size < states.size do
     if limit < states.size then return (states, none)
     let mut out := #[]
-    for t in successors sys states[succs.size]! do
+    for t in step states[succs.size]! do
       match index[t]? with
       | some k => out := out.push k
       | none =>
@@ -1406,8 +1600,20 @@ def outcomes (name : String) (sys : Sys) (limit : Nat) : IO Unit := do
   let (states, succs) := graph sys limit
   say s!"states {states.size}"
   if states.any (·.panicked) then say "panic"
-  if states.any (cellRaced sys) then say "race"
-  if states.any (wgRaced sys) then say "waitgroup"
+  -- The races that a default case hides too: the search goes on from the states
+  -- after such a case. (From the other states, `hiddenSteps` can go past a panic
+  -- of the program itself, and the races after that are none.)
+  let hidden := states.toList.flatMap fun s =>
+    if s.panicked then [] else
+    (List.range s.procs.length).flatMap fun i =>
+      let p := s.procs.getD i default
+      match instrOf sys p with
+      | .select _ _ => hiddenStep sys s i p
+      | _ => []
+  let (hiddenStates, raceSuccs) := graph sys limit (raceSuccessors sys) hidden
+  if states.any (cellRaced sys) || hiddenStates.any (cellRaced sys) then say "race"
+  if states.any (wgRaced sys) || hiddenStates.any (wgRaced sys) then say "waitgroup"
+  if succs.isSome && raceSuccs.isNone then say "more"
   match succs with
   | none => say "more"
   | some succs =>

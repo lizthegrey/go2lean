@@ -191,7 +191,9 @@ func (sf *sysFunc) textCall(c *ast.CallExpr, stmt bool) (string, bool) {
 	isFmt := sf.t.callee(c).Pkg().Path() == "fmt"
 	for _, a := range c.Args {
 		tv := sf.t.info.Types[a]
-		if tv.Value != nil || tv.IsNil() {
+		// A constant of a type with methods, as Value(1), has them in the
+		// interface that fmt gets: the check below rejects it (issue #1407).
+		if tv.IsNil() || tv.Value != nil && !hasMethods(tv.Type) {
 			continue
 		}
 		if isFmt && !fmtPlain(tv.Type) {
