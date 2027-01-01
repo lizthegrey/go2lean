@@ -9,6 +9,7 @@ import (
 	"go/types"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -36,7 +37,9 @@ import (
 //     same variables, since each of them is declared before the statement.
 //   - The copy runs the body of the called function with the same arguments,
 //     evaluated in the same order, the receiver first. The body names only
-//     things of the package, which mean the same at the place of the copy.
+//     things of the package, which mean the same at the place of the copy, and
+//     imports: if the called function is in another file, the file of the call
+//     gets the imports that it does not have.
 //   - The parameter is only called in the body, or given to a function that is
 //     copied too, so each use of it is a call of the literal.
 //
@@ -58,6 +61,8 @@ type litArg struct {
 	fn     string
 	copies []*calleeCopy
 	calls  bool // a copy calls the literal: Go has no unused variables
+	// imports are those that the copies need and the file does not have.
+	imports map[string]string
 	// lines are the //lean:callee lines before the statement: they go to the
 	// copy of the called function.
 	lines   []*ast.Comment
@@ -76,15 +81,120 @@ type calleeCopy struct {
 	rename map[types.Object]string
 }
 
-// argExpander rewrites the calls of one file.
+// argExpander rewrites the calls of one file (see at).
 type argExpander struct {
 	pkg   *types.Package
 	info  *types.Info
 	fset  *token.FileSet
 	file  *ast.File
 	src   []byte
-	decls map[*types.Func]*ast.FuncDecl // the functions of the file
+	decls map[*types.Func]*ast.FuncDecl // the functions of the package
 	names map[string]bool               // the identifiers of the package
+	texts map[*token.File]fileText      // the files of the package
+	// imports are the imports that the copies of functions of other files need
+	// and the file does not have: the paths by the names.
+	imports map[string]string
+}
+
+// fileText is a file with its text.
+type fileText struct {
+	file *ast.File
+	src  []byte
+}
+
+// newExpander makes an argExpander for the files that have a text. Its file is
+// not set.
+func newExpander(fset *token.FileSet, pkg *types.Package, info *types.Info, files []*ast.File, srcs map[string][]byte) *argExpander {
+	x := &argExpander{pkg: pkg, info: info, fset: fset, decls: map[*types.Func]*ast.FuncDecl{}, names: map[string]bool{}, texts: map[*token.File]fileText{}}
+	for _, f := range files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok {
+				x.names[id.Name] = true
+			}
+			return true
+		})
+		tf := fset.File(f.Pos())
+		src, ok := srcs[tf.Name()]
+		if !ok || bytes.Contains(src, []byte("//line ")) || bytes.Contains(src, []byte("/*line ")) {
+			continue
+		}
+		x.texts[tf] = fileText{f, src}
+		for _, d := range f.Decls {
+			if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil {
+				if fn, ok := info.Defs[fd.Name].(*types.Func); ok {
+					x.decls[fn] = fd
+				}
+			}
+		}
+	}
+	return x
+}
+
+// at gives x for the calls of a file, and its new text, or false.
+func (x *argExpander) at(file *ast.File) (*argExpander, *liftText, bool) {
+	tf := x.fset.File(file.Pos())
+	t, ok := x.texts[tf]
+	if !ok {
+		return nil, nil, false
+	}
+	y := *x
+	y.file, y.src, y.imports = file, t.src, map[string]string{}
+	return &y, &liftText{src: t.src, tf: tf, from: func(pos token.Pos) (*token.File, []byte) {
+		tf := x.fset.File(pos)
+		return tf, x.texts[tf].src
+	}}, true
+}
+
+// fileOf gives the file that has pos.
+func (x *argExpander) fileOf(pos token.Pos) fileText { return x.texts[x.fset.File(pos)] }
+
+// importsOf adds to need the packages that n names and that the file of the
+// calls does not import, and tells if each name of a package can mean the same
+// at the place at.
+func (x *argExpander) importsOf(n ast.Node, scope *types.Scope, at token.Pos, need map[string]string) bool {
+	ok := true
+	ast.Inspect(n, func(n ast.Node) bool {
+		id, isID := n.(*ast.Ident)
+		if !isID {
+			return ok
+		}
+		if o, isPkg := x.info.Uses[id].(*types.PkgName); isPkg {
+			ok = ok && x.importAt(o, scope, at, need)
+		}
+		return ok
+	})
+	return ok
+}
+
+// importAt tells if the name of the import o can mean the same at the place at,
+// with an import in need if the file has none.
+func (x *argExpander) importAt(o *types.PkgName, scope *types.Scope, at token.Pos, need map[string]string) bool {
+	path := o.Imported().Path()
+	_, p := scope.LookupParent(o.Name(), at)
+	if p != nil {
+		q, ok := p.(*types.PkgName)
+		return ok && q.Imported() == o.Imported()
+	}
+	if s, ok := x.imports[o.Name()]; ok && s != path {
+		return false
+	}
+	need[o.Name()] = path
+	return true
+}
+
+// writeImports writes the new imports after the package clause, and gives the
+// place where the text goes on.
+func (x *argExpander) writeImports(w *liftText) token.Pos {
+	pos := x.file.FileStart
+	if len(x.imports) == 0 {
+		return pos
+	}
+	at := x.file.Name.End()
+	w.copy(pos, at)
+	for _, n := range slices.Sorted(maps.Keys(x.imports)) {
+		w.write("\nimport "+n+" "+strconv.Quote(x.imports[n]), at)
+	}
+	return at
 }
 
 // expandLitArgs rewrites the calls with a literal as an argument that
@@ -92,46 +202,39 @@ type argExpander struct {
 // new files as liftClosures does, and for each rewritten call the names of the
 // functions that liftClosures must make, by the key of the call.
 func expandLitArgs(fset *token.FileSet, pkg *types.Package, info *types.Info, files []*ast.File, srcs map[string][]byte, skip map[string]bool) (*liftResult, map[string][]string) {
-	names := map[string]bool{}
-	for _, f := range files {
-		ast.Inspect(f, func(n ast.Node) bool {
-			if id, ok := n.(*ast.Ident); ok {
-				names[id.Name] = true
-			}
-			return true
-		})
-	}
+	all := newExpander(fset, pkg, info, files, srcs)
 	system := systemReach(info, files)
 	writers := paramWriters(info, files)
 	made := map[string][]string{}
 	res := &liftResult{files: slices.Clone(files), funcs: map[string]*liftedFunc{}, srcs: map[string][]byte{}, copied: map[*ast.File][]liftSeg{}}
 	for i, file := range files {
-		src, ok := srcs[fset.File(file.Pos()).Name()]
-		if !ok || bytes.Contains(src, []byte("//line ")) || bytes.Contains(src, []byte("/*line ")) {
+		x, w, ok := all.at(file)
+		if !ok {
 			continue
 		}
-		x := &argExpander{pkg: pkg, info: info, fset: fset, file: file, src: src, decls: map[*types.Func]*ast.FuncDecl{}, names: names}
-		for _, d := range file.Decls {
-			if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil {
-				if fn, ok := info.Defs[fd.Name].(*types.Func); ok {
-					x.decls[fn] = fd
-				}
-			}
-		}
-		w := &liftText{src: src, tf: fset.File(file.Pos())}
-		pos := file.FileStart
+		// First all the calls, because the imports are at the start.
+		args := map[*ast.FuncDecl][]*litArg{}
 		for _, d := range file.Decls {
 			fd, ok := d.(*ast.FuncDecl)
 			if !ok || fd.Body == nil || system[info.Defs[fd.Name]] || docHas(fd.Doc, "//lean:trusted") {
 				continue
 			}
-			l := &lifter{pkg: pkg, info: info, fset: fset, file: file, src: src, fd: fd, names: names, writers: writers}
+			l := &lifter{pkg: pkg, info: info, fset: fset, file: file, src: x.src, fd: fd, names: x.names, writers: writers}
 			l.parents()
-			args := x.find(l, skip)
-			if len(args) == 0 {
+			if a := x.find(l, skip); len(a) > 0 {
+				args[fd] = a
+			}
+		}
+		if len(args) == 0 {
+			continue
+		}
+		pos := x.writeImports(w)
+		for _, d := range file.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok {
 				continue
 			}
-			for _, a := range args {
+			for _, a := range args[fd] {
 				at := x.before(a.stmt)
 				if g := x.groupOf(a); g != nil {
 					// Without the //lean:callee lines, which can be in each place,
@@ -160,9 +263,6 @@ func expandLitArgs(fset *token.FileSet, pkg *types.Package, info *types.Info, fi
 					made[x.key(a.call)] = append(made[x.key(a.call)], declName(fd)+"_"+n)
 				}
 			}
-		}
-		if pos == file.FileStart {
-			continue
 		}
 		w.copy(pos, file.FileEnd)
 		f, err := parser.ParseFile(fset, w.tf.Name(), w.out.String(), parser.ParseComments)
@@ -208,6 +308,7 @@ func (x *argExpander) find(l *lifter, skip map[string]bool) []*litArg {
 			return true
 		}
 		end = a.stmt.End()
+		maps.Copy(x.imports, a.imports)
 		// The names are only taken for a call that is rewritten.
 		base := calleeIdent(c).Name
 		a.fn = x.fresh(base+"Func", taken)
@@ -250,7 +351,7 @@ func (x *argExpander) litArg(l *lifter, c *ast.CallExpr) *litArg {
 	if at < 0 || fn == nil || x.decls[fn] == nil || !x.receiverOK(c, fn) {
 		return nil
 	}
-	a := &litArg{call: c, lit: ast.Unparen(c.Args[at]).(*ast.FuncLit)}
+	a := &litArg{call: c, lit: ast.Unparen(c.Args[at]).(*ast.FuncLit), imports: map[string]string{}}
 	if a.stmt = l.statement(c); a.stmt == nil {
 		return nil
 	}
@@ -267,7 +368,7 @@ func (x *argExpander) litArg(l *lifter, c *ast.CallExpr) *litArg {
 		return nil
 	}
 	// Each name of the literal means the same before the statement.
-	if !x.sameNames(a.lit, a.stmt.Pos(), func(o types.Object) bool { return within(a.lit, o.Pos()) }) {
+	if !x.sameNames(a.lit, a.stmt.Pos(), a.imports, func(o types.Object) bool { return within(a.lit, o.Pos()) }) {
 		return nil
 	}
 	around := map[string]bool{}
@@ -431,7 +532,8 @@ func hasCallOutsideLit(info *types.Info, e ast.Expr) bool {
 
 // sameNames tells if each name in n that is not declared in it means the same
 // at the place at.
-func (x *argExpander) sameNames(n ast.Node, at token.Pos, own func(types.Object) bool) bool {
+// need gets the imports that the file does not have.
+func (x *argExpander) sameNames(n ast.Node, at token.Pos, need map[string]string, own func(types.Object) bool) bool {
 	scope := x.pkg.Scope().Innermost(at)
 	if scope == nil {
 		return false
@@ -455,11 +557,46 @@ func (x *argExpander) sameNames(n ast.Node, at token.Pos, own func(types.Object)
 		if o.Pkg() != nil && o.Pkg() != x.pkg {
 			return true // pkg.Name: the name of the package is checked
 		}
+		if q, isPkg := o.(*types.PkgName); isPkg {
+			ok = x.importAt(q, scope, at, need)
+			return ok
+		}
 		_, p := scope.LookupParent(id.Name, at)
 		ok = p == o
 		return ok
 	})
 	return ok
+}
+
+// contractImports tells if each package that a //lean: line of fd names is the
+// same one at the place at. A missing import cannot be added for a comment: Go
+// would say that it is not used.
+func (x *argExpander) contractImports(fd *ast.FuncDecl, at token.Pos) bool {
+	f := x.fileOf(fd.Pos())
+	if f.file == x.file {
+		return true
+	}
+	l := &lifter{pkg: x.pkg, info: x.info, fset: x.fset, file: f.file, src: f.src, fd: fd}
+	from, to := x.pkg.Scope().Innermost(fd.Body.Lbrace+1), x.pkg.Scope().Innermost(at)
+	for _, g := range f.file.Comments {
+		if g != fd.Doc && !within(fd.Body, g.Pos()) {
+			continue
+		}
+		for _, d := range g.List {
+			for _, n := range l.contractNames(d, nil) {
+				_, o := from.LookupParent(n.name, fd.Body.Lbrace+1)
+				p, isPkg := o.(*types.PkgName)
+				if !isPkg {
+					continue
+				}
+				_, o = to.LookupParent(n.name, at)
+				if q, ok := o.(*types.PkgName); !ok || q.Imported() != p.Imported() {
+					return false
+				}
+			}
+		}
+	}
+	return true
 }
 
 // copies adds the copy of fd, whose parameter param gets the literal, and of
@@ -476,6 +613,9 @@ func (x *argExpander) copies(a *litArg, fd *ast.FuncDecl, param int, around map[
 	if busy[fd] || sig.Variadic() || sig.TypeParams().Len() > 0 || sig.RecvTypeParams().Len() > 0 || docHas(fd.Doc, "//lean:trusted") {
 		return false
 	}
+	if x.fileOf(fd.Pos()).file.GoVersion != x.file.GoVersion {
+		return false // a //go:build go1.21 line: the variable of a loop means another thing
+	}
 	busy[fd] = true
 	defer delete(busy, fd)
 	p := sig.Params().At(param)
@@ -484,8 +624,11 @@ func (x *argExpander) copies(a *litArg, fd *ast.FuncDecl, param int, around map[
 	}
 	k := &calleeCopy{fd: fd, param: param, rename: map[types.Object]string{}}
 	inside := func(o types.Object) bool { return within(fd, o.Pos()) }
-	if !x.sameNames(fd.Body, a.stmt.Pos(), inside) || !x.sameNames(fd.Type, a.stmt.Pos(), inside) ||
-		fd.Recv != nil && !x.sameNames(fd.Recv, a.stmt.Pos(), inside) {
+	if !x.sameNames(fd.Body, a.stmt.Pos(), a.imports, inside) || !x.sameNames(fd.Type, a.stmt.Pos(), a.imports, inside) ||
+		fd.Recv != nil && !x.sameNames(fd.Recv, a.stmt.Pos(), a.imports, inside) {
+		return false
+	}
+	if !x.contractImports(fd, a.stmt.Pos()) {
 		return false
 	}
 	called := map[*ast.Ident]bool{}
@@ -584,10 +727,14 @@ func (x *argExpander) before(s ast.Stmt) token.Pos {
 // commentsOf gives the comments that end on the line before s: the last ones
 // before it in the text, because the copies of a function have the same lines.
 func (x *argExpander) commentsOf(s ast.Stmt) *ast.CommentGroup {
-	line := x.fset.Position(s.Pos()).Line
+	f, tf := x.fileOf(s.Pos()), x.fset.File(s.Pos())
+	at := tf.Offset(s.Pos())
+	if line := f.src[bytes.LastIndexByte(f.src[:at], '\n')+1 : at]; len(bytes.TrimSpace(line)) > 0 {
+		return nil // other code on its line, so the comment is that of the code
+	}
 	var last *ast.CommentGroup
-	for _, g := range x.file.Comments {
-		if g.End() <= s.Pos() && x.fset.Position(g.End()).Line == line-1 {
+	for _, g := range f.file.Comments {
+		if g.End() <= s.Pos() && directlyBefore(x.fset, g.End(), s.Pos()) {
 			last = g
 		}
 	}
@@ -717,7 +864,8 @@ func (x *argExpander) doc(w *liftText, k *calleeCopy) {
 // contract gives a //lean: comment of the function for the copy, and false if
 // it names the parameter of the literal.
 func (x *argExpander) contract(d *ast.Comment, k *calleeCopy) (string, bool) {
-	l := &lifter{pkg: x.pkg, info: x.info, fset: x.fset, file: x.file, src: x.src, fd: k.fd}
+	f := x.fileOf(k.fd.Pos())
+	l := &lifter{pkg: x.pkg, info: x.info, fset: x.fset, file: f.file, src: f.src, fd: k.fd}
 	sig := x.info.Defs[k.fd.Name].(*types.Func).Type().(*types.Signature)
 	p := sig.Params().At(k.param)
 	at := token.NoPos
@@ -782,7 +930,7 @@ func (x *argExpander) render(w *liftText, a *litArg, k *calleeCopy, body ast.Nod
 		}
 		return true
 	})
-	for _, g := range x.file.Comments {
+	for _, g := range x.fileOf(body.Pos()).file.Comments {
 		if within(body, g.Pos()) {
 			for _, c := range g.List {
 				s, ok := x.contract(c, k)

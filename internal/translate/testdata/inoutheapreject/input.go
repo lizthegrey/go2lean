@@ -34,9 +34,6 @@ func Field(r *R, n *Node) int { return n.N + r.inc(n) }
 func Alias(r *R, n, m *Node) int { return r.inc(n) + m.N }
 
 //lean:may_panic
-func Right(r *R, n *Node) bool { return n.N > 1 && r.tick() > 1 }
-
-//lean:may_panic
 func Own(r *R, n *Node) int { total = 1; return r.n + r.tick() }
 
 //lean:may_panic
@@ -47,14 +44,6 @@ func Copy(r *R, n, m *Node) int { return m.S[0] + copy(n.S, r.xs) }
 
 //lean:may_panic
 func Place(n, m *Node) int { return m.N + bump(&n.N) }
-
-//lean:may_panic
-func Cond(r *R) int {
-	//lean:decreases 3 - r.n
-	for r.tick() < 3 {
-	}
-	return total
-}
 
 var arr [3]int
 

@@ -101,7 +101,7 @@ input.go:440:2: an Unlock of p.xs[len(p.xs) - 1].mu, which this function unlocke
 input.go:446:2: an Unlock of s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
 input.go:452:2: an Unlock of s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
 input.go:463:2: an Unlock of s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
-input.go:482:15: unsupported: a call of mutexnewreject.take, which writes an argument or locks a mutex of it, in an expression: the call is in a place where the model cannot make the call before the statement, as the condition of a loop or a case
+input.go:482:15: unsupported: a call of mutexnewreject.take, which writes an argument or locks a mutex of it, in an expression: the call is in a place where the model cannot make the call before the statement, as a case or a part of a larger condition
     Give the result to a variable in a statement of its own.
 input.go:491:2: unsupported: a deferred call of read with a slice, a map, a pointer or another value that can hold one, in a function that writes such memory after the defer (line 492): in Go the deferred call sees the write, and the model gives it the memory as it is at the defer (issue #971)
     Make the call before each return in place of the defer, or defer a call with only numbers and strings.

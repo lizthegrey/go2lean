@@ -5,6 +5,7 @@ import (
 	"go/token"
 	"go/types"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -284,12 +285,34 @@ func (t *translator) recvVar(fn *types.Func) types.Object {
 	return t.info.Defs[fd.Recv.List[0].Names[0]]
 }
 
+// printsErrorText tells if c, a call of the function fn of fmt, prints its
+// argument a, an error, by the Error method of the error (or by its Format
+// method). fmt does that only for the verbs of a text: with %d, and with %#v,
+// it prints the fields of the error, and calls the Format or the GoString of a
+// value in them (issue #1836).
+func (t *translator) printsErrorText(c *ast.CallExpr, fn *types.Func, a ast.Expr) bool {
+	if c.Ellipsis.IsValid() {
+		return false
+	}
+	if !strings.HasSuffix(fn.Name(), "f") {
+		return true // as %v
+	}
+	first := fn.Signature().Params().Len() - 1 // the first argument after the format
+	if len(c.Args) < first {
+		return false // f(g())
+	}
+	args := c.Args[first:]
+	verbs := t.constFmtVerbs(c.Args[first-1])
+	i := slices.Index(args, a)
+	return i >= 0 && len(verbs) == len(args) && verbs[i].printsText(fn.Name() == "Errorf")
+}
+
 // errorHook is fmtHook for a value of static type error that shrinkArg
-// gives: fmt calls Format, or GoString for %#v, or else Error, of the
-// dynamic value, which can be of each type of the program that implements
+// gives, and that fmt prints by its text (printsErrorText): fmt calls Format,
+// or else Error, of the dynamic value, and nothing of its fields. The value can be of each type of the program that implements
 // error (an error of the standard library calls the Error methods of the
 // errors that it wraps, which are among these). The calls go down the
-// error (fmtShrink).
+// error (fmtShrink). A GoString counts too, which is stricter than fmt.
 func (t *translator) errorHook(errType *types.Interface) (string, types.Type) {
 	for _, m := range t.methodTypes() {
 		if !m.implements(errType) {
@@ -651,7 +674,7 @@ func (t *translator) callImpurity(c *ast.CallExpr, isLocal func(types.Object) bo
 				// for any print call, and a method that is being decided
 				// is a recursion (impurity).
 				hookOf := func(a ast.Expr, at types.Type) (string, types.Type) {
-					if t.shrinkArg(a) {
+					if t.shrinkArg(a) && t.printsErrorText(c, fn, a) {
 						return t.errorHook(at.Underlying().(*types.Interface))
 					}
 					return t.fmtHookOf(at, map[types.Type]bool{})

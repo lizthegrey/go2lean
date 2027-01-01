@@ -42,12 +42,7 @@ input.go:75:7: unsupported: a slice or pointer argument that the function writes
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:80:58: unsupported: builtin copy in an expression: the statement also uses dst, which can have the memory that the call writes: Go does not say which is first
     Give the count to a variable in a statement of its own.
-input.go:83:60: unsupported: builtin copy in an expression: the call is in the right side of && or ||, so Go does not always make the call
-    Give the count to a variable in a statement of its own.
-input.go:87:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
-input.go:87:6: unsupported: builtin copy
+input.go:83:30: unsupported: builtin copy
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:93:30: unsupported: builtin copy
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:99:20: unsupported: builtin copy in an expression: the call is in a function literal
+input.go:89:20: unsupported: builtin copy in an expression: the call is in a function literal
     Give the count to a variable in a statement of its own.

@@ -1,5 +1,6 @@
 // Package omittedfieldsys has a concurrent program with a struct that has an omitted field
-// (issue #1789): the checks of such programs do not know the field.
+// (issue #1789). Its model has cells for the fields, from the Go types, and not the structure
+// that leaves the field out, so a program that does not use the field is right (issue #1853).
 package omittedfieldsys
 
 import "io"
@@ -9,8 +10,7 @@ type S struct {
 	w io.Writer
 }
 
-// Get is sequential code: it is the reason that the model has S as a structure. A struct that only
-// a concurrent program uses has no structure, and its program is checked field by field.
+// Get is sequential code: it is the reason that the model has S as a structure.
 func (s S) Get() int { return s.N }
 
 func worker(s *S, done chan int) { done <- s.N }

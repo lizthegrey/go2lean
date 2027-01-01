@@ -86,6 +86,7 @@ structure FileInfo where
   name : GoString := default
   size : Int64 := 0
   isDir : Bool := false
+  modTime : Time := default
   deriving DecidableEq, Repr, Inhabited
 
 /-- A `sync.Once`: whether `Do` has run its function. -/
@@ -498,14 +499,25 @@ def fileInfoIsDir (fi : FileInfo) : GoM Bool :=
 @[spec] theorem fileInfoIsDir_spec (fi : FileInfo) : ⦃ fi.present = true ⦄ fileInfoIsDir fi ⦃ fun r => r = fi.isDir ⦄ := by
   vcgen [fileInfoIsDir] <;> simp_all
 
+/-- Go `fi.ModTime()` reads the same snapshot as `fi.Size()`.
+[Go 1.24.11, io/fs/fs.go:158–165](https://github.com/golang/go/blob/go1.24.11/src/io/fs/fs.go#L158-L165) -/
+def fileInfoModTime (fi : FileInfo) : GoM Time :=
+  if fi.present then pure fi.modTime
+  else throw (.panic "invalid memory address or nil pointer dereference")
+
+@[spec] theorem fileInfoModTime_spec (fi : FileInfo) :
+    ⦃ fi.present = true ⦄ fileInfoModTime fi ⦃ fun r => r = fi.modTime ⦄ := by
+  vcgen [fileInfoModTime] <;> simp_all
+
 /-- None of the projections is safe on the nil interface from a failed Stat.
 This holds even if the opaque snapshot happened to contain nonzero fields. -/
 theorem fileInfo_nil (fi : FileInfo) (h : fi.present = false) :
     fileInfoName fi = .error (.panic "invalid memory address or nil pointer dereference") ∧
     fileInfoSize fi = .error (.panic "invalid memory address or nil pointer dereference") ∧
+    fileInfoModTime fi = .error (.panic "invalid memory address or nil pointer dereference") ∧
     fileInfoIsDir fi = .error (.panic "invalid memory address or nil pointer dereference") := by
-  simp [fileInfoName, fileInfoSize, fileInfoIsDir, h]
-  exact ⟨rfl, rfl, rfl⟩
+  simp [fileInfoName, fileInfoSize, fileInfoModTime, fileInfoIsDir, h]
+  exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- Go `os.Chdir(dir)`. Later working directory and file observations
 use their own inputs, so success implies no particular result for them.

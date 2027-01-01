@@ -1,5 +1,5 @@
 input.go:10:20: unsupported: range over a function (iter.Seq, iter.Seq2): the body of the loop is a yield function that changes the variables around it, and a function value of the model cannot (PLAN.md 8.54)
-    Range over an iterator of the same file that is not generic, only calls yield, and returns at once if yield gives false, with no defer in the loop (docs/subset.md, Range over a function), or write the loop without it.
+    Range over an iterator of the same package that is not generic, only calls yield, and returns at once if yield gives false, with no defer in the loop (docs/subset.md, Range over a function), or write the loop without it.
 input.go:19:2: unsupported: range with = (use :=)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:28:11: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
@@ -9,4 +9,4 @@ input.go:49:30: unsupported: a call of stdloopreject.cut, which writes an argume
 input.go:57:25: unsupported: a call of stdloopreject.get, which writes an argument or locks a mutex of it, in an expression: the statement also uses t, which can have the memory that the call writes: Go does not say which is first
     Give the result to a variable in a statement of its own.
 input.go:69:12: unsupported: range over a function (iter.Seq, iter.Seq2): the body of the loop is a yield function that changes the variables around it, and a function value of the model cannot (PLAN.md 8.54)
-    Range over an iterator of the same file that is not generic, only calls yield, and returns at once if yield gives false, with no defer in the loop (docs/subset.md, Range over a function), or write the loop without it.
+    Range over an iterator of the same package that is not generic, only calls yield, and returns at once if yield gives false, with no defer in the loop (docs/subset.md, Range over a function), or write the loop without it.

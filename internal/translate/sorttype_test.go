@@ -31,7 +31,7 @@ func (v order) Less(i, j int) bool { return helper(v[i], v[j]) }
 		}
 	})
 	const blocked = `func helper(x, y int) bool {
-	for x < y { x++ }
+	for x < y { x += 2 }
 	return x < y
 }
 `
@@ -107,7 +107,7 @@ func (v order) Len() int      { return len(v) }
 func (v order) Swap(i, j int) { v[i], v[j] = v[j], v[i] }
 func (v order) Less(i, j int) bool { return unsupported(v[i]) }
 func unsupported(x int) bool {
-	for x < 4 { x++ }
+	for x < 4 { x += 2 }
 	return x == 4
 }
 func Sort(v order) int { return len(v) }

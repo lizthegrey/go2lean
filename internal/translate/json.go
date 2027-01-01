@@ -254,9 +254,8 @@ func (t *translator) jsonTextCallbackReason(fn *types.Func, seen map[*types.Func
 		// Go can return where the model panics, and the callback has no error.
 		return fn.Name() + " reslices beyond a statically known length (Go can use spare capacity)"
 	}
-	start, end := t.fset.Position(fd.Pos()), t.fset.Position(fd.End())
 	for _, err := range t.errs {
-		if err.Pos.Filename == start.Filename && start.Offset <= err.Pos.Offset && err.Pos.Offset < end.Offset {
+		if t.errorIn(err, fd) {
 			reason, _, _ := strings.Cut(err.Msg, "\n")
 			return fn.Name() + " did not translate (" + reason + ")"
 		}

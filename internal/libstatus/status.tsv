@@ -209,8 +209,9 @@ io/fs.ErrExist	modelled	exact	Errors.lean:errExist	Package sentinel identity for
 io/fs.ErrInvalid	modelled	exact	Errors.lean:errInvalid	Package sentinel identity for the supported error tree
 io/fs.ErrNotExist	modelled	exact	Errors.lean:errNotExist	Package sentinel identity for the supported error tree
 io/fs.ErrPermission	modelled	exact	Errors.lean:errPermission	Package sentinel identity for the supported error tree
-io/fs.FileInfo	havoc	havoc	Os.lean:FileInfo	Stat snapshot of presence, name, size and directory status
+io/fs.FileInfo	havoc	havoc	Os.lean:FileInfo	Stat snapshot of presence, name, size, directory status and modification time
 io/fs.FileInfo.IsDir	havoc	havoc	Os.lean:fileInfoIsDir	External input
+io/fs.FileInfo.ModTime	havoc	havoc	Os.lean:fileInfoModTime	Opaque time of a fresh read-only os.Stat result, panic on failure
 io/fs.FileInfo.Name	havoc	havoc	Os.lean:fileInfoName	External input
 io/fs.FileInfo.Size	havoc	havoc	Os.lean:fileInfoSize	External input
 log.Default	modelled	assumption	Os.lean:logDefault	Non-nil logger handle without identity or mutable output settings

@@ -990,7 +990,7 @@ func (f *funcCtx) callValue(c *ast.CallExpr) val {
 		}
 		why := f.inoutWhy[c]
 		if why == "" {
-			why = "the call is in a place where the model cannot make the call before the statement, as the condition of a loop or a case"
+			why = "the call is in a place where the model cannot make the call before the statement, as a case or a part of a larger condition"
 		}
 		what := "a call of a function that writes an argument, in an expression"
 		return val{s: t.unsupportedFix(c, what,

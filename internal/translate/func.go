@@ -790,6 +790,14 @@ func (f *funcCtx) deferStmtAt(s *ast.DeferStmt, ind int) {
 		return
 	}
 	if fn := t.callee(call); fn != nil && fn.Pkg() != nil && fn.Pkg() != t.pkg && len(t.inoutArgs(call)) == 0 {
+		// A nil interface panics when registering the call, before a
+		// later panic or os.Exit can skip the deferred action (#1838).
+		if recv := fn.Type().(*types.Signature).Recv(); recv != nil {
+			if path, name, _ := sysNamed(recv.Type()); path == "io/fs" && name == "FileInfo" {
+				t.unsupported(s, "defer of a FileInfo method (a nil receiver panics at registration, issue #1838)")
+				return
+			}
+		}
 		// A deferred call of a model of Sys.lean or Os.lean (defer f.Close()):
 		// the arguments are evaluated here.
 		if term, _, ok := f.sysCall(call); ok {
@@ -3631,7 +3639,7 @@ func (f *funcCtx) rangeStmt(s *ast.RangeStmt, ind int) {
 		const what = "range over a function (iter.Seq, iter.Seq2)"
 		t.unsupportedFix(s.X, what,
 			what+": the body of the loop is a yield function that changes the variables around it, and a function value of the model cannot (PLAN.md 8.54)",
-			"Range over an iterator of the same file that is not generic, only calls yield, and returns at once if yield gives false, with no defer in the loop (docs/subset.md, Range over a function), or write the loop without it.")
+			"Range over an iterator of the same package that is not generic, only calls yield, and returns at once if yield gives false, with no defer in the loop (docs/subset.md, Range over a function), or write the loop without it.")
 		f.insideRange(s, ind)
 		return
 	default:

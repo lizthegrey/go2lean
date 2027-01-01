@@ -5,7 +5,7 @@ github.com/BurntSushi/toml	Decode	MVP	reflect.StructField	1
 github.com/BurntSushi/toml	Decode	MVP	time.ParseInLocation	1
 github.com/go-chi/chi/v5	Mux.ServeHTTP	GA	context.Context	1
 github.com/go-chi/chi/v5	Mux.ServeHTTP	GA	context.Context.Value	1
-github.com/go-chi/chi/v5	Mux.ServeHTTP	GA	net/http.Handler	4
+github.com/go-chi/chi/v5	Mux.ServeHTTP	GA	net/http.Handler	2
 github.com/go-chi/chi/v5	Mux.ServeHTTP	GA	net/http.Handler.ServeHTTP	2
 github.com/go-chi/chi/v5	Mux.ServeHTTP	GA	net/http.HandlerFunc	2
 github.com/go-chi/chi/v5	Mux.ServeHTTP	GA	net/http.HandlerFunc.ServeHTTP	1
@@ -18,7 +18,7 @@ github.com/go-chi/chi/v5	Mux.ServeHTTP	GA	sync.Pool.Get	1
 github.com/go-chi/chi/v5	Mux.ServeHTTP	GA	sync.Pool.Put	1
 github.com/gorilla/mux	Router.ServeHTTP	MVP	context.Context	2
 github.com/gorilla/mux	Router.ServeHTTP	MVP	context.WithValue	2
-github.com/gorilla/mux	Router.ServeHTTP	MVP	net/http.Handler	8
+github.com/gorilla/mux	Router.ServeHTTP	MVP	net/http.Handler	7
 github.com/gorilla/mux	Router.ServeHTTP	MVP	net/http.Handler.ServeHTTP	1
 github.com/gorilla/mux	Router.ServeHTTP	MVP	net/http.Header.Set	1
 github.com/gorilla/mux	Router.ServeHTTP	MVP	net/http.NotFoundHandler	1
@@ -95,7 +95,6 @@ github.com/urfave/cli/v2	App.Run	GA	flag.Value	3
 github.com/urfave/cli/v2	App.Run	GA	flag.Value.String	10
 github.com/urfave/cli/v2	App.Run	GA	flag.VisitAll	1
 github.com/urfave/cli/v2	App.Run	GA	fmt.Stringer.String	1
-github.com/urfave/cli/v2	App.Run	GA	io/fs.FileInfo.ModTime	1
 github.com/urfave/cli/v2	App.Run	GA	text/tabwriter.NewWriter	1
 github.com/urfave/cli/v2	App.Run	GA	text/tabwriter.Writer	1
 github.com/urfave/cli/v2	App.Run	GA	text/tabwriter.Writer.Flush	1

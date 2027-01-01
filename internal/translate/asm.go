@@ -643,7 +643,7 @@ func (t *translator) checkAsmVars() {
 				t.drop(v, t.fset.Position(v.Pos()), "unsupported: "+detail)
 				continue
 			}
-			t.record(&Error{Pos: t.fset.Position(v.Pos()), Kind: Unsupported, Name: "a package-level variable that assembly can write",
+			t.record(&Error{Pos: t.fset.Position(v.Pos()), at: v.Pos(), Kind: Unsupported, Name: "a package-level variable that assembly can write",
 				Msg: "unsupported: " + detail + "\n    Give the assembly a pointer to the value, or have it return the value."})
 		}
 	}

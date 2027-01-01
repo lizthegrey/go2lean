@@ -36,28 +36,6 @@ func set(xs []int, v int) int {
 
 func double(x int) int { return x * 2 }
 
-func And(a bool) (bool, int) {
-	s := Stack{}
-	b := a && s.Pop() > 0
-	return b, s.n
-}
-
-func Or(a bool) int {
-	s := Stack{}
-	if a || s.Pop() > 0 {
-		return s.n
-	}
-	return 1
-}
-
-func Loop() int {
-	s := Stack{n: 3}
-	//lean:decreases 0
-	for s.Pop() > 0 {
-	}
-	return s.n
-}
-
 func Case(k int) int {
 	s := Stack{}
 	switch {

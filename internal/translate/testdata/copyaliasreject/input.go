@@ -79,16 +79,6 @@ func Global(e []byte) byte {
 // Beside reads what the copy writes.
 func Beside(dst, src []byte) byte { return dst[0] + byte(copy(dst, src)) }
 
-// Sometimes does not always copy.
-func Sometimes(dst, src []byte, b bool) bool { return b && copy(dst, src) > 0 }
-
-// Loop copies at each pass.
-func Loop(dst, src []byte) {
-	for copy(dst, src) > 3 {
-		return
-	}
-}
-
 // Target has the copy in a target.
 func Target(a, b []byte) { a[copy(b, a)] = 1 }
 

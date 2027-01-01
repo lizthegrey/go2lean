@@ -4,19 +4,15 @@ input.go:31:40: unsupported: a read of n.N in a statement that calls inc, which 
     Read the field in a statement of its own.
 input.go:34:54: unsupported: a read of m.N in a statement that calls inc, which writes the field N of a node: Go does not say which is first
     Read the field in a statement of its own.
-input.go:37:52: unsupported: a call of inoutheapreject.tick, which writes an argument or locks a mutex of it, in an expression: the call is in the right side of && or ||, so Go does not always make the call
+input.go:37:55: unsupported: a call of inoutheapreject.tick, which writes an argument or locks a mutex of it, in an expression: the statement also uses r, which can have the memory that the call writes: Go does not say which is first
     Give the result to a variable in a statement of its own.
-input.go:40:55: unsupported: a call of inoutheapreject.tick, which writes an argument or locks a mutex of it, in an expression: the statement also uses r, which can have the memory that the call writes: Go does not say which is first
+input.go:40:39: unsupported: a call of inoutheapreject.tick, which writes an argument or locks a mutex of it, in an expression: the call is after another call in the statement
     Give the result to a variable in a statement of its own.
-input.go:43:39: unsupported: a call of inoutheapreject.tick, which writes an argument or locks a mutex of it, in an expression: the call is after another call in the statement
-    Give the result to a variable in a statement of its own.
-input.go:46:51: unsupported: builtin copy in an expression: the call writes a place in a node or in a variable of the package that changes
+input.go:43:51: unsupported: builtin copy in an expression: the call writes a place in a node or in a variable of the package that changes
     Give the count to a variable in a statement of its own.
-input.go:49:43: unsupported: a call of inoutheapreject.bump, which writes an argument or locks a mutex of it, in an expression: the call writes a place in a node or in a variable of the package that changes
+input.go:46:43: unsupported: a call of inoutheapreject.bump, which writes an argument or locks a mutex of it, in an expression: the call writes a place in a node or in a variable of the package that changes
     Give the result to a variable in a statement of its own.
-input.go:54:6: unsupported: a call of inoutheapreject.tick, which writes an argument or locks a mutex of it, in an expression: the call is in a place where the model cannot make the call before the statement, as the condition of a loop or a case
-    Give the result to a variable in a statement of its own.
-input.go:64:13: unsupported: builtin copy in an expression: the call writes a place in a node or in a variable of the package that changes
+input.go:53:13: unsupported: builtin copy in an expression: the call writes a place in a node or in a variable of the package that changes
     Give the count to a variable in a statement of its own.
-input.go:64:18: unsupported: a call that writes a package-level variable that a function changes through an argument
+input.go:53:18: unsupported: a call that writes a package-level variable that a function changes through an argument
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134

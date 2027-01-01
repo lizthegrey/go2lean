@@ -1,10 +1,7 @@
-input.go:19:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
 input.go:23:3: unsupported: a deferred call of first with a slice, a map, a pointer or another value that can hold one, in a function that writes such memory after the defer (line 21): in Go the deferred call sees the write, and the model gives it the memory as it is at the defer (issue #971)
     Make the call before each return in place of the defer, or defer a call with only numbers and strings.
-input.go:30:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
 input.go:35:4: unsupported: a deferred call of first with a slice, a map, a pointer or another value that can hold one, in a function that writes such memory after the defer (line 32): in Go the deferred call sees the write, and the model gives it the memory as it is at the defer (issue #971)
     Make the call before each return in place of the defer, or defer a call with only numbers and strings.
-input.go:52:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
 input.go:53:3: a second Lock of mu, which this function locked on a path to this line (in Go the goroutine waits for itself forever: a deadlock; the model of a mutex has no state)
 input.go:54:3: unsupported: defer of sync.Unlock in a loop (go2lean does not count the calls of a mutex or a wait group in a loop: call it at the end of the pass, or put the body of the loop in a function of its own)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

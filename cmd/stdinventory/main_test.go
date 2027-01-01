@@ -417,3 +417,36 @@ func f(d []byte, s string) {
 		t.Fatalf("unexpected counts %+v %+v", enc, dec)
 	}
 }
+
+func TestStatModTimeRestricted(t *testing.T) {
+	dir := t.TempDir()
+	for name, source := range map[string]string{
+		"go.mod": "module p\n\ngo 1.24\n",
+		"p.go": `package p
+import "os"
+func F(other os.FileInfo) {
+	fi, _ := os.Stat("file")
+	fi.ModTime()
+	other.ModTime()
+	x, _ := os.Stat("file")
+	x = other
+	x.ModTime()
+	os.FileInfo.ModTime(other)
+	d, _ := os.Stat("missing")
+	defer d.ModTime()
+	l, _ := os.Lstat("file")
+	l.ModTime()
+}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := &row{Package: "io/fs", Status: "havoc", Fidelity: "havoc"}
+	if err := calls(dir, map[string]*row{"io/fs.FileInfo.ModTime": r}, true); err != nil {
+		t.Fatal(err)
+	}
+	if r.Survey != 6 || r.SurveyRestricted != 5 {
+		t.Fatalf("unexpected counts %+v", r)
+	}
+}

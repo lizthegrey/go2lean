@@ -16,7 +16,7 @@ import (
 func TestLeanPart(t *testing.T) {
 	for in, want := range map[string]string{
 		"mathx": "mathx", "go-toml": "go_toml", "yaml.v3": "yaml_v3", "2d": "_2d",
-		"end": "end_", "fun": "fun_", "Lean": "Lean_", "Go2Lean": "Go2Lean_",
+		"end": "end_", "fun": "fun_", "true": "true_", "Lean": "Lean_", "Go2Lean": "Go2Lean_",
 		"Exec": "Exec_", "Strconv": "Strconv_", "Io": "Io_", "Err": "Err_", "set": "set", "Exe": "Exe",
 		"a~b": "a_b", "_x": "_x", "héllo": "héllo",
 	} {

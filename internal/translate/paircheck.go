@@ -88,9 +88,8 @@ func (f *funcCtx) checkPairs(lc *localCopies, writes []writeAt, seen map[token.P
 
 // hasError tells whether the translation has an error in the body.
 func (f *funcCtx) hasError(body *ast.BlockStmt) bool {
-	from, to := f.t.fset.Position(body.Pos()), f.t.fset.Position(body.End())
 	for _, e := range f.t.errs {
-		if e.Pos.Filename == from.Filename && e.Pos.Offset >= from.Offset && e.Pos.Offset < to.Offset {
+		if f.t.errorIn(e, body) {
 			return true
 		}
 	}

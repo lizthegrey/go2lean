@@ -306,6 +306,7 @@ func (c AnyCase) To() string { return anyTo(c.Ctor) }
 // Error is a translation error at a source position.
 type Error struct {
 	Pos token.Position
+	at  token.Pos // the place in the text that was translated, if known
 	Msg string
 
 	// Kind is NoModel for a library function, type or variable with no
@@ -2271,7 +2272,7 @@ func (t *translator) calledFunc(c *ast.CallExpr) *types.Func {
 // errorf records an error at the position of n and returns a placeholder,
 // so that the translation can continue and find more errors.
 func (t *translator) errorf(pos token.Pos, format string, args ...any) string {
-	return t.record(&Error{Pos: t.fset.Position(pos), Msg: fmt.Sprintf(format, args...)})
+	return t.record(&Error{Pos: t.fset.Position(pos), at: pos, Msg: fmt.Sprintf(format, args...)})
 }
 
 // record records an error and returns a placeholder, as errorf does.
@@ -2382,6 +2383,7 @@ func (t *translator) run() (*Result, error) {
 	allFuncs := funcs
 	funcs = t.order(seq)
 	t.findInOut(funcs)
+	t.splitConds(funcs)
 	t.findHandOut(funcs)
 	for _, g := range varDecls {
 		t.checkHandOut(g)
@@ -2596,9 +2598,6 @@ func (t *translator) run() (*Result, error) {
 		written(fobj)
 	}
 	late.checkLeft()
-	for fd := range sysOnly {
-		t.checkOmittedSys(fd)
-	}
 	for _, e := range sysEntries {
 		b.WriteString("\n")
 		b.WriteString(t.systemDecl(e, allFuncs))
@@ -3295,7 +3294,7 @@ func (t *translator) checkUnusedDirectives() {
 				if strings.HasPrefix(c.Text, "//lean:import") {
 					t.errorf(c.Pos(), "//lean:import is permitted only before the package clause")
 				} else if _, _, ok := calleeLine(c); ok {
-					t.errorf(c.Pos(), "//lean:callee is not directly before a call that go2lean makes a copy of the called function for: a call, not in the head of a loop, of a function of the same file that only calls the function literal that it gets, where the literal changes a variable around it. The line is //lean:callee with requires, ensures, invariant or decreases, and the last two need a function with one loop")
+					t.errorf(c.Pos(), "//lean:callee is not directly before a call that go2lean makes a copy of the called function for: a call, not in the head of a loop, of a function of the same package that only calls the function literal that it gets, where the literal changes a variable around it. The line is //lean:callee with requires, ensures, invariant or decreases, and the last two need a function with one loop")
 				} else if strings.HasPrefix(c.Text, "//lean:") {
 					t.errorf(c.Pos(), "//lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable")
 				}

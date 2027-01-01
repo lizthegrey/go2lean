@@ -20,10 +20,10 @@ The tool uses `go list -deps -export` and the selected toolchain's
 
 ## Reference measurement
 
-With the pinned toolchain, 864 of 11,123 declarations have mappings.
-The table counts 77 translations, 664 hand models and 123 entries with
-unknown results. In the survey below, 5,068 of 6,133 direct call sites
-target a mapped declaration (82.63%). Of those same 6,133 calls, 1,541
+With the pinned toolchain, 865 of 11,123 declarations have mappings.
+The table counts 77 translations, 664 hand models and 124 entries with
+unknown results. In the survey below, 5,069 of 6,133 direct call sites
+target a mapped declaration (82.65%). Of those same 6,133 calls, 1,541
 target entries marked exact after excluding known restrictions (25.12%),
 including seven `html.EscapeString` calls, six `http.CanonicalHeaderKey`
 calls, 20 `reflect.StructTag.Get` calls, two `reflect.StructTag.Lookup`
@@ -99,7 +99,11 @@ reads an input in a function literal (#138). In BurntSushi/toml lex.go:1176
 the PC comes from an unsupported reflected function pointer. No result
 contributes to the exact count.
 
-The README uses 3,948 sites (64.37%) after subtracting the restricted
+The one `FileInfo.ModTime` call in urfave/cli (app.go:143) reads a fresh
+local from `os.Stat`. The inventory and translator check the binding and
+all uses of that local. The modification time is opaque and adds no exact site.
+
+The README uses 3,949 sites (64.38%) after subtracting the restricted
 `reflect`, `flag.FlagSet.Var`, `ExitCode`, `os.Chdir`, `os.Chmod`, `debug.Stack`, `flag.PrintDefaults`, `runtime.Callers`, runtime function metadata
 and `io.MultiWriter` sites and the 16 `sync.Pool` sites. Two restricted `hash.Hash.Write` calls
 stay in the bar. The scan checks selected argument shapes. The named pointer and closed

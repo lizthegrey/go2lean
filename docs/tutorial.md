@@ -123,7 +123,7 @@ func Sum(n int) int {
 }
 ```
 
-A loop needs an invariant (true before each iteration) and a measure that gets smaller in each iteration (`//lean:decreases`), so that the proof also shows that the loop stops.
+A loop needs an invariant (true before each iteration) and a measure that gets smaller in each iteration (`//lean:decreases`), so that the proof also shows that the loop stops. go2lean supplies the measure of a loop that only counts ([the rules](subset.md#loops)).
 
 `check` fails on `Sum`. The build output shows the condition that `go_verify` could not prove. Its goal has `(s.toInt + i.toInt).bmod (2 ^ 64)`: the proof must show that `s += i` does not overflow. The invariant gives a bound on `s` only through a multiplication, and the automatic proof uses linear arithmetic. So add a linear bound:
 

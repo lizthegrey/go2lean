@@ -39,7 +39,11 @@ import (
 //   - such a type in a //lean:def function, and in each call in a contract other than old and
 //     len: its Lean text can compare two values (2);
 //   - a package-level variable of such a type that changes, a //lean:heap node with such a
-//     type in it, and such a type in a concurrent program (7).
+//     type in it (7).
+//
+// A concurrent program needs no rule (issue #1853). Its model has the fields from the Go types, and
+// no code of it (sys*.go, system.go) reads the structures or the omitted fields. A field whose type
+// it does not have is an error where the program reads, writes, copies or compares it.
 //
 // A copy of a struct, a literal with keys and the zero value need no rule: Go copies the
 // field, or it is zero, and the model does not name it.
@@ -759,18 +763,6 @@ func (t *translator) checkOmittedState() {
 			t.rejectOmitted(omittedUse{d.fd, "the //lean:def function " + d.obj.Name() + ", with a value of a type with an omitted field"})
 		}
 	}
-}
-
-// checkOmittedSys rejects a concurrent program, or a part of one, with a value of a type with
-// an omitted field.
-func (t *translator) checkOmittedSys(fd *ast.FuncDecl) {
-	ast.Inspect(fd, func(n ast.Node) bool {
-		if e, ok := n.(ast.Expr); ok && t.hasOmitted(t.info.TypeOf(e)) {
-			t.rejectOmitted(omittedUse{e, "a value of type " + types.TypeString(t.info.TypeOf(e), t.qualifier) + " in a //lean:system function"})
-			return false
-		}
-		return true
-	})
 }
 
 // omittedSpec gives the error for a contract e, with the types of info, that sees an omitted

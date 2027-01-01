@@ -7,23 +7,29 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 )
 
-// liftSource gives the text of a file after liftLits, or "" if it lifts
+// liftSources gives the texts of the files after liftLits, or nil if it lifts
 // nothing. Each new text must type-check, and keep the meaning of its names.
-func liftSource(t *testing.T, name string, src []byte) string {
+func liftSources(t *testing.T, srcs map[string][]byte) map[string][]byte {
 	t.Helper()
 	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, name, src, parser.ParseComments)
-	if err != nil {
-		t.Fatal(err)
+	var files []*ast.File
+	for _, name := range slices.Sorted(maps.Keys(srcs)) {
+		f, err := parser.ParseFile(fset, name, srcs[name], parser.ParseComments)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, f)
 	}
 	conf := types.Config{Importer: importer.ForCompiler(fset, "source", nil)}
 	check := func(files []*ast.File) (*types.Package, *types.Info, error) {
@@ -35,12 +41,12 @@ func liftSource(t *testing.T, name string, src []byte) string {
 		}
 		return pkg, info, err
 	}
-	pkg, info, err := check([]*ast.File{f})
+	pkg, info, err := check(files)
 	if err != nil {
 		t.FailNow()
 	}
-	_, _, _, srcs, _ := liftLits(fset, pkg, info, []*ast.File{f}, map[string][]byte{name: src}, check)
-	return string(srcs[name])
+	_, _, _, out, _ := liftLits(fset, pkg, info, files, srcs, check)
+	return out
 }
 
 // liftWith lifts the literals of a file, and tells if sameLifted accepts the
@@ -143,11 +149,17 @@ func F(a int) string {
 // same.
 func TestLiftedProgramsRun(t *testing.T) {
 	t.Parallel()
-	src, err := os.ReadFile(filepath.Join("testdata", "liftrun", "programs.go"))
-	if err != nil {
-		t.Fatal(err)
+	srcs := map[string][]byte{}
+	for _, name := range []string{"others.go", "programs.go", "third.go"} {
+		text, err := os.ReadFile(filepath.Join("testdata", "liftrun", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		srcs[name] = text
 	}
-	lifted := liftSource(t, "programs.go", src)
+	texts := liftSources(t, srcs)
+	src := slices.Concat(srcs["programs.go"], srcs["others.go"])
+	lifted := string(texts["programs.go"]) + string(texts["others.go"])
 	fn := regexp.MustCompile(`(?m)^func (C\d+)\(`)
 	made := regexp.MustCompile(`(?m)^func (?:\(.*\) )?(C\d+)_\w+[\[(]`)
 	rewritten := map[string]bool{}
@@ -191,16 +203,19 @@ func TestLiftedProgramsRun(t *testing.T) {
 	// Those keep the literal: a hidden name, a literal that is stored, compared
 	// or deferred, an argument of a function that does one of these, a range over
 	// an iterator that go2lean does not rewrite, and so on.
-	if want := "C03 C23 C44 C45 C47 C48 C51 C53 C54 C55 C56 C60 C62 C64 C68 C69 C72 C84 C85 C86 C87 C88 C89 C90 C91 C92 C93 C94 C95 C96 C97 C104 C108 C109 C110 C112 C113 C114 C115 C116 C117 C120 C126 C128"; strings.Join(kept, " ") != want {
+	if want := "C03 C23 C44 C45 C47 C48 C51 C53 C54 C55 C56 C60 C62 C64 C68 C69 C72 C84 C85 C86 C87 C88 C89 C90 C91 C92 C93 C94 C95 C96 C97 C104 C108 C109 C110 C112 C113 C114 C115 C116 C117 C120 C126 C128 C129 C130"; strings.Join(kept, " ") != want {
 		t.Errorf("the programs that keep all their literals: %s, want %s", strings.Join(kept, " "), want)
 	}
 	dir := t.TempDir()
-	for name, text := range map[string]string{
+	out := map[string]string{
 		"go.mod":  "module lifted\n\ngo 1.24\n",
-		"p/p.go":  string(src),
-		"q/q.go":  strings.Replace(lifted, "\npackage p\n", "\npackage q\n", 1),
 		"main.go": liftRunMain + tables.String(),
-	} {
+	}
+	for name, text := range srcs {
+		out["p/"+name] = string(text)
+		out["q/"+name] = regexp.MustCompile(`(?m)^package p$`).ReplaceAllString(string(texts[name]), "package q")
+	}
+	for name, text := range out {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -297,7 +312,7 @@ func Inner(l *L) int {
 }
 `
 	done := make(chan string, 1)
-	go func() { done <- liftSource(t, "f.go", []byte(src)) }()
+	go func() { done <- string(liftSources(t, map[string][]byte{"f.go": []byte(src)})["f.go"]) }()
 	select {
 	case text := <-done:
 		for _, want := range []string{"func Lifts_EachWith(", "func Stays_EachWith", "l.Each(func(x int) { k++ })"} {

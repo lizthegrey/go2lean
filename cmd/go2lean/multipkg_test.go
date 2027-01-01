@@ -169,6 +169,12 @@ func TestMultiPkg(t *testing.T) {
 		}
 	}
 
+	// A concurrent program has the fields from the Go types, so a field with no model that it
+	// does not use is no error (issue #1853).
+	if out, code = go2lean("check", "-no-lock", "./sysomits"); code != 0 {
+		t.Errorf("check ./sysomits = %d:\n%s", code, out)
+	}
+
 	// go_verify unfolds the constant variables of another package.
 	out, code = go2lean("check", "-no-lock", "./uselimits")
 	if code != 0 || !strings.Contains(out, "checked 9 contracts, 0 without a proof") {

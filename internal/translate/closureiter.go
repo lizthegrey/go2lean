@@ -60,45 +60,41 @@ type iterLoop struct {
 }
 
 // expandIters rewrites the ranges over an iterator of the program, and those over
-// strings.Lines and slices.Chunk (stdloop.go). It gives nil
-// if there is none, and the names of the new functions.
+// strings.Lines and slices.Chunk (stdloop.go). It gives nil if there is none, the
+// names of the new functions, and the places of the ranges.
 func expandIters(fset *token.FileSet, pkg *types.Package, info *types.Info, files []*ast.File, srcs map[string][]byte, skip map[token.Pos]bool) (*liftResult, []string, []token.Pos) {
-	names := map[string]bool{}
-	for _, f := range files {
-		ast.Inspect(f, func(n ast.Node) bool {
-			if id, ok := n.(*ast.Ident); ok {
-				names[id.Name] = true
-			}
-			return true
-		})
-	}
+	all := newExpander(fset, pkg, info, files, srcs)
 	system := systemReach(info, files)
 	var made []string
 	var at []token.Pos
 	res := &liftResult{files: slices.Clone(files), funcs: map[string]*liftedFunc{}, srcs: map[string][]byte{}, copied: map[*ast.File][]liftSeg{}}
-	for i, file := range files {
-		src, ok := srcs[fset.File(file.Pos()).Name()]
-		if !ok || bytes.Contains(src, []byte("//line ")) || bytes.Contains(src, []byte("/*line ")) {
+	iters := map[*ast.FuncDecl]string{} // the new function for each seq
+	// The new text of each file up to pos, and the functions to add to it: each
+	// of them is in the file of the function that gives the iterator.
+	type newFile struct {
+		x    *argExpander
+		w    *liftText
+		pos  token.Pos
+		tail []*iterLoop
+	}
+	texts := map[*token.File]*newFile{}
+	for _, file := range files {
+		if x, w, ok := all.at(file); ok {
+			texts[w.tf] = &newFile{x: x, w: w, pos: file.FileStart}
+		}
+	}
+	for _, file := range files {
+		nf := texts[fset.File(file.Pos())]
+		if nf == nil {
 			continue
 		}
-		x := &argExpander{pkg: pkg, info: info, fset: fset, file: file, src: src, decls: map[*types.Func]*ast.FuncDecl{}, names: names}
-		for _, d := range file.Decls {
-			if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil {
-				if fn, ok := info.Defs[fd.Name].(*types.Func); ok {
-					x.decls[fn] = fd
-				}
-			}
-		}
-		w := &liftText{src: src, tf: fset.File(file.Pos())}
-		pos := file.FileStart
-		iters := map[*ast.FuncDecl]string{} // the new function for each seq
-		var tail []*iterLoop
+		x, w, pos := nf.x, nf.w, nf.pos
 		for _, d := range file.Decls {
 			fd, ok := d.(*ast.FuncDecl)
 			if !ok || fd.Body == nil || system[info.Defs[fd.Name]] || docHas(fd.Doc, "//lean:trusted") {
 				continue
 			}
-			l := &lifter{pkg: pkg, info: info, fset: fset, file: file, src: src, fd: fd, names: names}
+			l := &lifter{pkg: pkg, info: info, fset: fset, file: file, src: x.src, fd: fd, names: x.names}
 			if l.parents() {
 				continue
 			}
@@ -123,9 +119,10 @@ func expandIters(fset *token.FileSet, pkg *types.Package, info *types.Info, file
 				if it.seq != nil {
 					if iters[it.seq] == "" {
 						iters[it.seq] = x.fresh(it.seq.Name.Name+"Iter", map[string]bool{})
-						names[iters[it.seq]] = true
+						x.names[iters[it.seq]] = true
 						made = append(made, iters[it.seq])
-						tail = append(tail, it)
+						to := texts[fset.File(it.seq.Pos())]
+						to.tail = append(to.tail, it)
 					}
 					it.name = iters[it.seq]
 				}
@@ -153,12 +150,17 @@ func expandIters(fset *token.FileSet, pkg *types.Package, info *types.Info, file
 				return false
 			})
 		}
-		if pos == file.FileStart {
+		nf.pos = pos
+	}
+	for i, file := range files {
+		nf := texts[fset.File(file.Pos())]
+		if nf == nil || nf.pos == file.FileStart && len(nf.tail) == 0 {
 			continue
 		}
-		w.copy(pos, file.FileEnd)
-		for _, it := range tail {
-			x.writeIterFunc(w, it)
+		w := nf.w
+		w.copy(nf.pos, file.FileEnd)
+		for _, it := range nf.tail {
+			nf.x.writeIterFunc(w, it)
 		}
 		f, err := parser.ParseFile(fset, w.tf.Name(), w.out.String(), parser.ParseComments)
 		if err != nil {

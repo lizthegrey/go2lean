@@ -34,7 +34,8 @@ import (
 // beside a call that writes it, and a call that writes a place in the state is an error here.
 //
 // A call that is not like this is an error (inoutWhy has the reason). So is one in
-// a place where the caller does not use hoistInout, as the condition of a loop.
+// a place where the caller does not use hoistInout, as a case. splitConds makes
+// statements of a call in the condition of a loop, and of most calls beside && and ||.
 func (f *funcCtx) hoistInout(ind int, direct *ast.CallExpr, lhs []ast.Expr, exprs ...ast.Expr) {
 	t := f.t
 	var sites []*ast.CallExpr

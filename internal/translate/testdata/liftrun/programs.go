@@ -1576,3 +1576,50 @@ func C128(a, b int, s []int) (int, []int) { // one call gives both arguments: ke
 	}
 	return n, nil
 }
+func C135(a, b int, s []int) (int, []int) { // functions of another file, with imports that this one has not
+	n := 0
+	otherBits(s, func(x int) { n = n*10 + x })
+	all := otherText(a, func(t string) bool { n += len(t); return t != "CCC" || b > 0 })
+	if all {
+		n = -n
+	}
+	return n, nil
+}
+func C129(a, b int, s []int) (int, []int) { // a name is another package in the other file: kept
+	n, _ := strconv.Atoi("12")
+	otherName(func(x int) { n += x })
+	return n, nil
+}
+func C130(a, b int, s []int) (int, []int) { // a name of a package is a variable here: kept
+	n, bits := 0, a
+	otherBits(s, func(x int) { n += x * bits })
+	return n, nil
+}
+func C131(a, b int, s []int) (int, []int) { // an iterator of another file
+	n := 0
+	for i, t := range otherCount(a) {
+		if i == b {
+			break
+		}
+		for _, u := range otherCount(i) {
+			n += len(u)
+		}
+		n += len(t) * 10
+	}
+	return n, nil
+}
+func C132(a, b int, s []int) (int, []int) { // a method of another file that calls itself, and a chain over two files
+	n := 0
+	l := &liftList{s, 1, &liftList{nil, a, &liftList{s, b, nil}}}
+	if l.otherWalk(func(x int) bool { n = n*3 + x; return x != 4 }) {
+		n++
+	}
+	otherBack(func(x int) { n += x }, b)
+	return n, nil
+}
+func C134(a, b int, s []int) (int, []int) { // two files need one name for two packages: one call is kept
+	n := 0
+	otherBits(s, func(x int) { n += x })
+	thirdRune(func(x int) { n += x * 100 })
+	return n, nil
+}

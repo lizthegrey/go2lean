@@ -668,7 +668,7 @@ func (t *translator) depLeftOut(at ast.Node, obj types.Object) bool {
 	default:
 		what = fmt.Sprintf("%s is not in the model of package %s", name, path)
 	}
-	e := &Error{Pos: t.fset.Position(at.Pos()), Kind: Unsupported, Name: "a type or a function that the model of another package leaves out",
+	e := &Error{Pos: t.fset.Position(at.Pos()), at: at.Pos(), Kind: Unsupported, Name: "a type or a function that the model of another package leaves out",
 		Msg: fmt.Sprintf("unsupported: %s\n    Make it translate in package %s, or use it only in the bodies of functions with //lean:trusted, whose parameters and results have types that go2lean translates",
 			what, obj.Pkg().Name())}
 	// One error for each place: leanType can see a place more than once.

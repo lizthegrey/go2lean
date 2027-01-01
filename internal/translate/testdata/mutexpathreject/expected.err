@@ -16,7 +16,6 @@ input.go:84:1: unsupported: channels
 input.go:87:2: unsupported: channels
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:89:3: a second deferred Unlock of mu (in Go the two run at the return, and the second is a fatal error that ends the program: unlock of unlocked mutex; the model of a mutex has no state)
-input.go:97:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
 input.go:102:5: a second Lock of mu, which this function locked (in Go the goroutine waits for itself forever: a deadlock; the model of a mutex has no state)
 input.go:115:2: a return where the deferred RUnlock of rw runs, but this function unlocked it, or never locked it (in Go a fatal error ends the program; the model of a mutex has no state)
 input.go:124:2: an RUnlock of rw, which this function unlocked or never locked (in Go a fatal error ends the program: RUnlock of unlocked RWMutex; the model of a mutex has no state)

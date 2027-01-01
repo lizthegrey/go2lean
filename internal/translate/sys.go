@@ -5,6 +5,8 @@ import (
 	"go/token"
 	"go/types"
 	"strings"
+
+	"github.com/kitproj/go2lean/internal/statcall"
 )
 
 // The output, process and synchronisation functions (lean/Go2Lean/Sys.lean).
@@ -785,6 +787,11 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 			return t.unsupported(c, "a promoted WriteString method"), sysStmt, true
 		}
 		return "Std.writerWriteStringResult " + atom(f.asSink(sel.X, "Writer")) + " " + atom(f.valueAs(c.Args[0], types.Typ[types.String])), sysValue, true
+	case "io/fs.FileInfo.ModTime":
+		if f.fd == nil || !statcall.Direct(f.fd, c, t.info) {
+			return t.unsupported(c, "FileInfo.ModTime requires a fresh read-only local from os.Stat"), sysValue, true
+		}
+		return "Std.fileInfoModTime " + atom(f.value(sel.X)), sysValue, true
 	case "io/fs.FileInfo.Name", "io/fs.FileInfo.Size", "io/fs.FileInfo.IsDir":
 		return "Std.fileInfo" + name + " " + atom(f.value(sel.X)), sysValue, true
 	case "log.Logger.Print", "log.Logger.Println", "log.Logger.Printf", "log.Logger.Fatal", "log.Logger.Fatalln",

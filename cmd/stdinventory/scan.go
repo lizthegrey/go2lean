@@ -18,6 +18,7 @@ import (
 
 	"github.com/kitproj/go2lean/internal/base64call"
 	"github.com/kitproj/go2lean/internal/reflectmeta"
+	"github.com/kitproj/go2lean/internal/statcall"
 )
 
 type pkg struct {
@@ -219,6 +220,9 @@ func calls(dir string, rows map[string]*row, survey bool) error {
 					key := callKey(c.Fun, &info)
 					if r := rows[key]; r != nil {
 						restricted := restrictedCall(key, c, &info)
+						if key == "io/fs.FileInfo.ModTime" {
+							restricted = !statcall.Direct(f, c, &info)
+						}
 						if known, initializer := initializers[c]; initializer {
 							restricted = !known
 						}

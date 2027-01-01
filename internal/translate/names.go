@@ -38,7 +38,7 @@ var reservedParts = map[string]bool{
 	"mutual": true, "axiom": true, "attribute": true, "export": true,
 	"extends": true, "nomatch": true, "nofun": true, "termination_by": true,
 	"decreasing_by": true, "set_option": true, "opaque": true, "omit": true,
-	"include": true, "lemma": true,
+	"include": true, "lemma": true, "true": true, "false": true,
 }
 
 // LeanPart maps one part of the path of a package, or a package name, to a

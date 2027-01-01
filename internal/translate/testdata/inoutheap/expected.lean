@@ -143,8 +143,9 @@ def If (n : (Option (Ref Route))) (a : Int8) : (HeapM Mem) Int64 := do
   else
     let r_1 ← Router.inc r n
     r := r_1.2
-    if (← if (r_1.1 > 2) then (do return decide (((← Heap.load n).N) > 4)) else pure false) then
-      return (← get).total
+    if r_1.1 > 2 then
+      if ((← Heap.load n).N) > 4 then
+        return (← get).total
   let r_2 ← Router.tick r
   r := r_2.2
   if (r_2.1 > 3) ∧ (a > 1) then

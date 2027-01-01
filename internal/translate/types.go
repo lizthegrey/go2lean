@@ -469,7 +469,7 @@ var leanKeywords = map[string]bool{
 	"theorem": true, "def": true, "where": true, "with": true, "from": true,
 	"structure": true, "class": true, "instance": true, "import": true,
 	"for": true, "unless": true, "try": true, "catch": true, "finally": true,
-	"break": true, "continue": true, "true": true, "false": true, "variable": true,
+	"break": true, "continue": true, "variable": true,
 	"universe": true, "section": true, "abbrev": true, "example": true,
 	"inductive": true, "deriving": true, "calc": true, "suffices": true,
 	"obtain": true, "λ": true, "Type": true, "Prop": true, "Sort": true,
@@ -521,28 +521,29 @@ var structDeclNames = map[string]bool{
 	"binductionOn": true, "anyForm": true,
 }
 
-// leanField is the Lean name of a field of a struct. It is leanName, with the
-// prime of LeanReservedNames only for the names that a structure can read in
-// its own fields and defaults: the types (a field `Int64` hides the type of
-// the field after it: `zb : Int64 := 0` is "type expected") and `none`, `some`
-// and the values of a default. The other names of the list (`get`, `max`,
-// `Err`, ...) are fields as they are: a field is a name of the namespace of its
-// struct (`T.get`), a field `Err` or `max` is common, and the library names
-// that its methods use are not read as the field, or are a type error if they
-// are. `Err` is written `Go2Lean.Err` in a structure.
+// plainFields are the names of LeanReservedNames that a field keeps, as they are common. In a
+// method of T, Lean reads `max` as T.max before the max of the library, and T.max takes a T. The
+// model never gives one of these a T, or gives it nothing, so the wrong reading is a type error.
+// toErr and conv do get a T: `return toErr e` was the field toErr of e (issue #1831).
+var plainFields = map[string]bool{
+	"Err": true, // the model writes Go2Lean.Err in a structure
+	"get": true, "set": true, "modify": true, "max": true, "min": true, "done": true,
+}
+
+// leanField is the Lean name of a field of a struct: leanName, but for the names of plainFields,
+// and with a prime for those of structDeclNames. A field also hides a name in the fields after it
+// and their defaults: after a field `Int64`, `zb : Int64 := 0` is "type expected", and after a
+// field `false`, `b : Bool := false` is that field (issue #1831).
 func leanField(s string) string {
 	if structDeclNames[s] {
 		// A field `rec` is the recursor T.rec that Lean declares for the
 		// structure (issue #631): "constant has already been declared".
 		return s + "'"
 	}
-	if leanKeywords[s] || !plainLeanIdent(s) {
-		return "«" + s + "»"
+	if plainFields[s] {
+		return s
 	}
-	if leanReserved[s] && s != "Err" && (s[0] >= 'A' && s[0] <= 'Z' || s == "none" || s == "some" || s == "true" || s == "false") {
-		return s + "'"
-	}
-	return s
+	return leanName(s)
 }
 
 // modelField gives the Lean field name, including the names in Go2Lean.Net.
