@@ -117,6 +117,9 @@ func axiomsIn(out string) ([]string, bool) {
 	return axs, true
 }
 
+// leanMarks removes what a Lean name has and a Go name has not.
+var leanMarks = strings.NewReplacer("«", "", "»", "", "'", "")
+
 // Refute runs the function name of the package in dir on the inputs args
 // (Go literals, one for each parameter, with the receiver first), in Go and
 // in the Lean model, and proves that its contract is false for them.
@@ -140,8 +143,11 @@ func Refute(dir, name string, args []string, leanDir string, cells ...string) (*
 	var fn *translate.Func
 	var names []string
 	for i := range res.Funcs {
-		names = append(names, res.Funcs[i].Name)
-		if res.Funcs[i].Name == name {
+		// The Lean name of a Go function get is get', and of matches it is
+		// «matches»: a person gives the name that the Go code has.
+		goName := leanMarks.Replace(res.Funcs[i].Name)
+		names = append(names, goName)
+		if res.Funcs[i].Name == name || fn == nil && goName == name {
 			fn = &res.Funcs[i]
 		}
 	}
@@ -161,6 +167,9 @@ func Refute(dir, name string, args []string, leanDir string, cells ...string) (*
 	sig := fn.Obj.Type().(*types.Signature)
 	if sig.TypeParams().Len() > 0 || sig.RecvTypeParams().Len() > 0 {
 		return nil, fmt.Errorf("%s is generic: go2lean refute takes a function with no type parameters", name)
+	}
+	if why := depTypeWhy(*fn); why != "" {
+		return nil, fmt.Errorf("%s: %s", name, why)
 	}
 	// The initial heap: the nodes that the pointer arguments reach. A
 	// function whose contract reads the heap runs from it too, from the empty
@@ -237,8 +246,8 @@ func Refute(dir, name string, args []string, leanDir string, cells ...string) (*
 
 	// Go.
 	var goTest strings.Builder
-	fmt.Fprintf(&goTest, "package %s\n\nimport (\n\t\"bytes\"\n\t\"fmt\"\n\t\"math\"\n\t\"strings\"\n\t\"testing\"\n\t\"time\"\n)\n\n", res.Package.Name())
-	body := goHelpers + goShowHelper + goHeapHelpers(res) + goRefuteHelper +
+	fmt.Fprintf(&goTest, "package %s\n\nimport (\n\t\"bytes\"\n\t\"fmt\"\n\t\"math\"\n\t\"reflect\"\n\t\"strings\"\n\t\"testing\"\n\t\"time\"\n)\n\n", res.Package.Name())
+	body := goHelpers + goShowHelper + goPlain(res) + goHeapHelpers(res) + goRefuteHelper +
 		fmt.Sprintf("func TestGo2LeanDiff(t *testing.T) {\n\tgo2leanRefute(func() string {\n%s\t})\n}\n", goCall(*fn, vals, nil, scn))
 	goTest.WriteString(goDepImports(body))
 	goTest.WriteString(body)
@@ -252,12 +261,18 @@ func Refute(dir, name string, args []string, leanDir string, cells ...string) (*
 		r.Go = goOut[0]
 	}
 
-	if has(lines, "PASTLEN") && (!r.GoPanic || fn.MayPanic || fn.OnPanic != "") {
+	stop := ""
+	if has(lines, "PASTLEN") {
+		stop = sliceCapacity
+	} else if has(lines, "OTHERKEY") {
+		stop = otherKey
+	}
+	if stop != "" && (!r.GoPanic || fn.MayPanic || fn.OnPanic != "") {
 		// No contract permits the stop of the model, so its theorem would say
 		// nothing about Go: Go returns, or it panics and the contract can
 		// permit that.
 		r.Holds, r.Undecided = false, true
-		r.Placeholders = append(r.Placeholders, sliceCapacity)
+		r.Placeholders = append(r.Placeholders, stop)
 		return r, nil
 	}
 
@@ -393,6 +408,9 @@ func leanHeader(res *translate.Result) string {
 // does not have.
 const leanPastLen = "  | .error .pastLen => do\n    IO.println \"PASTLEN true\"\n    IO.println \"PANIC slice bounds out of range\"\n"
 
+// leanOtherKey is the case of a key of a map[any]V that is not plain (otherKey).
+const leanOtherKey = "  | .error .otherKey => do\n    IO.println \"OTHERKEY true\"\n    IO.println \"PANIC a key of a map[any]V that is not plain\"\n"
+
 // printable tells if the Lean side can print the results of fn.
 func printable(fn translate.Func) bool {
 	sig := fn.Obj.Type().(*types.Signature)
@@ -416,10 +434,10 @@ func leanEvalFile(res *translate.Result, fn translate.Func, vals []value, scn *h
 	var b strings.Builder
 	b.WriteString(leanHeader(res))
 	b.WriteString(leanStateShow)
-	b.WriteString(leanShowInstances(res, []translate.Func{fn}))
 	if len(res.Any) > 0 {
-		b.WriteString(leanShowAny(res.Any))
+		b.WriteString(leanShowAny)
 	}
+	b.WriteString(leanShowInstances(res, []translate.Func{fn}))
 	b.WriteString(leanResult)
 	b.WriteString("\ndef go2leanRefute : IO Unit := do\n")
 	vars := make([]value, len(vals))
@@ -450,6 +468,7 @@ func leanEvalFile(res *translate.Result, fn translate.Func, vals []value, scn *h
 	}
 	b.WriteString("  | .error (.exit go2leanC) => IO.println (\"EXIT \" ++ toString go2leanC)\n")
 	b.WriteString(leanPastLen)
+	b.WriteString(leanOtherKey)
 	b.WriteString("  | .error .blocked => IO.println \"BLOCKED \"\n")
 	fmt.Fprintf(&b, "\nend %s\n\ndef main : IO Unit := %s.go2leanRefute\n", res.Namespace, res.Namespace)
 	return b.String()
@@ -528,10 +547,10 @@ func leanEvalFileHeap(res *translate.Result, fn translate.Func, vals []value, sc
 	var b strings.Builder
 	b.WriteString(leanHeader(res))
 	b.WriteString(leanStateShow)
-	b.WriteString(leanShowInstances(res, []translate.Func{fn}))
 	if len(res.Any) > 0 {
-		b.WriteString(leanShowAny(res.Any))
+		b.WriteString(leanShowAny)
 	}
+	b.WriteString(leanShowInstances(res, []translate.Func{fn}))
 	b.WriteString(leanHeapHelpers(res))
 	b.WriteString("\n" + scn.leanMem(refuteMem, res.MemName))
 	b.WriteString("\ndef go2leanRefute : IO Unit := do\n")
@@ -553,6 +572,7 @@ func leanEvalFileHeap(res *translate.Result, fn translate.Func, vals []value, sc
 	b.WriteString("  | .error (.panic go2leanM) => IO.println (\"PANIC \" ++ go2leanM)\n")
 	b.WriteString("  | .error (.exit go2leanC) => IO.println (\"EXIT \" ++ toString go2leanC)\n")
 	b.WriteString(leanPastLen)
+	b.WriteString(leanOtherKey)
 	b.WriteString("  | .error .blocked => IO.println \"BLOCKED \"\n")
 	fmt.Fprintf(&b, "\nend %s\n\ndef main : IO Unit := %s.go2leanRefute\n", res.Namespace, res.Namespace)
 	return b.String()

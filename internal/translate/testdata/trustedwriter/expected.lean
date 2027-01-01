@@ -12,6 +12,19 @@ structure printer where
   n : Int64 := 0
   deriving Repr, DecidableEq, Inhabited
 
+/-- `func (p printer) Write(b []byte) (int, error)` (input.go:14) -/
+def printer.Write (p : printer) (b : (Slice UInt8)) : GoM (Int64 × (Option Go2Lean.Err)) := do
+  let mut c : (Slice UInt8) := (← (default : (Slice UInt8)).pushAll b)
+  if c.len > p.n then
+    c ← c.set p.n 120
+  let _ ← Std.fmtPrintf (GoString.ofList [37, 115]) [fmtOpaque c]
+  return (b.len, (none : Option Go2Lean.Err))
+
+/-- The contract of `Write`. -/
+abbrev printer.Write.spec : Prop :=
+  ∀ (p : printer) (b : (Slice UInt8)),
+    ⦃ True ⦄ printer.Write p b ⦃ fun _ => True ⦄
+
 /-- `func writer() io.Writer` (input.go:24), trusted: go2lean did not translate its body. -/
 opaque writer : GoM Go2Lean.Writer :=
   placeholder "writer" fun _ => default

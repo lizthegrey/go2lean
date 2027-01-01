@@ -150,7 +150,7 @@ func FindPtr(a, b *int) bool { return slices.Contains([]*int{a}, b) }
 func SameErr(a, b error) bool { return errors.Is(a, b) }
 
 //lean:trusted
-func ErrFunc(a, b error) bool { f := errors.Is; return f(a, b) }
+func errFunc(a, b error) bool { f := errors.Is; return f(a, b) }
 
 //lean:trusted
 func SyncKey(a, b *int) bool {

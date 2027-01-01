@@ -18,6 +18,8 @@ input.go:78:54: unsupported: the //lean:trusted function Library can give the tr
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
 input.go:81:1: unsupported: the //lean:trusted function Reader reads an input (or which empty slice it has), and it can give a function value that does: a function value of the model gives the same result for the same arguments
     Give the values, not a function, or make the function value in code that go2lean translates.
+input.go:81:61: unsupported: the //lean:trusted function Reader can give the translated code a function with a state, because of the method Read of a value that it can write: a function value of the model gives the same result for the same arguments (issue #1077)
+    Give the values, not a function, or keep the state in a struct that the caller has, and give a function that gets a pointer to it.
 input.go:81:63: unsupported: the //lean:trusted function Reader can give the translated code the function Read, which can write its argument: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
 input.go:89:7: unsupported: the //lean:trusted function Variable can give the translated code a function literal that can write or keep its argument: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
@@ -34,12 +36,16 @@ input.go:113:8: unsupported: the //lean:trusted function Pool can give the trans
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
 input.go:114:9: unsupported: the //lean:trusted function Pool can give the translated code the function in an interface, which go2lean does not know: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
+input.go:114:9: unsupported: the //lean:trusted function Pool can give the translated code a function with a state, because of the function in an interface, which go2lean does not know: a function value of the model gives the same result for the same arguments (issue #1077)
+    Give the values, not a function, or keep the state in a struct that the caller has, and give a function that gets a pointer to it.
 input.go:120:35: unsupported: the //lean:trusted function Grow can give the translated code a function literal that can write or keep its argument: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
 input.go:125:1: unsupported: the //lean:trusted function Later reads an input (or which empty slice it has), and it can give a function value that does: a function value of the model gives the same result for the same arguments
     Give the values, not a function, or make the function value in code that go2lean translates.
 input.go:127:9: unsupported: the //lean:trusted function Later can give the translated code a function literal that can write or keep its argument: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
+input.go:127:9: unsupported: the //lean:trusted function Later can give the translated code a function with a state, because of a function literal that can write k, or give its memory away: a function value of the model gives the same result for the same arguments (issue #1077)
+    Give the values, not a function, or keep the state in a struct that the caller has, and give a function that gets a pointer to it.
 input.go:139:6: unsupported: the //lean:trusted function Loop can give the translated code a loop body that can write or keep its variable b: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
 input.go:146:6: unsupported: the //lean:trusted function Keep can give the translated code a loop body that can write or keep its variable b: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
@@ -52,6 +58,10 @@ input.go:171:9: unsupported: the //lean:trusted function Replace can give the tr
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
 input.go:179:9: unsupported: the //lean:trusted function Two can give the translated code a function literal that can write or keep its argument: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
+input.go:179:9: unsupported: the //lean:trusted function Two can give the translated code a function with a state, because of a function literal that can write k, or give its memory away: a function value of the model gives the same result for the same arguments (issue #1077)
+    Give the values, not a function, or keep the state in a struct that the caller has, and give a function that gets a pointer to it.
+input.go:179:35: unsupported: the //lean:trusted function Two can give the translated code a function with a state, because of a function literal that can write k, or give its memory away: a function value of the model gives the same result for the same arguments (issue #1077)
+    Give the values, not a function, or keep the state in a struct that the caller has, and give a function that gets a pointer to it.
 input.go:186:9: unsupported: the //lean:trusted function Own can give the translated code a function literal that can write or keep its argument: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
 input.go:197:7: unsupported: the //lean:trusted function Target can give the translated code a loop body that can write or keep its variable c: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
@@ -62,10 +72,14 @@ input.go:205:6: unsupported: the //lean:trusted function Target can give the tra
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
 input.go:209:6: unsupported: the //lean:trusted function Target can give the translated code a loop body that can keep what the iterator gives it: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
+input.go:223:2: unsupported: the //lean:trusted function As can give the translated code a function with a state, because of the function in an error, which go2lean does not know: a function value of the model gives the same result for the same arguments (issue #1077)
+    Give the values, not a function, or keep the state in a struct that the caller has, and give a function that gets a pointer to it.
 input.go:223:17: unsupported: the //lean:trusted function As can give the translated code what other code puts in memory that it gets in an interface: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
 input.go:230:46: unsupported: the //lean:trusted function Assert can give the translated code the function in an interface, which go2lean does not know: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
+input.go:230:46: unsupported: the //lean:trusted function Assert can give the translated code a function with a state, because of the function in an interface, which go2lean does not know: a function value of the model gives the same result for the same arguments (issue #1077)
+    Give the values, not a function, or keep the state in a struct that the caller has, and give a function that gets a pointer to it.
 input.go:239:42: unsupported: the //lean:trusted function Unpack can give the translated code the function in an interface, which go2lean does not know: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
 input.go:243:30: unsupported: the function fill as a value: it writes its slice or pointer parameter, and a function value cannot write its arguments in the model
@@ -74,6 +88,8 @@ input.go:250:17: unsupported: the //lean:trusted function Interface can give the
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
 input.go:259:40: unsupported: the function fill as a value: it writes its slice or pointer parameter, and a function value cannot write its arguments in the model
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:266:9: unsupported: the //lean:trusted function Dynamic can give the translated code a function with a state, because of a function from trustedgivereject.get, which go2lean does not know: a function value of the model gives the same result for the same arguments (issue #1077)
+    Give the values, not a function, or keep the state in a struct that the caller has, and give a function that gets a pointer to it.
 input.go:266:11: unsupported: the //lean:trusted function Dynamic can give the translated code a function from trustedgivereject.get that can write its argument: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
 input.go:272:1: type net/http/httptest.Server has no model in go2lean dev
@@ -94,6 +110,8 @@ input.go:272:1: unsupported: the //lean:trusted function Client reads an input (
     Give the values, not a function, or make the function value in code that go2lean translates.
 input.go:272:1: unsupported: the //lean:trusted function Client can write the memory of its parameter s after it returns, in a goroutine or through a value that the standard library keeps: the model of a call has no effect after its return (issue #906)
     Wait for the goroutine: go2lean sees it for a local sync.WaitGroup w, with w.Add(1) before the go statement, defer w.Done() first in the goroutine, and w.Wait() as a statement of the function body.
+input.go:273:9: unsupported: the //lean:trusted function Client can give the translated code a function with a state, because of a function from httptest.Client, which go2lean does not know: a function value of the model gives the same result for the same arguments (issue #1077)
+    Give the values, not a function, or keep the state in a struct that the caller has, and give a function that gets a pointer to it.
 input.go:273:11: unsupported: the //lean:trusted function Client can give the translated code a function from httptest.Client, which go2lean does not know: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
 input.go:279:91: unsupported: the //lean:trusted function Expand can give the translated code the function Expand, which can write its argument: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)

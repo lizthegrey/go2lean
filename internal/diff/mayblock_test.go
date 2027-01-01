@@ -82,7 +82,7 @@ func TestMayBlockHang(t *testing.T) {
 		calls[i].fn = res.Funcs[0]
 	}
 	r := &Report{}
-	r.compare(needLean(t), res, calls, map[int]string{0: "hang", 1: notRun}, map[int]string{0: "0", 1: "0"}, nil, make([][]string, 2), make([][]string, 2))
+	r.compare(needLean(t), res, nil, calls, map[int]string{0: "hang", 1: notRun}, map[int]string{0: "0", 1: "0"}, nil, make([][]string, 2), make([][]string, 2))
 	if len(r.Mismatches) != 1 || r.Mismatches[0].Go != "hang" || len(r.Unknown) != 1 {
 		t.Errorf("a hang where the model returns: %+v", r)
 	}

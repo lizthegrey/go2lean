@@ -22,7 +22,7 @@ func Wrap(src []byte) { wrap(src) }
 
 //lean:trusted
 //lean:requires 0 < len(src)
-func wrapHelper(src []byte) { helper(src[:1], -1) }
+func wrapHelper(src []byte) { helper(src[:1:len(src)], -1) }
 
 //lean:requires 0 < len(src)
 //lean:ensures src[0] == old(src)[0]

@@ -30,6 +30,9 @@ import (
 //     a program with no data race, a read of the statement gives the same value
 //     before the lock and after it.
 //
+// In a function of the heap, checkHeapOrder and checkStateOrder reject a read of the state
+// beside a call that writes it, and a call that writes a place in the state is an error here.
+//
 // A call that is not like this is an error (inoutWhy has the reason). So is one in
 // a place where the caller does not use hoistInout, as the condition of a loop.
 func (f *funcCtx) hoistInout(ind int, direct *ast.CallExpr, lhs []ast.Expr, exprs ...ast.Expr) {
@@ -107,8 +110,8 @@ func (f *funcCtx) hoistInout(ind int, direct *ast.CallExpr, lhs []ast.Expr, expr
 		switch {
 		case f.lit != nil:
 			why[c] = "the call is in a function literal"
-		case f.heap:
-			why[c] = "the call is in a function that uses the heap or a variable of the package that changes"
+		case t.writesState(c):
+			why[c] = "the call writes a place in a node or in a variable of the package that changes"
 		case atomic:
 			why[c] = "the call is in a statement with an atomic operation"
 		case !isCopy(c) && t.rec[t.calledFunc(c).Origin()] != nil:
@@ -134,6 +137,18 @@ func (f *funcCtx) hoistInout(ind int, direct *ast.CallExpr, lhs []ast.Expr, expr
 		f.callWithWriteBack(c, nil, ind)
 		f.hoisted[c] = f.lastCallResult + proj(0, 1+n)
 	}
+}
+
+// writesState tells if an argument that c writes is a place in the state: a field of a
+// //lean:heap node, or a package-level variable that changes. readsBeside does not see
+// another pointer to the node in the statement.
+func (t *translator) writesState(c *ast.CallExpr) bool {
+	for _, a := range t.inoutArgs(c) {
+		if tn, _ := t.heapWriteTarget(withoutAddr(a)); tn != nil || t.stateRoot(withoutAddr(a)) != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // noCall tells if c is a conversion, len or cap: no function runs.

@@ -52,26 +52,6 @@ abbrev Bad.Error.spec : Prop :=
     ⦃ fun _ h => True ∧
         (h.world = h0.world) ⦄
 
-/-- `Bad` is an error type: a value of it can be an `error`, and `errors.As` can find it. -/
-instance : ErrType Bad where
-  name := "example.com/fmtcross/srcgenok.Bad"
-  fields x := [.int64 x.X]
-  errs x := []
-  ofFields fs es := match fs, es with
-    | [.int64 f0], [] => some { X := f0 }
-    | _, _ => none
-  ofFields_fields _ := rfl
-  error x := (Bad.Error x).valueD default
-  unwrap x := none
-
-@[simp, go_simp] theorem Bad.errType_name : ErrType.name Bad = "example.com/fmtcross/srcgenok.Bad" := rfl
-
-@[simp, go_simp] theorem Bad.errType_error (x : Bad) :
-    ErrType.error x = (Bad.Error x).valueD default := rfl
-
-@[simp, go_simp] theorem Bad.errType_unwrap (x : Bad) :
-    ErrType.unwrap x = none := rfl
-
 /-- `func ( BadS) String() string` (srcgenok.go:17) -/
 def BadS.String (arg0 : BadS) : (HeapM Mem) GoString := do
   let v := ((← get).N) + 1

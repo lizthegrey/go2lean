@@ -1,3 +1,7 @@
+input.go:7:1: unsupported: the //lean:trusted function set can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
+input.go:15:1: unsupported: the //lean:trusted function setField can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
 input.go:22:15: unsupported: a function literal that can panic with the memory of an argument, or of a variable of the code around it: a //lean:trusted function that runs the function value can recover the memory and write it, and the model gives the function a copy (issue #1374)
     Panic with a copy, such as slices.Clone(b), or with a string or an error that holds no memory of the variable.
 input.go:33:3: unsupported: a function literal that can panic with the memory of an argument, or of a variable of the code around it: a //lean:trusted function that runs the function value can recover the memory and write it, and the model gives the function a copy (issue #1374)

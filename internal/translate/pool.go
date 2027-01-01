@@ -144,12 +144,7 @@ func (t *translator) isNewTable(e ast.Expr) bool {
 		cl, ok := ast.Unparen(x.X).(*ast.CompositeLit)
 		return ok && x.Op == token.AND && cl != nil
 	case *ast.CallExpr:
-		id, ok := ast.Unparen(x.Fun).(*ast.Ident)
-		if !ok {
-			return false
-		}
-		b, ok := t.info.Uses[id].(*types.Builtin)
-		return ok && b.Name() == "new"
+		return isNewOfType(t.info, x)
 	}
 	return false
 }
@@ -773,7 +768,11 @@ func (t *translator) findPools() {
 	before.findParamUses()
 	for _, c := range checks {
 		// All of a table is numbers, so a number at an offset in it is never an address.
-		switch use := before.paramUse(c.fn, c.arg) &^ (usedWrite | usedOffset); {
+		use := before.paramUse(c.fn, c.arg)
+		if use&usedHook != 0 && c.fn.Pkg() != t.pkg {
+			use |= before.hookUse(nil, allParams(c.fn.Signature())[c.arg].Type())
+		}
+		switch use := use &^ (usedWrite | usedOffset | usedHook); {
 		case use == usedHeld:
 			reject(c.pool, c.call, "a call that gives a table to "+c.fn.Name()+", where a function literal, a go statement or the library can still have it later")
 		case use != 0:

@@ -46,6 +46,9 @@ func (f *funcCtx) borrowOf(call *ast.CallExpr, a ast.Expr) (borrow, string, bool
 	t := f.t
 	var b borrow
 	e := ast.Unparen(a)
+	if place := t.slicedNode(e); t.nodeContainer(place) && isBuiltinCall(t.info, call, "copy") {
+		return f.nodeCopy(call, e, place)
+	}
 	switch x := e.(type) {
 	case *ast.UnaryExpr:
 		if x.Op != token.AND {
@@ -155,6 +158,31 @@ func (f *funcCtx) borrowOf(call *ast.CallExpr, a ast.Expr) (borrow, string, bool
 			return b, "a place that is not in a variable", false
 		}
 	}
+}
+
+// nodeCopy gives the borrow for copy(p.s[i:j], src), where p.s is a slice of a node. copy keeps
+// no slice, and no call can change the node between the read and the write-back: the operands
+// have no call. src can be a part of the same slice, since the model reads it before the write,
+// as copy does for parts that overlap.
+func (f *funcCtx) nodeCopy(call *ast.CallExpr, e, place ast.Expr) (borrow, string, bool) {
+	b := borrow{place: place}
+	if f.litOf(call) != nil {
+		return b, "a slice of a //lean:heap node in a function literal", false
+	}
+	for _, a := range call.Args {
+		if hasCall(f.t.info, a) {
+			return b, "a slice of a //lean:heap node, in a copy with a call in an operand", false
+		}
+	}
+	if se, ok := e.(*ast.SliceExpr); ok {
+		b.part = se
+		for _, i := range []ast.Expr{se.Low, se.High} {
+			if i != nil && !f.addReads(&b, i) {
+				return b, "a bound with a call", false
+			}
+		}
+	}
+	return b, "", true
 }
 
 // copiedPart tells if se is the slice x in an argument x[i:j] of copy, where x is a
@@ -273,7 +301,7 @@ func (f *funcCtx) ownedArrayPointer(v *types.Var) bool {
 	for _, src := range f.facts().sources[v] {
 		switch x := ast.Unparen(src).(type) {
 		case *ast.CallExpr:
-			if isBuiltinCall(f.t.info, x, "new") || f.t.isPoolCall(x) {
+			if isNewOfType(f.t.info, x) || f.t.isPoolCall(x) {
 				continue
 			}
 		case *ast.UnaryExpr:
@@ -665,11 +693,95 @@ func (f *funcCtx) placeSteps(e ast.Expr) (*types.Var, []string) {
 	}
 }
 
-// overlap tells whether the places a and b can be the same memory: they
+// sharedPlaces gives the places of the function whose memory the value of e
+// can share: e itself, if it is a place, or the places in a call whose result
+// shares the memory of its arguments (id(a), bytes.TrimSpace(a)), in a literal,
+// in a conversion and in a part or an element of one (issue #1545).
+func (f *funcCtx) sharedPlaces(e ast.Expr) []ast.Expr {
+	t := f.t
+	e = ast.Unparen(e)
+	if root, _ := f.placeSteps(e); root != nil {
+		return []ast.Expr{e}
+	}
+	if at := t.typeOf(e); at != nil && !mayShare(at) {
+		return nil
+	}
+	var out []ast.Expr
+	add := func(x ast.Expr) { out = append(out, f.sharedPlaces(x)...) }
+	switch x := e.(type) {
+	case *ast.SliceExpr:
+		add(x.X)
+	case *ast.IndexExpr:
+		add(x.X)
+	case *ast.SelectorExpr:
+		add(x.X)
+	case *ast.StarExpr:
+		add(x.X)
+	case *ast.UnaryExpr:
+		add(x.X)
+	case *ast.TypeAssertExpr:
+		add(x.X)
+	case *ast.CompositeLit:
+		for _, el := range x.Elts {
+			if kv, ok := el.(*ast.KeyValueExpr); ok {
+				if _, isMap := t.typeOf(x).Underlying().(*types.Map); isMap {
+					add(kv.Key)
+				}
+				el = kv.Value
+			}
+			add(el)
+		}
+	case *ast.CallExpr:
+		if tv, ok := t.info.Types[x.Fun]; ok && tv.IsType() {
+			for _, a := range x.Args {
+				add(a)
+			}
+			break
+		}
+		if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok {
+			if b, ok := t.info.Uses[id].(*types.Builtin); ok {
+				if b.Name() == "append" && len(x.Args) > 0 {
+					// The result has the memory of the first argument, and
+					// copies the elements, which can hold memory.
+					add(x.Args[0])
+					if st, ok := t.typeOf(x).Underlying().(*types.Slice); !ok || mayHold(st.Elem()) {
+						for _, a := range x.Args[1:] {
+							add(a)
+						}
+					}
+				}
+				break // the others give new memory or a number
+			}
+		}
+		args, set := t.sharedArgs(x, 0)
+		for j, a := range args {
+			if set[j] {
+				add(a)
+			}
+		}
+	}
+	return out
+}
+
+// overlap tells whether the values a and b can be the same memory: a place
+// that one shares and a place that the other shares overlap.
+func (f *funcCtx) overlap(a, b ast.Expr) bool {
+	pb := f.sharedPlaces(b)
+	for _, x := range f.sharedPlaces(a) {
+		for _, y := range pb {
+			if f.overlapPlaces(x, y) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// overlapPlaces tells whether the places a and b can be the same memory: they
 // have the same root, and the steps of one are a prefix of the steps of the
 // other. Two parts or elements of one slice overlap: the translator does not
 // try to show that two parts are disjoint.
-func (f *funcCtx) overlap(a, b ast.Expr) bool {
+func (f *funcCtx) overlapPlaces(a, b ast.Expr) bool {
 	ra, sa := f.placeSteps(a)
 	rb, sb := f.placeSteps(b)
 	if ra == nil || ra != rb {

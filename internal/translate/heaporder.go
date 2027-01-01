@@ -31,11 +31,7 @@ func (t *translator) checkHeapOrder(fd *ast.FuncDecl) {
 		if !ok {
 			return true
 		}
-		fn := t.calledFunc(c)
-		if fn == nil {
-			return true
-		}
-		eff := t.heapEff[fn.Origin()]
+		eff := t.callEffect(c)
 		if eff == nil || len(eff.writes) == 0 {
 			return true
 		}
@@ -46,7 +42,7 @@ func (t *translator) checkHeapOrder(fd *ast.FuncDecl) {
 				field = "the field " + field
 			}
 			t.unsupportedFix(read, "a read of the heap in a statement that calls a function that writes the same field",
-				fmt.Sprintf("a read of %s in a statement that calls %s, which writes %s of a node: Go does not say which is first", types.ExprString(read), fn.Name(), field),
+				fmt.Sprintf("a read of %s in a statement that calls %s, which writes %s of a node: Go does not say which is first", types.ExprString(read), t.calledName(c), field),
 				"Read the field in a statement of its own.")
 		}
 		return true

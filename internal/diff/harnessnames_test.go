@@ -3,7 +3,9 @@ package diff
 import "testing"
 
 // TestHarnessNames runs a package that declares List, Nat and Array: the harness
-// around the model must not use them in place of the ones of Lean.
+// around the model must not use them in place of the ones of Lean. It also
+// declares the names of the harness, such as goShow and main (issue #868), and
+// words that start an element of a do block, such as assert (issue #1529).
 func TestHarnessNames(t *testing.T) {
 	t.Parallel()
 	const cases = 10
@@ -14,8 +16,8 @@ func TestHarnessNames(t *testing.T) {
 	if len(r.Failed)+len(r.Mismatches)+len(r.Unknown) != 0 {
 		t.Fatalf("unexpected results: %+v", r)
 	}
-	if r.Calls != 2*cases {
-		t.Errorf("%d calls, want %d; skipped %v", r.Calls, 2*cases, r.Skipped)
+	if r.Calls != 10*cases {
+		t.Errorf("%d calls, want %d; skipped %v", r.Calls, 10*cases, r.Skipped)
 	}
 }
 

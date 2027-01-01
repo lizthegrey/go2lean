@@ -21,6 +21,7 @@ import (
 	"go/types"
 	"maps"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -86,6 +87,9 @@ type Options struct {
 	// source reads the package only for what fmt can call in it (depmodel.go):
 	// the code is not prepared for a translation.
 	source bool
+	// looks has what the run knows of the packages that import the checked one
+	// (omitted_importer.go). Each run for a package below it has the same.
+	looks *importerLooks
 	// goPackages gives source directories and all imports, including blank imports.
 	goPackages map[string]listedPackage
 	// settings are the settings of the go command in Dir.
@@ -222,7 +226,10 @@ type Result struct {
 	Package *types.Package
 	Structs []*types.TypeName // the struct types, in the order of the model
 	Deps    []Dep             // the other packages of the program that it calls
-	Systems []string          // the //lean:system functions: S.system is the state machine
+	// Program are the packages of the program that the package imports, also through
+	// another one, with their names in Lean.
+	Program []Dep
+	Systems []string // the //lean:system functions: S.system is the state machine
 	// SystemRuns has, for each of Systems, what the differential test needs
 	// to run it in Go.
 	SystemRuns []SystemRun
@@ -257,9 +264,11 @@ type Result struct {
 	// where the model can lose the error of one (reslice.go). readTaint gives
 	// those that can reach assembly with a //lean:reads line: capTaint has them too.
 	capTaint, capHidden, readTaint map[string]bool
+	// anyMaps gives the functions that can reach an operation on a map[any]V (anymap.go).
+	anyMaps map[string]bool
 	// sortTaint gives the functions that can reach a sort with a less or
-	// cmp function (sortpanic.go).
-	sortTaint map[string]bool
+	// cmp function, and unixTaint those that can reach time.Unix (sortpanic.go).
+	sortTaint, unixTaint map[string]bool
 	// deferTaint gives the functions that can reach a deferred call that Go
 	// runs after a panic, and the model does not (recover.go).
 	deferTaint map[string]bool
@@ -276,11 +285,17 @@ type Dep struct {
 	Names
 }
 
-// An AnyCase is a case of GoAny: its Lean name and its Go type.
+// An AnyCase is a dynamic type of an any: the case of GoAny of a basic type, or the
+// Lean name of the form (AnyForm) of a named type, and the Go type.
 type AnyCase struct {
 	Ctor string
 	Type types.Type
+	// ID is the name of a named type in an any (anyID).
+	ID string
 }
+
+// To gives the Lean function that puts a value of the type in an any.
+func (c AnyCase) To() string { return anyTo(c.Ctor) }
 
 // Error is a translation error at a source position.
 type Error struct {
@@ -416,6 +431,15 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 	fset := token.NewFileSet()
 	if opts.shared != nil {
 		fset = opts.shared.fset
+		if opts.looks == nil {
+			if opts.shared.looks == nil {
+				opts.shared.looks = &importerLooks{}
+			}
+			opts.looks = opts.shared.looks
+		}
+	}
+	if opts.looks == nil {
+		opts.looks = &importerLooks{}
 	}
 	names := make([]string, 0, len(srcs))
 	for n := range srcs {
@@ -425,7 +449,7 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 	var files []*ast.File
 	pkgName := ""
 	for _, n := range names {
-		f, err := parser.ParseFile(fset, n, srcs[n], parser.ParseComments)
+		f, err := parser.ParseFile(fset, n, noLineDirectives(srcs[n]), parser.ParseComments)
 		if err != nil {
 			return nil, err
 		}
@@ -459,16 +483,14 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 		return nil, err
 	}
 	// Function literals that change the variables around them, and that the
-	// code only calls, become functions (closurelift.go).
-	var lifted map[string]*liftedFunc
-	if l := liftClosures(fset, pkg, info, files, srcs); l != nil {
+	// code only calls, become functions (closurelift.go, closurearg.go).
+	pkg, info, files, _, lifted := liftLits(fset, pkg, info, files, srcs, func(files []*ast.File) (*types.Package, *types.Info, error) {
 		liftedInfo := newInfo()
 		liftedConf := conf
 		liftedConf.DisableUnusedImportCheck = true
-		if liftedPkg, err := checkTypes(&liftedConf, pkgPath, fset, l.files, liftedInfo, opts.Dir); err == nil && l.sameLifted(fset, liftedPkg, liftedInfo, pkg, info) {
-			pkg, info, files, lifted = liftedPkg, liftedInfo, l.files, l.funcs
-		}
-	}
+		liftedPkg, err := checkTypes(&liftedConf, pkgPath, fset, files, liftedInfo, opts.Dir)
+		return liftedPkg, liftedInfo, err
+	})
 	// Lower immediate field access before any reflection handles or alias
 	// information are observed. A second Go type check validates the exact
 	// field selection and scalar conversions introduced by the lowering.
@@ -483,18 +505,48 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 			undo()
 		}
 	}
-	// An embedded struct is a field with a name (embed.go), before any analysis.
-	embeds, undoEmbeds := lowerEmbedded(pkg, info, files)
-	if undoEmbeds != nil {
+	// A write through a pointer that a new struct holds comes before the store
+	// (storenew.go).
+	if undo := lowerStoreInNew(info, files); undo != nil {
 		loweredInfo := newInfo()
 		loweredConf := conf
 		loweredConf.DisableUnusedImportCheck = true
 		if loweredPkg, err := checkTypes(&loweredConf, pkgPath, fset, files, loweredInfo, opts.Dir); err == nil {
 			pkg, info = loweredPkg, loweredInfo
 		} else {
-			undoEmbeds()
-			embeds = nil
+			undo()
 		}
+	}
+	// The address of a variable that nothing uses again is a new pointer
+	// (lastaddress.go).
+	if undo := lowerLastAddress(pkg, info, files); undo != nil {
+		loweredInfo := newInfo()
+		loweredConf := conf
+		loweredConf.DisableUnusedImportCheck = true
+		if loweredPkg, err := checkTypes(&loweredConf, pkgPath, fset, files, loweredInfo, opts.Dir); err == nil {
+			pkg, info = loweredPkg, loweredInfo
+		} else {
+			undo()
+		}
+	}
+	// An embedded struct is a field with a name (embed.go), before any analysis.
+	// An embedded error or pointer gets wrappers for its methods too, if the new
+	// code has the right types.
+	var embeds *embedLowering
+	for _, methods := range []bool{true, false} {
+		var undoEmbeds func()
+		if embeds, undoEmbeds = lowerEmbedded(pkg, info, files, methods); undoEmbeds == nil {
+			break
+		}
+		loweredInfo := newInfo()
+		loweredConf := conf
+		loweredConf.DisableUnusedImportCheck = true
+		if loweredPkg, err := checkTypes(&loweredConf, pkgPath, fset, files, loweredInfo, opts.Dir); err == nil {
+			pkg, info = loweredPkg, loweredInfo
+			break
+		}
+		undoEmbeds()
+		embeds = nil
 	}
 	for _, f := range files {
 		dropEndBreaks(f)
@@ -566,6 +618,7 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 		opts.depFacts = map[factsKey]*depFacts{}
 	}
 	t := &translator{
+		imp:     conf.Importer,
 		csv:     newCsvInfo(),
 		json:    newJsonInfo(),
 		flagMut: newFlagMutInfo(),
@@ -625,6 +678,13 @@ func (o *Options) goVersion() string {
 }
 
 type translator struct {
+	// errConds are the error types with a //lean:requires on Error or Unwrap,
+	// errCondWhy why one cannot have it, and errPre the preconditions of the
+	// methods (errcond.go).
+	errConds   map[*types.TypeName]bool
+	errCondWhy map[*types.TypeName]string
+	errPre     map[*types.Func]*errPre
+	imp        types.Importer         // reads the packages that the package imports, directly or not
 	nilFacts   *nilFacts              // the slices that s == nil has a model for (slicenil.go)
 	comp       map[*types.Func]int    // the strongly connected set of calls of each function (findCycles)
 	lifted     map[string]*liftedFunc // the functions made from function literals (closurelift.go)
@@ -637,6 +697,8 @@ type translator struct {
 	stdBuild   map[string]stdBuild    // the result of stdBuilds, once computed
 	urlLimit   *string                // the result of urlLimitIn, once computed
 	setGODEBUG *string                // the result of changesGODEBUG, once computed
+	pages      map[types.Object]bool  // the embedded files that HTTP handlers write (syshttppage.go)
+	httpJSON   *httpJSON              // the calls of json.Marshal in HTTP handlers (syshttpjson.go)
 	json       *jsonInfo              // the calls of encoding/json that the model has (json.go)
 	flagMut    *flagMutInfo           // the registrations and Parse of local flag sets that the model has (flagset.go)
 	csv        *csvInfo               // the idioms of encoding/csv (csv.go)
@@ -678,9 +740,16 @@ type translator struct {
 	// nodeParents has the node around each node of the declaration nodeDecl
 	// (nodeParent, fmtlast.go).
 	nodeParents map[ast.Node]ast.Node
+	hasSystem   bool // the package has a //lean:system function
 	nodeDecl    ast.Decl
 	// errCallEffect is the result of errorCallEffect, once computed.
 	errCallEffect *string
+	treeCalls     map[string]string // treeCallEffect, by the function of package errors
+
+	// libraryValues are the types of the functions of the library that the code of the
+	// package uses as values (canBeLibrary).
+	libraryValues *[]types.Type
+	behind        map[*types.Func]bool // libraryBehind
 	// pkgImports are the results of importsOf, by import path.
 	pkgImports map[string][]*types.Package
 	fmtWhy     string
@@ -700,7 +769,8 @@ type translator struct {
 	genText string
 	// sortTaint is the set of the functions of the package that reach a
 	// sort with a less or cmp function (sortpanic.go), once it is computed.
-	sortTaint map[types.Object]bool
+	// unixTaint is the set of those that reach time.Unix.
+	sortTaint, unixTaint map[types.Object]bool
 	// deferTaint is the set of the functions of the package that reach a
 	// defer that panicDefers finds (recover.go), once it is computed.
 	deferTaint map[types.Object]bool
@@ -730,8 +800,11 @@ type translator struct {
 	sysRuns []SystemRun // the systems, for the differential test
 	// The function literals of the systems, the functions of the package,
 	// and the variables that are shared memory (sysshared.go).
+	sysNamed           map[types.Object]*ast.FuncLit
 	sysLits            map[*ast.FuncLit]*ast.FuncDecl
 	sysLitOf           map[*ast.FuncDecl]*ast.FuncLit
+	flagDefaultRisk    *bool          // cached result of the program scan for PrintDefaults
+	stdSentinelWrites  *string        // the result of findStdSentinelWrite, once computed
 	contextErrsChecked bool           // contextErrChanges has looked at the package
 	httpErrsChecked    bool           // httpErrChanges has looked at the package
 	httpEnvChecked     bool           // httpEnvChanges has looked at the package
@@ -741,10 +814,13 @@ type translator struct {
 	sysCells           map[types.Object]bool
 	sysAssigned        map[types.Object]bool
 	sysFlat            map[types.Object]bool // struct variables with one local for each field
+	sysGoParam         map[types.Object]bool // the parameters of the functions that the program only starts with go
 	sysGiven           map[types.Object]bool // the variables that a goroutine gets: a capture, or a slice or a map in a go statement
 	sysParamObj        map[types.Object]bool // the parameters of the functions of a system
 	sysStrings         map[string]int        // the number of each string constant
-	sysText            bool                  // the concurrent program builds text (sysunknown.go)
+	sysNilPtr          bool                  // the concurrent program has a map of pointers to structs, so a pointer can be nil (sysmapptr.go)
+	sysText            bool                  // the concurrent program builds text (sysunknown.go), or has a server, whose errors are unknown
+	sysBuilt           bool                  // it builds text itself
 	errs               []*Error
 	cur                ast.Node                   // the declaration that is translated now, for internal errors
 	scope              *scope                     // which declarations must be translated
@@ -799,6 +875,9 @@ type translator struct {
 	// sentinels are the package-level variables with an errors.New value
 	// (see errors.go).
 	sentinels map[types.Object]bool
+	// aliases gives the identity of the sentinel that the value of an error variable of
+	// the package names (sentinelAlias).
+	aliases map[types.Object]string
 
 	// initWritten are the package-level variables that an init function
 	// writes, and initSpecs their declarations: their values are the
@@ -816,7 +895,14 @@ type translator struct {
 	// usesAny is set when the translation needs the type GoAny (see dyn.go);
 	// noAny makes `any` an error: in a struct or a named type, where GoAny
 	// (which has a case for each struct) cannot be used.
+	// heapAnyType is the result of heapAny, once heapAnyKnown.
+	heapAnyType    string
+	heapAnyKnown   bool
 	usesAny, noAny bool
+	// anyForms are the forms of the named types in an any, and anyFormText their
+	// definitions, each after those that it uses (anyNamedForm).
+	anyForms    map[*types.TypeName]anyFormDef
+	anyFormText string
 	// anyStructs and anyNamed are the struct types and the named types of the package that
 	// translated, in this order: GoAny has a case for each (see anyCases).
 	anyStructs, anyNamed []*types.TypeName
@@ -837,6 +923,7 @@ type translator struct {
 	// parameters (trustedbody.go), if the package has a trusted function.
 	paramUses map[*types.Func][]memUse
 	writers   map[*types.Func]bool             // findWriters (trustedgive.go)
+	stateful  map[*types.Func]bool             // findStateful (trustedstateful.go)
 	typeArgs  bool                             // there, a type parameter can be a function type
 	otherPtrs map[types.Type][]*types.TypeName // otherPointers (trustedstate.go)
 	// openMethods is of opensMethod.
@@ -847,7 +934,30 @@ type translator struct {
 	marked       *[]*types.TypeName
 	progImports  *[]*types.Package
 	methodsNamed map[string][]*types.Func
-	retyping     map[*types.Func]bool // of retypes
+	unequalArgs  map[*types.TypeParam]*unequalArg // of unequalArgOf
+	ifaceConvs   map[*types.TypeName][]ifaceConv  // of noCase
+	ifaceParams  map[*types.TypeParam]bool        // the type parameters of findArgConvs
+	boxedParams  map[*types.TypeParam]bool        // the type parameters that code converts to an interface
+	retyping     map[*types.Func]bool             // of retypes
+	forging      map[*types.Func]forged           // forges
+	forgingSigs  map[string]forged                // the types of the functions of forging that have a place
+	lateFuncs    map[*types.Func]bool             // of findLateFuncs
+	findingLate  bool                             // findLateFuncs runs
+	readerGivers map[*types.Func]bool             // of givesReader
+	readerErrors uint8                            // see errorHasReader
+	acquiring    map[*types.Func]bool             // of acquires
+	waiting      map[bool]map[*types.Func]string  // of canWaitIf
+	acquireGiven map[*types.Func]acquireFrom      // of acquiresGiven
+	syncGiven    map[*types.Func]acquireFrom      // of givesSync
+	wordLoads    uint8                            // of loadsWords: 0 is not known, 1 yes, 2 no
+	zeroVars     map[types.Object]bool            // the variables of valueSources that start with their zero value
+	steppedVars  map[types.Object]bool            // those with u += n
+	textWrites   map[ast.Expr]bool                // of findTextBytes
+	textBytes    map[*types.Func]bool
+	texts        *textMakers           // of sharedTexts, or nil before it ran
+	initValues   *ast.FuncDecl         // of initCode
+	initNames    map[*ast.Ident]bool   // the names in initValues that are not in the files
+	textParams   map[*types.Var]memUse // of textParam
 	// held has the results of heldOf, and fmtMethodsOf those of fmtMethods.
 	held         map[types.Type]*typeHeld
 	fmtMethodsOf map[types.Type][]*types.Selection
@@ -867,9 +977,23 @@ type translator struct {
 	registered []*registered
 	regDeps    *[]*types.Package
 	gets       *libraryGets // programGets
-	litsWrite  *bool        // the result of captures, or nil before it ran
+	// regImporters is the result of registeringImporters, or nil before it ran. seenBelow, if it
+	// is not nil, is what eachVisible gives (registeredFor).
+	regImporters *[]string
+	// outsideUses has each function, and outsideCalls the calls after which the state is
+	// unknown (outsidecode.go).
+	outsideUses  map[*types.Func]*outsideUse
+	outsideCalls map[*ast.CallExpr]bool
+	// unseenCalls has the ones of outsideCalls that are a call of a function value that
+	// go2lean does not see: the result is unknown too (findUnseenCalls).
+	unseenCalls  map[*ast.CallExpr]bool
+	callerValues map[types.Type]bool // the results of callerValue
+	seenBelow    *[]*types.Var
+	litsWrite    *bool // the result of captures, or nil before it ran
 	// embedFields are the types of the embedded fields of the package (embeds).
 	embedFields map[types.Object]bool
+	// hooks is the result of hookMethods, or nil before it ran.
+	hooks *[]hookMethod
 	// memErrors is the result of ownMemError, or nil before it ran.
 	memErrors *bool
 	// madeErrors is the result of makesErrors, or nil before it ran.
@@ -920,6 +1044,14 @@ type translator struct {
 	heapEff    map[*types.Func]*heapEffect
 	heapUses   map[*types.Func]map[nodeField]bool // heapUsesOf
 	heapStores []*types.TypeName
+	// nodeConversions are the marked types, also of other packages, to a pointer to which the
+	// package converts a pointer to another type (heapconvert.go).
+	nodeConversions map[*types.TypeName]bool
+	// genericStores are the generic marked types, whose stores are in MemOf. genericHeap has
+	// the functions that run in it, and heapInsts the instances that Mem has (heapgeneric.go).
+	genericStores []*types.TypeName
+	genericHeap   map[*types.Func]bool
+	heapInsts     []heapInst
 	// leanDefs are the functions with //lean:def: Lean definitions that a
 	// contract can call (defs.go).
 	leanDefs  map[*types.Func]*leanDef
@@ -937,6 +1069,8 @@ type translator struct {
 	globalBusy  map[*types.Var]bool // globalCode
 	stateOrder  []types.Object
 	stateInit   map[types.Object]string
+	// regexpVars are the variables that constRegexps gives.
+	regexpVars map[types.Object]bool
 	// stateRejected are the declarations of variables that change that
 	// findStateVars rejected: pkgVars gives no second error.
 	stateRejected map[*ast.ValueSpec]bool
@@ -1006,6 +1140,7 @@ type stdModel struct {
 
 // stdModels are the standard library functions that have a Lean model.
 var stdModels = map[string]stdModel{
+	"runtime.Callers":                  {lean: "Std.runtimeCallers", inout: []int{1}, noKeep: true},
 	"sort.Ints":                        {lean: "Std.sortInts", inout: []int{0}},
 	"unicode/utf16.DecodeRune":         {lean: "Std.utf16DecodeRune"},
 	"math/big.NewInt":                  {lean: "Std.bigNewInt"},
@@ -1291,6 +1426,11 @@ var stdModels = map[string]stdModel{
 	"path.Dir":              {lean: "Std.pathDir", contract: "Path.dir"},
 	"path.Ext":              {lean: "Std.pathExt", contract: "Path.ext"},
 	"path.IsAbs":            {lean: "Std.pathIsAbs", contract: "Path.isAbs"},
+	// The receiver and source restrictions are checked in checkBase64.
+	"encoding/base64.Encoding.DecodeString":   {lean: "Std.base64DecodeString", noKeep: true},
+	"encoding/base64.Encoding.Encode":         {lean: "Std.base64Encode", inout: []int{1}, noKeep: true},
+	"encoding/base64.Encoding.EncodeToString": {lean: "Std.base64EncodeToString", noKeep: true},
+	"encoding/base64.Encoding.EncodedLen":     {lean: "Std.base64EncodedLen", noKeep: true},
 	// The methods of binary.BigEndian and binary.LittleEndian: the receiver
 	// has no fields, and the model does not take it. The receiver is
 	// argument 0 of inout.
@@ -1433,7 +1573,7 @@ func (t *translator) depInOut(fn *types.Func) []int {
 		ins := map[string]bool{}
 		t.opts.depInputs[path] = ins
 		if srcs, err := t.opts.readPackage(path); err == nil {
-			opts := Options{shared: t.opts.shared, exports: t.opts.exports, modules: t.opts.modules, goPackages: t.opts.goPackages, settings: t.opts.settings, depFuncs: t.opts.depFuncs, depDeep: t.opts.depDeep, depGrow: t.opts.depGrow, depRes: t.opts.depRes, depSum: t.opts.depSum, depPairs: t.opts.depPairs, depInputs: t.opts.depInputs, depFacts: t.opts.depFacts}
+			opts := Options{looks: t.opts.looks, shared: t.opts.shared, exports: t.opts.exports, modules: t.opts.modules, goPackages: t.opts.goPackages, settings: t.opts.settings, depFuncs: t.opts.depFuncs, depDeep: t.opts.depDeep, depGrow: t.opts.depGrow, depRes: t.opts.depRes, depSum: t.opts.depSum, depPairs: t.opts.depPairs, depInputs: t.opts.depInputs, depFacts: t.opts.depFacts}
 			if dt, err := check(srcs, opts); err == nil {
 				dt.findInOut(dt.funcDecls())
 				for fn, idx := range dt.inout {
@@ -1456,8 +1596,9 @@ func (t *translator) depInOut(fn *types.Func) []int {
 				dt.findSummaries()
 				dt.findParamUses()
 				dt.findWriters()
+				dt.findStateful()
 				for fn, sum := range dt.sums {
-					sum.uses, sum.writer = dt.paramUses[fn], dt.writers[fn]
+					sum.uses, sum.writer, sum.stateful = dt.paramUses[fn], dt.writers[fn], dt.stateful[fn]
 					sums[funcKey(fn)] = sum
 				}
 				dt.findInputs(dt.funcDecls(), nil)
@@ -1520,20 +1661,89 @@ func (t *translator) valueReceiver(d *ast.FuncDecl) bool {
 }
 
 // plainNamed tells if a type is a named type that is not a struct and not
-// an interface, and that go2lean translates: a type with no type parameters
-// whose underlying type is a basic type, a slice, an array or a map (`type ID
-// string`, `type Kind int`, `type IDs []string`, `type M map[string]int`). In
-// Lean it is an abbreviation of the type that it names.
+// an interface, and that go2lean translates: a type whose underlying type is a
+// basic type, a slice, an array, a map or a function (`type ID string`, `type
+// Kind int`, `type IDs []string`, `type M map[string]int`), or a generic one
+// that genericNamed permits. In Lean it is an abbreviation of the type that it
+// names.
 func plainNamed(ty types.Type) bool {
 	named, ok := ty.(*types.Named)
-	if !ok || named.TypeParams().Len() > 0 || named.TypeArgs().Len() > 0 {
+	if !ok {
 		return false
+	}
+	if named.TypeParams().Len() > 0 {
+		return genericNamed(named)
 	}
 	switch u := named.Underlying().(type) {
 	case *types.Basic:
 		return u.Info()&types.IsUntyped == 0
 	case *types.Slice, *types.Array, *types.Map, *types.Signature:
 		return true
+	}
+	return false
+}
+
+// genericNamed tells if go2lean translates the generic type named, or an
+// instance of one, that is not a struct: `type Mapper[K comparable, V any]
+// map[K]V`. Its Lean abbreviation has the type parameters. Lean unfolds the
+// abbreviation, so it finds the type arguments of a call of a method only if
+// each of them is a part of the underlying type. A type with an array is not
+// permitted, as its zero value has elements (see checkTypeArg), and one with a
+// basic type cannot have its parameters in the underlying type.
+func genericNamed(named *types.Named, seen ...*types.Named) bool {
+	named = named.Origin()
+	if named.TypeParams().Len() == 0 || slices.Contains(seen, named) {
+		return false
+	}
+	seen = append(slices.Clone(seen), named)
+	u := named.Underlying()
+	switch u.(type) {
+	case *types.Slice, *types.Map, *types.Signature:
+	default:
+		return false
+	}
+	for i := range named.TypeParams().Len() {
+		tp := named.TypeParams().At(i)
+		if unionTerms(tp) != nil || !fixesParam(u, tp, seen) {
+			return false
+		}
+	}
+	return true
+}
+
+// fixesParam tells if the type ty decides the type tp in it, when Lean
+// compares the types: tp is in ty, and not only as an argument that an
+// abbreviation does not use. seen has the generic types that the test is in, as
+// a type can contain itself (leanType refuses it).
+func fixesParam(ty types.Type, tp *types.TypeParam, seen []*types.Named) bool {
+	switch u := types.Unalias(ty).(type) {
+	case *types.TypeParam:
+		return u == tp
+	case *types.Slice:
+		return fixesParam(u.Elem(), tp, seen)
+	case *types.Array:
+		return fixesParam(u.Elem(), tp, seen)
+	case *types.Pointer:
+		return fixesParam(u.Elem(), tp, seen)
+	case *types.Map:
+		return fixesParam(u.Key(), tp, seen) || fixesParam(u.Elem(), tp, seen)
+	case *types.Signature:
+		return fixesParam(u.Params(), tp, seen) || fixesParam(u.Results(), tp, seen)
+	case *types.Tuple:
+		for i := range u.Len() {
+			if fixesParam(u.At(i).Type(), tp, seen) {
+				return true
+			}
+		}
+	case *types.Named:
+		if _, ok := u.Underlying().(*types.Struct); !ok && !genericNamed(u, seen...) {
+			return false
+		}
+		for i := range u.TypeArgs().Len() {
+			if fixesParam(u.TypeArgs().At(i), tp, seen) {
+				return true
+			}
+		}
 	}
 	return false
 }
@@ -1703,7 +1913,7 @@ var leanMadeNames = map[string]bool{
 //     (interfaceDecl);
 //   - for a struct with one field that points to itself, chainLength,
 //     chainLength_none and chainLength_some (structDecl);
-//   - for a struct that is an error, errType_name, errType_error and
+//   - for a struct that is an error, errType_ok, errType_name, errType_error and
 //     errType_unwrap (errTypeInstance).
 //
 // It does not depend on the package that translates the type, so a call
@@ -1717,6 +1927,8 @@ func madeName(named *types.Named, name string) bool {
 			return true
 		}
 		switch name {
+		case "anyForm":
+			return true
 		case "chainLength", "chainLength_none", "chainLength_some":
 			self := 0
 			for i := 0; i < u.NumFields(); i++ {
@@ -1725,7 +1937,7 @@ func madeName(named *types.Named, name string) bool {
 				}
 			}
 			return self == 1
-		case "errType_name", "errType_error", "errType_unwrap":
+		case "errType_name", "errType_error", "errType_unwrap", "errType_ok":
 			errI := types.Universe.Lookup("error").Type().Underlying().(*types.Interface)
 			return named.TypeParams().Len() == 0 && (types.Implements(named, errI) || types.Implements(types.NewPointer(named), errI))
 		}
@@ -2034,27 +2246,21 @@ func (t *translator) record(e *Error) string {
 }
 
 func (t *translator) run() (*Result, error) {
+	t.dropCompileChecks()
 	names := t.names()
 	ns := names.Namespace
 	t.findSortTypes()
 	t.scope = t.newScope()
 	t.checkImportedFlagInits()
-	for _, file := range t.files {
-		for _, d := range file.Decls {
-			if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.VAR {
-				t.checkFmtHooks(g)
-			} else {
-				t.checkDeclTypeArgs(d)
-			}
-		}
-	}
 	t.checkNetValues()
 	t.checkNetip()
 	t.checkCsv()
 	t.checkJson()
+	t.checkBase64()
 	t.checkStdBuild()
 	t.checkFlagMut()
 	t.checkUrlValues()
+	t.checkStdSentinels()
 	t.checkAsmVars()
 
 	var structs, ifaces []*ast.TypeSpec
@@ -2128,6 +2334,7 @@ func (t *translator) run() (*Result, error) {
 
 	// The functions of concurrent programs are translated to state machines.
 	sysEntries, sysMembers := t.systemFuncs(funcs)
+	t.hasSystem = len(sysEntries) > 0
 	sysOnly := t.sysOnly(funcs, sysEntries, sysMembers)
 	structs = t.seqStructs(structs, t.files, sysOnly)
 	var seq []*ast.FuncDecl
@@ -2147,7 +2354,18 @@ func (t *translator) run() (*Result, error) {
 	t.findInputs(funcs, nil)
 	t.findStateVars(varDecls, allFuncs)
 	t.checkOmittedStorage(varDecls, allFuncs, funcs, inits)
+	t.checkNodeConversions()
 	t.findHeap(funcs)
+	// After findHeap: crossMethod needs what each method does to the state.
+	for _, file := range t.files {
+		for _, d := range file.Decls {
+			if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.VAR {
+				t.checkFmtHooks(g)
+			} else {
+				t.checkDeclTypeArgs(d)
+			}
+		}
+	}
 	t.findHeapEffects(funcs)
 	t.checkHeapSystem(allFuncs, sysMembers)
 	t.checkSysOverlap(allFuncs, sysOnly)
@@ -2157,7 +2375,9 @@ func (t *translator) run() (*Result, error) {
 	vars := t.pkgVars(varDecls, allFuncs, inits)
 	t.dropFailedUnreachable()
 	t.checkFirstReads()
+	t.checkFirstAnyMaps()
 	t.findPackageViews(funcs)
+	t.findHeapInsts(funcs)
 	t.findCodeGets()
 
 	var b strings.Builder
@@ -2176,6 +2396,12 @@ func (t *translator) run() (*Result, error) {
 
 	res := &Result{Names: names, Package: t.pkg}
 	var namedOK []*types.TypeName
+	for _, s := range structs {
+		if obj := t.info.Defs[s.Name].(*types.TypeName); heapTagged(obj) && !t.scope.dropped[obj] {
+			n := s.Name.Name
+			fmt.Fprintf(&b, "\n/-- The tag of the addresses of `%s` (`Ref`). `%s` itself cannot be the tag, because it holds such an address in a type of its own fields. -/\ninductive %s%s%s where\n  deriving Repr\n", n, n, leanName(n), HeapTag(obj), tagParams(obj))
+		}
+	}
 	for _, s := range t.orderStructs(structs) {
 		obj := t.info.Defs[s.Name].(*types.TypeName)
 		var text string
@@ -2205,7 +2431,13 @@ func (t *translator) run() (*Result, error) {
 		b.WriteString(text)
 		res.Structs = append(res.Structs, obj)
 	}
-	t.heapStores = heapTypes(res.Structs)
+	for _, tn := range heapTypes(res.Structs) {
+		if isGenericType(tn) {
+			t.genericStores = append(t.genericStores, tn)
+		} else {
+			t.heapStores = append(t.heapStores, tn)
+		}
+	}
 
 	t.anyStructs, t.anyNamed = res.Structs, namedOK
 	b.WriteString("@@ANY@@")
@@ -2219,27 +2451,6 @@ func (t *translator) run() (*Result, error) {
 		b.WriteString(text)
 	}
 
-	for _, vs := range vars {
-		obj := t.objOf(vs)
-		var text string
-		if t.scope.dropped[obj] || !t.attempt(obj, vs, func() { text = t.pkgVarDecl(vs) }) {
-			continue
-		}
-		b.WriteString("\n")
-		b.WriteString(text)
-	}
-	// The init functions run after the variables have their values.
-	b.WriteString(t.initSection(inits))
-	// The state of the package (issue #90, #134): the stores of the marked
-	// types, and the variables that change, with their values after the
-	// init functions. Then the definitions for contracts, which read it.
-	if t.hasState() {
-		b.WriteString(t.memDecl(t.heapStores, t.stateFields()))
-	}
-	t.checkPackageStartup()
-	b.WriteString(t.leanDefsText())
-
-	t.dispatched = map[string]bool{}
 	// The ErrType instance of an error type comes after its methods.
 	pendingErr := t.errMethods()
 	for tn := range pendingErr {
@@ -2247,6 +2458,34 @@ func (t *translator) run() (*Result, error) {
 			delete(pendingErr, tn)
 		}
 	}
+	late := &lateVars{t: t, needs: map[types.Object]map[*types.TypeName]bool{}}
+	for _, vs := range vars {
+		obj := t.objOf(vs)
+		var text string
+		if t.scope.dropped[obj] || !t.attempt(obj, vs, func() { text = t.pkgVarDecl(vs) }) {
+			continue
+		}
+		if late.add(vs, text, pendingErr) {
+			continue
+		}
+		b.WriteString("\n")
+		b.WriteString(text)
+	}
+	// The init functions run after the variables have their values.
+	before := b.Len()
+	b.WriteString(t.initSection(inits))
+	// The state of the package (issue #90, #134): the stores of the marked
+	// types, and the variables that change, with their values after the
+	// init functions. Then the definitions for contracts, which read it.
+	if t.hasState() {
+		b.WriteString(t.memOfDecl(t.genericStores))
+		b.WriteString(t.memDecl(t.heapStores, t.stateFields()))
+	}
+	t.checkPackageStartup()
+	b.WriteString(t.leanDefsText())
+	late.checkEarly(inits, b.String()[before:], pendingErr)
+
+	t.dispatched = map[string]bool{}
 	written := func(fobj *types.Func) {
 		for _, tn := range sortedTypeNames(pendingErr) {
 			ms := pendingErr[tn]
@@ -2262,6 +2501,7 @@ func (t *translator) run() (*Result, error) {
 				delete(pendingErr, tn)
 			}
 		}
+		b.WriteString(late.ready(pendingErr))
 	}
 	for _, fd := range funcs {
 		fobj := t.funcObj(fd)
@@ -2269,6 +2509,7 @@ func (t *translator) run() (*Result, error) {
 			// The functions that call each other are one definition.
 			if fd == c.funcs[0] {
 				text, made := t.cycleDecls(c)
+				late.check(fd, text)
 				b.WriteString(text)
 				res.Funcs = append(res.Funcs, made...)
 				for _, fn := range made {
@@ -2300,6 +2541,7 @@ func (t *translator) run() (*Result, error) {
 				text.WriteString(fn.text)
 				made = append(made, t.madeFunc(fd, fn))
 			}
+			late.check(fd, text.String())
 		}) {
 			t.dispatched = dispatched
 			continue
@@ -2308,6 +2550,7 @@ func (t *translator) run() (*Result, error) {
 		res.Funcs = append(res.Funcs, made...)
 		written(fobj)
 	}
+	late.checkLeft()
 	for _, e := range sysEntries {
 		b.WriteString("\n")
 		b.WriteString(t.systemDecl(e, allFuncs))
@@ -2370,12 +2613,17 @@ func (t *translator) run() (*Result, error) {
 		imports += "import " + m + "\n"
 	}
 	res.Deps = deps
+	for _, p := range t.programImports() {
+		res.Program = append(res.Program, Dep{Path: p.Path(), Names: t.depNames(p)})
+	}
 	res.State = len(t.stateFields()) > 0 || len(t.packageViews) > 0
 	res.MemName = t.memName()
 	res.kept, res.why = t.keptNames(res, namedOK), t.whyNames()
 	t.capTainted()
+	res.anyMaps = taintNames(t.anyMapUsers())
 	res.capTaint, res.capHidden, res.readTaint = taintNames(t.capTaint), taintNames(t.capHidden), taintNames(t.readTaint)
-	res.sortTaint = t.sortTaintNames()
+	t.sortTainted()
+	res.sortTaint, res.unixTaint = taintNames(t.sortTaint), taintNames(t.unixTaint)
 	res.recTaint = t.recTaintNames()
 	res.recovers, res.deferTaint = t.recoverNames(), t.panicDeferNames()
 	res.Gen = strings.Replace(b.String(), "@@DEPS@@\n", imports, 1)
@@ -2406,6 +2654,12 @@ func (t *translator) madeFunc(fd *ast.FuncDecl, fn funcOut) Func {
 		}
 		return !hasLoop
 	})
+	if fd.Recv != nil && len(fn.params) > 0 {
+		if t.errPre == nil {
+			t.errPre = map[*types.Func]*errPre{}
+		}
+		t.errPre[fobj] = &errPre{Params: fn.params, Pre: fn.pre}
+	}
 	t.recTainted()
 	outer := ""
 	if l := t.lifted[fobj.Name()]; l != nil && fd.Recv == nil {
@@ -2482,6 +2736,12 @@ func (t *translator) orderStructs(structs []*ast.TypeSpec) []*ast.TypeSpec {
 		}
 		seen[s] = true
 		ast.Inspect(s.Type, func(n ast.Node) bool {
+			if p, ok := n.(*ast.StarExpr); ok {
+				// Ref T.Tag' does not name the structure T.
+				if tn := heapPtrElem(t.info.TypeOf(p)); tn != nil && heapTagged(tn.Obj()) {
+					return false
+				}
+			}
 			if id, ok := n.(*ast.Ident); ok {
 				if dep, ok := byObj[t.info.Uses[id]]; ok {
 					visit(dep)
@@ -2506,7 +2766,26 @@ func (t *translator) namedDecl(s *ast.TypeSpec) string {
 	defer func() { t.noAny = false }()
 	obj := t.info.Defs[s.Name].(*types.TypeName)
 	u := obj.Type().Underlying()
-	return fmt.Sprintf("/-- `type %s %s` -/\nabbrev %s := %s\n", s.Name.Name, types.TypeString(u, t.qualifier), leanName(s.Name.Name), t.leanType(u, s))
+	params, goParams := "", ""
+	if named, ok := obj.Type().(*types.Named); ok && named.TypeParams().Len() > 0 {
+		var goNames []string
+		for tp := range named.TypeParams().TypeParams() {
+			goNames = append(goNames, tp.Obj().Name()+" "+types.TypeString(tp.Constraint(), t.qualifier))
+		}
+		params, goParams = t.typeParamBinders(named, s), "["+strings.Join(goNames, ", ")+"]"
+	}
+	return fmt.Sprintf("/-- `type %s%s %s` -/\nabbrev %s%s := %s\n", s.Name.Name, goParams, types.TypeString(u, t.qualifier), leanName(s.Name.Name), params, t.leanType(u, s))
+}
+
+// typeParamBinders gives the Lean binders of the type parameters of a generic
+// type, with a space before them: ` (K V : Type) [Inhabited K] …`.
+func (t *translator) typeParamBinders(named *types.Named, at ast.Node) string {
+	var names, insts []string
+	for tp := range named.TypeParams().TypeParams() {
+		names = append(names, typeParamName(tp))
+		insts = append(insts, t.constraintInstances(tp, at)...)
+	}
+	return " (" + strings.Join(names, " ") + " : Type) " + strings.Join(insts, " ")
 }
 
 func (t *translator) structDecl(s *ast.TypeSpec) string {
@@ -2523,14 +2802,7 @@ func (t *translator) structDecl(s *ast.TypeSpec) string {
 	}
 	tparams := ""
 	if named, ok := obj.Type().(*types.Named); ok && named.TypeParams().Len() > 0 {
-		var names []string
-		var insts []string
-		for i := 0; i < named.TypeParams().Len(); i++ {
-			tp := named.TypeParams().At(i)
-			names = append(names, leanName(tp.Obj().Name()))
-			insts = append(insts, t.constraintInstances(tp, s)...)
-		}
-		tparams = " (" + strings.Join(names, " ") + " : Type) " + strings.Join(insts, " ")
+		tparams = t.typeParamBinders(named, s)
 	}
 	fmt.Fprintf(&b, "structure %s%s where\n", leanName(s.Name.Name), tparams)
 	for i := 0; i < st.NumFields(); i++ {
@@ -2578,12 +2850,12 @@ func (t *translator) structDecl(s *ast.TypeSpec) string {
 	} else if containsGeneric(obj.Type(), map[types.Type]bool{}) {
 		// A generic structure derives neither (above), so a structure that
 		// holds one cannot. A comparison of two is an error (expr.go).
-	} else if len(selfPtr) > 0 || containsRecursive(obj.Type(), map[types.Type]bool{}) || containsMap(obj.Type(), map[types.Type]bool{}) ||
-		containsError(obj.Type(), map[types.Type]bool{}) || containsFloat(obj.Type(), map[types.Type]bool{}) ||
+	} else if len(selfPtr) > 0 || heapNamed(obj.Type()) != nil && heapPointsTo(obj.Type(), obj) || containsRecursive(obj.Type(), map[types.Type]bool{}) || containsMap(obj.Type(), map[types.Type]bool{}) ||
+		containsError(obj.Type(), map[types.Type]bool{}) || holdsAny(obj.Type()) || containsFloat(obj.Type(), map[types.Type]bool{}) ||
 		containsBigInt(obj.Type(), map[types.Type]bool{}) {
 		// GoMap has no DecidableEq, and Go cannot compare such a struct
 		// either. Err has none: two errors of errors.New with the same text
-		// are not equal in Go. BigInt has none: the pointers of two big.Int
+		// are not equal in Go. GoAny has none for the same reason. BigInt has none: the pointers of two big.Int
 		// with the same value are not equal in Go.
 		derives = append(derives, "Repr")
 	} else {
@@ -2600,7 +2872,7 @@ func (t *translator) structDecl(s *ast.TypeSpec) string {
 		if tparams != "" {
 			var names []string
 			for i := 0; i < obj.Type().(*types.Named).TypeParams().Len(); i++ {
-				names = append(names, leanName(obj.Type().(*types.Named).TypeParams().At(i).Obj().Name()))
+				names = append(names, typeParamName(obj.Type().(*types.Named).TypeParams().At(i)))
 			}
 			self = "(" + self + " " + strings.Join(names, " ") + ")"
 		}
@@ -2623,9 +2895,15 @@ func (t *translator) structDecl(s *ast.TypeSpec) string {
 // also [GoOrdered T] for cmp.Ordered. For a union of integer types it is
 // [GoInteger T], the conversions. Other constraints are not supported yet.
 func (t *translator) constraintInstances(tp *types.TypeParam, at ast.Node) []string {
-	n := leanName(tp.Obj().Name())
+	n := typeParamName(tp)
 	out := []string{"[Inhabited " + n + "]"}
 	iface, ok := tp.Constraint().Underlying().(*types.Interface)
+	if a := t.unequalArgOf(tp); a != nil && types.Comparable(tp) {
+		t.unsupportedFix(at, "a type parameter of generic code with == that gets a float or an interface",
+			"the type parameter "+tp.Obj().Name()+" gets "+typeString(a.ty, t.qualifier)+", at "+t.filePos(a.at.Pos())+" (also in code that is left out of the model): the model has an equality for the values, and a NaN is not equal to itself, and == of an interface can panic (issue #1778)",
+			"Use the generic code with other types only, or write the function for the float or the interface.")
+		return out
+	}
 	switch {
 	case ok && iface.Empty():
 	case ok && iface.NumMethods() == 0 && iface.IsComparable() &&
@@ -2642,14 +2920,45 @@ func (t *translator) constraintInstances(tp *types.TypeParam, at ast.Node) []str
 }
 
 // isOrdered tells if a type is a type parameter with the constraint
-// cmp.Ordered. Its values have <, as the integer types and string have.
+// cmp.Ordered, or another one with the same types (issue #1566): the name of a
+// constraint means nothing in Go. Its values have <, as the integer types and
+// string have.
 func isOrdered(ty types.Type) bool {
 	tp, ok := ty.(*types.TypeParam)
 	if !ok {
 		return false
 	}
-	named, ok := tp.Constraint().(*types.Named)
-	return ok && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == "cmp" && named.Obj().Name() == "Ordered"
+	if named, ok := types.Unalias(tp.Constraint()).(*types.Named); ok && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == "cmp" && named.Obj().Name() == "Ordered" {
+		return true
+	}
+	kinds := map[types.BasicKind]bool{}
+	return tildeKinds(tp.Constraint(), kinds) && len(kinds) == len(orderedKinds) &&
+		!slices.ContainsFunc(orderedKinds, func(k types.BasicKind) bool { return !kinds[k] })
+}
+
+// orderedKinds are the types of cmp.Ordered, each with a ~.
+var orderedKinds = []types.BasicKind{
+	types.Int, types.Int8, types.Int16, types.Int32, types.Int64,
+	types.Uint, types.Uint8, types.Uint16, types.Uint32, types.Uint64, types.Uintptr,
+	types.Float32, types.Float64, types.String,
+}
+
+// tildeKinds adds the types of a constraint to kinds. It gives false if the constraint is not
+// only a union of ~T for basic types T, or of such constraints.
+func tildeKinds(ty types.Type, kinds map[types.BasicKind]bool) bool {
+	if u, ok := types.Unalias(ty).(*types.Union); ok {
+		for term := range u.Terms() {
+			if b, ok := term.Type().(*types.Basic); ok && term.Tilde() {
+				kinds[b.Kind()] = true
+			} else if !types.IsInterface(term.Type()) || !tildeKinds(term.Type(), kinds) {
+				return false
+			}
+		}
+		return true
+	}
+	// More than one embedded type is an intersection.
+	iface, ok := ty.Underlying().(*types.Interface)
+	return ok && iface.NumMethods() == 0 && iface.NumEmbeddeds() == 1 && tildeKinds(iface.EmbeddedType(0), kinds)
 }
 
 // containsMap tells if a type contains a map.
@@ -2745,6 +3054,29 @@ func containsGeneric(ty types.Type, seen map[types.Type]bool) bool {
 	return false
 }
 
+// comparesFloat tells if == on ty compares a float: ty is a float, or an array
+// or a struct with one in it. Unlike containsFloat, it does not look behind a
+// pointer.
+func (t *translator) comparesFloat(ty types.Type) bool {
+	ty = types.Unalias(t.substType(ty))
+	if isTypeParam(ty) {
+		return false
+	}
+	switch u := ty.Underlying().(type) {
+	case *types.Basic:
+		return u.Info()&(types.IsFloat|types.IsComplex) != 0
+	case *types.Array:
+		return u.Len() != 0 && t.comparesFloat(u.Elem())
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if t.comparesFloat(u.Field(i).Type()) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // containsFloat tells if a type contains a float: Lean has no DecidableEq
 // for a Float, and Go compares floats by value (NaN != NaN), so the model
 // cannot compare such a struct either.
@@ -2781,6 +3113,9 @@ func containsFloat(ty types.Type, seen map[types.Type]bool) bool {
 func containsRecursive(ty types.Type, seen map[types.Type]bool) bool {
 	switch u := ty.(type) {
 	case *types.Pointer:
+		if isHeapPtr(u) {
+			return false // an address: the value holds no other node
+		}
 		return containsRecursive(u.Elem(), seen)
 	case *types.Slice:
 		return containsRecursive(u.Elem(), seen)
@@ -2821,6 +3156,8 @@ func (t *translator) checkUnusedDirectives() {
 				}
 				if strings.HasPrefix(c.Text, "//lean:import") {
 					t.errorf(c.Pos(), "//lean:import is permitted only before the package clause")
+				} else if _, _, ok := calleeLine(c); ok {
+					t.errorf(c.Pos(), "//lean:callee is not directly before a call that go2lean makes a copy of the called function for: a call, not in the head of a loop, of a function of the same file that only calls the function literal that it gets, where the literal changes a variable around it. The line is //lean:callee with requires, ensures, invariant or decreases, and the last two need a function with one loop")
 				} else if strings.HasPrefix(c.Text, "//lean:") {
 					t.errorf(c.Pos(), "//lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable")
 				}

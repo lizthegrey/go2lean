@@ -319,13 +319,15 @@ func (f *funcCtx) checkRecursive() {
 	for _, p := range allParams(f.sig) {
 		f.recOwn += " " + f.paramNames[p]
 	}
+	if f.heap {
+		f.recHeap = f.tmp("rec_h")
+		f.recOwn += " " + f.recHeap
+	}
 	switch {
 	case c.bad != "":
 		t.unsupported(f.fd, "recursive functions "+c.bad)
-	case f.heap:
-		t.unsupported(f.fd, "recursive functions that use //lean:heap nodes or package-level variables that change")
-	case f.io:
-		t.unsupported(f.fd, "recursive functions that read an input (the clock, a file, a reader, or s == nil for a slice s that can be empty)")
+	case f.io && !f.heap:
+		t.unsupported(f.fd, "recursive functions that read an input (the clock, a file, a reader, the order of a map, or s == nil for a slice s that can be empty)")
 	case f.recMeasure == "":
 		t.errorf(f.fd.Pos(), noMeasure)
 	}
@@ -378,6 +380,13 @@ func (f *funcCtx) recCall(name string, fn *types.Func) string {
 		args = append(args, n)
 	}
 	as := strings.TrimPrefix(typeArgsText(t.recTParams(fn.Origin()))+" "+strings.Join(args, " "), " ")
+	if f.heap {
+		// The measure of the call is in the heap h now, and that of the function in
+		// the heap at its call.
+		h := f.tmp("h")
+		return fmt.Sprintf("(fun %s => Heap.recur (%s.measure %s) (%s) (fun %s rec_lt => %s %s %s) (%s.notDecreasing %s))",
+			strings.Join(binders, " "), name, as, f.recOwn, h, name, as, h, name, as)
+	}
 	return fmt.Sprintf("(fun %s => if rec_lt : %s.measure %s < %s then %s %s else %s.notDecreasing %s)",
 		strings.Join(binders, " "), name, as, f.recOwn, name, as, name, as)
 }
@@ -414,17 +423,31 @@ func (f *funcCtx) recPrelude(name string, tbinders, binders, tparams, params []s
 	if len(params) > 1 {
 		arg = "(" + strings.Join(params, ", ") + ")"
 	}
-	goName := f.fd.Name.Name
+	t, goName := f.t, f.fd.Name.Name
 	var b strings.Builder
 	fmt.Fprintf(&b, "/-- The `//lean:decreases` measure of `%s`. -/\n", goName)
-	fmt.Fprintf(&b, "@[go_simp] abbrev %s.measure %s : Nat := %s\n\n", name, bs, f.recMeasure)
+	// In HeapM, the measure takes the heap at the call, and there is no result in any heap.
+	mbs, start, pre, post, elim := bs, "", "False", "fun _ => False", "fun h => h.elim"
+	if f.heap {
+		mbs, start = bs+" (_h : "+t.memIn(t.funcObj(f.fd))+")", "fun _ => "
+		pre, post, elim = "fun _ => False", "fun _ _ => False", "fun _ h => h.elim"
+	}
+	fmt.Fprintf(&b, "@[go_simp] abbrev %s.measure %s : Nat := %s\n\n", name, mbs, f.recMeasure)
 	fmt.Fprintf(&b, "/-- A recursive call of `%s` whose measure does not get smaller: the model does not know what it does. -/\n", goName)
 	// The panic has the name too: go2lean run-diff reads it from the result
 	// of a call that Lean computed once, which prints the placeholder once.
-	fmt.Fprintf(&b, "opaque %s.notDecreasing %s : GoM %s :=\n  placeholderOn %q %s fun _ => .error (.panic %q)\n\n", name, bs, atom(resultType), name+notDecreasing, arg, StopPrefix+name+notDecreasing)
+	fmt.Fprintf(&b, "opaque %s.notDecreasing %s : %s %s :=\n  %splaceholderOn %q %s fun _ => .error (.panic %q)\n\n", name, bs, f.recMonad(), atom(resultType), start, name+notDecreasing, arg, StopPrefix+name+notDecreasing)
 	fmt.Fprintf(&b, "/-- A proof must show that `%s` makes no such call. -/\n", goName)
-	fmt.Fprintf(&b, "@[spec] theorem %s.notDecreasing_spec %s :\n    ⦃ False ⦄ %s.notDecreasing %s ⦃ fun _ => False ⦄ := ⟨fun h => h.elim⟩\n", name, bs, name, ps)
+	fmt.Fprintf(&b, "@[spec] theorem %s.notDecreasing_spec %s :\n    ⦃ %s ⦄ %s.notDecreasing %s ⦃ %s ⦄ := ⟨%s⟩\n", name, bs, pre, name, ps, post, elim)
 	return b.String()
+}
+
+// recMonad gives the monad of the calls of a recursive function.
+func (f *funcCtx) recMonad() string {
+	if f.heap {
+		return f.monad()
+	}
+	return "GoM"
 }
 
 // notDecreasing ends the name of the placeholder of a recursive call whose
@@ -445,7 +468,12 @@ func (f *funcCtx) recText(name, def string, tbinders, binders, tparams, params [
 	if f.recMeasure == "" || len(params) == 0 {
 		return recParts{} // checkRecursive gave the error
 	}
-	def += fmt.Sprintf("termination_by %s.measure%s %s\ndecreasing_by all_goals exact rec_lt\n", name, typeArgsText(tparams), strings.Join(params, " "))
+	bind, heap := "", ""
+	if f.heap {
+		bind, heap = f.recHeap+" => ", " "+f.recHeap
+		def += fmt.Sprintf("  : %s %s) %s\n", f.monad(), atom(resultType), f.recHeap)
+	}
+	def += fmt.Sprintf("termination_by %s%s.measure%s %s%s\ndecreasing_by all_goals exact rec_lt\n", bind, name, typeArgsText(tparams), strings.Join(params, " "), heap)
 	spec := f.specText(name, tbinders, binders, tparams, params, requires, ensures)
 	_, triple, _ := strings.Cut(spec, ",\n    ⦃")
 	return recParts{prelude: f.recPrelude(name, tbinders, binders, tparams, params, resultType), def: def,
@@ -494,14 +522,19 @@ func (t *translator) cycleDecls(c *recCycle) (string, []Func) {
 // measure less than bound, which the proof uses for the recursive calls.
 func (f *funcCtx) recBelow(name string, tbinders, binders, tparams, params []string, spec string) string {
 	var b strings.Builder
-	bound := unusedName("bound", params)
+	bound := unusedName("bound", append(slices.Clone(params), f.heapOldName))
 	fmt.Fprintf(&b, "\n/-- The contract of `%s` for the calls with a measure less than `%s`: a proof goes by induction on it. -/\n", f.fd.Name.Name, bound)
 	tb := ""
 	if len(tbinders) > 0 {
 		tb = strings.Join(tbinders, " ") + " "
 	}
 	fmt.Fprintf(&b, "abbrev %s.specBelow %s(%s : Nat) : Prop :=\n", name, tb, bound)
-	fmt.Fprintf(&b, "  ∀ %s, %s.measure%s %s < %s →\n%s", strings.Join(binders, " "), name, typeArgsText(tparams), strings.Join(params, " "), bound, spec)
+	heap := ""
+	if f.heap {
+		heap = " " + f.heapOldName
+		binders = append(slices.Clone(binders), fmt.Sprintf("(%s : %s)", f.heapOldName, f.t.memIn(f.t.funcObj(f.fd))))
+	}
+	fmt.Fprintf(&b, "  ∀ %s, %s.measure%s %s%s < %s →\n%s", strings.Join(binders, " "), name, typeArgsText(tparams), strings.Join(params, " "), heap, bound, spec)
 	return b.String()
 }
 
@@ -577,16 +610,23 @@ func recProofStub(fns []Func) string {
 	}
 	refine("    ")
 	for _, fn := range fns {
+		ps := recProofParams(fn, used)
 		ind := "    "
 		if len(fns) > 1 {
 			b.WriteString("    · -- " + fn.Name + "\n")
 			ind = "      "
 		}
-		fmt.Fprintf(&b, "%sintro %s %s\n", ind, strings.Join(fn.Params, " "), hyp)
+		fmt.Fprintf(&b, "%sintro %s %s\n", ind, ps, hyp)
 		for _, l := range strings.Split(strings.TrimSuffix(funcParamHyps(fn), "\n"), "\n") {
 			if l != "" {
 				b.WriteString(ind + strings.TrimPrefix(l, "  ") + "\n")
 			}
+		}
+		if fn.Heap {
+			h := unusedName("h", used)
+			fmt.Fprintf(&b, "%srefine Heap.recStart (fun %s => %s.eq_def%s %s %s) ?_\n%stry dsimp only\n", ind, h, fn.Name, targs, strings.Join(fn.Params, " "), h, ind)
+			fmt.Fprintf(&b, "%ssimp only [Heap.recur_eq]\n%sgo_verify_heap [%s]\n", ind, ind, strings.Join(slices.Concat(names, fn.Defs), ", "))
+			continue
 		}
 		fmt.Fprintf(&b, "%srw [%s]\n%stry dsimp only\n", ind, fn.Name, ind)
 		fmt.Fprintf(&b, "%sgo_verify [%s]\n", ind, strings.Join(names, ", "))
@@ -599,7 +639,7 @@ func recProofStub(fns []Func) string {
 				proj += ".1"
 			}
 		}
-		ps := strings.Join(fn.Params, " ")
+		ps := recProofParams(fn, used)
 		if targs != "" {
 			fmt.Fprintf(&b, "\ntheorem %s.correct : %s.spec := by\n  intro %s %s\n  exact (%s.correct_below%s (%s.measure%s %s + 1))%s %s (Nat.lt_succ_self _)\ngo_spec %s.correct\n",
 				fn.Name, fn.Name, strings.Join(fn.TypeParams, " "), ps, first, targs, fn.Name, targs, ps, proj, ps, fn.Name)
@@ -609,6 +649,16 @@ func recProofStub(fns []Func) string {
 			fn.Name, fn.Name, ps, first, fn.Name, ps, proj, ps, fn.Name)
 	}
 	return b.String()
+}
+
+// recProofParams gives the names of the parameters of a recursive function in its
+// proof, with the heap at the call for a function in HeapM.
+func recProofParams(fn Func, used []string) string {
+	ps := strings.Join(fn.Params, " ")
+	if fn.Heap {
+		ps += " " + unusedName("h0", used)
+	}
+	return ps
 }
 
 // cycleStub gives the proof stub of the cycle of fn at its first function

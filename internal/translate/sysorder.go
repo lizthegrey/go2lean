@@ -44,6 +44,8 @@ type sysOrder struct {
 // it: they get a check of their own.
 func (sf *sysFunc) orderCheck(s ast.Stmt) {
 	o := &sysOrder{sf: sf}
+	sf.dry = true
+	defer func() { sf.dry = false }()
 	switch s := s.(type) {
 	case *ast.DeclStmt:
 		for _, sp := range s.Decl.(*ast.GenDecl).Specs {
@@ -116,7 +118,11 @@ func (sf *sysFunc) orderCheck(s ast.Stmt) {
 		sf.errorf(s, "a read of shared memory in a statement that also has a call, a receive or an atomic operation (Go does not say which one is first: give one of them to a variable in a statement of its own)")
 	}
 	if o.badPanic {
-		sf.errorf(s, "an index that can be out of range in a statement that also has a call, a receive or an atomic operation (Go does not say which one is first: give one of them to a variable in a statement of its own)")
+		what := "an index that can be out of range"
+		if sf.t.sysNilPtr {
+			what += " or a pointer that can be nil"
+		}
+		sf.errorf(s, what+" in a statement that also has a call, a receive or an atomic operation (Go does not say which one is first: give one of them to a variable in a statement of its own)")
 	}
 }
 
@@ -158,7 +164,7 @@ func (o *sysOrder) expr(e ast.Expr) sysEffects {
 		return sysEffects{read: known && sf.isCell(obj) && !sysAtomic(obj.Type())}
 	case *ast.SelectorExpr:
 		if _, ft, kind, ok := sf.field(e); ok {
-			return sysEffects{read: kind == "cell" && !sysAtomic(ft)}
+			return o.entry(e, sysEffects{read: kind == "cell" && !sysAtomic(ft), panics: sf.derefs(e)})
 		}
 		return o.expr(e.X)
 	case *ast.StarExpr:
@@ -166,7 +172,9 @@ func (o *sysOrder) expr(e ast.Expr) sysEffects {
 	case *ast.UnaryExpr:
 		switch e.Op {
 		case token.AND:
-			return o.place(e.X)
+			x := o.place(e.X)
+			x.panics = x.panics || sf.derefs(e.X)
+			return x
 		case token.ARROW:
 			x := o.expr(e.X)
 			x.op, x.change = true, true
@@ -206,7 +214,10 @@ func (o *sysOrder) expr(e ast.Expr) sysEffects {
 			if types.IsInterface(sf.t.info.TypeOf(sel.X)) {
 				parts = append(parts, o.expr(sel.X)) // the value of ctx is read
 			} else {
-				parts = append(parts, o.place(sel.X)) // the receiver
+				recv := o.place(sel.X)
+				recv.panics = recv.panics || sf.derefs(sel.X) ||
+					sf.t.sysNilPtr && len(sf.t.info.Selections[sel].Index()) > 1 && sf.throughPointer(sel.X) != nil
+				parts = append(parts, recv)
 			}
 		}
 		out := o.join(append(parts, o.all(e.Args))...)
@@ -224,6 +235,14 @@ func (o *sysOrder) expr(e ast.Expr) sysEffects {
 		return out
 	}
 	return sysEffects{}
+}
+
+// entry adds the effects of m[k] to those of m[k].f.
+func (o *sysOrder) entry(e ast.Expr, x sysEffects) sysEffects {
+	if ix := o.sf.entryRoot(e); ix != nil {
+		return o.expr(ix).or(x) // Go needs the pointer first
+	}
+	return x
 }
 
 // indexPanics says that x[i] can be out of range: not for a map, and not for
@@ -246,7 +265,7 @@ func (o *sysOrder) place(e ast.Expr) sysEffects {
 	switch e := ast.Unparen(e).(type) {
 	case *ast.SelectorExpr:
 		if _, _, _, ok := sf.field(e); ok {
-			return sysEffects{}
+			return o.entry(e, sysEffects{})
 		}
 		return o.place(e.X)
 	case *ast.StarExpr:

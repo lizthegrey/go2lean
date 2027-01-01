@@ -431,6 +431,20 @@ func (f *funcCtx) trustedRange(se *ast.SliceExpr) bool {
 	return ok && !mayShare(s.Elem())
 }
 
+// rangedPart tells whether se is the X of a range, for _, x := range s[i:j], over a part
+// of a slice. No variable has the part, so nothing keeps it. Go reads its elements from the
+// memory of s at each pass and the model reads them before the loop, and checkRanges
+// rejects a write of them in the body. It does not follow the elements of an array. A
+// trusted function has a rule of its own (trustedRange).
+func (f *funcCtx) rangedPart(se *ast.SliceExpr) bool {
+	r, ok := f.parentOf(se).(*ast.RangeStmt)
+	if !ok || ast.Unparen(r.X) != se || se.Slice3 || docHas(f.fd.Doc, "//lean:trusted") {
+		return false
+	}
+	_, ok = f.t.typeOf(se.X).Underlying().(*types.Slice)
+	return ok
+}
+
 // consumedView tells whether the slice expression se, in a function that
 // writes a slice, is used at once and not kept, so that its copy in the
 // model is the same as the memory that Go shares: a[i:j][k] (an element),
@@ -443,7 +457,7 @@ func (f *funcCtx) trustedRange(se *ast.SliceExpr) bool {
 // slice expression.
 func (f *funcCtx) consumedView(se *ast.SliceExpr) bool {
 	t := f.t
-	if se.Slice3 {
+	if se.Slice3 && !docHas(f.fd.Doc, "//lean:trusted") {
 		return false
 	}
 	switch t.typeOf(se.X).Underlying().(type) {
@@ -757,7 +771,18 @@ func (f *funcCtx) aliasOf(def ast.Stmt, lhs ast.Expr, e ast.Expr) *alias {
 	if !ok || types.IsInterface(v.Type()) && fillable(t.typeOf(e), true) {
 		return nil // var i I = &x: a method of i can put a function in x (checkTrustedGive)
 	}
+	if t.ifaceOf(types.Unalias(v.Type())) != nil {
+		// var q I = &c, for an interface I of the package: a call q.M() goes
+		// through the interface, and c.M() does not (issue #1121). So q is a value
+		// of the interface.
+		return nil
+	}
 	a := &alias{v: v, id: id, def: def, value: ast.Unparen(e)}
+	if u, ok := a.value.(*ast.UnaryExpr); types.IsInterface(v.Type()) && (!ok || u.Op != token.AND) {
+		// var i any = p.next: i holds a type, so it is not nil when p.next is
+		// nil, and the place p.next would be (issue #1436). &x is never nil.
+		return nil
+	}
 	switch x := a.value.(type) {
 	case *ast.UnaryExpr:
 		if x.Op != token.AND {
@@ -842,7 +867,11 @@ func (f *funcCtx) aliasPath(a *alias, e ast.Expr, top bool) bool {
 // field, "*" for the value behind a pointer (also in p.f with a pointer
 // p), and "[]" for an element, an entry or a part (any two may be the same
 // memory). ok is false if e is not a place.
-func (t *translator) aliasSteps(e ast.Expr) (root types.Object, steps []string, ok bool) {
+//
+// written: e is a place that the program writes. A part a[i:j] is then no step: its
+// elements are the elements of a, so a write of a[1:][0], or of the elements of a[1:],
+// is one of a[] (issue #1687).
+func (t *translator) aliasSteps(e ast.Expr, written bool) (root types.Object, steps []string, ok bool) {
 	var rev []string
 	for {
 		switch x := ast.Unparen(e).(type) {
@@ -872,7 +901,9 @@ func (t *translator) aliasSteps(e ast.Expr) (root types.Object, steps []string, 
 			rev = append(rev, "[]")
 			e = x.X
 		case *ast.SliceExpr:
-			rev = append(rev, "[]")
+			if !written {
+				rev = append(rev, "[]")
+			}
 			e = x.X
 		default:
 			return nil, nil, false
@@ -884,7 +915,7 @@ func (t *translator) aliasSteps(e ast.Expr) (root types.Object, steps []string, 
 // on: the prefix before each "*" and "[]" step, and for n := l.head the
 // place itself (n is the value at it).
 func (f *funcCtx) dependsOn(a *alias) (types.Object, [][]string) {
-	root, steps, ok := f.t.aliasSteps(a.place)
+	root, steps, ok := f.t.aliasSteps(a.place, false)
 	if !ok {
 		return nil, nil
 	}
@@ -922,7 +953,7 @@ func (f *funcCtx) writesOf(skip ast.Node) []aliasWrite {
 		if id, ok := e.(*ast.Ident); ok && (id.Name == "_" || t.info.Defs[id] != nil) {
 			return // a new variable
 		}
-		root, steps, ok := t.aliasSteps(e)
+		root, steps, ok := t.aliasSteps(e, true)
 		if !ok {
 			// A place that the check cannot follow: it writes all.
 			root, steps = nil, nil

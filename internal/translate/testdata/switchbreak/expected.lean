@@ -7,40 +7,6 @@ set_option linter.unusedVariables false
 
 namespace switchbreak
 
-/-- `any`: the dynamic types that go2lean knows: the basic types, the struct types and
-the named types of the package, and an error. -/
-inductive GoAny where
-  | nil
-  | bool (v : Bool)
-  | int (v : Int64)
-  | int8 (v : Int8)
-  | int16 (v : Int16)
-  | int32 (v : Int32)
-  | int64 (v : Int64)
-  | uint (v : UInt64)
-  | uint8 (v : UInt8)
-  | uint16 (v : UInt16)
-  | uint32 (v : UInt32)
-  | uint64 (v : UInt64)
-  | uintptr (v : UInt64)
-  | string (v : GoString)
-  | err (v : Go2Lean.Err)
-  deriving Inhabited
-
-@[simp, go_simp] def GoAny.isNil : GoAny → Bool
-  | .nil => true
-  | _ => false
-
-/-- An `error` as an `any`: a nil error is a nil `any`. -/
-@[simp, go_simp] def GoAny.ofError : Option Go2Lean.Err → GoAny
-  | none => .nil
-  | some e => .err e
-
-/-- The error that an `any` holds, if its dynamic type implements `error`. -/
-@[simp, go_simp] def GoAny.toError : GoAny → Option Go2Lean.Err
-  | .err e => some e
-  | _ => none
-
 /-- `func Only(k int) int` (input.go:9) -/
 def Only (k : Int64) : GoM Int64 := do
   let mut n : Int64 := 1

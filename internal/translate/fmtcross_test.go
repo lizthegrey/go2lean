@@ -36,13 +36,16 @@ func TestFmtCross(t *testing.T) {
 		"generr", "generrok", "generrfmt", "callmodelerr", "crosserr", "crossquiet",
 		"ptrarg", "ptrargok", "errinside", "errinsideown", "errhidden", "errinsideok", "errbroken", "twoifaces",
 		"held", "signature", "signatureok", "errhook", "errwrapok", "crossinside", "crossinsideok",
-		"crossinsideptr", "crossinsidetwo", "crossinsidego", "errstatic", "errstaticelem", "errstaticptr", "errstaticdeep", "errstaticok",
-		"handout", "handoutok", "trustwrite", "truststate", "trustonly", "trustdeep", "trustdefer", "trustdyn", "trustcarry",
-		"trustkeep", "trustkeepok", "trustinput", "trusterr", "trusterrembed", "trustleak", "trustgive", "trustunmade", "trustmade", "trustassert", "trustfill", "trustfillnew", "trustexit", "trustreflval", "trustfillimp", "trustmadetwo", "trustwriter",
+		"crossinsideptr", "crossinsidetwo", "crossinsidego", "errstatic", "errstaticelem", "errstaticptr", "errstaticdeep", "errstaticok", "errstaticpure",
+		"handout", "handoutok", "ifacearg", "trustwrite", "truststate", "trustonly", "trustdeep", "trustdefer", "trustdyn", "trustcarry",
+		"trustkeep", "trustkeepok", "trustinput", "trusterr", "trusterrembed", "trustleak", "trustgive", "trustunmade", "trustmade", "trustassert", "trustfill", "trustfillnew", "trustexit", "trustreflval", "trustfillimp", "trustmadetwo", "trustwriter", "truststateful", "logindirect", "logtwice", "locklog", "pauselog", "pauseget", "pausegetnamed", "pauseindirect", "trustrecover",
 		"srcvalue", "srcfunc", "srcgen", "srcgenok", "srcvar", "srcvarerr", "srcvarext", "srcmutas", "srcmutstar", "srcmutaddr", "srcmutgeneric", "srcmutconv", "srcmutrange", "srcmutdep", "srcmutdepres", "srcpanic", "srcbroken", "srcunexp", "srcany", "lastok", "lastbad", "lastvar", "lastvardep", "lastset", "lastalias", "chanok", "chanbad", "chanloop",
-		"recvrange", "embval", "embrecv", "embok", "embcross", "crosswrap", "stdvarinit", "stdvarlit", "stdvarrange", "stdvaraddr", "stdvaratoi", "stdvartrust", "stdvardep", "stdfieldwrite", "stdhides", "unchecked", "panicassert", "paniccmp", "panicswitch", "panicbase", "varshared", "varexttab", "register", "registerown",
+		"recvrange", "embval", "embrecv", "embok", "embcross", "crosswrap", "stdvarinit", "stdvarlit", "stdvarrange", "stdvaraddr", "stdvaratoi", "stdvartrust", "stdvardep", "stdfieldwrite", "stdhides", "unchecked", "panicassert", "paniccmp", "panicswitch", "panicbase", "varshared", "varexttab", "register", "registerown", "table", "tablevar",
+		"stdaddr", "stdaddrpanic",
+		"pastfield", "outsidedep",
+		"writekeeps", "readkeeps", "sinkkeeps", "hookkeeps", "dictkeeps", "dictdeps", "putkeeps", "putboth", "putfunc", "putcopies", "writecopies", "writewrites",
 		"joincall", "joinprint", "joinmk", "joincopy", "joinhelper", "joindep", "joinwrapf", "joinok", "reflectset", "reflectaddr", "unsafeadd", "unsafewords", "stdvarindex", "stdvarstar",
-		"unwrapgen", "unwrapres", "unwrapdep", "unwrapcons", "unwrapok", "reflectconv", "reflectread", "reflectiface", "reflectdep", "reflectzero", "convptr", "convfrom", "convcons", "unsafestring", "unsafemaps", "unsafeslice"} {
+		"unwrapgen", "unwrapres", "unwrapdep", "unwrapcons", "unwrapok", "reflectconv", "reflectread", "reflectiface", "reflectdep", "reflectzero", "convptr", "convfrom", "convcons", "unsafestring", "unsafemaps", "unsafeslice", "leandef"} {
 		t.Run(pkg, func(t *testing.T) {
 			dir := filepath.Join("testdata", "fmtcross", pkg)
 			var gen string

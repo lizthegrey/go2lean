@@ -20,7 +20,8 @@ import (
 // elements. In the model each one is a value with one owner. The two are
 // the same when no value is copied, so a copy of a value with a slice or a
 // map in it is an error (copyCheck), and slices.Clone and maps.Clone make a
-// true copy in both.
+// true copy in both. A pointer to a struct in a map is no copy: see
+// sysmapptr.go.
 
 // sysVal says that a value of the type is one Conc.Val.
 func sysVal(ty types.Type) bool {
@@ -60,7 +61,7 @@ func sysValSeen(ty types.Type, seen map[types.Type]bool) bool {
 		return sysValSeen(u.Elem(), seen)
 	case *types.Map:
 		k, ok := u.Key().Underlying().(*types.Basic)
-		return ok && k.Info()&(types.IsInteger|types.IsBoolean|types.IsString) != 0 && sysValSeen(u.Elem(), seen)
+		return ok && k.Info()&(types.IsInteger|types.IsBoolean|types.IsString) != 0 && (sysPtr(u.Elem()) || sysValSeen(u.Elem(), seen))
 	}
 	return false
 }
@@ -70,7 +71,7 @@ func sysValSeen(ty types.Type, seen map[types.Type]bool) bool {
 // and any(int64(5)) differ in Go.
 func sysVarType(ty types.Type) bool {
 	ty = types.Unalias(ty)
-	if p, ok := ty.(*types.Pointer); ok {
+	if p, ok := types.Unalias(ty).(*types.Pointer); ok {
 		ty = types.Unalias(p.Elem())
 		return sysIntBool(ty) || sysAtomic(ty) || sysSync(ty) || sysStruct(ty) != nil
 	}
@@ -203,7 +204,7 @@ func (sf *sysFunc) flat(obj types.Object) bool {
 	if sf.t.sysHTTP.servers[obj] || sysStruct(obj.Type()) == nil {
 		return false
 	}
-	if _, ptr := obj.Type().(*types.Pointer); ptr {
+	if _, ptr := types.Unalias(obj.Type()).(*types.Pointer); ptr {
 		return true
 	}
 	return !sysVal(obj.Type()) || sf.t.sysFlat[obj]
@@ -214,7 +215,7 @@ func flatType(ty types.Type) bool {
 	if sysStruct(ty) == nil {
 		return false
 	}
-	_, ptr := ty.(*types.Pointer)
+	_, ptr := types.Unalias(ty).(*types.Pointer)
 	return ptr || !sysVal(ty)
 }
 
@@ -470,7 +471,10 @@ func (sf *sysFunc) localRoot(e ast.Expr) (types.Object, bool) {
 	case *ast.IndexExpr:
 		return sf.localRoot(e.X)
 	case *ast.SelectorExpr:
-		if _, ok := sf.t.info.Selections[e]; ok {
+		if sel, ok := sf.t.info.Selections[e]; ok {
+			if _, ptr := types.Unalias(sel.Recv()).(*types.Pointer); ptr {
+				return nil, false // m[k].f: the field is not in the map
+			}
 			return sf.localRoot(e.X)
 		}
 	}
@@ -568,6 +572,10 @@ func (sf *sysFunc) operands(e *ast.BinaryExpr, info *types.Info) bool {
 				sf.errorf(e, "a comparison of pointers to structs, or of structs with a lock in them")
 				return false
 			}
+			if blankInside(ty) {
+				sf.errorf(e, blankMsg)
+				return false
+			}
 		}
 		return true
 	}
@@ -578,10 +586,31 @@ func (sf *sysFunc) operands(e *ast.BinaryExpr, info *types.Info) bool {
 	return true
 }
 
+const blankMsg = "a comparison of structs with a blank field (_), which Go does not compare,"
+
+// blankInside tells if == on two values of type ty compares two structs with a
+// blank field.
+func blankInside(ty types.Type) bool {
+	if n, ok := types.Unalias(ty).(*types.Named); ok && n.Obj().Pkg() != nil && (n.Obj().Pkg().Path() == "sync" || n.Obj().Pkg().Path() == "sync/atomic") {
+		return false // these have their own errors
+	}
+	switch u := ty.Underlying().(type) {
+	case *types.Struct:
+		for f := range u.Fields() {
+			if f.Name() == "_" || blankInside(f.Type()) {
+				return true
+			}
+		}
+	case *types.Array:
+		return blankInside(u.Elem())
+	}
+	return false
+}
+
 // rangeList translates for i, v := range x for a slice or an array x. Go
-// computes x once, and reads each element when its iteration starts. The
-// model reads x in each iteration, which is the same if the loop does not
-// change x and no other goroutine can.
+// computes x once, and reads each element when its iteration starts. For a
+// local we can repeat x if the loop cannot change it. For a shared map
+// entry we keep the original length and read each element from the cell.
 func (sf *sysFunc) rangeList(s *ast.RangeStmt, index map[*ast.FuncDecl]int) {
 	t := sf.t
 	if s.Tok == token.ASSIGN {
@@ -590,10 +619,13 @@ func (sf *sysFunc) rangeList(s *ast.RangeStmt, index map[*ast.FuncDecl]int) {
 		return
 	}
 	var x string
+	var read func() string
 	if sf.owned(s.X) {
 		tmp := sf.tmp()
 		sf.assignTo(tmp, s.X, s)
 		x = fmt.Sprintf("(.var %d)", tmp)
+	} else if first, next := sf.sharedEntryRange(s); next != nil {
+		x, read = first, next
 	} else {
 		obj, ok := sf.localRoot(s.X)
 		if !ok {
@@ -681,6 +713,9 @@ func (sf *sysFunc) rangeList(s *ast.RangeStmt, index map[*ast.FuncDecl]int) {
 		sf.emit(s, fmt.Sprintf(".assign %d (.var %d)", key, i))
 	}
 	if v >= 0 {
+		if read != nil {
+			x = read()
+		}
 		sf.emit(s, fmt.Sprintf(".assign %d (.index %s (.var %d))", v, x, i))
 	}
 	sf.loops = append(sf.loops, loopLabels{brk: end, cont: cont})
@@ -1009,6 +1044,9 @@ func (sf *sysFunc) valueExpr(e ast.Expr) (string, bool) {
 		if xt == nil || !sysVal(xt) {
 			return "", false
 		}
+		if sysMapPtr(xt) {
+			return "", false // tupleOf and pack have the places for a pointer
+		}
 		x := sf.expr(e.X)
 		switch u := xt.Underlying().(type) {
 		case *types.Map:
@@ -1057,6 +1095,9 @@ func (sf *sysFunc) valueExpr(e ast.Expr) (string, bool) {
 // exprOf translates an expression that gets the type ty: nil is the nil of
 // that type.
 func (sf *sysFunc) exprOf(e ast.Expr, ty types.Type) string {
+	if sysPtr(ty) {
+		return sf.pack(e, ty)
+	}
 	if sf.t.info.Types[e].IsNil() {
 		return sf.nilOf(ty, e)
 	}

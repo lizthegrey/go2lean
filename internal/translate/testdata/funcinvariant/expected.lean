@@ -141,6 +141,7 @@ def Again (n : Int64) : GoM Int64 := do
   while true
     invariant done =>
       (¬ done → ((0 ≤ i.toInt) ∧ (i.toInt ≤ n.toInt))) ∧
+        (¬ done → ret = none) ∧
         (match ret with | none => True | some result => result.toInt = n.toInt) ∧
         (done → ret = none → ¬ true)
     decreasing (n.toInt - i.toInt).toNat

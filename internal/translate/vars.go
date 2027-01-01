@@ -13,7 +13,8 @@ import (
 // pkgVars checks the package-level variables. A variable that no function
 // changes, with an initial value that has no call or a recognized pure
 // initializer, is a constant in the model: a Lean definition. A variable
-// with the value errors.New("…") is a sentinel error (see errors.go). A
+// with the value errors.New("…"), or fmt.Errorf of constants, is a sentinel
+// error (see sentinelText). A
 // variable that only init functions write is a constant too: its value is
 // the result of the init functions (see init.go). A variable that a
 // function writes is a field of the state Mem (pkgstate.go, issue #134): its
@@ -47,7 +48,7 @@ func (t *translator) pkgVars(decls []*ast.GenDecl, funcs []*ast.FuncDecl, inits 
 	}
 	var out []*ast.ValueSpec
 	t.pkgVarNames = map[types.Object]string{}
-	t.sentinels = map[types.Object]bool{}
+	t.sentinels, t.aliases = map[types.Object]bool{}, map[types.Object]string{}
 	t.initSpecs = nil
 	changing := map[types.Object]bool{}
 	for o := range t.initWritten {
@@ -62,6 +63,9 @@ func (t *translator) pkgVars(decls []*ast.GenDecl, funcs []*ast.FuncDecl, inits 
 			vs := s.(*ast.ValueSpec)
 			if t.stateRejected[vs] {
 				continue // findStateVars gave the error
+			}
+			if embedded[vs] && t.httpPages()[t.info.Defs[vs.Names[0]]] {
+				continue // only an HTTP handler writes it (syshttppage.go)
 			}
 			if embedded[vs] {
 				t.unsupported(vs, "a package-level variable with a //go:embed line (its value is a file)")
@@ -118,7 +122,7 @@ func (t *translator) pkgVars(decls []*ast.GenDecl, funcs []*ast.FuncDecl, inits 
 					value := vs.Values[i]
 					_, reflectInit := t.reflectInitializer(obj, value)
 					_, headerInit := httpHeaderKeyInit(t.info, n, value)
-					if hasCall(t.info, value) && !isSentinelInit(t.info, value) && !isReplacerInit(t.info, value) && !reflectInit && !headerInit {
+					if hasCall(t.info, value) && !isSentinelInit(t.info, value) && !isReplacerInit(t.info, value) && !t.constRegexps()[obj] && !reflectInit && !headerInit {
 						ok = false
 					}
 				}
@@ -135,6 +139,15 @@ func (t *translator) pkgVars(decls []*ast.GenDecl, funcs []*ast.FuncDecl, inits 
 				t.unsupportedIn(vs, "a package-level variable whose value reads a variable that a function changes (Go gives it the value before)", issuePkgState)
 				continue
 			}
+			badPattern := false
+			for i, n := range vs.Names {
+				if t.constRegexps()[t.info.Defs[n]] && t.checkRegexpVar(vs.Values[i]) {
+					badPattern = true
+				}
+			}
+			if badPattern {
+				continue
+			}
 			for i, n := range vs.Names {
 				t.pkgVarNames[t.info.Defs[n]] = leanName(n.Name)
 				if len(vs.Values) > 0 && isSentinelInit(t.info, vs.Values[i]) {
@@ -144,7 +157,36 @@ func (t *translator) pkgVars(decls []*ast.GenDecl, funcs []*ast.FuncDecl, inits 
 			out = append(out, vs)
 		}
 	}
+	out = oneVarEach(out)
 	t.sortByInitOrder(out)
+	// In this order, a variable comes after the sentinel that it names.
+	for _, vs := range out {
+		for i, n := range vs.Names {
+			if obj := t.info.Defs[n]; obj != nil && len(vs.Values) == len(vs.Names) && isError(obj.Type()) {
+				if id, ok := t.sentinelAlias(vs.Values[i]); ok {
+					t.aliases[obj] = id
+				}
+			}
+		}
+	}
+	return out
+}
+
+// oneVarEach gives a declaration of its own to each variable with a value: Go initialises the
+// variables of var A, B = 1, C one by one, and C can come between them (issue #1780).
+func oneVarEach(specs []*ast.ValueSpec) []*ast.ValueSpec {
+	var out []*ast.ValueSpec
+	for _, vs := range specs {
+		if len(vs.Names) < 2 || len(vs.Values) != len(vs.Names) {
+			out = append(out, vs)
+			continue
+		}
+		for i, n := range vs.Names {
+			one := *vs
+			one.Names, one.Values = []*ast.Ident{n}, []ast.Expr{vs.Values[i]}
+			out = append(out, &one)
+		}
+	}
 	return out
 }
 
@@ -274,9 +316,14 @@ func (t *translator) pkgVarDecl(vs *ast.ValueSpec) string {
 		value := vs.Values[i]
 		if t.sentinels[obj] {
 			// A sentinel: its identity is its import path and name.
-			msg := ast.Unparen(value).(*ast.CallExpr).Args[0]
-			fmt.Fprintf(&b, "/-- `var %s = errors.New(…)` (no function changes it): a sentinel error. -/\n", n.Name)
-			fmt.Fprintf(&b, "@[go_simp] def %s : Option Go2Lean.Err :=\n  errorsSentinel %q %s\n", leanName(n.Name), t.sentinelID(obj), atom(f.value(msg)))
+			call := ast.Unparen(value).(*ast.CallExpr)
+			msg, from := f.value(call.Args[0]), "errors.New"
+			if !isErrorsNew(t.info, call) {
+				text, _ := sentinelText(t.info, value)
+				msg, from = stringLit(text), "fmt.Errorf"
+			}
+			fmt.Fprintf(&b, "/-- `var %s = %s(…)` (no function changes it): a sentinel error. -/\n", n.Name, from)
+			fmt.Fprintf(&b, "@[go_simp] def %s : Option Go2Lean.Err :=\n  errorsSentinel %q %s\n", leanName(n.Name), t.sentinelID(obj), atom(msg))
 			continue
 		}
 		if isReplacerInit(t.info, value) {
@@ -288,6 +335,16 @@ func (t *translator) pkgVarDecl(vs *ast.ValueSpec) string {
 			}
 			fmt.Fprintf(&b, "/-- `var %s = strings.NewReplacer(…)` (no function changes it) -/\n", n.Name)
 			fmt.Fprintf(&b, "@[go_simp] def %s : %s :=\n  some (Strings.replacerOf [%s])\n", leanName(n.Name), t.leanType(obj.Type(), n), strings.Join(args, ", "))
+			continue
+		}
+		if t.constRegexps()[obj] {
+			// The proof in the definition shows that the model compiles the
+			// pattern, so a pattern that it does not know fails the build.
+			pattern, _ := regexpInit(t.info, value)
+			name := leanName(n.Name)
+			fmt.Fprintf(&b, "/-- `var %s = regexp.MustCompile(…)` (nothing changes it): the pattern is %s -/\n", n.Name, docPattern(pattern))
+			fmt.Fprintf(&b, "def %s : %s :=\n  Std.regexpConst %s (by decide +kernel)\n", name, t.leanType(obj.Type(), n), atom(stringLit(pattern)))
+			fmt.Fprintf(&b, "\n@[go_simp] theorem %s.ne_nil : %s ≠ none := Std.regexpConst_ne_none _ _\n", name, name)
 			continue
 		}
 		if descriptor, ok := t.reflectInitializer(obj, value); ok {
@@ -303,6 +360,9 @@ func (t *translator) pkgVarDecl(vs *ast.ValueSpec) string {
 			b.WriteString("set_option maxRecDepth 20000 in\n")
 		}
 		fmt.Fprintf(&b, "/-- `var %s` (no function changes it) -/\n", n.Name)
+		if t.aliases[obj] != "" {
+			b.WriteString("@[go_simp] ") // as the sentinel that it names
+		}
 		fmt.Fprintf(&b, "def %s : %s :=\n  %s\n", leanName(n.Name), t.leanType(obj.Type(), n), strip(f.valueAs(value, obj.Type())))
 		if a, ok := obj.Type().Underlying().(*types.Array); ok {
 			// The proofs use the size of a table, for example for an index.

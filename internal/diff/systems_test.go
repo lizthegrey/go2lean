@@ -414,3 +414,137 @@ func TestSystemsOldGo(t *testing.T) {
 		t.Errorf("no runs: %+v, %v", reps, err)
 	}
 }
+
+func TestStructLiteralArguments(t *testing.T) {
+	rep, err := Run(filepath.Join("testdata", "literalarg"), Options{LeanDir: needLean(t), Runs: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Systems) != 3 {
+		t.Fatalf("got %d systems, want 3", len(rep.Systems))
+	}
+	for _, r := range rep.Systems {
+		checkSystem(t, r)
+		if want := missingOutcome(r); want != "" {
+			t.Errorf("%s: missing %s in %v", r.Name, want, r.Seen)
+		}
+	}
+}
+
+// TestMapPointers: a map of pointers to structs (#928).
+func TestMapPointers(t *testing.T) {
+	rep, err := Run(filepath.Join("testdata", "mapptr"), Options{LeanDir: needLean(t), Runs: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Systems) != 33 {
+		t.Fatalf("got %d systems, want 33", len(rep.Systems))
+	}
+	for _, r := range rep.Systems {
+		checkSystem(t, r)
+		if want := missingOutcome(r); want != "" {
+			t.Errorf("%s: missing %s in %v", r.Name, want, r.Seen)
+		}
+	}
+}
+
+// TestChannelPointers: a channel of pointers to structs (#928).
+func TestChannelPointers(t *testing.T) {
+	rep, err := Run(filepath.Join("testdata", "chanptr"), Options{LeanDir: needLean(t), Runs: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Systems) != 24 {
+		t.Fatalf("got %d systems, want 24", len(rep.Systems))
+	}
+	for _, r := range rep.Systems {
+		checkSystem(t, r)
+		if want := missingOutcome(r); want != "" {
+			t.Errorf("%s: missing %s in %v", r.Name, want, r.Seen)
+		}
+	}
+}
+
+// TestGoParams: a parameter that a function literal uses, of a function that the
+// program only starts with go (#928).
+func TestGoParams(t *testing.T) {
+	rep, err := Run(filepath.Join("testdata", "goparam"), Options{LeanDir: needLean(t), Runs: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Systems) != 12 {
+		t.Fatalf("got %d systems, want 12", len(rep.Systems))
+	}
+	for _, r := range rep.Systems {
+		checkSystem(t, r)
+		if want := missingOutcome(r); want != "" {
+			t.Errorf("%s: missing %s in %v", r.Name, want, r.Seen)
+		}
+	}
+}
+
+// TestAliasPointer: an alias of a pointer type is the pointer type (#1552).
+func TestAliasPointer(t *testing.T) {
+	rep, err := Run(filepath.Join("testdata", "aliasptr"), Options{LeanDir: needLean(t), Runs: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Systems) != 6 {
+		t.Fatalf("got %d systems, want 6", len(rep.Systems))
+	}
+	for _, r := range rep.Systems {
+		checkSystem(t, r)
+		if want := missingOutcome(r); want != "" {
+			t.Errorf("%s: missing %s in %v", r.Name, want, r.Seen)
+		}
+	}
+}
+
+// TestMapPointersRange: a nil pointer from a range, with no m[k] (#928).
+func TestMapPointersRange(t *testing.T) {
+	rep, err := Run(filepath.Join("testdata", "mapptrrange"), Options{LeanDir: needLean(t), Runs: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Systems) != 1 {
+		t.Fatalf("got %d systems, want 1", len(rep.Systems))
+	}
+	checkSystem(t, rep.Systems[0])
+	if want := missingOutcome(rep.Systems[0]); want != "" {
+		t.Errorf("missing %s in %v", want, rep.Systems[0].Seen)
+	}
+}
+
+// TestSharedEntry checks element reads after the first iteration (#1474).
+func TestSharedEntry(t *testing.T) {
+	rep, err := Run(filepath.Join("testdata", "sharedentry"), Options{LeanDir: needLean(t), Runs: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Systems) != 8 {
+		t.Fatalf("got %d systems, want 8", len(rep.Systems))
+	}
+	for _, r := range rep.Systems {
+		checkSystem(t, r)
+		if want := missingOutcome(r); want != "" {
+			t.Errorf("%s: missing %s in %v", r.Name, want, r.Seen)
+		}
+	}
+}
+
+// TestNamedClosure checks direct calls of a local closure (#1474).
+func TestNamedClosure(t *testing.T) {
+	rep, err := Run(filepath.Join("testdata", "namedclosure"), Options{LeanDir: needLean(t), Runs: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Systems) != 5 {
+		t.Fatalf("got %d systems, want 5", len(rep.Systems))
+	}
+	for _, r := range rep.Systems {
+		checkSystem(t, r)
+		if want := missingOutcome(r); want != "" {
+			t.Errorf("%s: missing %s in %v", r.Name, want, r.Seen)
+		}
+	}
+}

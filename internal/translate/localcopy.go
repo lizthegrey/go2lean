@@ -736,6 +736,7 @@ func (t *translator) findDeepOut() {
 				index[p] = k
 			}
 			fresh := t.freshLocals(fd.Body)
+			var flow *shareFlow // what the locals hold, when needed
 			// mark records a write at the given level of the place e:
 			// level 1 is the memory that a pointer parameter points to.
 			mark := func(e ast.Expr, level int) {
@@ -758,7 +759,32 @@ func (t *translator) findDeepOut() {
 					return
 				}
 				if v, ok := o.(*types.Var); ok && fresh[v] {
-					return // new memory of the function
+					// The memory of the local itself is new memory of the
+					// function. What the local holds can be memory of a
+					// parameter (issue #1572): w := &W{s: l.s}.
+					own := 0
+					if isRefType(v.Type()) {
+						own = 1
+					}
+					if level <= own {
+						return
+					}
+					if flow == nil {
+						flow = t.newShareFlow(fd, fn)
+					}
+					held := map[int]bool{}
+					if !flow.outsideLits(v) {
+						held[-1] = true // the flow does not follow a function literal
+					}
+					flow.sharesVar(v, held, map[*types.Var]bool{})
+					for k := range held {
+						k = max(k, -1) // the flags for storage that is not a parameter
+						if !out[k] {
+							out[k] = true
+							changed = true
+						}
+					}
+					return
 				}
 				if !out[-1] {
 					out[-1] = true
@@ -826,6 +852,9 @@ const deepLevels = 1 << 20
 // callee, all of them if the callee writes deep, and one less for &x or for a
 // pointer method on a value.
 func (t *translator) argLevel(call *ast.CallExpr, a ast.Expr) int {
+	if isBuiltinCall(t.info, call, "copy") || isBuiltinCall(t.info, call, "clear") {
+		return t.levels(a) + 1 // the elements, and nothing that they point to
+	}
 	callee := t.calledFunc(call)
 	var all []ast.Expr
 	if callee != nil {
@@ -886,15 +915,22 @@ func (t *translator) levels(e ast.Expr) int {
 
 // freshLocals gives the local variables of a body whose values are all new:
 // the zero value, a composite literal, &T{…}, new, make, nil or the result
-// of a call. A write through one of them does not reach a parameter.
+// of a call. A write to the memory of one of them does not reach a parameter,
+// but a write to what a literal holds can (findDeepOut).
 func (t *translator) freshLocals(body *ast.BlockStmt) map[*types.Var]bool {
 	fresh := map[*types.Var]bool{}
 	bad := map[*types.Var]bool{}
-	isNew := func(e ast.Expr) bool {
+	var isNew func(e ast.Expr) bool
+	isNew = func(e ast.Expr) bool {
 		switch x := ast.Unparen(e).(type) {
 		case *ast.CompositeLit:
 			return true
 		case *ast.CallExpr:
+			if tv, ok := t.info.Types[x.Fun]; ok && tv.IsType() && len(x.Args) == 1 {
+				// T(s) has the memory of s; []byte("a") is new (issue #1572).
+				at := t.typeOf(x.Args[0])
+				return at != nil && !mayHold(at) || isNew(x.Args[0])
+			}
 			// A result that is a place of an argument is not new
 			// (issue #88).
 			return !t.resultShares(x)

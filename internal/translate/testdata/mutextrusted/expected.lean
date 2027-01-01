@@ -23,13 +23,13 @@ abbrev «at».spec : Prop :=
     ⦃ True ⦄ «at» s ⦃ fun _ => True ⦄
 
 /-- `func Trusted(s *S) int` (input.go:15), trusted: go2lean did not translate its body. -/
-opaque Trusted (s : (Option S)) : GoM (Int64 × (Option S)) :=
+opaque Trusted (s : (Option S)) : GoIO (Int64 × (Option S)) :=
   placeholder "Trusted" fun _ => default
 
 /-- The contract of `Trusted`. -/
 abbrev Trusted.spec : Prop :=
   ∀ (s : (Option S)),
-    ⦃ True ⦄ Trusted s ⦃ fun _ => True ⦄
+    ⦃ fun _ => True ⦄ Trusted s ⦃ fun _ _ => True ⦄
 
 /-- The contract of `Trusted` is trusted (//lean:trusted). -/
 axiom Trusted.trusted : Trusted.spec

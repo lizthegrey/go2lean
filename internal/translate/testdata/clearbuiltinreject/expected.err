@@ -12,7 +12,5 @@ input.go:23:23: unsupported: a write through a slice, a map or a pointer in a pa
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:23:23: unsupported: a slice or pointer argument that the function writes must be a variable, a field, an element or a part of a slice (it is a place in a parameter that is a struct or an array: the caller sees the writes to its slices and pointers)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:27:7: unsupported: a copy of a pointer in a function that writes through a pointer
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:28:7: unsupported: a copy of a pointer in a function that writes through a pointer
+input.go:29:8: unsupported: a write to memory that has a second name, q: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

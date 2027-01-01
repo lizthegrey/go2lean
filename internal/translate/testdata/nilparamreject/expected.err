@@ -10,7 +10,9 @@ input.go:27:2: unsupported: a write to memory that has a second name, p.a[…]: 
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:35:7: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:44:7: unsupported: a copy of a pointer in a function that writes through a pointer
+input.go:45:2: unsupported: a write to memory that has a second name, q: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:47:2: unsupported: a write to memory that has a second name, p: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:54:2: unsupported: an assignment to a pointer, slice or map parameter that the function writes: in Go the caller keeps its own value, and the model gives the caller the value of the new one (use a new variable)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
@@ -21,4 +23,10 @@ input.go:67:2: unsupported: a deferred call of see with a slice, a map, a pointe
 input.go:79:6: unsupported: a call that can set a pointer, slice or map parameter through its address: in Go the caller keeps its own value, and the model gives the caller the value of the new one (copy the parameter to a new variable, or return the new value)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:87:2: unsupported: a write through a copy of a slice or a map: in Go the place that it was copied from sees the write, and the model writes only the copy (use one name)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:93:2: unsupported: an assignment to a pointer, slice or map parameter that the function writes: in Go the caller keeps its own value, and the model gives the caller the value of the new one (use a new variable)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:101:2: unsupported: an assignment to a pointer, slice or map parameter that the function writes: in Go the caller keeps its own value, and the model gives the caller the value of the new one (use a new variable)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:111:2: unsupported: an assignment to a pointer, slice or map parameter that the function writes: in Go the caller keeps its own value, and the model gives the caller the value of the new one (use a new variable)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

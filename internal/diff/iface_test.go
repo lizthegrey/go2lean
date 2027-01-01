@@ -44,13 +44,15 @@ type CodeErr struct{ C int }
 
 func (e CodeErr) Error() string { return "codeerr" }
 
-// The value of an assertion to Shape is used only where no error can be in
-// the any: after case error, or in a local variable that gets no error.
+// The value of an assertion to Shape is used only in a local variable that gets no
+// error and no value of a type that the package does not know.
 func AreaOf(x any) int {
 	switch s := x.(type) {
 	case error:
 		return -2
-	case Shape:
+	case Sq:
+		return s.Area()
+	case Rect:
 		return s.Area()
 	}
 	return -1
@@ -84,13 +86,13 @@ func OkArea(i uint8, n int8) int {
 }
 
 func Kind(x any) int {
-	switch v := x.(type) {
+	switch x.(type) {
 	case nil:
 		return 0
 	case error:
 		return 3
 	case Shape:
-		return 10 + v.Area()
+		return 10
 	case fmt.Stringer:
 		return 2
 	}

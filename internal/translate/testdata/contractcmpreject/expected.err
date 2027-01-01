@@ -22,3 +22,26 @@ input.go:48:16: //lean:ensures: comparison of [1]time.Time with a time.Time in i
 input.go:48:16: //lean:ensures needs a condition
 input.go:53:19: //lean:invariant: comparison of two pointers (the model has no pointer identity)
 input.go:53:19: //lean:invariant needs a condition
+input.go:65:16: //lean:ensures: comparison of WithFloat, which has a float (= in Lean is not == of Go for NaN, 0 and -0)
+input.go:65:16: //lean:ensures needs a condition
+input.go:68:16: //lean:ensures: comparison of [1]float64, which has a float (= in Lean is not == of Go for NaN, 0 and -0)
+input.go:68:16: //lean:ensures needs a condition
+input.go:71:16: //lean:ensures: comparison of [1]WithFloat, which has a float (= in Lean is not == of Go for NaN, 0 and -0)
+input.go:71:16: //lean:ensures needs a condition
+input.go:74:16: //lean:ensures: comparison of G[float64], which has a float (= in Lean is not == of Go for NaN, 0 and -0)
+input.go:74:16: //lean:ensures needs a condition
+input.go:77:16: //lean:ensures: a float in a contract (a proof knows no value or order of a float; use math.IsNaN and the like in the code)
+input.go:77:16: //lean:ensures: a float in a contract (a proof knows no value or order of a float; use math.IsNaN and the like in the code)
+input.go:91:16: //lean:ensures: comparison of any, which is or has an interface value (Go compares the types and then the values, by their addresses for a pointer or an error, and the model has no addresses)
+input.go:91:16: //lean:ensures needs a condition
+input.go:94:16: //lean:ensures: comparison of Shape, which is or has an interface value (Go compares the types and then the values, by their addresses for a pointer or an error, and the model has no addresses)
+input.go:94:16: //lean:ensures needs a condition
+input.go:97:16: //lean:ensures: comparison of Coded, which is or has an interface value (Go compares the types and then the values, by their addresses for a pointer or an error, and the model has no addresses)
+input.go:97:16: //lean:ensures needs a condition
+input.go:100:16: //lean:ensures: comparison of [1]any, which is or has an interface value (Go compares the types and then the values, by their addresses for a pointer or an error, and the model has no addresses)
+input.go:100:16: //lean:ensures needs a condition
+input.go:103:16: //lean:ensures: comparison of G[any], which is or has an interface value (Go compares the types and then the values, by their addresses for a pointer or an error, and the model has no addresses)
+input.go:103:16: //lean:ensures needs a condition
+input.go:106:16: //lean:ensures: comparison of any, which is or has an interface value (Go compares the types and then the values, by their addresses for a pointer or an error, and the model has no addresses)
+input.go:106:16: //lean:ensures: || needs conditions
+input.go:106:16: //lean:ensures needs a condition

@@ -89,7 +89,7 @@ func (t *translator) newScope() *scope {
 				if d.Recv != nil {
 					methods[d.Name.Name] = append(methods[d.Name.Name], obj)
 				}
-				if hasDirective(d.Doc) {
+				if hasDirective(d.Doc) && !t.embedLow.wrapper(d) {
 					roots = append(roots, obj)
 				}
 				if d.Recv == nil && d.Name.Name == "init" {
@@ -142,12 +142,8 @@ func (t *translator) newScope() *scope {
 			}
 			if fd, ok := node.(*ast.FuncDecl); ok && fd.Doc != nil {
 				// A contract can name functions, as in //lean:ensures result == f(x).
-				params := map[string]bool{}
-				if fn, ok := obj.(*types.Func); ok {
-					sig := fn.Type().(*types.Signature)
-					for _, v := range append(allParams(sig), slices.Collect(sig.Results().Variables())...) {
-						params[v.Name()] = true
-					}
+				for _, name := range contractNames(fd, obj) {
+					mark(t.pkg.Scope().Lookup(name))
 				}
 				for _, c := range fd.Doc.List {
 					if !strings.HasPrefix(c.Text, "//lean:") {
@@ -156,9 +152,6 @@ func (t *translator) newScope() *scope {
 					for _, at := range identRE.FindAllStringIndex(c.Text, -1) {
 						name := c.Text[at[0]:at[1]]
 						if c.Text[at[0]-1] != '.' {
-							if !params[name] {
-								mark(t.pkg.Scope().Lookup(name))
-							}
 							continue
 						}
 						// The text of //lean:def is Lean, where s.size is a field of
@@ -187,6 +180,11 @@ func (t *translator) newScope() *scope {
 			}
 			for _, w := range walk {
 				t.inspectSortCallbacks(w, func(n ast.Node) bool {
+					if call, ok := n.(*ast.CallExpr); ok {
+						for _, m := range t.httpJSONCalls().methods[call] {
+							mark(t.info.Defs[m.Name])
+						}
+					}
 					if call, ok := n.(*ast.CallExpr); ok && jsonTextCalls {
 						// The encoding/json MarshalText edge has no identifier in Go.
 						if method, _ := t.jsonMarshalTextMethod(call); method != nil {
@@ -260,6 +258,33 @@ func (t *translator) newScope() *scope {
 		}
 	}
 	return s
+}
+
+// contractNames gives the names in the //lean: lines of the function obj that can
+// be of the package: not its parameters and results, and not what follows a dot.
+func contractNames(fd *ast.FuncDecl, obj types.Object) []string {
+	if fd.Doc == nil {
+		return nil
+	}
+	params := map[string]bool{}
+	if fn, ok := obj.(*types.Func); ok {
+		sig := fn.Type().(*types.Signature)
+		for _, v := range append(allParams(sig), slices.Collect(sig.Results().Variables())...) {
+			params[v.Name()] = true
+		}
+	}
+	var names []string
+	for _, c := range fd.Doc.List {
+		if !strings.HasPrefix(c.Text, "//lean:") {
+			continue
+		}
+		for _, at := range identRE.FindAllStringIndex(c.Text, -1) {
+			if name := c.Text[at[0]:at[1]]; c.Text[at[0]-1] != '.' && !params[name] {
+				names = append(names, name)
+			}
+		}
+	}
+	return names
 }
 
 // hasDirective tells if a doc comment has a //lean: line. It does not mark

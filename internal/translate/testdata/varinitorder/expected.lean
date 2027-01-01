@@ -33,6 +33,26 @@ def table : (Slice Int64) :=
 
 @[go_simp] theorem table.size_eq : table.data.size = 3 := rfl
 
+/-- `var one` (no function changes it) -/
+def one : Int64 :=
+  1
+
+/-- `var mid` (no function changes it) -/
+def mid : Int64 :=
+  one + (1 : Int64)
+
+/-- `var two` (no function changes it) -/
+def two : Int64 :=
+  mid * (10 : Int64)
+
+/-- `var swapB` (no function changes it) -/
+def swapB : GoString :=
+  GoString.ofList [98]
+
+/-- `var swapA` (no function changes it) -/
+def swapA : GoString :=
+  GoString.append swapB (GoString.ofList [97])
+
 /-- `func init()` (input.go:7) -/
 def init_1 (initFlag : Int64) : GoM Int64 := do
   let mut initFlag_1 := initFlag
@@ -66,5 +86,21 @@ def useTable : GoM Int64 := do
 /-- The contract of `useTable`. -/
 abbrev useTable.spec : Prop :=
   ⦃ True ⦄ useTable ⦃ fun _ => True ⦄
+
+/-- `func Between() int` (input.go:35) -/
+def Between : GoM Int64 := do
+  return two
+
+/-- The contract of `Between`. -/
+abbrev Between.spec : Prop :=
+  ⦃ True ⦄ Between ⦃ fun _ => True ⦄
+
+/-- `func Swap() string` (input.go:37) -/
+def Swap : GoM GoString := do
+  return swapA
+
+/-- The contract of `Swap`. -/
+abbrev Swap.spec : Prop :=
+  ⦃ True ⦄ Swap ⦃ fun _ => True ⦄
 
 end main

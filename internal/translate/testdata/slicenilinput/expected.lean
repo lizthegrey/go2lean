@@ -158,7 +158,7 @@ def C20_f (x : (Option (Slice Int64))) : GoM (Option (Slice Int64)) := do
 /-- The contract of `C20_f`. -/
 abbrev C20_f.spec : Prop :=
   ∀ (x : (Option (Slice Int64))),
-    ⦃ x ≠ none ⦄ C20_f x ⦃ fun _ => True ⦄
+    ⦃ x ≠ none ⦄ C20_f x ⦃ fun x' => x' ≠ none ⦄
 
 /-- `func C20(a []int) bool` (input.go:52) -/
 def C20 (a : (Slice Int64)) : GoIO Bool := do

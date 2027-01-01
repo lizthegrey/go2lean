@@ -27,43 +27,32 @@ structure Pt where
 /-- `type Name string` -/
 abbrev Name := GoString
 
-/-- `any`: the dynamic types that go2lean knows: the basic types, the struct types and
-the named types of the package, and an error. -/
-inductive GoAny where
-  | nil
-  | bool (v : Bool)
-  | int (v : Int64)
-  | int8 (v : Int8)
-  | int16 (v : Int16)
-  | int32 (v : Int32)
-  | int64 (v : Int64)
-  | uint (v : UInt64)
-  | uint8 (v : UInt8)
-  | uint16 (v : UInt16)
-  | uint32 (v : UInt32)
-  | uint64 (v : UInt64)
-  | uintptr (v : UInt64)
-  | string (v : GoString)
-  | Name (v : Name)
-  | Sq (v : Sq)
-  | Rect (v : Rect)
-  | Pt (v : Pt)
-  | err (v : Go2Lean.Err)
-  deriving Inhabited
+/-- The form of `Sq` in an `any`. -/
+@[simp, go_simp] def Sq.anyForm : AnyForm Sq where
+  to x := .named "local:anyiface.Sq" [AnyForm.int.to x.S]
+  of
+    | .named n [f0] => if n = "local:anyiface.Sq" then do return { S := ← AnyForm.int.of f0 } else none
+    | _ => none
+  of_to x := by simp only [AnyForm.of_to, _root_.ite_true]; rfl
 
-@[simp, go_simp] def GoAny.isNil : GoAny → Bool
-  | .nil => true
-  | _ => false
+/-- The form of `Rect` in an `any`. -/
+@[simp, go_simp] def Rect.anyForm : AnyForm Rect where
+  to x := .named "local:anyiface.Rect" [AnyForm.int.to x.W, AnyForm.int.to x.H]
+  of
+    | .named n [f0, f1] => if n = "local:anyiface.Rect" then do return { W := ← AnyForm.int.of f0, H := ← AnyForm.int.of f1 } else none
+    | _ => none
+  of_to x := by simp only [AnyForm.of_to, _root_.ite_true]; rfl
 
-/-- An `error` as an `any`: a nil error is a nil `any`. -/
-@[simp, go_simp] def GoAny.ofError : Option Go2Lean.Err → GoAny
-  | none => .nil
-  | some e => .err e
+/-- The form of `Name` in an `any`. -/
+@[simp, go_simp] def Name.anyForm : AnyForm Name := .named "local:anyiface.Name" AnyForm.string
 
-/-- The error that an `any` holds, if its dynamic type implements `error`. -/
-@[simp, go_simp] def GoAny.toError : GoAny → Option Go2Lean.Err
-  | .err e => some e
-  | _ => none
+/-- The form of `Pt` in an `any`. -/
+@[simp, go_simp] def Pt.anyForm : AnyForm Pt where
+  to x := .named "local:anyiface.Pt" [AnyForm.int.to x.X, AnyForm.int.to x.Y]
+  of
+    | .named n [f0, f1] => if n = "local:anyiface.Pt" then do return { X := ← AnyForm.int.of f0, Y := ← AnyForm.int.of f1 } else none
+    | _ => none
+  of_to x := by simp only [AnyForm.of_to, _root_.ite_true]; rfl
 
 /-- `type Shape interface`: the struct types of the package that implement it, or nil. -/
 inductive Shape where
@@ -121,10 +110,10 @@ abbrev Name.String.spec : Prop :=
 
 /-- `func AreaOf(big bool) int` (input.go:32) -/
 def AreaOf (big : Bool) : GoM Int64 := do
-  let mut x : GoAny := GoAny.Sq ({ S := 2 } : Sq)
+  let mut x : GoAny := Sq.anyForm.to ({ S := 2 } : Sq)
   if big then
-    x := GoAny.Rect ({ W := 2, H := 3 } : Rect)
-  let r := match (match x with | .Sq v => some (Shape.Sq v) | .Rect v => some (Shape.Rect v) | _ => none) with | some v => (v, true) | none => (Shape.nil, false)
+    x := Rect.anyForm.to ({ W := 2, H := 3 } : Rect)
+  let r := match (match x with | .named "local:anyiface.Sq" fs => (Sq.anyForm.of (.named "local:anyiface.Sq" fs)).map Shape.Sq | .named "local:anyiface.Rect" fs => (Rect.anyForm.of (.named "local:anyiface.Rect" fs)).map Shape.Rect | _ => none) with | some v => (v, true) | none => (Shape.nil, false)
   let s : Shape := r.1
   let ok : Bool := r.2
   if ok then
@@ -139,8 +128,8 @@ abbrev AreaOf.spec : Prop :=
 /-- `func MustArea(n int) int` (input.go:43) -/
 def MustArea (n : Int64) : GoM Int64 := do
   let mut x : GoAny := GoAny.nil
-  x := GoAny.Sq ({ S := n } : Sq)
-  return (← Shape.Area (← match (match x with | .Sq v => some (Shape.Sq v) | .Rect v => some (Shape.Rect v) | _ => none) with | some asv => pure asv | none => throw (.panic "interface conversion")))
+  x := Sq.anyForm.to ({ S := n } : Sq)
+  return (← Shape.Area (← match (match x with | .named "local:anyiface.Sq" fs => (Sq.anyForm.of (.named "local:anyiface.Sq" fs)).map Shape.Sq | .named "local:anyiface.Rect" fs => (Rect.anyForm.of (.named "local:anyiface.Rect" fs)).map Shape.Rect | _ => none) with | some asv => pure asv | none => throw (.panic "interface conversion")))
 
 /-- The contract of `MustArea`. -/
 abbrev MustArea.spec : Prop :=
@@ -151,15 +140,12 @@ abbrev MustArea.spec : Prop :=
 def Kind (x : GoAny) : GoM Int64 := do
   let x_1 := x
   if x_1.isNil then
-    let v := x_1
     return 0
-  else if let some v_1 := (GoAny.toError x_1) then
-    let v_2 := some v_1
+  else if let some v := (GoAny.toError x_1) then
     return 3
-  else if let some v_3 := (match x_1 with | .Sq v => some (Shape.Sq v) | .Rect v => some (Shape.Rect v) | _ => none) then
-    let v_4 := v_3
-    return (← Shape.Area v_4)
-  else if (match x_1 with | .Name _ => some x_1 | .Rect _ => some x_1 | _ => none).isSome then
+  else if (match x_1 with | .named n _ => if GoAny.implements ["local:anyiface.Sq", "local:anyiface.Rect"] ["local:anyiface.Name", "local:anyiface.Pt"] "Area() int" n then some x_1 else none | _ => none).isSome then
+    return 1
+  else if (match x_1 with | .named n _ => if GoAny.implements ["local:anyiface.Name", "local:anyiface.Rect"] ["local:anyiface.Sq", "local:anyiface.Pt"] "String() string" n then some x_1 else none | _ => none).isSome then
     return 2
   else
     pure ()
@@ -172,7 +158,7 @@ abbrev Kind.spec : Prop :=
 
 /-- `func IsShape(x any) bool` (input.go:65) -/
 def IsShape (x : GoAny) : GoM Bool := do
-  let r := match (match x with | .Sq _ => some x | .Rect _ => some x | .err e => if Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("os/exec.ExitError", true)] "Area() int" e then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
+  let r := match (match x with | .named n _ => if GoAny.implements ["local:anyiface.Sq", "local:anyiface.Rect"] ["local:anyiface.Name", "local:anyiface.Pt"] "Area() int" n then some x else none | .err e => if Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("os/exec.ExitError", true)] "Area() int" e then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
   let ok : Bool := r.2
   return ok
 
@@ -183,7 +169,7 @@ abbrev IsShape.spec : Prop :=
 
 /-- `func IsStringer(x any) bool` (input.go:72) -/
 def IsStringer (x : GoAny) : GoM Bool := do
-  let r := match (match x with | .Name _ => some x | .Rect _ => some x | .err e => if (Err.asType Exec.ExitError true e).isSome || Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true)] "String() string" e then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
+  let r := match (match x with | .named n _ => if GoAny.implements ["local:anyiface.Name", "local:anyiface.Rect"] ["local:anyiface.Sq", "local:anyiface.Pt"] "String() string" n then some x else none | .err e => if (Err.asType Exec.ExitError true e).isSome || Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true)] "String() string" e then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
   let ok : Bool := r.2
   return ok
 
@@ -194,7 +180,7 @@ abbrev IsStringer.spec : Prop :=
 
 /-- `func HasArea(x any) bool` (input.go:77) -/
 def HasArea (x : GoAny) : GoM Bool := do
-  let r := match (match x with | .Sq _ => some x | .Rect _ => some x | .err e => if Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("os/exec.ExitError", true)] "Area() int" e then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
+  let r := match (match x with | .named n _ => if GoAny.implements ["local:anyiface.Sq", "local:anyiface.Rect"] ["local:anyiface.Name", "local:anyiface.Pt"] "Area() int" n then some x else none | .err e => if Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("os/exec.ExitError", true)] "Area() int" e then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
   let ok : Bool := r.2
   return ok
 
@@ -205,7 +191,7 @@ abbrev HasArea.spec : Prop :=
 
 /-- `func IsErrorLike(x any) bool` (input.go:83) -/
 def IsErrorLike (x : GoAny) : GoM Bool := do
-  let r := match (match x with | .err _ => some x | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
+  let r := match (match x with | .named n _ => if GoAny.implements [] ["local:anyiface.Name", "local:anyiface.Sq", "local:anyiface.Rect", "local:anyiface.Pt"] "Error() string" n then some x else none | .err _ => some x | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
   let ok : Bool := r.2
   return ok
 
@@ -217,7 +203,7 @@ abbrev IsErrorLike.spec : Prop :=
 /-- `func Both(x any) int` (input.go:88) -/
 def Both (x : GoAny) : GoM Int64 := do
   let x_1 := x
-  if (match x_1 with | .Name _ => some x_1 | .Rect _ => some x_1 | .err e => if (Err.asType Exec.ExitError true e).isSome || Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true)] "String() string" e then some x_1 else none | _ => none).isSome || (match x_1 with | .Sq _ => some x_1 | .Rect _ => some x_1 | .err e => if Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("os/exec.ExitError", true)] "Area() int" e then some x_1 else none | _ => none).isSome then
+  if (match x_1 with | .named n _ => if GoAny.implements ["local:anyiface.Name", "local:anyiface.Rect"] ["local:anyiface.Sq", "local:anyiface.Pt"] "String() string" n then some x_1 else none | .err e => if (Err.asType Exec.ExitError true e).isSome || Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true)] "String() string" e then some x_1 else none | _ => none).isSome || (match x_1 with | .named n _ => if GoAny.implements ["local:anyiface.Sq", "local:anyiface.Rect"] ["local:anyiface.Name", "local:anyiface.Pt"] "Area() int" n then some x_1 else none | .err e => if Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("os/exec.ExitError", true)] "Area() int" e then some x_1 else none | _ => none).isSome then
     return 1
   else
     pure ()
@@ -231,15 +217,15 @@ abbrev Both.spec : Prop :=
 /-- `func Mk(i int) any` (input.go:96) -/
 def Mk (i : Int64) : GoM GoAny := do
   if i = 0 then
-    return GoAny.Sq ({ S := 2 } : Sq)
+    return Sq.anyForm.to ({ S := 2 } : Sq)
   else if i = 1 then
-    return GoAny.Rect ({ W := 2, H := 3 } : Rect)
+    return Rect.anyForm.to ({ W := 2, H := 3 } : Rect)
   else if i = 2 then
-    return GoAny.Name (GoString.ofList [97])
+    return Name.anyForm.to (GoString.ofList [97])
   else if i = 3 then
     return GoAny.ofError (errorsNew (GoString.ofList [101]))
   else if i = 4 then
-    return GoAny.Pt ({} : Pt)
+    return Pt.anyForm.to ({} : Pt)
   return GoAny.nil
 
 /-- The contract of `Mk`. -/
@@ -249,8 +235,8 @@ abbrev Mk.spec : Prop :=
 
 /-- `func Converted(n int) int` (input.go:112) -/
 def Converted (n : Int64) : GoM Int64 := do
-  let x : GoAny := GoAny.Sq ({ S := n } : Sq)
-  return (← Shape.Area (← match (match x with | .Sq v => some (Shape.Sq v) | .Rect v => some (Shape.Rect v) | _ => none) with | some asv => pure asv | none => throw (.panic "interface conversion")))
+  let x : GoAny := Sq.anyForm.to ({ S := n } : Sq)
+  return (← Shape.Area (← match (match x with | .named "local:anyiface.Sq" fs => (Sq.anyForm.of (.named "local:anyiface.Sq" fs)).map Shape.Sq | .named "local:anyiface.Rect" fs => (Rect.anyForm.of (.named "local:anyiface.Rect" fs)).map Shape.Rect | _ => none) with | some asv => pure asv | none => throw (.panic "interface conversion")))
 
 /-- The contract of `Converted`. -/
 abbrev Converted.spec : Prop :=
@@ -259,12 +245,12 @@ abbrev Converted.spec : Prop :=
 
 /-- `func Assigned(n int) int` (input.go:118) -/
 def Assigned (n : Int64) : GoM Int64 := do
-  let mut x : GoAny := GoAny.Sq ({ S := n } : Sq)
-  let t := (GoAny.Rect ({ W := n, H := 1 } : Rect))
+  let mut x : GoAny := Sq.anyForm.to ({ S := n } : Sq)
+  let t := (Rect.anyForm.to ({ W := n, H := 1 } : Rect))
   let t_1 : Int64 := 7
   x := t
   let y : Int64 := t_1
-  return (← Shape.Area (← match (match x with | .Sq v => some (Shape.Sq v) | .Rect v => some (Shape.Rect v) | _ => none) with | some asv => pure asv | none => throw (.panic "interface conversion"))) + y
+  return (← Shape.Area (← match (match x with | .named "local:anyiface.Sq" fs => (Sq.anyForm.of (.named "local:anyiface.Sq" fs)).map Shape.Sq | .named "local:anyiface.Rect" fs => (Rect.anyForm.of (.named "local:anyiface.Rect" fs)).map Shape.Rect | _ => none) with | some asv => pure asv | none => throw (.panic "interface conversion"))) + y
 
 /-- The contract of `Assigned`. -/
 abbrev Assigned.spec : Prop :=

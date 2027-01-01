@@ -141,7 +141,7 @@ go_spec Pointers.trusted
 
 /-- `func helper(s []int) []int` (input.go:51) -/
 def helper (s : (Slice Int64)) : GoM (Slice Int64) := do
-  return (← s.slice 0 1)
+  return (← s.slice3 0 1 s.len)
 
 /-- The contract of `helper`. -/
 abbrev helper.spec : Prop :=

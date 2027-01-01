@@ -32,6 +32,35 @@ func TestHeapRuns(t *testing.T) {
 	t.Logf("%d calls, skipped %v", rep.Calls, rep.Skipped)
 }
 
+// TestHeapSelf is the same for marked types that reach themselves in a slice, a map,
+// an array, a struct or another marked type: trees, with nodes that are shared.
+func TestHeapSelf(t *testing.T) {
+	t.Parallel()
+	lean := needLean(t)
+	rep, err := Run(filepath.Join("testdata", "heapself"), Options{LeanDir: lean, Cases: 40, Seed: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range rep.Mismatches {
+		t.Errorf("%s: Go %s, Lean %s", m.Call, m.Go, m.Lean)
+	}
+	// run-diff makes no heap with a slice of structs that hold pointers (edges):
+	// Radix and SharedEdge call those functions.
+	if want := "node.addEdge node.getEdge node.updateEdge Get Insert"; strings.Join(rep.Skipped, " ") != want {
+		t.Errorf("skipped %v, want %s", rep.Skipped, want)
+	}
+	if rep.Calls < 300 {
+		t.Errorf("only %d calls", rep.Calls)
+	}
+	rep, err = Run(filepath.Join("testdata", "heapself"), Options{LeanDir: lean, Cases: 5, Seed: 2, Defect: "heap-drop-write"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Mismatches) == 0 {
+		t.Error("the differential test did not find the lost writes")
+	}
+}
+
 // TestHeapDefect checks that the differential test of the heap finds a
 // write of a node that the model loses, and that the panics agree.
 func TestHeapDefect(t *testing.T) {

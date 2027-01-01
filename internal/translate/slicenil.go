@@ -14,8 +14,8 @@ import (
 // the program shows which one an empty s is. Two facts about a slice do:
 //
 //   - nilIfEmpty: the slice is nil if it is empty. Then s == nil is
-//     len(s) == 0. This is so for nil, a literal with elements, and
-//     append(s, x);
+//     len(s) == 0. This is so for nil, a literal with elements,
+//     append(s, x), and a match of a regular expression (isRegexpMatch);
 //   - notNil: the slice is not nil. Then s == nil is false. This is so for
 //     make, each literal, and a part of a slice that is not nil.
 //
@@ -277,7 +277,28 @@ func (t *translator) nilCallHas(c *ast.CallExpr, i int, fact nilFact) bool {
 		return false
 	}
 	fn, ok := t.info.Uses[id].(*types.Func)
-	return ok && t.nilKnown(nilResult{fn.Origin(), i}, fact)
+	if !ok {
+		return false
+	}
+	if i == 0 && isRegexpMatch(fn) {
+		return fact == nilIfEmpty
+	}
+	return t.nilKnown(nilResult{fn.Origin(), i}, fact)
+}
+
+// isRegexpMatch tells if fn is a method of regexp.Regexp whose result is nil
+// if there is no match, and else has an element: the whole match, or its two
+// indexes. Find is not one: a match of the empty text gives an empty slice
+// that is not nil.
+// [Go 1.24.11, src/regexp/regexp.go:844–1061](https://github.com/golang/go/blob/go1.24.11/src/regexp/regexp.go#L844-L1061)
+func isRegexpMatch(fn *types.Func) bool {
+	switch fn.FullName() {
+	case "(*regexp.Regexp).FindIndex", "(*regexp.Regexp).FindStringIndex",
+		"(*regexp.Regexp).FindSubmatch", "(*regexp.Regexp).FindSubmatchIndex",
+		"(*regexp.Regexp).FindStringSubmatch", "(*regexp.Regexp).FindStringSubmatchIndex":
+		return true
+	}
+	return false
 }
 
 // nilExprHas tells if the slice e has the fact.

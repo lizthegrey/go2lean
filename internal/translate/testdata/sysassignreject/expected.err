@@ -8,7 +8,7 @@ input.go:49:2: unsupported: range with = and a target that is not a variable in 
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:56:6: unsupported: a copy of a Mutex (use a pointer) in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:62:2: unsupported: a method of the embedded field inner (only an embedded struct that is not a pointer) in a concurrent program
+input.go:62:2: unsupported: this value of a pointer to a struct (use a pointer variable or &c) in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:78:2: unsupported: an assignment that replaces a slice or a map and also writes a part of it (Go writes the part of the old one: write the part first, in a statement of its own) in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

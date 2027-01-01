@@ -1,10 +1,8 @@
 input.go:19:1: unsupported: a result that is a pointer to a struct, or a struct with a lock in it in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:19:33: unsupported: the struct b as a value (it has a lock in it, or the program shares it) in a concurrent program
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:35:11: unsupported: a call with more than one result in an expression (give the results to variables first) in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:42:11: unsupported: this value of a pointer to a struct (only &c and a pointer variable) in a concurrent program
+input.go:42:11: unsupported: this value of a pointer to a struct (use a pointer variable or &c) in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:43:2: unsupported: this assignment target in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

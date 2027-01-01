@@ -36,6 +36,7 @@ buffer and no observable mutations outside that buffer.
 | `io.ReadAll(r)`, `os.ReadFile(name)` | `Std.ioReadAll`, `ioReadAllResult`, `osReadFile` |
 | `os.WriteFile(name, data, perm)` | `Std.osWriteFile` |
 | `os.Stat(name)`, `fi.Name()`, `fi.Size()`, `fi.IsDir()` | `Std.osStat`, `fileInfoName`, `fileInfoSize`, `fileInfoIsDir` |
+| `os.Chdir(dir)` | `Std.osChdir` |
 | `os.Remove(name)`, `os.Mkdir(name, perm)`, `os.MkdirAll(name, perm)` | `Std.osRemove`, `osMkdir`, `osMkdirAll` |
 | `os.Getwd()`, `os.Environ()` | `Std.osGetwd`, `osEnviron` |
 | `os.Getuid()`, `os.Getgid()` | `Std.osGetuid`, `osGetgid` |
@@ -505,6 +506,19 @@ theorem fileInfo_nil (fi : FileInfo) (h : fi.present = false) :
     fileInfoIsDir fi = .error (.panic "invalid memory address or nil pointer dereference") := by
   simp [fileInfoName, fileInfoSize, fileInfoIsDir, h]
   exact ⟨rfl, rfl, rfl⟩
+
+/-- Go `os.Chdir(dir)`. Later working directory and file observations
+use their own inputs, so success implies no particular result for them.
+[Go 1.24.11, os/file.go:341–363](https://github.com/golang/go/blob/go1.24.11/src/os/file.go#L341-L363) -/
+def osChdir (dir : GoString) : GoIO (Option Err) := do
+  return ioError (← World.fresh) (GoString.ofString "chdir") dir
+
+theorem osChdir_run (w : World) (dir : GoString) :
+    (osChdir dir).run w =
+      .ok (ioError w.tick (GoString.ofString "chdir") dir, { tick := w.tick + 1 }) := rfl
+
+@[spec] theorem osChdir_spec (dir : GoString) : ⦃ fun _ => True ⦄ osChdir dir ⦃ fun _ _ => True ⦄ := by
+  vcgen [osChdir, World.fresh]
 
 /-- Go `os.Remove(name)`.
 [Go 1.24.11, os/file_unix.go:375–406](https://github.com/golang/go/blob/go1.24.11/src/os/file_unix.go#L375-L406) -/

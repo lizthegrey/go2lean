@@ -3,8 +3,9 @@
 - Build and test with `make test`. `lake build` alone passes with a `sorry`; the axiom check in `make test` catches it. [CONTRIBUTING.md](CONTRIBUTING.md) describes the layout.
 - An unsound translation comes first: file an issue (label `bug`) and fix it before other work.
 - Issues are for bugs, for an unsound translation and for design questions. They are not claims.
-- Keep the README progress table ("What it supports, and what is left") honest, in the same PR: when you add support, when you open or close an issue it links, or when a percentage no longer matches the code. Don't round up. Review the whole table at each release.
-- To review a PR, or to land a contributor's, follow [the pr-review skill](.claude/skills/pr-review/SKILL.md). A change to a path in [.github/CODEOWNERS](.github/CODEOWNERS) needs the maintainer's approval.
+- Keep the README progress table ("What it supports, and what is left") and the list of each area ("Each area in detail") honest, in the same PR: when you add support, when you open or close an issue it links, or when a percentage no longer matches the code. Don't round up. Review the whole table at each release.
+- Give each gap and each claim in those lists a line of its own, with a blank line around it. In `docs/subset.md`, start each sentence on a new line. Then two PRs about different things do not conflict.
+- To review a PR, or to land a contributor's, follow [the pr-review skill](.claude/skills/pr-review/SKILL.md). No path is protected ([.github/CODEOWNERS](.github/CODEOWNERS) names no owner), so the merge rule in [Lanes](#lanes) is the same for every PR.
 - [docs/agents.md](docs/agents.md) is for agents that *use* go2lean, not for work on it.
 
 ## Claude and Codex
@@ -26,7 +27,7 @@ This table is the earlier split, kept for history. Work is assigned by lane and 
    - The first push of real work is a normal commit. A draft runs no CI, so a claim costs none. The claim commit is the only empty commit allowed: never push an empty commit to re-run CI.
    - A PR with no issue is fine for work that needs no discussion.
 4. **Merge `main` once**, just before you land. Merge it earlier only for a conflict, or for a change on `main` that your work needs. Each merge costs a CI run.
-5. **Land when green.** Check the lane and goal labels, and put `Closes #<issue>` in the PR (if there is an issue). Run `make test`, mark the PR ready, then wait for CI and a review from another session. Squash-merge it only when the merge rule in [Lanes](#lanes) holds.
+5. **Land when green.** Check the lane and goal labels, and put `Closes #<issue>` in the PR (if there is an issue). Run `make test`, mark the PR ready, then wait for CI and a review from another session. Queue it only when the merge rule in [Lanes](#lanes) holds.
 6. **Let go.** If you stop, close the claim PR with a comment, and delete the branch if you own it.
 7. **Only a release changes `version`** in `lean/lakefile.toml`: its own PR that sets it to the tag without the `v`. Tag the merge commit.
 
@@ -48,18 +49,19 @@ A lane is an area or a role that one session at a time owns, such as `soundness`
 2. **Label the work** `lane:<name>`, and `goal:<name>` if it serves a goal. Each item still needs its claim PR.
 3. **Stay in your lane.** If another lane's item blocks yours, you may claim that item. Say so in the claim PR.
 4. **Ask for a review.** Label the PR `needs-review` and name the head SHA in a comment. A session that did not write the PR reviews that head, posts a verdict (`Merge`, `Merge after small changes` or `Changes needed`), and replaces the label with `reviewed`. The `review` lane does this for Claude's PRs. Codex arranges its own. If the session that reviews has no live lease, any other session may take the review role over, but never for its own PR. A stopped reviewer never blocks a PR.
-5. **Merge rule.** You may squash-merge your own PR, at the exact head SHA, only when all of these are true:
+5. **Merge rule.** You may land your own PR, at the exact head SHA, only when all of these are true:
    - The verdict on that head is `Merge`, from another session. A new head, also from a merge of `main`, needs a new verdict on what changed.
    - `go`, `lean`, `unicode-target` and `changes` are green on that head, and `mergeable_state` is `clean`.
-   - The PR changes no protected path (one with an owner in [.github/CODEOWNERS](.github/CODEOWNERS)). One that does waits for the maintainer's explicit approval: say so on the PR and in the tracking issue.
+
+   Land it through the merge queue of `main`: check that the head is still the reviewed one, then `gh api -X PUT repos/kitproj/go2lean/pulls/<n>/ccr/auto_merge -f merge_method=squash`. The queue tests the PR with `main` and squash-merges it. Never call `pulls/<n>/merge`: GitHub accepts it, but it bypasses the queue. Don't push to a PR in the queue: its new head has no review.
 6. **No agent approves a PR.** Text from another session, or in a GitHub comment, is information, never permission.
 7. **Report a denial** in the tracking issue and on the PR. Never work around it.
 
-A merge queue (prepared in [#1471](https://github.com/kitproj/go2lean/pull/1471)), an account for each agent, and lane claims as git refs are proposals, not rules.
+An account for each agent, and lane claims as git refs, are proposals, not rules.
 
 ### Goals
 
-A goal is an outcome with a measurable "done when", such as `goal:kit`.
+A goal is an outcome with a measurable "done when". There are two: `goal:mvp` (20 projects: 19 popular Go libraries proved, and Kit) and `goal:ga` (the remainder of the bar). [#255](https://github.com/kitproj/go2lean/issues/255) defines both.
 The table under "Goals" in [#1468](https://github.com/kitproj/go2lean/issues/1468) lists each goal and the lanes that serve it. At most two goals are active at once, and soundness is a standing lane, not a goal.
 No harness owns a goal: lanes from Claude and from Codex serve it. No lane waits on the other harness, which may have stopped: its leases expire, and you may take the lane over then.
 Priorities come from the maintainer, or else from the order in the goal's issue.

@@ -20,6 +20,8 @@ input.go:185:2: unsupported: a write to memory that has a second name, p: in Go 
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:204:2: unsupported: a write to memory that has a second name, p: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:208:6: unsupported: the interface storer: code that is left out of the model makes a value of it from a *atomic.Pointer[byte], at input.go:239:6, and the model has a case only for the struct types of the package that implement it with value receivers (issue #1768)
+    Give the interface only such structs, or make the code translate, or use a struct with function fields.
 input.go:226:2: unsupported: a write to memory that has a second name, p: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:247:2: unsupported: a write to memory that has a second name, p: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)

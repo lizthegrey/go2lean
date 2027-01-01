@@ -112,6 +112,10 @@ func (t *translator) checkCrossCall(c *ast.CallExpr) {
 			}
 		}()
 	}
+	var called *types.Func // the function of pkg
+	if pkg != nil {
+		called = t.callee(c)
+	}
 	params := sig.Params()
 	for i, a := range c.Args {
 		var pt types.Type
@@ -134,7 +138,7 @@ func (t *translator) checkCrossCall(c *ast.CallExpr) {
 			continue
 		}
 		if at := t.info.Types[a].Type; at != nil {
-			t.checkGiven(a, types.Default(at), what, pkg)
+			t.checkGiven(a, types.Default(at), what, pkg, called)
 		}
 	}
 	// The receiver of a method of another package: its fields can hold a
@@ -144,7 +148,10 @@ func (t *translator) checkCrossCall(c *ast.CallExpr) {
 			if _, isIface := s.Recv().Underlying().(*types.Interface); !isIface {
 				if fn, ok := s.Obj().(*types.Func); ok && fn.Pkg() != nil && fn.Pkg() != t.pkg && !isStdPath(fn.Pkg().Path()) {
 					if opensType(s.Recv(), map[types.Type]bool{}) {
-						t.crossReject(sel.X, s.Recv(), what, "the receiver", pkg)
+						t.crossReject(sel.X, s.Recv(), what, "the receiver", pkg, called)
+					} else {
+						// d.G[Bad] of d.Mk(Bad{}): the code need not write the type.
+						t.crossClosed(sel.X, s.Recv(), what, pkg, called)
 					}
 				}
 			}
@@ -217,12 +224,13 @@ func (t *translator) checkCrossTypeArgs(id *ast.Ident) {
 		return
 	}
 	callee := obj.Pkg().Name() + "." + obj.Name() + " of another package"
+	fn, _ := obj.(*types.Func) // nil for a type: each function of its package
 	for i := 0; i < inst.TypeArgs.Len(); i++ {
 		// The callee can also make a *T, with new(T) or &x, and *T can have
 		// methods that T does not have (issue #869).
 		arg := inst.TypeArgs.At(i)
-		if t.crossReject(id, arg, callee, "a type argument", obj.Pkg()) ||
-			t.crossReject(id, types.NewPointer(arg), callee, "a pointer to a type argument", obj.Pkg()) {
+		if t.crossReject(id, arg, callee, "a type argument", obj.Pkg(), fn) ||
+			t.crossReject(id, types.NewPointer(arg), callee, "a pointer to a type argument", obj.Pkg(), fn) {
 			return
 		}
 	}
@@ -238,7 +246,7 @@ func (t *translator) checkCrossTypeArgs(id *ast.Ident) {
 // program, and so can a value with a method that gives or takes one
 // (Unwrap() error); any other value has only the types that fmt reaches from
 // ty.
-func (t *translator) crossReject(at ast.Node, ty types.Type, callee, what string, pkg *types.Package) bool {
+func (t *translator) crossReject(at ast.Node, ty types.Type, callee, what string, pkg *types.Package, fn *types.Func) bool {
 	var in types.Type
 	var h foundHook
 	visit := func(ty types.Type) bool {
@@ -286,8 +294,8 @@ func (t *translator) crossReject(at ast.Node, ty types.Type, callee, what string
 			}
 		}
 	}
-	if h.name == "" {
-		return false
+	if h.name == "" || t.neverPrints(fn) {
+		return t.crossMethodReject(at, ty, callee, what, pkg, fn)
 	}
 	inside := ""
 	if !types.Identical(in, h.holder) {

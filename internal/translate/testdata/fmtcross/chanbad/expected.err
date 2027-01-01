@@ -70,6 +70,8 @@ chanbad.go:66:7: unsupported: make of this type
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 chanbad.go:67:10: unsupported: depchan.Send is left out of the model of package example.com/fmtcross/depchan (depchan.go:10:1: unsupported: channels)
     Make it translate in package depchan, or use it only in the bodies of functions with //lean:trusted, whose parameters and results have types that go2lean translates
+chanbad.go:67:22: unsupported: an error type whose Error method uses a //lean:heap node or a package-level variable that changes (the model has the text of an error as a value, from the place where the program makes the error: issue #827)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
 chanbad.go:68:14: unsupported: an argument of fmt.Println of type any can be printed by the Error method of Bad: Error method that is not pure: it writes the variable N, which is not local (chanbad.go:18), and the model of the call does not run it, so an effect of the method (a write of a variable, a panic) is lost (issues #642, #643)
     Make the method pure (reads of its receiver and arguments, locals, and calls of strings, strconv, fmt.Sprintf and the like; no variable of the package, no write through a pointer), or format the value yourself
 chanbad.go:68:14: unsupported: channels
@@ -82,7 +84,7 @@ chanbad.go:75:2: unsupported: channels
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 chanbad.go:75:7: unsupported: make of this type
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-chanbad.go:76:2: unsupported: the type argument chan any (its zero value is not the default of its Lean type, which is what the generic code uses for var z T and make([]T, n); a fixed array has elements in its zero value)
+chanbad.go:76:2: unsupported: the type argument chan any of the comparable type parameter C (it is or has an interface, a channel, or a pointer that is not to a //lean:heap type: == of the generic code compares the addresses, and the model compares the values)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 chanbad.go:77:14: unsupported: an argument of fmt.Println of type any can be printed by the Error method of Bad: Error method that is not pure: it writes the variable N, which is not local (chanbad.go:18), and the model of the call does not run it, so an effect of the method (a write of a variable, a panic) is lost (issues #642, #643)
     Make the method pure (reads of its receiver and arguments, locals, and calls of strings, strconv, fmt.Sprintf and the like; no variable of the package, no write through a pointer), or format the value yourself
@@ -355,7 +357,7 @@ chanbad.go:278:7: unsupported: make of this type
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 chanbad.go:279:2: unsupported: channels
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-chanbad.go:279:8: unsupported: append other than a = append(a, …)
+chanbad.go:279:15: unsupported: channels
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 chanbad.go:280:2: unsupported: channels
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
@@ -425,3 +427,5 @@ chanbad.go:324:14: unsupported: an argument of fmt.Println of type error can be 
     Make the method pure (reads of its receiver and arguments, locals, and calls of strings, strconv, fmt.Sprintf and the like; no variable of the package, no write through a pointer), or format the value yourself
 chanbad.go:324:14: unsupported: channels
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+chanbad.go:328:1: unsupported: the //lean:trusted function mut can write the memory of an error in its parameter err: the model of an error is a value, so the caller would keep the old one (issue #1392)
+    Only read the error, or give back a new one.

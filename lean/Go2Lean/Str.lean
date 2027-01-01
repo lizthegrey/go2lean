@@ -168,7 +168,7 @@ def decodeAt (b : Array UInt8) (i : Nat) : Int32 × Nat :=
 
 /-- The runes of `b` from byte `i`, with the index of the first byte of each. -/
 def runesFrom (b : Array UInt8) (i : Nat) : List (Nat × Int32) :=
-  if h : i < b.size then
+  if _h : i < b.size then
     (i, (decodeAt b i).1) :: runesFrom b (i + max (decodeAt b i).2 1)
   else []
 termination_by b.size - i

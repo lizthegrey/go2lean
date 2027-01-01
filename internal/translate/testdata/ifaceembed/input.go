@@ -26,7 +26,11 @@ func (d Dev) Close() int { return d.n + 1 }
 
 func asReader(b Both) Reader { return b }
 
-func viaAny(x any) int {
+func viaAny(n int) int {
+	var x any = n
+	if n > 0 {
+		x = Dev{n}
+	}
 	switch b := x.(type) {
 	case error:
 		return -2
@@ -43,5 +47,5 @@ func F(n int) int {
 	var l Locker = Mu{}
 	l.Lock()
 	l.Unlock()
-	return r.Read() + viaAny(Dev{n}) + viaAny(n) + d.Read() + b.Close()
+	return r.Read() + viaAny(n) + viaAny(-n) + d.Read() + b.Close()
 }

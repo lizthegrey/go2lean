@@ -48,6 +48,7 @@ type funcSummary struct {
 	resAddr  []map[int]bool
 	uses     []memUse // paramUses (trustedbody.go)
 	writer   bool     // writers (trustedgive.go)
+	stateful bool     // stateful (trustedstateful.go)
 }
 
 func newSummary(sig *types.Signature) *funcSummary {
@@ -167,6 +168,9 @@ func (t *translator) stdKeeps(fn *types.Func) (keeps, ok bool) {
 	if fn == nil || fn.Pkg() == nil || fn.Pkg() == t.pkg || t.isDep(fn.Pkg()) {
 		return true, false
 	}
+	if t.bufferWrite(fn) {
+		return false, true
+	}
 	m, ok := t.stdModel(fn)
 	if !ok {
 		return true, true
@@ -176,6 +180,29 @@ func (t *translator) stdKeeps(fn *types.Func) (keeps, ok bool) {
 	}
 	sig := fn.Type().(*types.Signature)
 	return sig.Recv() != nil || len(m.inout) > 0, true
+}
+
+// bufferWrites are the methods of strings.Builder and bytes.Buffer that keep no
+// argument, and no pointer to the receiver outside it: they copy the bytes that
+// they get into the memory of the receiver.
+// [Go 1.24.11, strings/builder.go:81–110](https://github.com/golang/go/blob/go1.24.11/src/strings/builder.go#L81-L110)
+// [Go 1.24.11, bytes/buffer.go:91–312](https://github.com/golang/go/blob/go1.24.11/src/bytes/buffer.go#L91-L312)
+//
+// Bytes, Next and AvailableBuffer give the memory of the receiver, and WriteTo
+// gives it to code that go2lean does not know, so they are not here.
+var bufferWrites = map[string]bool{
+	"Write": true, "WriteString": true, "WriteByte": true, "WriteRune": true,
+	"Len": true, "Reset": true, "Truncate": true, "Grow": true,
+}
+
+// bufferWrite tells if fn is a method of bufferWrites.
+func (t *translator) bufferWrite(fn *types.Func) bool {
+	recv := fn.Type().(*types.Signature).Recv()
+	if recv == nil || !bufferWrites[fn.Name()] {
+		return false
+	}
+	path, name, _ := sysNamed(recv.Type())
+	return path == "strings" && name == "Builder" || path == "bytes" && name == "Buffer"
 }
 
 // keeps tells whether the function fn can keep the memory of its parameter
@@ -875,6 +902,35 @@ func (f *funcCtx) paramView(se *ast.SliceExpr) bool {
 	}
 	r := f.rootVar(se.X)
 	return r != nil && f.isParamVar(r) && f.placeResult(se)
+}
+
+// paramPart tells whether r, a variable in a return, holds only parts of slice
+// parameters and new memory, as src after src = src[i:]. It is then the same
+// as paramView: the callers know which parameters the result shares
+// (findResShares), and their checks of copies follow it.
+//
+// The function must write no slice, map or pointer. A parameter that a
+// function writes goes back to the caller, and after src = src[i:] that value
+// would be the part. The elements must hold no memory of their own.
+func (f *funcCtx) paramPart(r ast.Expr) bool {
+	t := f.t
+	id, ok := ast.Unparen(r).(*ast.Ident)
+	if !ok {
+		return false
+	}
+	v, ok := t.info.Uses[id].(*types.Var)
+	if !ok || isGlobalVar(v) || !f.isLocalVar(v) && !f.isParamVar(v) && !f.isNamedResult(v) {
+		return false
+	}
+	st, ok := v.Type().Underlying().(*types.Slice)
+	if !ok || mayHold(st.Elem()) {
+		return false
+	}
+	writesSlice, writesArray := f.writesSliceOrArrayMem()
+	if writesSlice || writesArray || f.writesPointer() || len(f.facts().written) > 0 {
+		return false
+	}
+	return f.placeResult(r)
 }
 
 // addrKept gives why the pointer argument a of call (&x, or the value

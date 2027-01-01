@@ -59,6 +59,8 @@ input.go:123:24: unsupported: a call that can panic with the memory of a package
     Panic with a copy, such as slices.Clone(table), or with a string or an error that holds no memory of the variable.
 input.go:126:26: unsupported: a call that can panic with the memory of a package-level variable: a //lean:trusted function, or code that go2lean does not translate, can recover the value and write it, and the model has the variable as a constant (issue #1363)
     Panic with a copy, such as slices.Clone(table), or with a string or an error that holds no memory of the variable.
+input.go:126:32: unsupported: a panic with an error that has a function in it: a //lean:trusted function can recover it and write the memory that the function gives, and the model does not see the write (issue #1419)
+    Give the error what the function gives, or a string.
 input.go:129:24: unsupported: a call that can panic with the memory of a package-level variable: a //lean:trusted function, or code that go2lean does not translate, can recover the value and write it, and the model has the variable as a constant (issue #1363)
     Panic with a copy, such as slices.Clone(table), or with a string or an error that holds no memory of the variable.
 input.go:132:25: unsupported: a call that can panic with the memory of a package-level variable: a //lean:trusted function, or code that go2lean does not translate, can recover the value and write it, and the model has the variable as a constant (issue #1363)
@@ -89,6 +91,8 @@ input.go:150:24: unsupported: a call that can panic with the memory of a package
     Panic with a copy, such as slices.Clone(table), or with a string or an error that holds no memory of the variable.
 input.go:153:28: unsupported: a call that can panic with the memory of a package-level variable: a //lean:trusted function, or code that go2lean does not translate, can recover the value and write it, and the model has the variable as a constant (issue #1363)
     Panic with a copy, such as slices.Clone(table), or with a string or an error that holds no memory of the variable.
+input.go:153:40: unsupported: a panic with an error that has a function in it: a //lean:trusted function can recover it and write the memory that the function gives, and the model does not see the write (issue #1419)
+    Give the error what the function gives, or a string.
 input.go:156:24: unsupported: a call that can panic with the memory of a package-level variable: a //lean:trusted function, or code that go2lean does not translate, can recover the value and write it, and the model has the variable as a constant (issue #1363)
     Panic with a copy, such as slices.Clone(table), or with a string or an error that holds no memory of the variable.
 input.go:156:24: unsupported: the function bang as a value: it can panic with the memory of an argument: a //lean:trusted function that runs the function value can recover the memory and write it, and the model gives the function a copy (issue #1374)
@@ -97,6 +101,8 @@ input.go:161:24: unsupported: a call that can panic with the memory of a package
     Panic with a copy, such as slices.Clone(table), or with a string or an error that holds no memory of the variable.
 input.go:161:24: unsupported: the function bang as a value: it can panic with the memory of an argument: a //lean:trusted function that runs the function value can recover the memory and write it, and the model gives the function a copy (issue #1374)
     Panic with a copy, such as slices.Clone(b), or with a string or an error that holds no memory of the variable.
+input.go:164:1: unsupported: the //lean:trusted function set can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
 input.go:172:21: unsupported: a call that can panic with the memory of a package-level variable: a //lean:trusted function, or code that go2lean does not translate, can recover the value and write it, and the model has the variable as a constant (issue #1363)
     Panic with a copy, such as slices.Clone(table), or with a string or an error that holds no memory of the variable.
 input.go:179:2: unsupported: a call that can panic with the memory of a package-level variable: a //lean:trusted function, or code that go2lean does not translate, can recover the value and write it, and the model has the variable as a constant (issue #1363)

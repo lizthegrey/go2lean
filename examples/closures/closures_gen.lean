@@ -43,7 +43,7 @@ def Score_add (total : (Option Int64)) (x : Int64) : GoM (Option Int64) := do
 /-- The contract of `Score_add`. -/
 abbrev Score_add.spec : Prop :=
   ∀ (total : (Option Int64)) (x : Int64),
-    ⦃ ((((0 ≤ x.toInt) ∧ (x.toInt ≤ 200)) ∧ (0 ≤ ((total.getD default).toInt))) ∧ (((total.getD default).toInt) ≤ 1000)) ∧ (total ≠ none) ⦄ Score_add total x ⦃ fun total' => ((total'.getD default).toInt) = (((total.getD default).toInt) + x.toInt) ⦄
+    ⦃ ((((0 ≤ x.toInt) ∧ (x.toInt ≤ 200)) ∧ (0 ≤ ((total.getD default).toInt))) ∧ (((total.getD default).toInt) ≤ 1000)) ∧ (total ≠ none) ⦄ Score_add total x ⦃ fun total' => (((total'.getD default).toInt) = (((total.getD default).toInt) + x.toInt)) ∧ (total' ≠ none) ⦄
 
 /-- `func Score(a int, b int) int` (closures.go:23) -/
 def Score (a : Int64) (b : Int64) : GoM Int64 := do
@@ -86,12 +86,12 @@ decreasing_by all_goals exact rec_lt
 /-- The contract of `Down_visit`. -/
 abbrev Down_visit.spec : Prop :=
   ∀ (calls : (Option Int64)) (k : Int64),
-    ⦃ ((((k.toInt ≥ 0) ∧ (k.toInt ≤ 10)) ∧ (((calls.getD default).toInt) ≥ 0)) ∧ (((calls.getD default).toInt) ≤ (20 - k.toInt))) ∧ (calls ≠ none) ⦄ Down_visit calls k ⦃ fun calls' => ((calls'.getD default).toInt) = (((calls.getD default).toInt) + k.toInt) ⦄
+    ⦃ ((((k.toInt ≥ 0) ∧ (k.toInt ≤ 10)) ∧ (((calls.getD default).toInt) ≥ 0)) ∧ (((calls.getD default).toInt) ≤ (20 - k.toInt))) ∧ (calls ≠ none) ⦄ Down_visit calls k ⦃ fun calls' => (((calls'.getD default).toInt) = (((calls.getD default).toInt) + k.toInt)) ∧ (calls' ≠ none) ⦄
 
 /-- The contract of `Down_visit` for the calls with a measure less than `bound`: a proof goes by induction on it. -/
 abbrev Down_visit.specBelow (bound : Nat) : Prop :=
   ∀ (calls : (Option Int64)) (k : Int64), Down_visit.measure calls k < bound →
-    ⦃ ((((k.toInt ≥ 0) ∧ (k.toInt ≤ 10)) ∧ (((calls.getD default).toInt) ≥ 0)) ∧ (((calls.getD default).toInt) ≤ (20 - k.toInt))) ∧ (calls ≠ none) ⦄ Down_visit calls k ⦃ fun calls' => ((calls'.getD default).toInt) = (((calls.getD default).toInt) + k.toInt) ⦄
+    ⦃ ((((k.toInt ≥ 0) ∧ (k.toInt ≤ 10)) ∧ (((calls.getD default).toInt) ≥ 0)) ∧ (((calls.getD default).toInt) ≤ (20 - k.toInt))) ∧ (calls ≠ none) ⦄ Down_visit calls k ⦃ fun calls' => (((calls'.getD default).toInt) = (((calls.getD default).toInt) + k.toInt)) ∧ (calls' ≠ none) ⦄
 
 /-- `func Down(n int) int` (closures.go:37) -/
 def Down (n : Int64) : GoM Int64 := do
@@ -149,5 +149,83 @@ def Graph.Walk {N : Type} [Inhabited N] (d : (Option (Graph N))) (start : GoStri
 abbrev Graph.Walk.spec : Prop :=
   ∀ {N : Type} [Inhabited N] (d : (Option (Graph N))) (start : GoString) (n : Int64),
     ⦃ ((d ≠ none) ∧ (n.toInt ≥ 0)) ∧ (n.toInt ≤ 100) ⦄ Graph.Walk (N := N) d start n ⦃ fun result => result.live = true ⦄
+
+/-- `func Times(n int, f func(i int) bool)` (closures.go:86) -/
+def Times (n : Int64) (f : (Option (Int64 → GoM Bool))) : GoM Unit := do
+  let mut ret : Option Unit := none
+  let mut i : Int64 := 0
+  while i < n
+    invariant done =>
+      (ret = none → (0 ≤ i.toInt)) ∧
+        (¬ done → ret = none) ∧
+        (done → ret = none → ¬ (i < n))
+    decreasing (n.toInt - i.toInt).toNat
+  do
+    if !(← GoFunc.call1 f i) then
+      ret := some ()
+      break
+    i := i + 1
+  match ret with
+  | some retv => return retv
+  | none => pure ()
+  pure ()
+
+/-- The contract of `Times`. -/
+abbrev Times.spec : Prop :=
+  ∀ (n : Int64) (f : (Option (Int64 → GoM Bool))),
+    ⦃ ∀ (i : Int), GoM.Returns (GoFunc.call1 f (Int64.ofInt i)) ⦄ Times n f ⦃ fun _ => True ⦄
+
+/-- `func Tens_TimesFunc(total *int, _ int) bool` (closures.go:109), a function literal in Tens -/
+def Tens_TimesFunc (total : (Option Int64)) (arg1 : Int64) : GoM (Bool × (Option Int64)) := do
+  let mut total_1 := total
+  let v := (← Ptr.get total_1) + (10 : Int64)
+  total_1 ← Ptr.modify total_1 (fun s0 => pure v)
+  return (true, total_1)
+
+/-- The contract of `Tens_TimesFunc`. -/
+abbrev Tens_TimesFunc.spec : Prop :=
+  ∀ (total : (Option Int64)) (arg1 : Int64),
+    ⦃ ((0 ≤ ((total.getD default).toInt)) ∧ (((total.getD default).toInt) ≤ 1000)) ∧ (total ≠ none) ⦄ Tens_TimesFunc total arg1 ⦃ fun (result, total') => ((((total'.getD default).toInt) = (((total.getD default).toInt) + 10)) ∧ (result = true)) ∧ (total' ≠ none) ⦄
+
+/-- `func Tens_TimesWith(total *int, n int)` (closures.go:86), a function literal in Tens -/
+def Tens_TimesWith (total : (Option Int64)) (n : Int64) : GoM (Option Int64) := do
+  let mut total_1 := total
+  let mut ret : Option (Option Int64) := none
+  let mut i : Int64 := 0
+  while i < n
+    invariant done =>
+      (ret = none → ((total_1 ≠ none) ∧ ((((total_1.getD default).toInt) = (10 * i.toInt)) ∧ (i.toInt ≤ n.toInt)) ∧ (0 ≤ i.toInt))) ∧
+        (¬ done → ret = none) ∧
+        (match ret with | none => True | some total' => (((total'.getD default).toInt) = (10 * n.toInt)) ∧ (total' ≠ none)) ∧
+        (done → ret = none → ¬ (i < n))
+    decreasing (n.toInt - i.toInt).toNat
+  do
+    let r ← Tens_TimesFunc total_1 i
+    total_1 := r.2
+    if !r.1 then
+      ret := some total_1
+      break
+    i := i + 1
+  match ret with
+  | some retv => return retv
+  | none => pure ()
+  return total_1
+
+/-- The contract of `Tens_TimesWith`. -/
+abbrev Tens_TimesWith.spec : Prop :=
+  ∀ (total : (Option Int64)) (n : Int64),
+    ⦃ (((((total.getD default).toInt) = 0) ∧ (0 ≤ n.toInt)) ∧ (n.toInt ≤ 100)) ∧ (total ≠ none) ⦄ Tens_TimesWith total n ⦃ fun total' => (((total'.getD default).toInt) = (10 * n.toInt)) ∧ (total' ≠ none) ⦄
+
+/-- `func Tens(n int) int` (closures.go:102) -/
+def Tens (n : Int64) : GoM Int64 := do
+  let mut total : Int64 := 0
+  let r ← Tens_TimesWith (some total) n
+  total := r.getD default
+  return total
+
+/-- The contract of `Tens`. -/
+abbrev Tens.spec : Prop :=
+  ∀ (n : Int64),
+    ⦃ (0 ≤ n.toInt) ∧ (n.toInt ≤ 100) ⦄ Tens n ⦃ fun result => result.toInt = (10 * n.toInt) ⦄
 
 end examples.closures

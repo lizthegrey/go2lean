@@ -1,0 +1,927 @@
+package translate
+
+import (
+	"bytes"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"go/types"
+	"slices"
+	"strings"
+)
+
+// Function literals that are an argument of a call (issue #1750).
+//
+// liftClosures makes a function of a literal that changes the variables around
+// it if the function only calls it. A literal that is an argument is not one of
+// these:
+//
+//	t.Each(func(x int) { n += x })
+//
+// But if Each only calls its parameter, this is the same program with a copy of
+// Each for the literal:
+//
+//	EachFunc := func(x int) { n += x }
+//	EachWith := func(t T) { …; EachFunc(x); … }
+//	EachWith(t)
+//
+// expandLitArgs makes this rewrite in the Go source, and then liftClosures sees
+// two literals that the function only calls. So all that has to be right here is
+// that the two Go programs are the same:
+//
+//   - The literal is made a little earlier, before the statement that has the
+//     call. Nothing can see that: it captures variables and not values, and the
+//     same variables, since each of them is declared before the statement.
+//   - The copy runs the body of the called function with the same arguments,
+//     evaluated in the same order, the receiver first. The body names only
+//     things of the package, which mean the same at the place of the copy.
+//   - The parameter is only called in the body, or given to a function that is
+//     copied too, so each use of it is a call of the literal.
+//
+// A line //lean:callee ensures E before the statement is a line //lean:ensures E
+// of the copy of the called function, and //lean:callee invariant E is one of
+// its loop. The other //lean: lines there are the contract of the literal. The
+// copy has a proof of its own, so no line can make something false known.
+//
+// If liftClosures does not lift each literal that this makes, the call stays as
+// it was, and checkClosure gives its error for the code of the user.
+
+// litArg is a call with a literal as an argument, to rewrite.
+type litArg struct {
+	call *ast.CallExpr
+	stmt ast.Stmt // the copies go before it
+	lit  *ast.FuncLit
+	// fn is the variable of the literal, and copies the functions to copy, a
+	// function before the ones that use it. The last one is the called one.
+	fn     string
+	copies []*calleeCopy
+	calls  bool // a copy calls the literal: Go has no unused variables
+	// lines are the //lean:callee lines before the statement: they go to the
+	// copy of the called function.
+	lines   []*ast.Comment
+	written int // how many of lines are in the copy
+}
+
+// calleeCopy is the copy of a function for a literal.
+type calleeCopy struct {
+	fd    *ast.FuncDecl
+	param int    // the index of the function parameter
+	name  string // the variable of the copy
+	// self tells if the function calls itself.
+	self bool
+	// rename gives new names to the variables of the function that have the
+	// name of a variable around the literal.
+	rename map[types.Object]string
+}
+
+// argExpander rewrites the calls of one file.
+type argExpander struct {
+	pkg   *types.Package
+	info  *types.Info
+	fset  *token.FileSet
+	file  *ast.File
+	src   []byte
+	decls map[*types.Func]*ast.FuncDecl // the functions of the file
+	names map[string]bool               // the identifiers of the package
+}
+
+// expandLitArgs rewrites the calls with a literal as an argument that
+// liftClosures can then lift, but not those at the places in skip. It gives the
+// new files as liftClosures does, and for each rewritten call the names of the
+// functions that liftClosures must make, by the place of the call.
+func expandLitArgs(fset *token.FileSet, pkg *types.Package, info *types.Info, files []*ast.File, srcs map[string][]byte, skip map[token.Pos]bool) (*liftResult, map[token.Pos][]string) {
+	names := map[string]bool{}
+	for _, f := range files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok {
+				names[id.Name] = true
+			}
+			return true
+		})
+	}
+	system := systemReach(info, files)
+	writers := paramWriters(info, files)
+	made := map[token.Pos][]string{}
+	res := &liftResult{files: slices.Clone(files), funcs: map[string]*liftedFunc{}, srcs: map[string][]byte{}, copied: map[*ast.File][]liftSeg{}}
+	for i, file := range files {
+		src, ok := srcs[fset.File(file.Pos()).Name()]
+		if !ok || bytes.Contains(src, []byte("//line ")) || bytes.Contains(src, []byte("/*line ")) {
+			continue
+		}
+		x := &argExpander{pkg: pkg, info: info, fset: fset, file: file, src: src, decls: map[*types.Func]*ast.FuncDecl{}, names: names}
+		for _, d := range file.Decls {
+			if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil {
+				if fn, ok := info.Defs[fd.Name].(*types.Func); ok {
+					x.decls[fn] = fd
+				}
+			}
+		}
+		w := &liftText{src: src, tf: fset.File(file.Pos())}
+		pos := file.FileStart
+		for _, d := range file.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Body == nil || system[info.Defs[fd.Name]] || docHas(fd.Doc, "//lean:trusted") {
+				continue
+			}
+			l := &lifter{pkg: pkg, info: info, fset: fset, file: file, src: src, fd: fd, names: names, writers: writers}
+			l.parents()
+			args := x.find(l, skip)
+			if len(args) == 0 {
+				continue
+			}
+			for _, a := range args {
+				at := x.before(a.stmt)
+				for _, c := range a.lines {
+					w.copy(pos, c.Pos())
+					pos = c.End()
+				}
+				w.copy(pos, at)
+				x.write(w, a)
+				if a.written != len(a.lines) {
+					return nil, nil // a line of the user must not get lost
+				}
+				w.copy(at, a.call.Pos())
+				x.writeCall(w, a)
+				pos = a.call.End()
+				for _, n := range append([]string{a.fn}, copyNames(a.copies)...) {
+					made[a.call.Pos()] = append(made[a.call.Pos()], declName(fd)+"_"+n)
+				}
+			}
+		}
+		if pos == file.FileStart {
+			continue
+		}
+		w.copy(pos, file.FileEnd)
+		f, err := parser.ParseFile(fset, w.tf.Name(), w.out.String(), parser.ParseComments)
+		if err != nil {
+			return nil, nil
+		}
+		w.mapLines(fset.File(f.Pos()))
+		res.files[i], res.srcs[w.tf.Name()] = f, []byte(w.out.String())
+		res.copied[f] = w.segs
+	}
+	if len(made) == 0 {
+		return nil, nil
+	}
+	return res, made
+}
+
+func copyNames(cs []*calleeCopy) []string {
+	var out []string
+	for _, c := range cs {
+		out = append(out, c.name)
+	}
+	return out
+}
+
+// find gives the calls of the function of l to rewrite, in the order of the
+// text. Two of them never overlap.
+func (x *argExpander) find(l *lifter, skip map[token.Pos]bool) []*litArg {
+	var out []*litArg
+	end := token.NoPos // of the last statement with a call
+	taken := map[string]bool{}
+	ast.Inspect(l.fd.Body, func(n ast.Node) bool {
+		c, ok := n.(*ast.CallExpr)
+		if !ok || skip[c.Pos()] || c.Ellipsis.IsValid() {
+			return true
+		}
+		a := x.litArg(l, c)
+		if a == nil || a.stmt.Pos() < end {
+			return true
+		}
+		end = a.stmt.End()
+		// The names are only taken for a call that is rewritten.
+		base := calleeIdent(c).Name
+		a.fn = x.fresh(base+"Func", taken)
+		for _, k := range a.copies {
+			k.name = x.fresh(k.fd.Name.Name+"With", taken)
+		}
+		out = append(out, a)
+		return false
+	})
+	return out
+}
+
+// fresh gives base, or base with a number, that is not a name of the package or
+// in taken, and adds it to taken. Only the names of one function are in taken,
+// so the names of its models do not change with the other functions.
+func (x *argExpander) fresh(base string, taken map[string]bool) string {
+	name := base
+	for i := 2; x.names[name] || taken[name]; i++ {
+		name = fmt.Sprintf("%s%d", base, i)
+	}
+	taken[name] = true
+	return name
+}
+
+// litArg tells how to rewrite the call c, or gives nil.
+func (x *argExpander) litArg(l *lifter, c *ast.CallExpr) *litArg {
+	if l.started(c) {
+		return nil // its arguments are evaluated before it runs
+	}
+	at := -1
+	for i, e := range c.Args {
+		if _, ok := ast.Unparen(e).(*ast.FuncLit); ok {
+			if at >= 0 {
+				return nil // two literals
+			}
+			at = i
+		}
+	}
+	fn, _ := callArgs(x.info, c)
+	if at < 0 || fn == nil || x.decls[fn] == nil || !x.receiverOK(c, fn) {
+		return nil
+	}
+	a := &litArg{call: c, lit: ast.Unparen(c.Args[at]).(*ast.FuncLit)}
+	if a.stmt = l.statement(c); a.stmt == nil {
+		return nil
+	}
+	// Only a literal that checkClosure rejects.
+	k := &liftedLit{lit: a.lit}
+	l.lits = []*liftedLit{k}
+	l.keep(func(*liftedLit) bool { return true })
+	l.captures()
+	l.keepSync = true
+	needed := len(k.caps) > 0 && l.needed(k)
+	l.lits = nil
+	l.keep(func(*liftedLit) bool { return true })
+	if !needed {
+		return nil
+	}
+	// Each name of the literal means the same before the statement.
+	if !x.sameNames(a.lit, a.stmt.Pos(), func(o types.Object) bool { return within(a.lit, o.Pos()) }) {
+		return nil
+	}
+	around := map[string]bool{}
+	for _, v := range k.caps {
+		around[v.Name()] = true
+	}
+	if !x.calleeLines(a, x.decls[fn]) {
+		return nil
+	}
+	// The contract of the literal names variables around it too.
+	line := x.fset.Position(a.stmt.Pos()).Line
+	for _, g := range x.file.Comments {
+		if g.End() > a.stmt.Pos() || x.fset.Position(g.End()).Line != line-1 {
+			continue
+		}
+		for _, d := range g.List {
+			if _, _, ok := calleeLine(d); ok {
+				continue
+			}
+			for _, n := range l.contractNames(d, nil) {
+				if v, ok := n.obj.(*types.Var); ok && l.isLocal(v) {
+					around[n.name] = true
+				}
+			}
+		}
+	}
+	if !x.copies(a, x.decls[fn], at, around, map[*ast.FuncDecl]bool{}) || !a.calls {
+		return nil
+	}
+	return a
+}
+
+// calleeLines finds the //lean:callee lines before the statement, and tells if
+// the copy of fd can have them.
+func (x *argExpander) calleeLines(a *litArg, fd *ast.FuncDecl) bool {
+	line := x.fset.Position(a.stmt.Pos()).Line
+	for _, g := range x.file.Comments {
+		if g.End() > a.stmt.Pos() || x.fset.Position(g.End()).Line != line-1 {
+			continue
+		}
+		for _, c := range g.List {
+			kind, text, ok := calleeLine(c)
+			if !ok {
+				continue
+			}
+			switch kind {
+			case "requires", "ensures":
+			case "invariant", "decreases":
+				if theLoop(fd) == nil {
+					return false // no loop, or it is not clear which one
+				}
+			default:
+				return false
+			}
+			if text == "" || x.before(a.stmt) != a.stmt.Pos() {
+				return false // a call in the head of a loop: the lines are those of the loop
+			}
+			a.lines = append(a.lines, c)
+		}
+	}
+	return true
+}
+
+// calleeLine gives the parts of a comment //lean:callee kind text.
+func calleeLine(c *ast.Comment) (kind, text string, ok bool) {
+	k, rest, ok := cutDirective(c)
+	if !ok || k != "callee" {
+		return "", "", false
+	}
+	kind, text, _ = strings.Cut(strings.TrimSpace(rest), " ")
+	return kind, strings.TrimSpace(text), true
+}
+
+// theLoop gives the loop of a function that has only one, or nil.
+func theLoop(fd *ast.FuncDecl) ast.Stmt {
+	var loops []ast.Stmt
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.ForStmt:
+			loops = append(loops, n)
+		case *ast.RangeStmt:
+			loops = append(loops, n)
+		}
+		return true
+	})
+	if len(loops) != 1 {
+		return nil
+	}
+	return loops[0]
+}
+
+// statement gives the statement that has n and is in a list of statements.
+func (l *lifter) statement(n ast.Node) ast.Stmt {
+	for ; n != nil; n = l.parent[n] {
+		switch s := n.(type) {
+		case *ast.FuncLit:
+			return nil
+		case ast.Stmt:
+			if _, at := l.block(s); at >= 0 {
+				return s
+			}
+		}
+	}
+	return nil
+}
+
+// receiverOK tells if the receiver of a call can be the first argument of the
+// copy: x, &x or *x for the operand x.
+func (x *argExpander) receiverOK(c *ast.CallExpr, fn *types.Func) bool {
+	sig := fn.Type().(*types.Signature)
+	if sig.TypeParams().Len() > 0 || sig.RecvTypeParams().Len() > 0 {
+		return false
+	}
+	if sig.Recv() == nil {
+		return true
+	}
+	sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	s := x.info.Selections[sel]
+	if s == nil || s.Kind() != types.MethodVal || len(s.Index()) != 1 || types.IsInterface(s.Recv()) {
+		return false
+	}
+	if isPtr(s.Recv()) && !isPtr(sig.Recv().Type()) {
+		// Go reads *x at the call, and it can panic. Another argument with an
+		// effect would make the order of the two matter.
+		return !slices.ContainsFunc(c.Args, func(e ast.Expr) bool { return hasCallOutsideLit(x.info, e) })
+	}
+	return true
+}
+
+func isPtr(t types.Type) bool {
+	_, ok := t.Underlying().(*types.Pointer)
+	return ok
+}
+
+// hasCallOutsideLit tells if e has a call that is not in a function literal.
+func hasCallOutsideLit(info *types.Info, e ast.Expr) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.CallExpr:
+			if tv := info.Types[n.Fun]; !tv.IsType() {
+				found = true
+			}
+		case *ast.UnaryExpr:
+			found = found || n.Op == token.ARROW
+		}
+		return !found
+	})
+	return found
+}
+
+// sameNames tells if each name in n that is not declared in it means the same
+// at the place at.
+func (x *argExpander) sameNames(n ast.Node, at token.Pos, own func(types.Object) bool) bool {
+	scope := x.pkg.Scope().Innermost(at)
+	if scope == nil {
+		return false
+	}
+	ok := true
+	ast.Inspect(n, func(n ast.Node) bool {
+		id, isID := n.(*ast.Ident)
+		if !isID || !ok {
+			return ok
+		}
+		o := x.info.Uses[id]
+		if o == nil || own(o) {
+			return true
+		}
+		if v, isVar := o.(*types.Var); isVar && v.IsField() {
+			return true
+		}
+		if f, isFunc := o.(*types.Func); isFunc && f.Type().(*types.Signature).Recv() != nil {
+			return true
+		}
+		if o.Pkg() != nil && o.Pkg() != x.pkg {
+			return true // pkg.Name: the name of the package is checked
+		}
+		_, p := scope.LookupParent(id.Name, at)
+		ok = p == o
+		return ok
+	})
+	return ok
+}
+
+// copies adds the copy of fd, whose parameter param gets the literal, and of
+// the functions that it gives the parameter to. It tells if the parameter is
+// only called in them. busy has the functions that are not complete.
+func (x *argExpander) copies(a *litArg, fd *ast.FuncDecl, param int, around map[string]bool, busy map[*ast.FuncDecl]bool) bool {
+	for _, k := range a.copies {
+		if k.fd == fd {
+			return k.param == param
+		}
+	}
+	fn := x.info.Defs[fd.Name].(*types.Func)
+	sig := fn.Type().(*types.Signature)
+	if busy[fd] || sig.Variadic() || sig.TypeParams().Len() > 0 || sig.RecvTypeParams().Len() > 0 || docHas(fd.Doc, "//lean:trusted") {
+		return false
+	}
+	busy[fd] = true
+	defer delete(busy, fd)
+	p := sig.Params().At(param)
+	if _, ok := p.Type().Underlying().(*types.Signature); !ok {
+		return false
+	}
+	k := &calleeCopy{fd: fd, param: param, rename: map[types.Object]string{}}
+	inside := func(o types.Object) bool { return within(fd, o.Pos()) }
+	if !x.sameNames(fd.Body, a.stmt.Pos(), inside) || !x.sameNames(fd.Type, a.stmt.Pos(), inside) ||
+		fd.Recv != nil && !x.sameNames(fd.Recv, a.stmt.Pos(), inside) {
+		return false
+	}
+	called := map[*ast.Ident]bool{}
+	ok := true
+	var stack []ast.Node
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		if n == nil {
+			stack = stack[:len(stack)-1]
+			return true
+		}
+		stack = append(stack, n)
+		switch n := n.(type) {
+		case *ast.FuncLit, *ast.DeferStmt, *ast.GoStmt, *ast.LabeledStmt:
+			ok = false // not seen in the survey, and harder to check
+		case *ast.BranchStmt:
+			ok = ok && n.Tok != token.GOTO
+		case *ast.CallExpr:
+			if b, isID := ast.Unparen(n.Fun).(*ast.Ident); isID {
+				if x.info.Uses[b] == p {
+					called[b], a.calls = true, true
+				} else if o, isB := x.info.Uses[b].(*types.Builtin); isB && o.Name() == "recover" {
+					ok = false
+				}
+			}
+			for i, e := range n.Args {
+				id, isID := ast.Unparen(e).(*ast.Ident)
+				if !isID || x.info.Uses[id] != p {
+					continue
+				}
+				g, _ := callArgs(x.info, n)
+				if g == nil || x.decls[g] == nil || !x.receiverOK(n, g) {
+					ok = false
+				} else if x.decls[g] == fd {
+					k.self = true
+					ok = ok && i == param
+				} else {
+					ok = ok && x.copies(a, x.decls[g], i, around, busy)
+				}
+				called[id] = true
+			}
+		case *ast.Ident:
+			if x.info.Uses[n] == p && !called[n] {
+				ok = false // stored, compared, returned or set
+			}
+		case *ast.TypeSwitchStmt:
+			if s, isA := n.Assign.(*ast.AssignStmt); isA && around[s.Lhs[0].(*ast.Ident).Name] {
+				ok = false // one name for a variable in each case
+			}
+		}
+		return ok
+	})
+	if !ok {
+		return false
+	}
+	// liftClosures gives the captured variables to the copy, so a variable of
+	// the function with one of their names gets another one.
+	taken := map[string]bool{}
+	ast.Inspect(fd, func(n ast.Node) bool {
+		if ty, isType := n.(*ast.FuncType); isType && ty != fd.Type {
+			return false // the names in a function type mean nothing
+		}
+		if id, isID := n.(*ast.Ident); isID {
+			if v, isVar := x.info.Defs[id].(*types.Var); isVar && !v.IsField() && v != p && around[v.Name()] && k.rename[v] == "" {
+				k.rename[v] = x.fresh(v.Name()+"In", taken)
+			}
+		}
+		return true
+	})
+	a.copies = append(a.copies, k)
+	return true
+}
+
+// before gives the place for the copies: before the statement, and before the
+// contract of a loop, which stays with the loop. Another //lean: comment before
+// the statement is the contract of the literal.
+func (x *argExpander) before(s ast.Stmt) token.Pos {
+	inner := s
+	for {
+		l, ok := inner.(*ast.LabeledStmt)
+		if !ok {
+			break
+		}
+		inner = l.Stmt
+	}
+	switch inner.(type) {
+	case *ast.ForStmt, *ast.RangeStmt:
+	default:
+		return s.Pos()
+	}
+	if g := x.commentsOf(s); g != nil {
+		return g.Pos()
+	}
+	return s.Pos()
+}
+
+// commentsOf gives the comments that end on the line before s.
+func (x *argExpander) commentsOf(s ast.Stmt) *ast.CommentGroup {
+	at := x.fset.Position(s.Pos())
+	for _, g := range x.file.Comments {
+		if g.End() < s.Pos() && x.fset.Position(g.End()).Line == at.Line-1 && x.fset.Position(g.Pos()).Column == at.Column {
+			return g
+		}
+	}
+	return nil
+}
+
+// lineBefore gives the start of the line before pos.
+func (x *argExpander) lineBefore(pos token.Pos) token.Pos {
+	tf := x.fset.File(pos)
+	return tf.LineStart(max(tf.Line(pos)-1, 1))
+}
+
+// write writes the literal and the copies.
+func (x *argExpander) write(w *liftText, a *litArg) {
+	at := a.lit.Pos()
+	w.write(a.fn+" := ", at)
+	w.copy(a.lit.Pos(), a.lit.End())
+	w.write("\n", at)
+	for _, k := range a.copies {
+		at := k.fd.Pos()
+		if k.fd.Doc != nil {
+			at = k.fd.Type.Pos()
+		}
+		if k.self {
+			w.write("var "+k.name+" func", at)
+			x.params(w, k)
+			w.write("\n", at)
+		}
+		if k.fd.Doc != nil {
+			x.doc(w, k)
+		}
+		if k == a.copies[len(a.copies)-1] {
+			for _, c := range a.lines {
+				if kind, text, _ := calleeLine(c); kind == "requires" || kind == "ensures" {
+					// On the line before the function, as its doc comment.
+					x.line(w, a, kind, text, x.lineBefore(at))
+				}
+			}
+		}
+		if k.self {
+			w.write(k.name+" = func", at)
+		} else {
+			w.write(k.name+" := func", at)
+		}
+		x.params(w, k)
+		w.write(" ", at)
+		x.render(w, a, k, k.fd.Body)
+		w.write("\n", k.fd.End())
+	}
+}
+
+// line writes a line of the caller in the copy.
+func (x *argExpander) line(w *liftText, a *litArg, kind, text string, at token.Pos) {
+	w.write("//lean:"+kind+" "+text+"\n", at)
+	a.written++
+}
+
+// params writes the parameters of the copy, the receiver first, and the
+// results.
+func (x *argExpander) params(w *liftText, k *calleeCopy) {
+	w.write("(", k.fd.Type.Pos())
+	field := func(names []*ast.Ident, ty ast.Expr) {
+		for i, id := range names {
+			if i > 0 {
+				w.write(", ", id.Pos())
+			}
+			x.ident(w, k, id)
+		}
+		if len(names) == 0 {
+			w.write("_", ty.Pos())
+		}
+		w.write(" ", ty.Pos())
+		w.copy(ty.Pos(), ty.End())
+		w.write(", ", ty.Pos())
+	}
+	if k.fd.Recv != nil {
+		f := k.fd.Recv.List[0]
+		field(f.Names, f.Type)
+	}
+	i := 0
+	for _, f := range k.fd.Type.Params.List {
+		names := f.Names
+		n := max(len(names), 1)
+		if k.param >= i && k.param < i+n {
+			names = slices.Concat(names[:k.param-i], names[k.param-i+1:])
+			if len(names) == 0 {
+				i += n
+				continue
+			}
+		}
+		i += n
+		field(names, f.Type)
+	}
+	w.write(")", k.fd.Type.Pos())
+	if r := k.fd.Type.Results; r != nil {
+		w.write(" (", r.Pos())
+		for _, f := range r.List {
+			for j, id := range f.Names {
+				if j > 0 {
+					w.write(", ", id.Pos())
+				}
+				x.ident(w, k, id)
+			}
+			w.write(" ", f.Pos())
+			w.copy(f.Type.Pos(), f.Type.End())
+			w.write(", ", f.Pos())
+		}
+		w.write(")", r.Pos())
+	}
+}
+
+func (x *argExpander) ident(w *liftText, k *calleeCopy, id *ast.Ident) {
+	if s := k.rename[x.info.Defs[id]]; s != "" {
+		w.write(s, id.Pos())
+		return
+	}
+	w.copy(id.Pos(), id.End())
+}
+
+// doc writes the //lean: lines of the function that do not name the parameter
+// of the literal. The copy has a proof of its own, so a line that is left out
+// makes less known, and nothing false.
+func (x *argExpander) doc(w *liftText, k *calleeCopy) {
+	for _, d := range k.fd.Doc.List {
+		if _, _, ok := cutDirective(d); ok {
+			if s, ok := x.contract(d, k); ok {
+				w.write(s+"\n", d.Pos())
+			}
+		}
+	}
+}
+
+// contract gives a //lean: comment of the function for the copy, and false if
+// it names the parameter of the literal.
+func (x *argExpander) contract(d *ast.Comment, k *calleeCopy) (string, bool) {
+	l := &lifter{pkg: x.pkg, info: x.info, fset: x.fset, file: x.file, src: x.src, fd: k.fd}
+	sig := x.info.Defs[k.fd.Name].(*types.Func).Type().(*types.Signature)
+	p := sig.Params().At(k.param)
+	at := token.NoPos
+	if !within(k.fd.Body, d.Pos()) {
+		at = k.fd.Body.Lbrace + 1
+	}
+	var out strings.Builder
+	last := 0
+	for _, n := range l.contractNames(d, nil) {
+		o := n.obj
+		if at.IsValid() {
+			if s := x.pkg.Scope().Innermost(at); s != nil {
+				_, o = s.LookupParent(n.name, at)
+			}
+		}
+		if o == p {
+			return "", false
+		}
+		if s := k.rename[o]; s != "" {
+			out.WriteString(d.Text[last:n.offset] + s)
+			last = n.offset + len(n.name)
+		}
+	}
+	return out.String() + d.Text[last:], true
+}
+
+// render writes the body of the copy: a call of the parameter is a call of the
+// literal, and a call that gets the parameter is a call of a copy.
+func (x *argExpander) render(w *liftText, a *litArg, k *calleeCopy, body ast.Node) {
+	sig := x.info.Defs[k.fd.Name].(*types.Func).Type().(*types.Signature)
+	p := sig.Params().At(k.param)
+	var edits []liftEdit
+	replace := func(from, to token.Pos, s string) {
+		edits = append(edits, liftEdit{from, to, func() { w.write(s, from) }})
+	}
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.CallExpr:
+			for i, e := range n.Args {
+				if id, ok := ast.Unparen(e).(*ast.Ident); ok && x.info.Uses[id] == p {
+					g, _ := callArgs(x.info, n)
+					for _, t := range a.copies {
+						if t.fd == x.decls[g] {
+							edits = append(edits, x.callEdits(w, n, t.name, i)...)
+						}
+					}
+					// The other arguments and the receiver have edits of
+					// their own.
+					if sel, ok := ast.Unparen(n.Fun).(*ast.SelectorExpr); ok {
+						ast.Inspect(sel.X, func(m ast.Node) bool { return x.idents(m, p, a, k, replace) })
+					}
+					for j, e := range n.Args {
+						if j != i {
+							ast.Inspect(e, func(m ast.Node) bool { return x.idents(m, p, a, k, replace) })
+						}
+					}
+					return false
+				}
+			}
+		default:
+			return x.idents(n, p, a, k, replace)
+		}
+		return true
+	})
+	for _, g := range x.file.Comments {
+		if within(body, g.Pos()) {
+			for _, c := range g.List {
+				s, ok := x.contract(c, k)
+				if !ok {
+					s = "//"
+				}
+				if s != c.Text {
+					replace(c.Pos(), c.End(), s)
+				}
+			}
+		}
+	}
+	if loop := theLoop(k.fd); loop != nil && k == a.copies[len(a.copies)-1] {
+		from := loop.Pos()
+		if g := x.commentsOf(loop); g != nil {
+			from = g.Pos()
+		}
+		// Before the edits of the lines that the loop has: of two edits at one
+		// place, the first one that is not empty hides the others.
+		var lines []liftEdit
+		for _, c := range a.lines {
+			if kind, text, _ := calleeLine(c); kind == "invariant" || kind == "decreases" {
+				lines = append(lines, liftEdit{from, from, func() { x.line(w, a, kind, text, x.lineBefore(loop.Pos())) }})
+			}
+		}
+		edits = append(lines, edits...)
+	}
+	slices.SortStableFunc(edits, func(a, b liftEdit) int { return int(a.from - b.from) })
+	pos := body.Pos()
+	for _, e := range edits {
+		if e.from < pos {
+			continue
+		}
+		w.copy(pos, e.from)
+		e.put()
+		pos = e.to
+	}
+	w.copy(pos, body.End())
+}
+
+func (x *argExpander) idents(n ast.Node, p types.Object, a *litArg, k *calleeCopy, replace func(from, to token.Pos, s string)) bool {
+	id, ok := n.(*ast.Ident)
+	if !ok {
+		return true
+	}
+	o := x.info.Uses[id]
+	if o == nil {
+		o = x.info.Defs[id]
+	}
+	if o == nil {
+		return true
+	}
+	if o == p {
+		replace(id.Pos(), id.End(), a.fn)
+	} else if s := k.rename[o]; s != "" {
+		replace(id.Pos(), id.End(), s)
+	}
+	return true
+}
+
+// callEdits makes the call c a call of the copy name: the receiver is the first
+// argument, and the argument at is left out.
+func (x *argExpander) callEdits(w *liftText, c *ast.CallExpr, name string, at int) []liftEdit {
+	var out []liftEdit
+	put := func(from, to token.Pos, s string) {
+		out = append(out, liftEdit{from, to, func() { w.write(s, from) }})
+	}
+	g, _ := callArgs(x.info, c)
+	recv := g.Type().(*types.Signature).Recv()
+	first := c.Lparen + 1
+	if recv == nil {
+		put(c.Fun.Pos(), c.Fun.End(), name)
+	} else {
+		sel := ast.Unparen(c.Fun).(*ast.SelectorExpr)
+		has, want := isPtr(x.info.TypeOf(sel.X)), isPtr(recv.Type())
+		op, end := "", ""
+		switch {
+		case has && !want:
+			op, end = "*(", ")"
+		case !has && want:
+			op, end = "&(", ")"
+		}
+		put(c.Pos(), sel.X.Pos(), name+"("+op)
+		if len(c.Args) > 1 {
+			end += ", "
+		}
+		put(sel.X.End(), first, end)
+	}
+	// The argument, and the comma after it, or before it if it is the last.
+	from, to := c.Args[at].Pos(), c.Args[at].End()
+	if at+1 < len(c.Args) {
+		to = c.Args[at+1].Pos()
+	} else {
+		if at > 0 {
+			from = c.Args[at-1].End()
+		}
+		to = c.Rparen
+	}
+	put(from, to, "")
+	return out
+}
+
+// writeCall writes the call of the last copy.
+func (x *argExpander) writeCall(w *liftText, a *litArg) {
+	at := slices.IndexFunc(a.call.Args, func(e ast.Expr) bool { return ast.Unparen(e) == ast.Expr(a.lit) })
+	pos := a.call.Pos()
+	for _, e := range x.callEdits(w, a.call, a.copies[len(a.copies)-1].name, at) {
+		w.copy(pos, e.from)
+		e.put()
+		pos = e.to
+	}
+	w.copy(pos, a.call.End())
+}
+
+// liftLits makes functions of the literals of a package that change the
+// variables around them: it makes copies of the functions that get one as an
+// argument (expandLitArgs), and then lifts the literals (liftClosures). check
+// type-checks files. It gives the package as it was if there is nothing to
+// do or a check fails.
+func liftLits(fset *token.FileSet, pkg *types.Package, info *types.Info, files []*ast.File, srcs map[string][]byte, check func([]*ast.File) (*types.Package, *types.Info, error)) (*types.Package, *types.Info, []*ast.File, map[string][]byte, map[string]*liftedFunc) {
+	skip := map[token.Pos]bool{}
+	for {
+		x, made := expandLitArgs(fset, pkg, info, files, srcs, skip)
+		if x == nil {
+			break
+		}
+		if xpkg, xinfo, err := check(x.files); err == nil && x.sameLifted(fset, xpkg, xinfo, pkg, info) {
+			xsrcs := map[string][]byte{}
+			for n, s := range srcs {
+				xsrcs[n] = s
+			}
+			for n, s := range x.srcs {
+				xsrcs[n] = s
+			}
+			if l := liftClosures(fset, xpkg, xinfo, x.files, xsrcs); l != nil {
+				all := true
+				for at, names := range made {
+					if slices.ContainsFunc(names, func(n string) bool { return l.funcs[n] == nil }) {
+						skip[at], all = true, false
+					}
+				}
+				if !all {
+					continue
+				}
+				if lpkg, linfo, err := check(l.files); err == nil && l.sameLifted(fset, lpkg, linfo, xpkg, xinfo) {
+					return lpkg, linfo, l.files, l.srcs, l.funcs
+				}
+			}
+		}
+		for at := range made {
+			skip[at] = true
+		}
+	}
+	if l := liftClosures(fset, pkg, info, files, srcs); l != nil {
+		if lpkg, linfo, err := check(l.files); err == nil && l.sameLifted(fset, lpkg, linfo, pkg, info) {
+			return lpkg, linfo, l.files, l.srcs, l.funcs
+		}
+	}
+	return pkg, info, files, nil, nil
+}

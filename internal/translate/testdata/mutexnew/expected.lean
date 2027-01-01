@@ -372,4 +372,119 @@ abbrev UnlockOld.spec : Prop :=
   ∀ (p : (Option Q)) (i : Int64),
     ⦃ True ⦄ UnlockOld p i ⦃ fun _ => True ⦄
 
+/-- `func IndexOfShared(s *S) int` (input.go:196) -/
+def IndexOfShared (s : (Option S)) : GoM Int64 := do
+  let t : (Option S) := (← (Slice.ofList [s] : (Slice (Option S))).get 0)
+  let _ ← Std.mutexUnlock ((← Ptr.get t).mu)
+  return 1
+
+/-- The contract of `IndexOfShared`. -/
+abbrev IndexOfShared.spec : Prop :=
+  ∀ (s : (Option S)),
+    ⦃ True ⦄ IndexOfShared s ⦃ fun _ => True ⦄
+
+/-- `func RangeOfNew() int` (input.go:202) -/
+def RangeOfNew : GoIO Int64 := do
+  let xs := (Slice.ofList [some ({ n := 1 } : S), some ({ n := 2 } : S)] : (Slice (Option S)))
+  let n := xs.len
+  let mut i : Int64 := 0
+  while i < n
+    invariant done _w =>
+      (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
+        ((xs.size : Int) = n.toInt) ∧
+        (done → ¬ i < n)
+    decreasing (n.toInt - i.toInt).toNat
+  do
+    let mut t : (Option S) := (← xs.get i)
+    i := i + 1
+    let r ← Std.lockSharedPtr ((← Ptr.get t).mu) t
+    t := r
+    let _ ← Std.mutexUnlock ((← Ptr.get t).mu)
+  return 1
+
+/-- The contract of `RangeOfNew`. -/
+abbrev RangeOfNew.spec : Prop :=
+  ⦃ fun _ => True ⦄ RangeOfNew ⦃ fun _ _ => True ⦄
+
+/-- `func RangeBlank(xs []S) int` (input.go:210) -/
+def RangeBlank (xs : (Slice S)) : GoM Int64 := do
+  let mut n : Int64 := 0
+  let n_1 := xs.len
+  let mut i : Int64 := 0
+  while i < n_1
+    invariant done =>
+      (0 ≤ i.toInt ∧ i.toInt ≤ n_1.toInt) ∧
+        ((xs.size : Int) = n_1.toInt) ∧
+        (done → ¬ i < n_1)
+    decreasing (n_1.toInt - i.toInt).toNat
+  do
+    let i_1 : Int64 := i
+    i := i + 1
+    n := i_1
+  return n
+
+/-- The contract of `RangeBlank`. -/
+abbrev RangeBlank.spec : Prop :=
+  ∀ (xs : (Slice S)),
+    ⦃ True ⦄ RangeBlank xs ⦃ fun _ => True ⦄
+
+/-- `func RangeValueOnly(m map[S]int) int` (input.go:218) -/
+def RangeValueOnly (m : (GoMap S Int64)) : GoIO Int64 := do
+  let mut n : Int64 := 0
+  let xs ← m.rangeSlice
+  let n_1 := xs.len
+  let mut i : Int64 := 0
+  while i < n_1
+    invariant done _w =>
+      (0 ≤ i.toInt ∧ i.toInt ≤ n_1.toInt) ∧
+        ((xs.size : Int) = n_1.toInt) ∧
+        (done → ¬ i < n_1)
+    decreasing (n_1.toInt - i.toInt).toNat
+  do
+    let e ← xs.get i
+    let v : Int64 := e.2
+    i := i + 1
+    n := n + v
+  return n
+
+/-- The contract of `RangeValueOnly`. -/
+abbrev RangeValueOnly.spec : Prop :=
+  ∀ (m : (GoMap S Int64)),
+    ⦃ fun _ => True ⦄ RangeValueOnly m ⦃ fun _ _ => True ⦄
+
+/-- `func lockOf(s *S)` (input.go:226) -/
+def lockOf (s : (Option S)) : GoIO (Option S) := do
+  let mut s_1 := s
+  let r ← Std.lockSharedPtr ((← Ptr.get s_1).mu) s_1
+  s_1 := r
+  return s_1
+
+/-- The contract of `lockOf`. -/
+abbrev lockOf.spec : Prop :=
+  ∀ (s : (Option S)),
+    ⦃ fun _ => True ⦄ lockOf s ⦃ fun _ _ => True ⦄
+
+/-- `func UnlockRanged() int` (input.go:230) -/
+def UnlockRanged : GoIO Int64 := do
+  let xs := (Slice.ofList [some ({ n := 1 } : S)] : (Slice (Option S)))
+  let n := xs.len
+  let mut i : Int64 := 0
+  while i < n
+    invariant done _w =>
+      (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
+        ((xs.size : Int) = n.toInt) ∧
+        (done → ¬ i < n)
+    decreasing (n.toInt - i.toInt).toNat
+  do
+    let mut t : (Option S) := (← xs.get i)
+    i := i + 1
+    let r ← lockOf t
+    t := r
+    let _ ← Std.mutexUnlock ((← Ptr.get t).mu)
+  return 1
+
+/-- The contract of `UnlockRanged`. -/
+abbrev UnlockRanged.spec : Prop :=
+  ⦃ fun _ => True ⦄ UnlockRanged ⦃ fun _ _ => True ⦄
+
 end mutexnew

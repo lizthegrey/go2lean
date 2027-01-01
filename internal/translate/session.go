@@ -49,6 +49,17 @@ type sharedDeps struct {
 	// go.mod file, with their positions in modFset (extwrites.go).
 	modFiles map[string][]*ast.File
 	modFset  *token.FileSet
+
+	// outside are the files of the packages that the files of a module import,
+	// by the directory of its go.mod file (outside.go).
+	outside map[string]*outsideFiles
+	// sentinelWrites are the results of moduleSentinelWrites, by the same
+	// directory.
+	sentinelWrites map[string][]sentinelWrite
+	// looks are the packages that import a checked one, and the graphs (omitted_importer.go).
+	looks *importerLooks
+	// importers are the packages of importerOf, by directory.
+	importers map[string]*importerPkg
 }
 
 // NewSession makes a session with nothing analysed yet.

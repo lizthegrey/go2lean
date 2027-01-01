@@ -1,6 +1,9 @@
 package lib
 
-import "sort"
+import (
+	"sort"
+	"time"
+)
 
 // Take is fine without //lean:may_panic, but a //lean:may_panic function of
 // another package that calls it can prove a false postcondition (issue #407).
@@ -18,8 +21,8 @@ func Wrap(s []int, n int) int { return Take(s, n) }
 // Whole slices up to len(s) only.
 func Whole(s []int) int { return len(s[:len(s)]) }
 
-// SortBy sorts with a less function: a //lean:may_panic function of another
-// package that calls it is rejected too (issue #668).
+// SortBy sorts with a less function: a //lean:on_panic function of another
+// package that calls it is rejected, and a //lean:may_panic one is not (issue #668).
 func SortBy(a []int) {
 	sort.Slice(a, func(i, j int) bool { return a[i] < a[j] })
 }
@@ -68,3 +71,9 @@ type peeker struct{ k int }
 func (p peeker) Peek(s []int, n int) int { return len(s[:n]) }
 
 func NewPeeker() Peeker { return peeker{1} }
+
+// Instant calls time.Unix: a //lean:may_panic function of another package that
+// calls it is rejected.
+//
+//lean:requires 0 < sec && sec < 1<<40
+func Instant(sec int64) int64 { return time.Unix(sec, 0).Unix() }

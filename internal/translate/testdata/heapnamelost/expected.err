@@ -32,6 +32,8 @@ input.go:101:1: unsupported: the //lean:trusted function ctx takes the address o
     Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
 input.go:105:1: unsupported: the //lean:trusted function recovered takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
     Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
+input.go:105:1: unsupported: the //lean:trusted function recovered can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
 input.go:109:1: unsupported: the //lean:trusted function iterator takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
     Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
 input.go:113:1: unsupported: the //lean:trusted function bytesOf takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
@@ -42,8 +44,6 @@ input.go:123:43: unsupported: a method that uses the heap as a function value
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
 input.go:123:49: unsupported: a function that uses the heap as a function value
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
-input.go:125:35: unsupported: a copy of a pointer in a function that writes through a pointer
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:129:1: unsupported: the //lean:trusted function mapKey can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
     Return the value or the node.
 input.go:130:7: unsupported: a map key that may require pointer identity (the value model stores only the pointed-to value)
@@ -54,8 +54,8 @@ input.go:141:7: unsupported: a map key that may require pointer identity (the va
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:151:1: unsupported: the //lean:trusted function str takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
     Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
-input.go:155:1: unsupported: the //lean:trusted function reader takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
-    Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
+input.go:155:1: unsupported: the //lean:trusted function reader can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
+    Return the value or the node.
 input.go:159:1: unsupported: the //lean:trusted function reflectValue takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address
     Use the place without its address (p.n = v), or do this in a function that gives back no pointer, slice, map, function or interface.
 input.go:166:1: unsupported: the //lean:trusted function header takes the address of a place in a //lean:heap node, and a value that lives after the call can hold memory: go2lean does not see if the value has the address

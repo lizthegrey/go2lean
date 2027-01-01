@@ -1,64 +1,177 @@
 # go2lean
 
-`go2lean` puts proofs around your Go code, so that a coding agent can change it without breaking what you specified.
+`go2lean` proves that your Go code does what you say it does, for every input. You write what a function must do in a comment above it. [Lean](https://lean-lang.org), a proof checker, checks that it's true.
 
-You write the specification as `//lean:` comments next to the code you already have. The file stays ordinary Go. `go2lean` translates each function into Lean 4, and Lean checks a proof of its contract for every input. Run `go2lean check` in CI, and a change that breaks a contract fails the build.
+## The problem
 
-## Why use it
+This function looks right:
 
-Agents write code faster than anyone can review it, and tests only check the inputs someone thought of. A proof covers all of them. Put contracts on the code where a bug is costly and the inputs are hard to enumerate: parsers, validators, authorization checks, schedulers, concurrency. Then let the agent work.
+```go
+func Abs(x int64) int64 {
+	if x < 0 {
+		return -x
+	}
+	return x
+}
+```
 
-- **Works on the Go you have.** You don't rewrite anything in a proof language or a special dialect of Go. Slices, maps, loops, interfaces, closures, generics and errors translate as they are, and so does much of the standard library. `go2lean needs ./...` lists what doesn't yet.
-- **Contracts are Go expressions.** `check` tries a proof for each contract, and it often succeeds with no Lean written at all. When it doesn't, [docs/agents.md](docs/agents.md) gives the agent the workflow.
-- **No panics, no infinite loops.** Unless a function is marked `//lean:may_panic`, its proof also shows that it never divides by zero, indexes out of range, dereferences nil or fails a type assertion. It also shows that every loop terminates, unless the function is marked `//lean:may_block`: its contract then says only what is true *if* it returns, and `check` lists it.
-- **Concurrency.** For `//lean:system` programs, go2lean proves deadlock freedom, the absence of data races, your `//lean:always` invariants (and optionally termination) over *every* interleaving of goroutines, channels, `select`s, `WaitGroup`s, mutexes and shared variables.
-- **Counterexamples.** When a contract is false, `go2lean refute` takes the input that breaks it, runs it in Go and in Lean, and proves that the contract fails. The agent gets a reproducible bug to fix, not a vague proof failure.
-- **Weak contracts show up.** An agent can write a contract that says too little, and it proves as easily as a good one. `go2lean mutate` changes the code in small ways and lists the changes that the contract doesn't catch.
-- **Honest about trust.** An axiom check lists every assumption a proof rests on: each `//lean:trusted` function and each library model. `sorry` is rejected, so an agent can't skip a proof.
+It passes every test that most of us would write. It's also wrong. `Abs(-9223372036854775808)` returns `-9223372036854775808`, a negative number, because an `int64` has no room for the positive one.
+
+A test checks the inputs that somebody thought of. A **proof** covers all of them: here, all 2^64. That matters more now that coding agents write Go faster than anyone can review it.
+
+## How it works
+
+Say what must be true, in a `//lean:` comment. We call this a **contract**. It's written in Go expressions, and the file stays ordinary Go:
+
+```go
+// Abs returns the absolute value of x.
+//
+//lean:ensures result >= 0
+func Abs(x int64) int64 {
+```
+
+`go2lean check` translates the function into Lean (the translation is called the **model**), and Lean looks for a proof that the model keeps the contract:
+
+```mermaid
+graph LR
+  A[Go code with contracts] -->|go2lean| B[Lean model]
+  B --> C{Lean checks a proof}
+  C -->|proved| D[proved for every input]
+  C -->|not proved| E[the build fails]
+```
+
+This contract is false, so `check` fails:
+
+```
+mathx/mathx.go:6: Abs: the proof of its contract failed
+```
+
+`go2lean refute` takes an input that you suspect, runs it in Go and in Lean, and proves that it breaks the contract:
+
+```
+$ go tool go2lean refute ./mathx.Abs -9223372036854775808
+Abs(-9223372036854775808)
+  Lean: -9223372036854775808
+  Go:   -9223372036854775808
+  The contract of Abs is false for this input: Lean proved Abs.refuted : ¬ Abs.spec, by decide.
+  Axioms of the proof: propext, Classical.choice, Quot.sound.
+```
+
+Now you decide. Change the code, or say that callers must not pass that value:
+
+```go
+//lean:requires x != -1 << 63
+//lean:ensures result >= 0
+```
+
+`check` passes, and nobody wrote any Lean. The proof also shows that `Abs` never panics and always returns. The repository has [this example](examples/abs/abs.go), with a stronger contract.
+
+Many proofs work like this one. When Lean can't find a proof by itself, you or your agent writes it: [docs/agents.md](docs/agents.md) has the workflow.
+
+## Try it
+
+You need Go 1.24 or later, and [elan](https://github.com/leanprover/elan), which installs Lean. In the root of your Go module:
+
+```sh
+go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest
+go tool go2lean init        # make a Lake project next to go.mod
+```
+
+Lake is Lean's build tool. Put the `Abs` above in `mathx/mathx.go`, with `package mathx` at the top, and run:
+
+```sh
+go tool go2lean check ./...
+```
+
+The first run downloads Lean and builds the go2lean library. The whole example took a little over 2 minutes on a machine with 4 CPUs and a fast network, and can take much longer on yours. With v0.38.0, that first run also prints hundreds of lines of warnings from our own library. They are gone in the next release. Your result is at the end.
+
+The [tutorial](docs/tutorial.md) goes on from here, to loops and concurrent programs. `go tool go2lean needs ./...` lists what your own code uses that go2lean can't translate yet.
+
+Binaries for Linux and macOS are on the [releases](https://github.com/kitproj/go2lean/releases) page. A go2lean binary can't read code for a newer minor version of Go than the one it was built with. `go tool go2lean` always uses your module's Go, so it avoids this.
+
+## What you can use it for
+
+Put contracts where a bug is costly and the inputs are hard to list: parsers, validators, authorization checks, schedulers, concurrent code.
+
+- **Panics and endless loops.** A proof shows that the function never divides by zero, indexes out of range, dereferences nil or fails a type assertion, and that every loop ends. You can take each promise back, with `//lean:may_panic` or `//lean:may_block`, and `check` lists the functions that need not return.
+- **Concurrent programs.** For a `//lean:system` program, go2lean proves that there is no deadlock and no data race in any order that the goroutines can run, and that your `//lean:always` conditions hold.
+- **Weak contracts.** A contract can say too little, and it proves as easily as a good one. `go2lean mutate` makes small changes to your code and lists the ones that your contracts don't catch.
 
 go2lean has found real bugs in [Kit](https://github.com/kitproj/kit) this way.
 
 ## Use it as a guardrail
 
-Add `go tool go2lean check ./...` to CI, with [elan](https://github.com/leanprover/elan) installed. `check` fails when any proof fails, so a pull request whose code breaks a contract can't merge.
+Add `go tool go2lean check ./...` to CI. A pull request that breaks a contract then fails.
 
-`check` also fails when the contracts differ from `contracts.lock`, so an agent can't get a proof through by changing the contract. Run `go tool go2lean lock ./...` once and commit `contracts.lock`. It holds the text of each `//lean:requires`, `ensures`, `always`, `may_panic`, `may_block`, `trusted`, `slice` and `weak` line, and the body of each `//lean:trusted` function. `check` then lists each change with its Go position. It lets through a change to the `requires` and `ensures` lines when the new contract is at least as strong as the locked one, which Lean proves (a weaker precondition, or more promises, or an equivalent rewording), and fails on any other change: a weaker or different contract, a removed contract or function, a function that becomes `//lean:trusted`, `//lean:may_panic` or `//lean:may_block`, a changed signature, or a changed trusted body. A new contract is reported and doesn't fail the build. `//lean:invariant` and `//lean:decreases` are not locked: they help the proof, and the proof is still checked.
+An agent could also get a green build by changing the contract. To stop that, run `go tool go2lean lock ./...` once and commit `contracts.lock`. Without that file, `check` passes with a note. With it, `check` fails when somebody weakens or removes a contract. It accepts a stronger one if Lean proves that it's at least as strong.
 
-A person accepts a change by running `go2lean lock` again and committing the file. Add a CODEOWNERS rule, `contracts.lock @your-team`, and require code owner review, so that an agent can't accept its own change. See [docs/agents.md](docs/agents.md#the-contract-lock). `check -no-lock` turns the comparison off for local work.
+Only a person should run `lock` again. Add a CODEOWNERS rule, `contracts.lock @your-team`, and require code owner review. [The contract lock](docs/agents.md#the-contract-lock) has the details.
 
-## Example
+## What you must trust
 
-```go
-// Isqrt returns the integer square root of n.
-//
-//lean:requires n >= 0
-//lean:ensures  result >= 0 && result*result <= n && n < (result+1)*(result+1)
-func Isqrt(n int) int {
-	r := 0
-	//lean:invariant 0 <= r && r*r <= n
-	//lean:decreases n - r
-	for r+1 <= n/(r+1) {
-		r++
-	}
-	return r
-}
-```
+Lean checks each proof, and go2lean rejects `sorry`, Lean's way to skip one. But the proof is about the model. It's true for your Go code only if the model does what the Go code does. So you trust:
 
-```sh
-go tool go2lean check ./...
-```
+- **the translator**, which makes the model. We run Go and the model on the same inputs and compare the results, and that is a test, not a proof.
+- **the models of the standard library**, most of them written by hand. Some give an unknown value, and a proof can't use it.
+- **each function that you mark `//lean:trusted`**. go2lean takes its contract as true.
 
-This proves that the result is correct and that nothing overflows. It also proves that there is no division by zero and that the loop terminates. You don't write a proof by hand.
+`check` lists the trusted functions, and the library models that the proofs rest on.
 
-## Install
+**We know of cases where the translation is wrong, and Lean can prove something false.** We fix these before anything else. The table below names most of them, and the [open issues](https://github.com/kitproj/go2lean/issues?q=is%3Aissue+is%3Aopen+Unsound+in%3Atitle) have them all. [docs/trust.md](docs/trust.md) says what else a proof does not cover.
 
-```sh
-go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest
-go tool go2lean init        # make a Lake project next to go.mod
-go tool go2lean check ./...
-```
+## Where the project is going
 
-You need [elan](https://github.com/leanprover/elan) for Lean. Binaries for Linux and macOS are on the [releases](https://github.com/kitproj/go2lean/releases) page. A go2lean binary can't read code for a newer minor version of Go than the one it was built with. `go tool go2lean` always uses your module's Go, so it avoids this.
+- **MVP: useful on popular Go libraries.** That means 20 projects: 19 popular libraries with proved headline theorems, and [Kit](https://github.com/kitproj/kit), which isn't done. The ten below are in the 19, so we have 10 of 20. If a theorem about Kit's concurrency is too large for Lean to check, a complete search with `go2lean explore` counts for Kit instead. We will say next to the claim what we searched, and that it isn't a Lean theorem.
+- **GA: the rest.** Nine more libraries, no known case where a proof can be false, and each area of the [progress table](#what-it-supports-and-what-is-left) at its target.
+
+Neither has a date. [Issue #255](https://github.com/kitproj/go2lean/issues/255) has both bars and the numbers of today, and the [progress page](https://kitproj.github.io/go2lean/progress.html) has an estimate for each night.
+
+## Libraries with proofs
+
+These are popular Go libraries, at a pinned version, with their code unchanged. Each has two headline theorems. **This does not mean that the whole library is proved.** The page of each one says what its proofs leave out.
+
+| Library | What is proved |
+|---|---|
+| [`google/uuid`](corpus/google-uuid/README.md) v1.6.0 | `Parse` never panics, and gives back each UUID that `String` writes |
+| [`blang/semver`](corpus/blang-semver/README.md) v4.0.0 | `Parse` never panics. `Compare` is a total order that ignores the build metadata |
+| [`Masterminds/semver`](corpus/masterminds-semver/README.md) v3.5.0 | `NewVersion` never panics, with the default settings of the package. `Compare` is a total order on versions with a valid prerelease, and ignores the metadata |
+| [`dustin/go-humanize`](corpus/go-humanize/README.md) v1.1.0 | `ParseBytes` never panics on a string of at most 2^60 bytes, and round-trips on whole units |
+| [`cespare/xxhash`](corpus/cespare-xxhash/README.md) v2.3.0 | Only the Go code of the `purego` build, and not the assembly that amd64 and arm64 use by default: `Sum64` never panics, and is the XXH64 hash with seed 0 |
+| [`joho/godotenv`](corpus/joho-godotenv/README.md) v1.5.1 | On an input of at most 2^60 bytes, `UnmarshalBytes` always ends, and panics only for a value of 2^63 bytes or more, which needs a `$` or a `\` in the input (the proof does not cover memory). A simple line `K=V` gives the map with only that key and value; nothing about the error |
+| [`tidwall/gjson`](corpus/tidwall-gjson/README.md) v1.21.3 | On an input of at most 1 MB (2^20 bytes), `ValidBytes` never panics and always ends, and it is true exactly for the JSON texts of RFC 8259 (it does not check UTF-8, and the proof does not cover memory). Nothing about `Valid` or `Get` |
+| [`hashicorp/go-version`](corpus/hashicorp-go-version/README.md) v1.9.0 | `Compare` never panics on two versions that are not nil (at most 2^56 segments, and 2^60 bytes of prerelease and of metadata). It is a total order on versions with the same number of segments and no prerelease, or one like `rc1` or `beta.2` (the parts after the first dot are numbers, with no leading zero, below 2^63). **It is not an order for all versions**, such as `1.0.0-a.b` ([#1644](https://github.com/kitproj/go2lean/issues/1644)). Nothing about `NewVersion` |
+| [`iancoleman/strcase`](corpus/iancoleman-strcase/README.md) v0.3.0 | On a string of at most 2^39 bytes, `ToSnake` never panics and always ends. It changes only the case of ASCII letters, the separators (space, `_`, `-`, `.`) and the white space at the two ends. Nothing about where the `_` go, or about `ToCamel` |
+| [`oklog/ulid`](corpus/oklog-ulid/README.md) v2.1.2 | `UnmarshalText` never panics and always ends, for an `id` that is not nil, and gives back each ULID that `String` writes. **Nothing about `Parse`**: it depends on an order of evaluation that the Go spec doesn't give. Nothing about the functions that make a ULID |
+
+[corpus/README.md](corpus/README.md) says how to check them yourself.
+
+## What it supports, and what is left
+
+The bars show how far we are from the GA bar. They are rough estimates of how much everyday Go code in each area go2lean handles today, except the Standard library bar, which is a count. Code that it can't translate yet can go behind a `//lean:trusted` contract. `go2lean needs ./...` lists what your own code uses, and [docs/subset.md](docs/subset.md) has the details.
+
+| Area | Progress | Target for GA |
+|---|---|---|
+| [Core language](#core-language) | `█████████░` 90% | 90% |
+| [Errors](#errors) | `█████████░` 90% | 90% |
+| [Functions as values](#functions-as-values) | `████████░░` 80% | 85% |
+| [Pointers and shared state](#pointers-and-shared-state) | `██████░░░░` 60% | 80% |
+| [Concurrency](#concurrency) | `████████░░` 85% | 85% |
+| [Standard library](#standard-library) | `██████░░░░` [64.17%](cmd/stdinventory/USAGE.md) | 80% |
+| [Multi-package programs](#multi-package-programs) | `████░░░░░░` 45% | 80% |
+| [Tooling](#tooling) | `████████░░` 80% | 85% |
+
+Concurrent logging and local HTTP servers accept an unused logger installer in a dependency when the checker can rule out references to it. See the [scope of the installer check](docs/trust.md#known-limits-of-the-model).
+
+To be good enough for most services and CLIs, the main gaps are shared pointers, packages of other modules, and `io` streams.
+
+For the Standard library bar: in 25 popular modules, 3,936 of 6,133 calls to the standard library (64.17%) go to a function with a model that we count as supported. It's an upper bound, because the count misses most unsupported arguments. The [inventory](cmd/stdinventory/USAGE.md) says how we count and what we leave out, and the [stateful library audit](docs/stateful-models.md) lists the restrictions.
+
+Nothing measures the other bars. For two of them we count something close to it, in the same 25 modules (on 1 January 2027, at commit 85fff63a), and we show the count here and not in the bar:
+
+- **Pointers and shared state:** 74.7%. Of the 2,059 functions that only this area can stop, 1,538 translate. Of all 4,578 functions with a pointer, a slice or a map, 33.6% translate. The share can rise while less translates, because a function that something else stops leaves the count. So the goal has two parts: a share of 80%, and no fewer functions than the 1,418 that translated at commit a6b0ce7, other than those that we refuse on purpose to fix a wrong translation. Two such fixes so far refuse 72 of them, and 71 of those are from [#1557](https://github.com/kitproj/go2lean/pull/1557). One more is lost for another reason, and 193 others are new.
+- **Multi-package programs:** 45.2%. Of the 2,960 uses of a declaration from another package of the same module, 1,339 have a model, most of them in one module, `tablewriter`. That is lower than our estimate. The count doesn't cover `refute` and `run-diff` across packages, and the estimate does.
+
+A function that translates, or a use that has a model, is not a proof. [CONTRIBUTING.md](CONTRIBUTING.md) names the scripts that count.
 
 ## Commands
 
@@ -70,40 +183,494 @@ go2lean mutate ./mypkg                       # change the code, and list the cha
 go2lean run-diff ./mypkg                     # run Go and the Lean model on the same inputs
 go2lean explore ./mypkg                      # search concurrent programs for a deadlock, a panic, a data race or a false //lean:always
 go2lean gen ./mypkg                          # translate only; add a proof stub per new function
+go2lean lock ./...                           # write contracts.lock
 ```
-
-## What it supports, and what is left
-
-The bars are rough estimates of how much everyday Go code in each area go2lean handles today. Code it can't translate yet can go behind a `//lean:trusted` contract. `go2lean needs ./...` lists what your own code uses, and [docs/subset.md](docs/subset.md) has the details.
-
-| Area | Progress | Supported | Still to do |
-|---|---|---|---|
-| Core language | `█████████░` 90% | integers, booleans, strings, structs (also an embedded one with no methods), arrays, slices (with `clear`), maps, `if`/`switch`/`for`/`range`, labels and `goto` ([the rules](docs/subset.md#labels-and-goto)), methods, named types, generics, interfaces, `any` with type switches, a type switch on the type parameter of a generic struct ([the rules](docs/subset.md#type-switches-on-a-type-parameter)), `defer`, `panic`, a deferred function that calls `recover` ([the rules](docs/subset.md#recover)), recursion with `//lean:decreases`, a function with no body (assembly) that is `//lean:trusted`, or that `//lean:trusted` functions call, also with a struct that holds slices (`//lean:same_pointers`, [the rules](docs/contracts.md)), loops that need not end with `//lean:may_block` ([the rules](docs/subset.md#loops-that-need-not-end)) | a `//lean:may_block` function in a function literal, a `defer` or a `go` statement, behind an interface, or with recursion ([the rules](docs/subset.md#loops-that-need-not-end)); recursion through a function value or an interface method, of generic functions with other type arguments, and in functions that read an input, use the heap or change package state ([#745](https://github.com/kitproj/go2lean/issues/745)); in a contract, `s == nil` for a slice that is a parameter, a field or an element (in the code it is an input, with [exceptions](docs/subset.md)); `fallthrough` and a `break` in a `switch` with other code of the case after it ([the list](docs/subset.md#not-yet)); embedded pointers and embedded types with methods, and structs with no name ([#357](https://github.com/kitproj/go2lean/issues/357)); `defer` of a function literal or of a function value; a nil channel, more types in `any`, and an `any` or an interface in a struct field ([#135](https://github.com/kitproj/go2lean/issues/135)); a `//lean:trusted` function that gives an interface of the package or an `any` is an error ([why](docs/subset.md)); a map with an interface key (`map[any]V`) is an error ([#340](https://github.com/kitproj/go2lean/issues/340)); a struct with a blank field (`_ int`) is an error ([#341](https://github.com/kitproj/go2lean/issues/341)); `slices.Equal`, `Contains`, `Index`, `Compact` and `maps.Equal` on elements with a pointer or an interface, and `slices.Clone`, `Concat`, `Repeat`, `Collect`, `SortedFunc`, `SortedStableFunc` and `maps.Clone` on elements with a slice, map, pointer or interface, are errors (the model has no pointer identity and copies deeply: [the rules](docs/subset.md)); slice capacity: a slice expression past the length, up to the capacity, has no proof (to return as Go does: [#412](https://github.com/kitproj/go2lean/issues/412)); known cases where a proof can be false: two loops over one map that take the same order ([#953](https://github.com/kitproj/go2lean/issues/953)), `new(x)` of a value, from Go 1.26 ([#954](https://github.com/kitproj/go2lean/issues/954)), `==` on a `comparable` type parameter when the type argument is or has a pointer ([#1122](https://github.com/kitproj/go2lean/issues/1122)), `==` of structs with a blank field in a `//lean:system` program ([#1141](https://github.com/kitproj/go2lean/issues/1141)), a `//lean:trusted` function that waits while another goroutine changes memory that its caller reads ([#1183](https://github.com/kitproj/go2lean/issues/1183)), `==` of two pointers in a contract ([#1177](https://github.com/kitproj/go2lean/issues/1177)), an `init` function that fails in the model and not in Go ([#1092](https://github.com/kitproj/go2lean/issues/1092)), and a package variable with the name of a temporary of the model ([#1202](https://github.com/kitproj/go2lean/issues/1202)) |
-| Errors | `█████████░` 90% | `error` values, `fmt.Errorf` with `%w` (a malformed `%w` is rejected), `errors.Is`/`As`/`Join`/`Unwrap`, local struct and named string error types, constant errors of a named string type (`const ErrShort Error = "…"`), also of another package of the module | the rest of [#40](https://github.com/kitproj/go2lean/issues/40), such as `errors.As` to a struct error type of another package; `fmt` of an error, and `err.Error()`, if go2lean cannot tell that the `Error` methods that can run are pure and do not panic ([the rules](docs/subset.md#errors)); known cases where a proof can be false: an `Unwrap` or an `Is` method with effects on a type that the model does not have ([#872](https://github.com/kitproj/go2lean/issues/872)), a library value that prints a value of yours ([#826](https://github.com/kitproj/go2lean/issues/826)), a program that writes `io.EOF` or another error variable of the standard library ([#1184](https://github.com/kitproj/go2lean/issues/1184)), such a write in another package of the program, for `fmt` ([#974](https://github.com/kitproj/go2lean/issues/974)), perhaps a generic error type with a `reflect.Value` field that its `Error` prints ([#961](https://github.com/kitproj/go2lean/issues/961)), and an error so deep that printing it overflows the stack of Go ([#789](https://github.com/kitproj/go2lean/issues/789)) |
-| Functions as values | `████████░░` 80% | closures, with literals that change the variables around them if the function only calls them ([the rules](docs/subset.md)), function values in structs, slices, arrays and maps, method values, `f == nil` and `f != nil` (nil is `none`, and a call of it panics), `sort`/`slices` functions that take a function (with `MaxFunc`, `MinFunc`, `IsSortedFunc`, `EqualFunc`, `CompareFunc`, `CompactFunc`, `BinarySearchFunc`, `sort.SliceIsSorted`, `sort.Find`, `sort.Reverse`, `sort.IntSlice`, `sort.StringSlice`, `sort.IsSorted`, `maps.EqualFunc` and `maps.DeleteFunc`), and `range` over `slices.All`, `slices.Backward`, `slices.Values`, `maps.All`, `maps.Keys`, `maps.Values` and `strings.SplitSeq`, `SplitAfterSeq`, `FieldsSeq`, `FieldsFuncSeq` | a literal that changes a variable around it and is passed, stored, returned or deferred; a call of a function parameter, field or element in a function that uses the heap or a package variable that changes (an error, [why](docs/subset.md)); for a caller outside the translated code, nothing checks that the function that it gives writes no memory and depends only on its arguments ([the condition](docs/trust.md)), and a method of an `error` or a library interface that such a caller gives can write the heap without the model knowing it ([#1161](https://github.com/kitproj/go2lean/issues/1161)); a sort with a less or cmp function (or a use of a function that sorts with one) is an error in a `//lean:may_panic` function, because the model calls the function on each pair of elements ([the rules](docs/subset.md#function-values)); `iter.Seq` as a type and an iterator that you write, `slices.Chunk`, `strings.Lines`, and the rest of [#45](https://github.com/kitproj/go2lean/issues/45) |
-| Pointers and shared state | `██████░░░░` 60% | pointers with one owner (lists, trees), calls that write owned arguments in an expression that Go always evaluates ([the rules](docs/subset.md)), a slice that a struct keeps and only reads (`//lean:reads` on the field, [the rules](docs/subset.md#a-field-that-is-only-read)), returning a full slice of an owned array and copying into one, or into a part of one, behind an owned pointer, all of an array behind an owned pointer as an argument (`f(x, p[:])`) and a part of it for a call that only reads, returning `append((*p)[i:], v)` for a slice that the caller gets back, maps of slices and maps of maps, heap for `//lean:heap` types with frames and `old()`, package variables that change (including an `io.Reader` assigned from `crypto/rand.Reader` or a reader variable, with `//lean:may_panic` on functions that read it), direct sequential calls that carry state across packages of the same module and pass only values, `run-diff` and `refute` with pointer inputs (aliases, nil, shared tails, owned slices of pointers; no cycles) | maps of pointers, a map of slices or maps in a package variable that a function changes, and a write through the pointer that a `range` gives ([#357](https://github.com/kitproj/go2lean/issues/357)); pointer keys outside the heap, heap in closures and goroutines, heap types from other packages, inputs with a cycle, an array or a map of pointers, or a slice that nodes share; direct access to another package’s variables, reference-bearing arguments or results in cross-package heap calls, an array of a package written through `a[:]`, `copy`, and a mutex ([#90](https://github.com/kitproj/go2lean/issues/90), [#134](https://github.com/kitproj/go2lean/issues/134)); two names for one memory that go2lean still accepts, where a proof can be false: a method whose two results share memory, which depends on the order of the declarations ([#1020](https://github.com/kitproj/go2lean/issues/1020)), an append function of another package ([#969](https://github.com/kitproj/go2lean/issues/969)), a read in the statement of an append to `x[:i]` ([#982](https://github.com/kitproj/go2lean/issues/982)), and a function that moves the parts of its argument, two of which share memory, `slices.Insert` and `Delete`, and a slice expression of a call ([#913](https://github.com/kitproj/go2lean/issues/913): [#963](https://github.com/kitproj/go2lean/issues/963), [#964](https://github.com/kitproj/go2lean/issues/964), [#968](https://github.com/kitproj/go2lean/issues/968)); a slice of an array in a new node that a parameter reaches ([#1185](https://github.com/kitproj/go2lean/issues/1185)); a slice of the init statement of a `for` loop that moves to another variable ([#1203](https://github.com/kitproj/go2lean/issues/1203)); a `//lean:trusted` function that gives back or keeps the address of a place in a node in a form that the check does not see ([#1095](https://github.com/kitproj/go2lean/issues/1095)), decodes JSON into a node with a method that keeps its input ([#1165](https://github.com/kitproj/go2lean/issues/1165)), writes a node through a library function in a variable ([#1166](https://github.com/kitproj/go2lean/issues/1166)), or converts a pointer to or from a marked type through `unsafe` or `reflect` ([#1167](https://github.com/kitproj/go2lean/issues/1167), [#1168](https://github.com/kitproj/go2lean/issues/1168)); a read and a write of the same field of the heap in one expression (an error: Go does not fix the order) |
-| Concurrency | `████████░░` 85% | goroutines, `go func() { … }()`, channels, `select`, `switch`, calls of functions and methods, also in an expression, `WaitGroup`, `Mutex`, `RWMutex`, `context.WithCancel`; shared memory: pointers to integers, structs with locks, variables that a function literal changes, `sync/atomic`; values: strings, structs, arrays, slices and maps, with one owner each; `range` over a map, in each order; strings and errors that the program builds (`fmt.Sprintf`, `fmt.Errorf`, `s + t`), as unknown ones; deadlock freedom, no data race, termination and `//lean:always` invariants (with `forall`) over all interleavings; `panic` as an assertion; integers that wrap as in Go; a [local HTTP server and isolated response handlers](docs/subset.md#concurrency), a test that samples schedules in Go and compares them with the model (`run-diff`; it does not compare a model with a data race, nor the fields of a shared struct) | in a concurrent program: timers such as `time.After` and `context.WithTimeout` ([#710](https://github.com/kitproj/go2lean/issues/710)), the other functions of `context` (`WithValue`, `Cause`) and general error values beyond `context` and the checked HTTP lifecycle, `sync.Once`, a type switch, `defer` in a loop, a `range` over a map that adds entries to it, the result of a receive from a buffered channel that two goroutines receive from, in a program that also shares memory other than atomics, or has an `Add` and a `Wait` in two goroutines (use a channel with no buffer), a map with string keys in a program that builds strings, and a read of shared memory in a statement with a call, a receive or an atomic operation; more states (a few thousand today), proofs for any number of goroutines ([#713](https://github.com/kitproj/go2lean/issues/713)), and liveness with fairness ([#714](https://github.com/kitproj/go2lean/issues/714), [plan](docs/design/tla.md)); `sync.Map` across goroutines ([#148](https://github.com/kitproj/go2lean/issues/148)); known cases where a proof can be false: a send and a `close` that only the result of a receive from a buffered channel orders, which Go's race detector reports ([#1378](https://github.com/kitproj/go2lean/issues/1378)), and, outside a `//lean:system` program, a misuse of a mutex that is in the key of a `range` over a map or in an element of a slice literal ([#1353](https://github.com/kitproj/go2lean/issues/1353)), and a misuse of a mutex through another function or through a second name for the mutex ([what the check does not find](docs/trust.md)) |
-| Standard library | `██████░░░░` [63.57%](cmd/stdinventory/USAGE.md) | common `strings` and `bytes` operations including Unicode 17 casing and simple folding, `strconv` (with `Unquote`, `UnquoteChar`, `CanBackquote`, `QuotedPrefix`, and an exact `Quote` and the other quote functions), `fmt` (including a plain `%d` of a named integer in `Sprintf` and the exact text of `fmt.Sprintf("%v", err)` and `"key %q: %v"` for an ordinary error), `bufio.ScanBytes`, `bufio.ScanLines`, `bufio.ScanRunes`, `bufio.ScanWords`, the default `bufio.Scanner` of a new `strings.NewReader` or `bytes.NewReader` (`Scan`, `Text`, `Bytes`, `Err`), `os.IsNotExist` of `nil`, sentinels and errors that the model makes, the sentinels `context.Canceled`, `context.DeadlineExceeded` and `http.ErrServerClosed`, `errors.As` to an `*exec.ExitError` and its `ExitCode`, `sort`, `slices` ([value equality and sharing restrictions](docs/trust.md), with `Max`, `Min`, `IsSorted`, `BinarySearch`, `Compare`, `Compact`, `Concat`, `Repeat`, `Replace`, `Grow`, `Clip` and direct range loops over `slices.Backward`), `maps` (with `Equal`, `EqualFunc` and `DeleteFunc`), `slices.Collect`, `Sorted`, `SortedFunc` and `SortedStableFunc` of `maps.Keys`, `maps.Values` and `slices.Values`, `cmp` (with `Less`), `unicode` (with `IsPunct`, `IsSymbol`, `IsControl`, `IsGraphic`, `IsMark`, `IsTitle` and `ToTitle`), `utf8`, `unicode/utf16.DecodeRune`, `math/bits`, `math/big.Int` through an owned `*big.Int` (`big.NewInt`, and `Set`, `SetInt64`, `Abs`, `Add`, `Sub`, `Mul`, `Div`, `DivMod`, `Sign`, `Cmp`, `IsInt64`, `Int64` and `String`, and `%d` of a `*big.Int` in `fmt.Sprintf`, with the restrictions of [docs/subset.md](docs/subset.md)), `path`, `path/filepath` (pure functions, [bounded joins](docs/subset.md) only, and `Abs`), the `encoding/binary` byte orders, `encoding/hex`, `database/sql/driver.Value` with the supported dynamic types of `any`, `time`, `os`, `io.ReadFull` (also into a part of a named array, including reads from the `crypto/rand.Reader` input), `net.Interfaces` as an input with read-only fields, arrays of numbers from a `sync.Pool` ([the rules](docs/subset.md#tables-from-a-syncpool)), `flag` (including read-only `FlagSet` methods and `Lookup` metadata, and registration and `Parse` of a local `ContinueOnError` set, including `Var` with an owned named string and identity callbacks), `log`, `regexp`, `net/url` functions, `net/netip` address and prefix values (`ParseAddr`, `MustParsePrefix`, `Addr.IsValid`, `Unmap`, `WithZone`, `String`, and `Prefix.Contains`) (a proof does not know the result for the few URLs on which Go 1.24 to 1.28 differ, and `Parse` and `ParseQuery` are errors in a module that can change `GODEBUG`: [the rules](docs/subset.md#neturl-and-regexp)), `html.EscapeString`, `http.CanonicalHeaderKey`, `strings` and `bytes` rune searches (`IndexRune`, `IndexAny`, `LastIndexAny`), `CutPrefix` and `CutSuffix`, `SplitAfter` and `SplitAfterN`, `strconv.AppendInt`, `AppendUint` and `AppendBool`, the `bytes` versions of `Cut`, `SplitN`, `Replace`, `ToValidUTF8`, `Map` and the `…Func` searches and trims, `bytes.Buffer` reads with `UnreadByte` and `UnreadRune`, and `Buffer.Grow` as an input with a fresh tick per call, `strings.Reader` and `bytes.Reader` with `UnreadByte`, `UnreadRune`, `Seek`, `ReadAt`, `WriteTo` and `Reset`, hexadecimal regexp escapes, and `Regexp.SubexpNames`, `Regexp.SubexpIndex`, `Regexp.Match`, `Regexp.FindIndex`, `Regexp.FindSubmatchIndex`, `Regexp.FindAllStringSubmatch`, all four `Regexp.FindAll…Index` methods, POSIX ASCII character classes, read-only byte `Regexp.Find`, `FindAll`, `FindSubmatch` and `FindAllSubmatch`, `Regexp.Longest` on a local variable, `Regexp.Split`, `Regexp.ReplaceAll`, `Regexp.ReplaceAllLiteral`, `Regexp.ReplaceAllStringFunc`, `URL.ResolveReference`, `URL.JoinPath` and `URL.Redacted`; read-only `net.IP`, `net.IPMask` and `*net.IPNet` (`net.ParseIP`, `ParseCIDR`, `IPv4Mask`, `IP.String`, `IP.To4`, `IPMask.String`, `IPNet.String`: no literals, writes, conversions or pointers: [restrictions](docs/subset.md)); the first `Read` of a `csv.Reader` on a new `strings.Reader` (the error only against nil and `io.EOF`) and `csv.Writer` `Write` and `Flush` on a local `bytes.Buffer` ([restrictions](docs/subset.md)); `url.ParseQuery`, `URL.Query` and `url.Values` through `Get`, `Has`, `Encode`, `Set`, `Add` and `Del` (no index, range, `delete`, element literal or pointer: [#358](https://github.com/kitproj/go2lean/issues/358)); `json.Marshal` of a plain `string`, `map[string]string` or a value with a [supported local `MarshalText` method](docs/subset.md#json-text-marshaling), and `json.Unmarshal` into a local `string` or a fresh local `map[string]string` or `[]string` ([restrictions](docs/subset.md), [#358](https://github.com/kitproj/go2lean/issues/358)); the counts and errors of writes to an opaque writer (`Write`, `WriteString`, `io.WriteString`, `io.Copy`, `fmt.Fprint`, `fmt.Fprintln`, `fmt.Fprintf`, which can panic, also when the results are dropped), `io.MultiWriter` of opaque writers given one by one, `w == nil` and `w != nil` of an `io.Writer` as inputs, `log` and `Logger` output (`Print*`, `Fatal*`, `Panic*`, with writer panics), `Logger.Writer`, `log.Writer`, and `Logger.Flags`, `Logger.Prefix`, `log.Flags`, `log.Prefix` and `flag.NFlag`; `time.Duration.String`, Unix milliseconds and microseconds, `t.UTC().String()`; `float64` operations and selected `math` functions, including the trigonometric and hyperbolic functions, `Cbrt`, `Hypot`, `Signbit`, `Copysign`, `Frexp`, `Ldexp`, `Modf`, `Nextafter`, `Remainder`, `FMA`, `Pow10`, `RoundToEven`, `Erf`, `Gamma`, the Bessel functions, and the rest of `math`, and the IEEE bit patterns of non-NaN `float64` and `float32` values; read-only `reflect` type metadata and copied Boolean, integer and string payloads (`ValueOf` and `TypeOf` of an operand of a predeclared type, an unnamed pointer, slice, array or map of them, or a concrete pointer to a package-scope non-generic named struct or interface of a library package, including known empty-interface boxes, direct calls to private metadata helpers and closed `TypeOf` of named structs and composites with static interface components, and [tracked local struct fields](docs/reflect-fields.md), `Value.IsValid`, `Kind`, `Type`, `Type.Kind`, `Elem`, `Key`, `Len`, `Name`, `String`, `PkgPath`, `Kind.String`, and `==` of `Type`s: [docs/subset.md](docs/subset.md)); `reflect.StructTag.Get` and `Lookup` on tag strings | more models ([#139](https://github.com/kitproj/go2lean/issues/139), [#60](https://github.com/kitproj/go2lean/issues/60)); the rest of `regexp` and `net/url` ([#148](https://github.com/kitproj/go2lean/issues/148)); the rest of `math/big`; `io.Reader`/`io.Writer`; the rest of `reflect` ([#851](https://github.com/kitproj/go2lean/issues/851)): payloads, struct fields, other defined type shapes, and a `Type` or `Value` supplied by a caller; a proof can be false for `time.Unix` outside the model’s range in a `//lean:may_panic` function ([#1041](https://github.com/kitproj/go2lean/issues/1041)) |
-| Multi-package programs | `████░░░░░░` 45% | calls between packages of the same module; `gen`, `check` and `refute` of one package translate the packages that it imports; `refute` and `run-diff` make and print the exported structs and named types of the packages that it imports directly, [with some exceptions](docs/subset.md); a use of a type or a function that the other package leaves out of its model is an error with the reason; the sentinels of another package (`errors.Is(err, a.ErrX)`, `err == a.ErrX`), and its other constant package-level variables in the model (a proof that needs their values is by hand); a package-level variable that another package of the module writes is not a constant of the model, and `gen` names the exported variables that a model takes as constants; `fmt` can print a type of another package if go2lean finds, in that package, that its `String` or `Error` method is [pure](docs/subset.md) | `refute` and `run-diff` of a generic struct of another package, and of a struct that holds a type of a package that is not imported directly; the methods of a struct with one field that does not translate ([#146](https://github.com/kitproj/go2lean/issues/146)); printing a type of another package whose `String` or `Error` method calls or prints an interface ([#146](https://github.com/kitproj/go2lean/issues/146)); `go_verify` that unfolds the constant variables of another package; a variable bound to a function that changes state ([#781](https://github.com/kitproj/go2lean/issues/781)); an error variable of another package whose value is another sentinel, which rejects its whole package ([#784](https://github.com/kitproj/go2lean/issues/784)); third-party modules, with models shared by their owners ([#78](https://github.com/kitproj/go2lean/issues/78)); a known case where a proof can be false: an append function of another package, whose result shares memory with its argument ([#969](https://github.com/kitproj/go2lean/issues/969)) |
-| Tooling | `████████░░` 80% | `init -migrate` (moves the proofs of the `lean/` layout of v0.4.0 and earlier), `check` (for the files that `go list` gives, and it rejects a build that the models are not for: [docs/trust.md](docs/trust.md)), Lean modules of your own for the definitions of contracts (`//lean:import`), `refute`, `mutate`, `run-diff`, `run-diff` of `//lean:system` programs in many schedules, `explore`, the axiom check (it lists the havoc and assumption models that the proofs reach), `needs` (it lists the same for the translated code, the status of a library call with no model, and the gaps inside a goroutine, a `select` or a deferred literal that it rejects), `lock` and `contracts.lock` (a changed contract fails `check`, unless Lean proves it at least as strong), a check of what the body of a `//lean:trusted` function can change, keep, write after it returns and read ([the rules](docs/subset.md)), and the Unicode version of the models (17.0.0, Go 1.27.4): `check` and `run-diff` say when a result depends on it and the `go` command has another ([docs/trust.md](docs/trust.md)) | the stronger-contract check for methods, named types, pointers, inputs, generics and `//lean:always` ([#352](https://github.com/kitproj/go2lean/issues/352); those still need a new lock); the contracts of function literals in `contracts.lock` ([#956](https://github.com/kitproj/go2lean/issues/956)); `run-diff` and `explore` for a `main` that calls a `//lean:system` function ([#1083](https://github.com/kitproj/go2lean/issues/1083)), and `run-diff` for a package whose `TestMain` ends the tests ([#1084](https://github.com/kitproj/go2lean/issues/1084)); `mutate` for `//lean:system` programs, and the weak contracts it finds in the examples ([#186](https://github.com/kitproj/go2lean/issues/186)); opaque models in `run-diff` ([#149](https://github.com/kitproj/go2lean/issues/149), [#660](https://github.com/kitproj/go2lean/issues/660), [#761](https://github.com/kitproj/go2lean/issues/761), [#812](https://github.com/kitproj/go2lean/issues/812)) and its false differences after an unknown call in a package with state ([#866](https://github.com/kitproj/go2lean/issues/866)), kernel limits in `check` ([#149](https://github.com/kitproj/go2lean/issues/149)); what a `//lean:trusted` body can do that go2lean does not see, where a proof can be false: a read of an input ([#897](https://github.com/kitproj/go2lean/issues/897), [#1077](https://github.com/kitproj/go2lean/issues/1077)), a read of the capacity or the header of a slice ([#1076](https://github.com/kitproj/go2lean/issues/1076)), a write after it returns ([#906](https://github.com/kitproj/go2lean/issues/906)), a `recover` in a deferred one ([#1040](https://github.com/kitproj/go2lean/issues/1040)), and memory or a value that it keeps, shares, gives back or changes ([#908](https://github.com/kitproj/go2lean/issues/908), [#909](https://github.com/kitproj/go2lean/issues/909), [#910](https://github.com/kitproj/go2lean/issues/910), [#911](https://github.com/kitproj/go2lean/issues/911), [#942](https://github.com/kitproj/go2lean/issues/942), [#978](https://github.com/kitproj/go2lean/issues/978), [#984](https://github.com/kitproj/go2lean/issues/984)) |
-
-To be good enough for most services and CLIs, the main gaps are shared pointers, packages of other modules, and `io` streams.
-
-The [standard library inventory](cmd/stdinventory/USAGE.md) counts direct call sites with a registered mapping. In 25 survey modules, 4,994 of 6,133 calls target such a declaration. The bar excludes 1,079 restricted `reflect` calls, 14 restricted `flag.FlagSet.Var` calls, one restricted `os.ProcessState.ExitCode` call and one restricted `io.MultiWriter` call, leaving 3,899 calls (63.57%). The bar includes two restricted `hash.Hash.Write` calls. The scan misses most other unsupported argument shapes, so the bar is an upper bound. The [stateful library audit](docs/stateful-models.md) lists the restrictions. The other bars remain estimates.
 
 ## Documentation
 
 - [Tutorial](docs/tutorial.md): verify your first functions, step by step.
 - [Contracts](docs/contracts.md): the `//lean:` comments and the expression language.
-- [Using the Lean library](docs/library.md) in another Lake project.
 - [Supported Go](docs/subset.md): what translates, and the rules for shared memory.
 - [Trust](docs/trust.md): what a proof means, and what you must trust.
 - [Using go2lean with an agent](docs/agents.md): the workflow for adding contracts and fixing proofs. `init`, `help` and a failing `check` link to it.
+- [Using the Lean library](docs/library.md) in another Lake project.
 - [llms.txt](llms.txt): an index of these docs for coding agents, in the llms.txt format.
-- [Contributing](CONTRIBUTING.md): the repository layout, and how to build and test.
-- [The corpus](corpus/README.md): proofs on popular Go modules at pinned versions (so far `google/uuid`: `Parse` never panics).
 - [PLAN.md](PLAN.md): the design and the roadmap.
+
+## How the project is built
+
+Coding agents write most of go2lean, and other agents review each change. Every pull request that changes more than documents must pass the proofs and the tests before it lands. The work is split into goals and lanes, in [issue #1468](https://github.com/kitproj/go2lean/issues/1468). If you want to help with agents of your own, read [docs/running-agents.md](docs/running-agents.md). [CONTRIBUTING.md](CONTRIBUTING.md) has the layout and the build, and [SECURITY.md](SECURITY.md) says how to report a vulnerability.
 
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
+
+## Each area in detail
+
+What go2lean supports in each area of the [table](#what-it-supports-and-what-is-left), and what is left.
+
+### Core language
+
+Supported:
+
+- integers, booleans, strings, structs (also an embedded one with no methods, and an embedded pointer), arrays, slices (with `clear`), maps
+
+- `if`/`switch`/`for`/`range`
+
+- labels and `goto` ([the rules](docs/subset.md#labels-and-goto))
+
+- methods, named types, generics, interfaces
+
+- `any` with type switches
+
+- a type switch on the type parameter of a generic struct ([the rules](docs/subset.md#type-switches-on-a-type-parameter))
+
+- `defer`, `panic`
+
+- a deferred function that calls `recover` ([the rules](docs/subset.md#recover))
+
+- recursion with `//lean:decreases`, also on `//lean:heap` nodes and with package variables that change
+
+- a function with no body (assembly) that is `//lean:trusted`, or that `//lean:trusted` functions call, also with a struct that holds slices (`//lean:same_pointers`, [the rules](docs/contracts.md))
+
+- loops that need not end with `//lean:may_block` ([the rules](docs/subset.md#loops-that-need-not-end))
+
+Still to do:
+
+- a `//lean:may_block` function in a function literal, a `defer` or a `go` statement, behind an interface, or with recursion ([the rules](docs/subset.md#loops-that-need-not-end))
+
+- recursion through a function value or an interface method, of generic functions with other type arguments, and in functions that read an input, unless they use the heap or package variables that change ([#745](https://github.com/kitproj/go2lean/issues/745))
+
+- in a contract, `s == nil` for a slice that is a parameter, a field or an element (in the code it is an input, with [exceptions](docs/subset.md))
+
+- `fallthrough` and a `break` in a `switch` with other code of the case after it ([the list](docs/subset.md#not-yet))
+
+- embedded structs with methods, embedded interfaces other than `error`, and structs with no name ([#357](https://github.com/kitproj/go2lean/issues/357))
+
+- `defer` of a function literal or of a function value
+
+- a nil channel, more types in `any`, and an `any` or an interface in a struct field ([#135](https://github.com/kitproj/go2lean/issues/135))
+
+- a `//lean:trusted` function that gives an interface of the package or an `any` is an error ([why](docs/subset.md))
+
+- a map with an interface key other than `any` (`map[error]V`) is an error, and the model of [`map[any]V`](docs/subset.md#maps) knows only plain keys, such as numbers and strings ([#340](https://github.com/kitproj/go2lean/issues/340))
+
+- a struct with a blank field (`_ int`) is an error ([#341](https://github.com/kitproj/go2lean/issues/341))
+
+- `slices.Equal`, `Contains`, `Index`, `Compact` and `maps.Equal` on elements with a pointer or an interface, and `slices.Clone`, `Concat`, `Repeat`, `Collect`, `SortedFunc`, `SortedStableFunc` and `maps.Clone` on elements with a slice, map, pointer or interface, are errors (the model has no pointer identity and copies deeply: [the rules](docs/subset.md))
+
+- a loop over a map in a function literal, an `Error` method or a function that calls itself is an error, as its order is an input ([why](docs/subset.md#maps))
+
+- slice capacity: a slice expression past the length, up to the capacity, has no proof (to return as Go does: [#412](https://github.com/kitproj/go2lean/issues/412))
+
+- known cases where a proof can be false:
+
+  - another package gives a float or an interface to a generic function whose type parameter is `comparable` or `cmp.Ordered` ([an assumption](docs/trust.md))
+
+  - a `//lean:trusted` function that waits in another module, while another goroutine changes memory that its caller reads (for a wait in the library this is [an assumption](docs/trust.md)) ([#1183](https://github.com/kitproj/go2lean/issues/1183))
+
+  - another package gives a function a value of its own type for an interface that the package of the function declares ([an assumption](docs/trust.md))
+
+### Errors
+
+Supported:
+
+- `error` values
+
+- `fmt.Errorf` with `%w` (a malformed `%w` is rejected)
+
+- `errors.Is`/`As`/`Join`/`Unwrap`
+
+- local struct and named string error types, also with an embedded `error`
+
+- constant errors of a named string type (`const ErrShort Error = "…"`), also of another package of the module
+
+- a package-level error of `errors.New`, or of `fmt.Errorf` with constants
+
+Still to do:
+
+- the rest of [#40](https://github.com/kitproj/go2lean/issues/40), such as `errors.As` to a struct error type of another package
+
+- `fmt` of an error, and `err.Error()`, if go2lean cannot tell that the `Error` methods that can run are pure and do not panic ([the rules](docs/subset.md#errors))
+
+- known cases where a proof can be false:
+
+  - an error so deep that printing it overflows the stack of Go ([#789](https://github.com/kitproj/go2lean/issues/789))
+
+  - `errors.Is` in a function of another package, which does not run an `Unwrap` method of your package. We have not got a false proof from this one yet ([#1679](https://github.com/kitproj/go2lean/issues/1679))
+
+### Functions as values
+
+Supported:
+
+- closures, with literals that change the variables around them if the function only calls them ([the rules](docs/subset.md))
+
+- a literal that changes the variables around it as an argument of a function that only calls it (`t.Each(func(x int) { n += x })`), if the function is in the same file and not generic ([the rules](docs/subset.md))
+
+- function values in structs, slices, arrays and maps
+
+- method values
+
+- a call of a function parameter or field in a function that uses the heap or a package variable that changes, with an unknown result ([the rules](docs/subset.md))
+
+- `f == nil` and `f != nil` (nil is `none`, and a call of it panics)
+
+- `sort`/`slices` functions that take a function (with `MaxFunc`, `MinFunc`, `IsSortedFunc`, `EqualFunc`, `CompareFunc`, `CompactFunc`, `BinarySearchFunc`, `sort.SliceIsSorted`, `sort.Find`, `sort.Reverse`, `sort.IntSlice`, `sort.StringSlice`, `sort.IsSorted`, `maps.EqualFunc` and `maps.DeleteFunc`)
+
+- `range` over `slices.All`, `slices.Backward`, `slices.Values`, `maps.All`, `maps.Keys`, `maps.Values` and `strings.SplitSeq`, `SplitAfterSeq`, `FieldsSeq`, `FieldsFuncSeq`
+
+Still to do:
+
+- a literal that changes a variable around it and is stored, returned or deferred, or passed to a function that is generic, in another file or package, or does more than call it ([the rules](docs/subset.md))
+
+- what a function parameter or field gives in a function that uses the heap or a package variable that changes: after a call, its result and all of the state are unknown, so a proof cannot say that a search with a `less` function finds a key ([the rules](docs/subset.md)). A call that gives or gets memory, and a call in a function with no state (`slices.IndexFunc(xs, f)`), are errors
+
+- for a caller outside the translated code, nothing checks that the function that it gives writes no memory and depends only on its arguments ([the condition](docs/trust.md)), and a method of an `error` or a library interface that such a caller gives can write a slice or a pointer that the function also got, keep the memory of its argument, or give it back in an error, without the model knowing it ([#1161](https://github.com/kitproj/go2lean/issues/1161))
+
+- a sort with a less or cmp function (or a use of a function that sorts with one) is an error in a function with `//lean:on_panic` or a deferred `recover`, because the model does not know the slice after a panic in the sort ([the rules](docs/subset.md#function-values))
+
+- `iter.Seq` as a type and an iterator that you write, `slices.Chunk`, `strings.Lines`, and the rest of [#45](https://github.com/kitproj/go2lean/issues/45)
+
+### Pointers and shared state
+
+Supported:
+
+- pointers with one owner (lists, trees)
+
+- a second name for a pointer in a function that writes, if no write reaches memory whose other name is read later ([the rules](docs/subset.md#pointers)), a function that stores a parameter in another one (`c.in = in`)
+
+- a function that writes a pointer parameter and gives it back in a new struct (`v := new(T); v.f = p; *v.f = x; return v`)
+
+- the address of a variable that nothing uses again (`o.level = &l`, `&Stamp{at: &at}`)
+
+- the address of a `strings.Builder` or a `bytes.Buffer` given to a function that writes it (`add(&out, s)`)
+
+- an append to a new slice anywhere in an expression, if the elements hold no memory (`return append([]string{n}, s...)`)
+
+- a delete or an insert in a slice whose elements hold memory (`copy(s[i:], s[i+1:]); s[len(s)-1] = nil`, `copy(s[i+1:], s[i:]); s[i] = x`)
+
+- a range over a part of a slice in a function that writes another slice (`for _, x := range s[1:] { out = append(out, x) }`)
+
+- calls that write owned arguments in an expression that Go always evaluates, also in a function that uses the heap ([the rules](docs/subset.md))
+
+- a slice that a struct keeps and only reads (`//lean:reads` on the field, [the rules](docs/subset.md#a-field-that-is-only-read))
+
+- returning a full slice of an owned array and copying into one, or into a part of one, behind an owned pointer
+
+- all of an array behind an owned pointer as an argument (`f(x, p[:])`) and a part of it for a call that only reads
+
+- returning `append((*p)[i:], v)` for a slice that the caller gets back
+
+- maps of slices and maps of maps
+
+- heap for `//lean:heap` types with frames and `old()`
+
+- trees and graphs of `//lean:heap` nodes (`kids []*T`, `edges []edge`, two types that point to each other), also with the kids split, joined, inserted and deleted as in a B-tree
+
+- generic `//lean:heap` nodes (`node[T]`), also from functions with a concrete type (`List[int]`) if the type holds no memory
+
+- an `any` in a `//lean:heap` node (`value any`), if the program puts no memory in an `any` ([the rules](docs/subset.md#an-any-in-a-node))
+
+- package variables that change (including an `io.Reader` assigned from `crypto/rand.Reader` or a reader variable, with `//lean:may_panic` on functions that read it)
+
+- direct sequential calls that carry state across packages of the same module and pass only values
+
+- `run-diff` and `refute` with pointer inputs (aliases, nil, shared tails, owned slices of pointers; no cycles)
+
+Still to do:
+
+- maps of pointers, a map of slices or maps in a package variable that a function changes, and a write through the pointer that a `range` gives ([#357](https://github.com/kitproj/go2lean/issues/357))
+
+- heap in closures (other than a read in the literal of `sort.Search`)
+
+- pointer keys outside the heap, heap in goroutines, heap types from other packages, inputs with a cycle, an array or a map of pointers, or a slice that nodes share
+
+- direct access to another package’s variables, reference-bearing arguments or results in cross-package heap calls, an array of a package written through `a[:]`, `copy`, and a mutex ([#90](https://github.com/kitproj/go2lean/issues/90), [#134](https://github.com/kitproj/go2lean/issues/134))
+
+- two names for one memory that go2lean still accepts, where a proof can be false:
+
+  - a function that keeps the memory of one parameter in an `any` of another parameter ([#1708](https://github.com/kitproj/go2lean/issues/1708))
+
+  - a string or a node that another package gives the checked one through a variable of a third package ([#1775](https://github.com/kitproj/go2lean/issues/1775))
+
+  - a copy of a node as a value, in code that the model leaves out ([#1763](https://github.com/kitproj/go2lean/issues/1763))
+
+  - a string or a node that shares memory and comes from a third package ([#1775](https://github.com/kitproj/go2lean/issues/1775))
+
+  - a string that shares memory and comes from another package through an interface ([#1794](https://github.com/kitproj/go2lean/issues/1794))
+
+  - a string that an assembly function makes of a slice ([#1790](https://github.com/kitproj/go2lean/issues/1790))
+
+- a read and a write of the same field of the heap in one expression (an error: Go does not fix the order)
+
+### Concurrency
+
+Supported:
+
+- direct calls of a local closure (`f := func() { … }`, then `f()`) with shared captures
+
+- goroutines, `go func() { … }()`, channels, `select`, `switch`, calls of functions and methods, also in an expression
+
+- `WaitGroup`, `Mutex`, `RWMutex`, `context.WithCancel`
+
+- shared memory: pointers to integers, structs with locks, variables that a function literal changes, `sync/atomic`
+
+- values: strings, structs, arrays, slices and maps, with one owner each
+
+- maps of pointers to structs, with the identity and the nil of each pointer
+
+- `range` over a slice in a shared map field (`d.Parents[k]` or `d.Children[node.Name]`) when the map and its entries stay in place, with an element read on each value iteration
+
+- `range` over a map, in each order
+
+- strings and errors that the program builds (`fmt.Sprintf`, `fmt.Errorf`, `s + t`), as unknown ones
+
+- deadlock freedom, no data race, termination and `//lean:always` invariants (with `forall`) over all interleavings
+
+- `panic` as an assertion
+
+- integers that wrap as in Go
+
+- a [local HTTP server with a read-only address and handlers that respond, only read shared memory (also with `json.Marshal`) and take a stream of events](docs/subset.md#concurrency)
+
+- a test that samples schedules in Go and compares them with the model (`run-diff`; it does not compare a model with a data race, nor the fields of a shared struct)
+
+Still to do:
+
+- in a concurrent program:
+
+  - pointers to structs in a slice, a field or a result ([#928](https://github.com/kitproj/go2lean/issues/928))
+
+  - timers such as `time.After` and `context.WithTimeout` ([#710](https://github.com/kitproj/go2lean/issues/710))
+
+  - the other functions of `context` (`WithValue`, `Cause`) and general error values beyond `context` and the checked HTTP lifecycle
+
+  - `sync.Once`, a type switch, `defer` in a loop
+
+  - a `range` over a map that adds entries to it
+
+  - the result of a receive from a buffered channel that two goroutines receive from, in a program that also shares memory other than atomics, or has an `Add` and a `Wait` in two goroutines (use a channel with no buffer)
+
+  - a map with string keys in a program that builds strings
+
+  - a read of shared memory in a statement with a call, a receive or an atomic operation
+
+- more states (a few thousand today)
+
+- proofs for any number of goroutines ([#713](https://github.com/kitproj/go2lean/issues/713))
+
+- liveness with fairness ([#714](https://github.com/kitproj/go2lean/issues/714), [plan](docs/design/tla.md))
+
+- `sync.Map` across goroutines ([#148](https://github.com/kitproj/go2lean/issues/148))
+
+- known cases where a proof can be false:
+
+  - outside a `//lean:system` program, a misuse of a mutex through another function or through a second name for the mutex ([what the check does not find](docs/trust.md))
+
+### Standard library
+
+Supported:
+
+- common `strings` and `bytes` operations including Unicode 17 casing and simple folding
+
+- `strconv` (with `Unquote`, `UnquoteChar`, `CanBackquote`, `QuotedPrefix`, and an exact `Quote` and the other quote functions)
+
+- `fmt` (including a plain `%d` of a named integer in `Sprintf` and the exact text of `fmt.Sprintf("%v", err)` and `"key %q: %v"` for an ordinary error)
+
+- `bufio.ScanBytes`, `bufio.ScanLines`, `bufio.ScanRunes`, `bufio.ScanWords`
+
+- the default `bufio.Scanner` of a new `strings.NewReader` or `bytes.NewReader` (`Scan`, `Text`, `Bytes`, `Err`)
+
+- `os.IsNotExist` of `nil`, sentinels and errors that the model makes
+
+- the sentinels `context.Canceled`, `context.DeadlineExceeded` and `http.ErrServerClosed`
+
+- `errors.As` to an `*exec.ExitError` and its `ExitCode`
+
+- `sort`
+
+- `slices` ([value equality and sharing restrictions](docs/trust.md), with `Max`, `Min`, `IsSorted`, `BinarySearch`, `Compare`, `Compact`, `Concat`, `Repeat`, `Replace`, `Grow`, `Clip` and direct range loops over `slices.Backward`)
+
+- `maps` (with `Equal`, `EqualFunc` and `DeleteFunc`)
+
+- `slices.Collect`, `Sorted`, `SortedFunc` and `SortedStableFunc` of `maps.Keys`, `maps.Values` and `slices.Values`
+
+- `cmp` (with `Less`)
+
+- `unicode` (with `IsPunct`, `IsSymbol`, `IsControl`, `IsGraphic`, `IsMark`, `IsTitle` and `ToTitle`)
+
+- `utf8`, `unicode/utf16.DecodeRune`
+
+- `math/bits`
+
+- `math/big.Int` through an owned `*big.Int` (`big.NewInt`, and `Set`, `SetInt64`, `Abs`, `Add`, `Sub`, `Mul`, `Div`, `DivMod`, `Sign`, `Cmp`, `IsInt64`, `Int64` and `String`, and `%d` of a `*big.Int` in `fmt.Sprintf`, with the restrictions of [docs/subset.md](docs/subset.md))
+
+- `path`, `path/filepath` (pure functions, [bounded joins](docs/subset.md) only, and `Abs`)
+
+- the `encoding/binary` byte orders, `encoding/hex`
+
+- direct `Encode`, `EncodeToString`, `EncodedLen` and `DecodeString` on [unchanged `base64.StdEncoding`](docs/subset.md)
+
+- `database/sql/driver.Value` with the supported dynamic types of `any`
+
+- `time`
+
+- `os` (including `Chdir`, `Chmod`, `RemoveAll` and `MkdirTemp` with an opaque error)
+
+- `filepath.Glob`, `exec.LookPath`, `debug.Stack`, `runtime.NumCPU`, `runtime.Version` and `syscall.Getenv` as inputs
+
+- [`runtime.Callers`](docs/subset.md) with unknown return addresses, a bounded count and writes to the reported prefix
+
+- `io.ReadFull` (also into a part of a named array, including reads from the `crypto/rand.Reader` input)
+
+- `net.Interfaces` as an input with read-only fields
+
+- arrays of numbers from a `sync.Pool` ([the rules](docs/subset.md#tables-from-a-syncpool))
+
+- `flag` (including read-only `FlagSet` methods and `Lookup` metadata, and registration and `Parse` of a local `ContinueOnError` set, including `Var` with an owned named string and identity callbacks)
+
+- `log`, `regexp`
+
+- `net/url` functions (a proof does not know the result for the few URLs on which Go 1.24 to 1.28 differ, and `Parse` and `ParseQuery` are errors in a module that can change `GODEBUG`: [the rules](docs/subset.md#neturl-and-regexp))
+
+- `net/netip` address and prefix values (`ParseAddr`, `MustParsePrefix`, `Addr.IsValid`, `Unmap`, `WithZone`, `String`, and `Prefix.Contains`)
+
+- `html.EscapeString`, `http.CanonicalHeaderKey`
+
+- `strings` and `bytes` rune searches (`IndexRune`, `IndexAny`, `LastIndexAny`)
+
+- `CutPrefix` and `CutSuffix`, `SplitAfter` and `SplitAfterN`
+
+- `strconv.AppendInt`, `AppendUint` and `AppendBool`
+
+- the `bytes` versions of `Cut`, `SplitN`, `Replace`, `ToValidUTF8`, `Map` and the `…Func` searches and trims
+
+- `bytes.Buffer` reads with `UnreadByte` and `UnreadRune`, and `Buffer.Grow` as an input with a fresh tick per call
+
+- `strings.Reader` and `bytes.Reader` with `UnreadByte`, `UnreadRune`, `Seek`, `ReadAt`, `WriteTo` and `Reset`
+
+- hexadecimal regexp escapes, and `Regexp.SubexpNames`, `Regexp.SubexpIndex`, `Regexp.Match`, `Regexp.FindIndex`, `Regexp.FindSubmatchIndex`, `Regexp.FindAllStringSubmatch`, all four `Regexp.FindAll…Index` methods, POSIX ASCII character classes, read-only byte `Regexp.Find`, `FindAll`, `FindSubmatch` and `FindAllSubmatch`, `Regexp.Longest` on a local variable, `Regexp.Split`, `Regexp.ReplaceAll`, `Regexp.ReplaceAllLiteral`, `Regexp.ReplaceAllStringFunc`
+
+- `URL.ResolveReference`, `URL.JoinPath` and `URL.Redacted`
+
+- read-only `net.IP`, `net.IPMask` and `*net.IPNet` (`net.ParseIP`, `ParseCIDR`, `IPv4Mask`, `IP.String`, `IP.To4`, `IPMask.String`, `IPNet.String`: no literals, writes, conversions or pointers: [restrictions](docs/subset.md))
+
+- the first `Read` of a `csv.Reader` on a new `strings.Reader` (the error only against nil and `io.EOF`) and `csv.Writer` `Write` and `Flush` on a local `bytes.Buffer` ([restrictions](docs/subset.md))
+
+- `url.ParseQuery`, `URL.Query` and `url.Values` through `Get`, `Has`, `Encode`, `Set`, `Add` and `Del` (no index, range, `delete`, element literal or pointer: [#358](https://github.com/kitproj/go2lean/issues/358))
+
+- `json.Marshal` of a plain `string`, `map[string]string` or a value with a [supported local `MarshalText` method](docs/subset.md#json-text-marshaling), and `json.Unmarshal` into a local `string` or a fresh local `map[string]string` or `[]string` ([restrictions](docs/subset.md), [#358](https://github.com/kitproj/go2lean/issues/358))
+
+- the counts and errors of writes to an opaque writer (`Write`, `WriteString`, `io.WriteString`, `io.Copy`, `fmt.Fprint`, `fmt.Fprintln`, `fmt.Fprintf`, which can panic, also when the results are dropped)
+
+- `io.MultiWriter` of opaque writers given one by one
+
+- `w == nil` and `w != nil` of an `io.Writer` as inputs
+
+- `log` and `Logger` output (`Print*`, `Fatal*`, `Panic*`, with writer panics), `Logger.Writer`, `log.Writer`, and `Logger.Flags`, `Logger.Prefix`, `log.Flags`, `log.Prefix` and `flag.NFlag`
+
+- [`flag.PrintDefaults`](docs/subset.md) with built-in flags and the default writer, discarding output
+
+- `time.Duration.String`, Unix milliseconds and microseconds, `t.UTC().String()`
+
+- `float64` operations and selected `math` functions, including the trigonometric and hyperbolic functions, `Cbrt`, `Hypot`, `Signbit`, `Copysign`, `Frexp`, `Ldexp`, `Modf`, `Nextafter`, `Remainder`, `FMA`, `Pow10`, `RoundToEven`, `Erf`, `Gamma`, the Bessel functions, and the rest of `math`
+
+- the IEEE bit patterns of non-NaN `float64` and `float32` values
+
+- read-only `reflect` type metadata and copied Boolean, integer and string payloads (`ValueOf` and `TypeOf` of an operand of a predeclared type, an unnamed pointer, slice, array or map of them, or a concrete pointer to a package-scope non-generic named struct or interface of a library package, including known empty-interface boxes, direct calls to private metadata helpers and closed `TypeOf` of named structs and composites with static interface components, and [tracked local struct fields](docs/reflect-fields.md), `Value.IsValid`, `Kind`, `Type`, `Type.Kind`, `Elem`, `Key`, `Len`, `Name`, `String`, `PkgPath`, `Kind.String`, and `==` of `Type`s: [docs/subset.md](docs/subset.md))
+
+- `reflect.StructTag.Get` and `Lookup` on tag strings
+
+Still to do:
+
+- more models ([#139](https://github.com/kitproj/go2lean/issues/139), [#60](https://github.com/kitproj/go2lean/issues/60))
+
+- the rest of `regexp` and `net/url` ([#148](https://github.com/kitproj/go2lean/issues/148))
+
+- the rest of `math/big`
+
+- `io.Reader`/`io.Writer`
+
+- the rest of `reflect` ([#851](https://github.com/kitproj/go2lean/issues/851)): payloads, struct fields, other defined type shapes, and a `Type` or `Value` supplied by a caller
+
+### Multi-package programs
+
+Supported:
+
+- calls between packages of the same module
+
+- `gen`, `check` and `refute` of one package translate the packages that it imports
+
+- `refute` and `run-diff` make and print the exported structs and named types of the other packages of the program, also instances of generic structs, [with some exceptions](docs/subset.md)
+
+- instances of the generic structs, and of the [generic named types](docs/subset.md#named-types) of slices, maps and functions, of another package, with their methods
+
+- a use of a type or a function that the other package leaves out of its model is an error with the reason
+
+- the sentinels of another package (`errors.Is(err, a.ErrX)`, `err == a.ErrX`), also through a variable whose value is another sentinel (`var ErrEOF = io.EOF`), and its other constant package-level variables in the model (a proof that needs their values is by hand)
+
+- a package-level variable that another package of the module writes is not a constant of the model, and `gen` names the exported variables that a model takes as constants
+
+- an [`any`](docs/subset.md#any-and-type-assertions) that a function of another package takes or gives, also with a value of a type of another package in it, or in a field of a struct
+
+- `fmt` can print a type of another package if go2lean finds, in that package, that its `String` or `Error` method is [pure](docs/subset.md)
+
+- a value whose `String` or `Error` method has an effect, in a call of another package that can [neither print nor keep it](docs/subset.md)
+
+Still to do:
+
+- the methods of a struct with one field that does not translate ([#146](https://github.com/kitproj/go2lean/issues/146))
+
+- an interface of another package, and an interface of the package in a field of a struct ([#751](https://github.com/kitproj/go2lean/issues/751))
+
+- printing a type of another package whose `String` or `Error` method calls or prints an interface ([#146](https://github.com/kitproj/go2lean/issues/146))
+
+- `go_verify` that unfolds the constant variables of another package
+
+- a package-level variable that holds a function of the package (an error)
+
+- third-party modules, with models shared by their owners ([#78](https://github.com/kitproj/go2lean/issues/78))
+
+### Tooling
+
+Supported:
+
+- `init -migrate` (moves the proofs of the `lean/` layout of v0.4.0 and earlier)
+
+- `check` (for the files that `go list` gives, and it rejects a build that the models are not for: [docs/trust.md](docs/trust.md))
+
+- Lean modules of your own for the definitions of contracts (`//lean:import`)
+
+- `refute`, `mutate`, `run-diff`
+
+- `run-diff` of `//lean:system` programs in many schedules
+
+- `explore`
+
+- the axiom check (it lists the havoc and assumption models that the proofs reach)
+
+- `needs` (it lists the same for the translated code, the status of a library call with no model, and the gaps inside a goroutine, a `select` or a deferred literal that it rejects)
+
+- `lock` and `contracts.lock` (a changed contract fails `check`, unless Lean proves it at least as strong)
+
+- a check of what the body of a `//lean:trusted` function can change, keep, write after it returns and read ([the rules](docs/subset.md))
+
+- the Unicode version of the models (17.0.0, Go 1.27.4): `check` and `run-diff` say when a result depends on it and the `go` command has another ([docs/trust.md](docs/trust.md))
+
+Still to do:
+
+- the stronger-contract check for methods, named types, pointers, inputs, generics and `//lean:always` ([#352](https://github.com/kitproj/go2lean/issues/352); those still need a new lock)
+
+- the contracts of function literals in `contracts.lock` ([#956](https://github.com/kitproj/go2lean/issues/956))
+
+- `run-diff` and `explore` for a `main` that calls a `//lean:system` function ([#1083](https://github.com/kitproj/go2lean/issues/1083))
+
+- `run-diff` for a package whose `TestMain` ends the tests ([#1084](https://github.com/kitproj/go2lean/issues/1084))
+
+- `mutate` for `//lean:system` programs, and the weak contracts it finds in the examples ([#186](https://github.com/kitproj/go2lean/issues/186))
+
+- opaque models in `run-diff` ([#149](https://github.com/kitproj/go2lean/issues/149), [#660](https://github.com/kitproj/go2lean/issues/660))
+
+- kernel limits in `check` ([#149](https://github.com/kitproj/go2lean/issues/149))
+
+- what a `//lean:trusted` body can do that go2lean does not see, where a proof can be false: rarer forms, listed under "The body of a trusted function" in [docs/subset.md](docs/subset.md)

@@ -28,7 +28,7 @@ import (
 // does with the nodes of the heap.
 type nodeUses struct {
 	t         *translator
-	fn        *types.Func // the trusted function
+	fn        *types.Func // the trusted function, or nil in sharedNode
 	bodies    map[*types.Func]*bodyFlow
 	safe      map[*types.Var]bool // see safeUses
 	uses      bool                // the code uses a node, or gets a value that can hold one
@@ -39,10 +39,16 @@ type nodeUses struct {
 	unseen    string              // the code that go2lean does not see and that gets a node, or ""
 	deps      bool                // the code of another package of the program is such code
 	module    bool                // the code of another module is
+	home      string              // in importerShares, the package that has the nodes, or ""
 	wild      bool                // the code uses unsafe: a type says nothing of the memory
 	method    bool                // a method value has a node: it reads the node when it runs
-	shares    bool                // a slice or a map of a node gets a second name
-	globals   map[*types.Var]bool // the package-level variables that the code names
+	// into and from have the marked types whose nodes go into an unsafe.Pointer, or come from
+	// one. reflected: package reflect gets a node, and retypes: the code uses a function of
+	// it that gives a pointer another type (issue #1167).
+	into, from         map[*types.TypeName]bool
+	reflected, retypes bool
+	shares             bool                // a slice or a map of a node gets a second name
+	globals            map[*types.Var]bool // the package-level variables that the code names
 
 	// The function calls a function value with a node, and has a function value whose code
 	// go2lean does not know.
@@ -53,13 +59,21 @@ type nodeUses struct {
 }
 
 func (t *translator) newNodeUses(fn *types.Func) *nodeUses {
-	u := &nodeUses{t: t, fn: fn, bodies: map[*types.Func]*bodyFlow{}, safe: map[*types.Var]bool{}, globals: map[*types.Var]bool{}}
+	u := &nodeUses{t: t, fn: fn, bodies: map[*types.Func]*bodyFlow{}, safe: map[*types.Var]bool{}, globals: map[*types.Var]bool{}, into: map[*types.TypeName]bool{}, from: map[*types.TypeName]bool{}}
 	for _, p := range allParams(fn.Type().(*types.Signature)) {
 		typesIn(p.Type(), func(ty types.Type) {
 			u.uses = u.uses || !isError(ty) && !isContext(ty) && types.IsInterface(ty)
 		})
 	}
 	u.visit(fn)
+	for a := range u.into {
+		for b := range u.from {
+			u.converted = u.converted || a != b
+		}
+	}
+	// Two types that go into an unsafe.Pointer can be a copy of one pointer over the other. A
+	// node goes into one inside reflect too: reflect.ValueOf(p).UnsafePointer().
+	u.converted = u.converted || len(u.into) > 1 || u.reflected && (u.retypes || len(u.from) > 0) && len(t.markedTypes()) > 1
 	if u.hookCall && u.hookValue {
 		u.unseen = "a function value"
 	}
@@ -102,12 +116,17 @@ func (u *nodeUses) visit(fn *types.Func) {
 
 // look records what the body b does. It calls visit for the functions that it can run.
 func (u *nodeUses) look(b *bodyFlow, visit func(*types.Func)) {
+	if u.t.funcObj(b.fd) != u.fn { // else checkNodeContainers gives the error
+		u.t.nodeContainerUses(b.fd.Body, false, func(ast.Expr, string) { u.shares = true })
+	}
+	u.lookAt(b, b.fd, visit)
+}
+
+// lookAt is look for the node root of the body b.
+func (u *nodeUses) lookAt(b *bodyFlow, root ast.Node, visit func(*types.Func)) {
 	t := u.t
 	called := map[*ast.Ident]bool{}
-	if t.funcObj(b.fd) != u.fn { // else checkNodeContainers gives the error
-		t.nodeContainerUses(b.fd.Body, func(ast.Expr, string) { u.shares = true })
-	}
-	ast.Inspect(b.fd, func(n ast.Node) bool {
+	ast.Inspect(root, func(n ast.Node) bool {
 		if e, ok := n.(ast.Expr); ok {
 			if tv, ok := t.info.Types[e]; ok && tv.IsType() {
 				return false
@@ -171,7 +190,7 @@ func (u *nodeUses) look(b *bodyFlow, visit func(*types.Func)) {
 				if kv, ok := el.(*ast.KeyValueExpr); ok {
 					el = kv.Value
 				}
-				u.shares = u.shares || mayShare(t.typeOf(el)) && !t.freshContainer(el, nil)
+				u.shares = u.shares || mayShare(t.typeOf(el)) && !t.freshContainer(el, nil) && !(u.fn == nil && (b.newCall(el) || b.newAppend(el)))
 			}
 		case *ast.CallExpr:
 			if id := identOf(n.Fun); id != nil {
@@ -199,7 +218,7 @@ func (u *nodeUses) write(b *bodyFlow, l, r ast.Expr) {
 		return
 	}
 	if !t.nodeStruct(ty) && !isTypeParam(ty) {
-		u.shares = u.shares || r == nil || !t.freshContainer(r, l)
+		u.shares = u.shares || r == nil || !t.freshContainer(r, l) && !(u.fn == nil && (b.newCall(r) || b.newAppend(r)))
 		return
 	}
 	// *p = v
@@ -245,6 +264,9 @@ func (u *nodeUses) exposeAddr(b *bodyFlow, e ast.Expr) {
 // value that lives after the call, or to a goroutine that does. The error then says more.
 func (u *nodeUses) give(b *bodyFlow, use memUse, ty types.Type) {
 	t := u.t
+	if u.fn == nil {
+		return // sharedNode
+	}
 	u.given = u.given || use&(usedResult|usedHidden|opaqueResult|usedLater) != 0 ||
 		use&usedKeep != 0 && t.keepsShared(u.fn.Type().(*types.Signature), types.NewVar(b.fd.Pos(), t.pkg, "", ty)) != ""
 }
@@ -276,7 +298,7 @@ func (u *nodeUses) container(b *bodyFlow, e ast.Expr) {
 			return
 		}
 	}
-	if !u.safePlace(b, e) {
+	if !u.safePlace(b, e) && !(u.fn == nil && b.onlyRead(e)) {
 		u.expose(ty)
 	}
 }
@@ -313,10 +335,26 @@ func (u *nodeUses) selector(b *bodyFlow, e *ast.SelectorExpr) {
 	}
 }
 
+// markedIn adds to out the marked types whose nodes a value of type ty can reach. An
+// interface can have a node of each type of the package.
+func (t *translator) markedIn(ty types.Type, out map[*types.TypeName]bool) {
+	typesIn(ty, func(ty types.Type) {
+		if n := heapNamed(ty); n != nil {
+			out[n.Obj()] = true
+		}
+		if types.IsInterface(ty) && !isError(ty) {
+			for _, n := range t.markedTypes() {
+				out[n] = true
+			}
+		}
+	})
+}
+
 // name records the use of the function fn by its name.
 func (u *nodeUses) name(b *bodyFlow, id *ast.Ident, fn *types.Func, called bool, visit func(*types.Func)) {
 	t := u.t
 	sig := fn.Type().(*types.Signature)
+	u.retypes = u.retypes || fn.Pkg() != nil && fn.Pkg().Path() == "reflect" && slices.Contains([]string{"Convert", "NewAt", "SliceAt"}, fn.Name())
 	if r := sig.Recv(); r != nil && types.IsInterface(r.Type()) {
 		u.foreignCall = true
 		for _, m := range t.namedMethods(fn.Name()) {
@@ -345,6 +383,10 @@ func (u *nodeUses) name(b *bodyFlow, id *ast.Ident, fn *types.Func, called bool,
 
 // gives records that the function fn, whose code go2lean does not see, gets a node.
 func (u *nodeUses) gives(fn *types.Func, what string) {
+	if u.home != "" && fn != nil && (fn.Pkg().Path() == u.home ||
+		!takesAny(fn) && slices.ContainsFunc(u.t.importsOf(fn.Pkg()), func(p *types.Package) bool { return p.Path() == u.home })) {
+		return // that package has the same check, for the code that names a node
+	}
 	u.unseen = what
 	if fn != nil {
 		u.deps = u.deps || u.t.isDep(fn.Pkg())
@@ -366,6 +408,12 @@ func (u *nodeUses) call(b *bodyFlow, c *ast.CallExpr, visit func(*types.Func)) b
 		if ok1 && ok2 && !types.Identical(from.Elem(), to.Elem()) && t.nodePtr(from) &&
 			(isHeapPtr(to) || !u.safeUse(b, c)) {
 			u.converted = true
+		}
+		if isUnsafePointer(t.typeOf(c)) {
+			t.markedIn(t.typeOf(c.Args[0]), u.into)
+		} else if isUnsafePointer(t.typeOf(c.Args[0])) {
+			t.markedIn(t.typeOf(c), u.from)
+			u.retypes = true // *(*unsafe.Pointer)(q) = x is of no marked type
 		}
 		if k, ok := t.typeOf(c).Underlying().(*types.Basic); ok && (k.Kind() == types.UnsafePointer || k.Kind() == types.Uintptr) {
 			u.wild = true
@@ -432,6 +480,7 @@ func (u *nodeUses) std(fn *types.Func, args []types.Type, gets bool, visit func(
 			// A method of a reflect.Value has the node only if a function got it.
 			if fn.Type().(*types.Signature).Recv() == nil && !slices.Contains([]string{"DeepEqual", "TypeOf"}, fn.Name()) {
 				u.gives(nil, "the package reflect")
+				u.reflected = true
 			}
 		case "text/template", "html/template":
 			u.gives(nil, "a template")
@@ -446,6 +495,9 @@ func (u *nodeUses) std(fn *types.Func, args []types.Type, gets bool, visit func(
 			if t.carriesNode(m.Type().(*types.Signature).Recv().Type()) {
 				u.gives(m, "a method of another package")
 			}
+			// go2lean does not see if it keeps its input in the field (issue #1165).
+			p, ok := types.Unalias(m.Type().(*types.Signature).Recv().Type()).(*types.Pointer)
+			u.shares = u.shares || gets && ok && !t.isStd(m) && t.inNode(p) && copyShares(p.Elem())
 			return
 		}
 		visit(m)
@@ -454,8 +506,9 @@ func (u *nodeUses) std(fn *types.Func, args []types.Type, gets bool, visit func(
 		if !gets || isHeapPtr(recv) || !t.inNode(recv) || u.paramSafe(m, 0) {
 			return
 		}
-		if _, ok := types.Unalias(recv).(*types.Pointer); ok {
+		if p, ok := types.Unalias(recv).(*types.Pointer); ok {
 			u.expose(recv)
+			u.shares = u.shares || copyShares(p.Elem()) && u.keepsIn(m)
 		} else if copyShares(recv) {
 			u.shares = true
 		}
@@ -477,6 +530,76 @@ func (u *nodeUses) std(fn *types.Func, args []types.Type, gets bool, visit func(
 			}
 		})
 	}
+}
+
+// keepsIn tells if the method m can put memory of other code in its receiver, a pointer:
+// UnmarshalJSON can keep its input, which the library got from the caller (issue #1165). It
+// puts none there if it keeps none of its parameters, reads no package-level variable with
+// memory, and runs no other code of the program. The library can run a method of a value that
+// it gets, also later and in an interface. So the body must not have a value of another type
+// of the program with a method, nor an interface other than an error.
+func (u *nodeUses) keepsIn(m *types.Func) bool {
+	t := u.t
+	b := u.body(m)
+	if b == nil {
+		return true
+	}
+	ps := allParams(m.Type().(*types.Signature))
+	for i, p := range ps {
+		if i == 0 {
+			continue
+		}
+		reads := usedWrite | usedHeld
+		if sl, ok := p.Type().Underlying().(*types.Slice); ok && !mayShare(sl.Elem()) {
+			reads |= usedAway | opaqueWrite // of the elements, which hold no memory
+		}
+		if t.paramUse(m, i)&^(reads|usedHook) != 0 {
+			return true
+		}
+	}
+	self := elemOf(ps[0].Type())
+	hidden := func(ty types.Type) (found bool) {
+		typesIn(ty, func(ty types.Type) {
+			n, ok := ty.(*types.Named)
+			found = found || types.IsInterface(ty) && !isError(ty) || ok && !types.Identical(n, self) &&
+				n.Obj().Pkg() != nil && !isStdPath(n.Obj().Pkg().Path()) && types.NewMethodSet(types.NewPointer(n)).Len() > 0
+		})
+		return found
+	}
+	keeps := false
+	ast.Inspect(b.fd.Body, func(n ast.Node) bool {
+		if e, ok := n.(ast.Expr); ok {
+			if tv, ok := t.info.Types[e]; ok && (tv.IsType() || tv.IsValue()) {
+				if _, isFunc := tv.Type.Underlying().(*types.Signature); !isFunc && hidden(tv.Type) {
+					keeps = true
+				}
+			}
+		}
+		switch n := n.(type) {
+		case *ast.GoStmt, *ast.FuncLit:
+			keeps = true
+		case *ast.CallExpr:
+			tv := t.info.Types[n.Fun]
+			if tv.IsType() || tv.IsBuiltin() {
+				break
+			}
+			// flag.Args gives each caller the same slice.
+			fn := t.callee(n)
+			keeps = keeps || fn == nil || !t.isStd(fn) || fn.Pkg().Path() == "flag"
+			for _, a := range n.Args {
+				t.dynMethods(t.typeOf(a), func(m *types.Func) { keeps = keeps || !t.isStd(m) })
+			}
+		case *ast.Ident:
+			switch o := t.info.Uses[n].(type) {
+			case *types.Var:
+				keeps = keeps || isGlobalVar(o) && holdsVisible(o.Type())
+			case *types.Func:
+				keeps = keeps || !t.isStd(o)
+			}
+		}
+		return !keeps
+	})
+	return keeps
 }
 
 // isForeign tells if go2lean does not see the code of p, and p is not in the standard

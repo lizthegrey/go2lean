@@ -84,13 +84,13 @@ abbrev Missing.spec : Prop :=
   ⦃ True ⦄ Missing ⦃ fun _ => True ⦄
 
 /-- `func Sum(m map[string][]int) int` (input.go:50) -/
-def Sum (m : (GoMap GoString (Slice Int64))) : GoM Int64 := do
+def Sum (m : (GoMap GoString (Slice Int64))) : GoIO Int64 := do
   let mut n : Int64 := 0
-  let xs := m.orderSlice
+  let xs ← m.rangeSlice
   let n_1 := xs.len
   let mut i : Int64 := 0
   while i < n_1
-    invariant done =>
+    invariant done _w =>
       (0 ≤ i.toInt ∧ i.toInt ≤ n_1.toInt) ∧
         ((xs.size : Int) = n_1.toInt) ∧
         True ∧
@@ -103,7 +103,7 @@ def Sum (m : (GoMap GoString (Slice Int64))) : GoM Int64 := do
     let n_2 := v.len
     let mut i_1 : Int64 := 0
     while i_1 < n_2
-      invariant done =>
+      invariant done _w =>
         (0 ≤ i_1.toInt ∧ i_1.toInt ≤ n_2.toInt) ∧
           ((v.size : Int) = n_2.toInt) ∧
           True ∧
@@ -118,16 +118,16 @@ def Sum (m : (GoMap GoString (Slice Int64))) : GoM Int64 := do
 /-- The contract of `Sum`. -/
 abbrev Sum.spec : Prop :=
   ∀ (m : (GoMap GoString (Slice Int64))),
-    ⦃ True ⦄ Sum m ⦃ fun _ => True ⦄
+    ⦃ fun _ => True ⦄ Sum m ⦃ fun _ _ => True ⦄
 
 /-- `func Copy(m map[string][]int) map[string][]int` (input.go:62) -/
-def Copy (m : (GoMap GoString (Slice Int64))) : GoM (GoMap GoString (Slice Int64)) := do
+def Copy (m : (GoMap GoString (Slice Int64))) : GoIO (GoMap GoString (Slice Int64)) := do
   let mut out : (GoMap GoString (Slice Int64)) := (fun _ => (GoMap.make : (GoMap GoString (Slice Int64)))) m.len
-  let xs := m.orderSlice
+  let xs ← m.rangeSlice
   let n := xs.len
   let mut i : Int64 := 0
   while i < n
-    invariant done =>
+    invariant done _w =>
       (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
         ((xs.size : Int) = n.toInt) ∧
         True ∧
@@ -145,10 +145,10 @@ def Copy (m : (GoMap GoString (Slice Int64))) : GoM (GoMap GoString (Slice Int64
 /-- The contract of `Copy`. -/
 abbrev Copy.spec : Prop :=
   ∀ (m : (GoMap GoString (Slice Int64))),
-    ⦃ True ⦄ Copy m ⦃ fun _ => True ⦄
+    ⦃ fun _ => True ⦄ Copy m ⦃ fun _ _ => True ⦄
 
 /-- `func UseCopy() int` (input.go:71) -/
-def UseCopy : GoM Int64 := do
+def UseCopy : GoIO Int64 := do
   let m : (GoMap GoString (Slice Int64)) := (GoMap.ofList [(GoString.ofList [97], (Slice.ofList [1, 2] : (Slice Int64)))] : (GoMap GoString (Slice Int64)))
   let mut n : (GoMap GoString (Slice Int64)) := (← Copy m)
   n ← (do n.insert (GoString.ofList [97]) (← (n.find (GoString.ofList [97])).set 0 9))
@@ -156,7 +156,7 @@ def UseCopy : GoM Int64 := do
 
 /-- The contract of `UseCopy`. -/
 abbrev UseCopy.spec : Prop :=
-  ⦃ True ⦄ UseCopy ⦃ fun _ => True ⦄
+  ⦃ fun _ => True ⦄ UseCopy ⦃ fun _ _ => True ⦄
 
 /-- `func Read() int` (input.go:78) -/
 def Read : GoM Int64 := do
@@ -170,18 +170,18 @@ abbrev Read.spec : Prop :=
   ⦃ True ⦄ Read ⦃ fun _ => True ⦄
 
 /-- `func (g gens) fresh(task string, parents map[string]int) bool` (input.go:87) -/
-def gens.fresh' (g : gens) (task : GoString) (parents : (GoMap GoString Int64)) : GoM Bool := do
+def gens.fresh' (g : gens) (task : GoString) (parents : (GoMap GoString Int64)) : GoIO Bool := do
   let mut ret : Option Bool := none
   let r := (g.find task, g.has task)
   let seen : (GoMap GoString Int64) := r.1
   let ok : Bool := r.2
   if !ok then
     return true
-  let xs := parents.orderSlice
+  let xs ← parents.rangeSlice
   let n := xs.len
   let mut i : Int64 := 0
   while i < n
-    invariant done =>
+    invariant done _w =>
       (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
         ((xs.size : Int) = n.toInt) ∧
         (ret = none → True) ∧
@@ -204,7 +204,7 @@ def gens.fresh' (g : gens) (task : GoString) (parents : (GoMap GoString Int64)) 
 /-- The contract of `fresh`. -/
 abbrev gens.fresh'.spec : Prop :=
   ∀ (g : gens) (task : GoString) (parents : (GoMap GoString Int64)),
-    ⦃ True ⦄ gens.fresh' g task parents ⦃ fun _ => True ⦄
+    ⦃ fun _ => True ⦄ gens.fresh' g task parents ⦃ fun _ _ => True ⦄
 
 /-- `func (g gens) record(task string, parents map[string]int)` (input.go:101) -/
 def gens.record' (g : gens) (task : GoString) (parents : (GoMap GoString Int64)) : GoM gens := do
@@ -219,7 +219,7 @@ abbrev gens.record'.spec : Prop :=
     ⦃ True ⦄ gens.record' g task parents ⦃ fun _ => True ⦄
 
 /-- `func Record() bool` (input.go:103) -/
-def Record : GoM Bool := do
+def Record : GoIO Bool := do
   let mut g : gens := (GoMap.ofList [] : gens)
   let mut p : (GoMap GoString Int64) := (GoMap.ofList [(GoString.ofList [120], 1)] : (GoMap GoString Int64))
   let r ← gens.record' g (GoString.ofList [116]) p
@@ -229,7 +229,7 @@ def Record : GoM Bool := do
 
 /-- The contract of `Record`. -/
 abbrev Record.spec : Prop :=
-  ⦃ True ⦄ Record ⦃ fun _ => True ⦄
+  ⦃ fun _ => True ⦄ Record ⦃ fun _ _ => True ⦄
 
 /-- `func Nested() int` (input.go:111) -/
 def Nested : GoM Int64 := do

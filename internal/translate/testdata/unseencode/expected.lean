@@ -33,43 +33,13 @@ structure byF where
   f : (Option (Int64 → Int64 → GoM Bool)) := none
   deriving Inhabited
 
-/-- `any`: the dynamic types that go2lean knows: the basic types, the struct types and
-the named types of the package, and an error. -/
-inductive GoAny where
-  | nil
-  | bool (v : Bool)
-  | int (v : Int64)
-  | int8 (v : Int8)
-  | int16 (v : Int16)
-  | int32 (v : Int32)
-  | int64 (v : Int64)
-  | uint (v : UInt64)
-  | uint8 (v : UInt8)
-  | uint16 (v : UInt16)
-  | uint32 (v : UInt32)
-  | uint64 (v : UInt64)
-  | uintptr (v : UInt64)
-  | string (v : GoString)
-  | P (v : sorry)
-  | S (v : S)
-  | D (v : D)
-  | byF (v : byF)
-  | err (v : Go2Lean.Err)
-  deriving Inhabited
-
-@[simp, go_simp] def GoAny.isNil : GoAny → Bool
-  | .nil => true
-  | _ => false
-
-/-- An `error` as an `any`: a nil error is a nil `any`. -/
-@[simp, go_simp] def GoAny.ofError : Option Go2Lean.Err → GoAny
-  | none => .nil
-  | some e => .err e
-
-/-- The error that an `any` holds, if its dynamic type implements `error`. -/
-@[simp, go_simp] def GoAny.toError : GoAny → Option Go2Lean.Err
-  | .err e => some e
-  | _ => none
+/-- The form of `D` in an `any`. -/
+@[simp, go_simp] def D.anyForm : AnyForm D where
+  to x := .named "local:unseencode.D" [AnyForm.int.to x.k]
+  of
+    | .named n [f0] => if n = "local:unseencode.D" then do return { k := ← AnyForm.int.of f0 } else none
+    | _ => none
+  of_to x := by simp only [AnyForm.of_to, _root_.ite_true]; rfl
 
 /-- `type I interface`: the struct types of the package that implement it, or nil. -/
 inductive I where
@@ -332,8 +302,7 @@ opaque tParam (p : (Option (Ref P))) (f : (Option ((Option (Ref P)) → GoM Int6
 abbrev tParam.spec : Prop :=
   ∀ (p : (Option (Ref P))) (f : (Option ((Option (Ref P)) → GoM Int64))) (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ tParam p f
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `tParam` is trusted (//lean:trusted). -/
 axiom tParam.trusted : tParam.spec
@@ -347,8 +316,7 @@ opaque tCaptured (p : (Option (Ref P))) (f : (Option (Unit → GoM Int64))) : (H
 abbrev tCaptured.spec : Prop :=
   ∀ (p : (Option (Ref P))) (f : (Option (Unit → GoM Int64))) (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ tCaptured p f
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `tCaptured` is trusted (//lean:trusted). -/
 axiom tCaptured.trusted : tCaptured.spec
@@ -362,8 +330,7 @@ opaque tField (p : (Option (Ref P))) (s : S) : (HeapM Mem) Int64 :=
 abbrev tField.spec : Prop :=
   ∀ (p : (Option (Ref P))) (s : S) (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ tField p s
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `tField` is trusted (//lean:trusted). -/
 axiom tField.trusted : tField.spec
@@ -377,8 +344,7 @@ opaque tHelper (p : (Option (Ref P))) (f : (Option (Int64 → GoM Int64))) : (He
 abbrev tHelper.spec : Prop :=
   ∀ (p : (Option (Ref P))) (f : (Option (Int64 → GoM Int64))) (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ tHelper p f
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `tHelper` is trusted (//lean:trusted). -/
 axiom tHelper.trusted : tHelper.spec
@@ -407,8 +373,7 @@ opaque tAny (p : (Option (Ref P))) (x : GoAny) : (HeapM Mem) Int64 :=
 abbrev tAny.spec : Prop :=
   ∀ (p : (Option (Ref P))) (x : GoAny) (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ tAny p x
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `tAny` is trusted (//lean:trusted). -/
 axiom tAny.trusted : tAny.spec
@@ -422,8 +387,7 @@ opaque tSwitch (p : (Option (Ref P))) (x : GoAny) : (HeapM Mem) Int64 :=
 abbrev tSwitch.spec : Prop :=
   ∀ (p : (Option (Ref P))) (x : GoAny) (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ tSwitch p x
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `tSwitch` is trusted (//lean:trusted). -/
 axiom tSwitch.trusted : tSwitch.spec
@@ -454,8 +418,7 @@ def caller (p : (Option (Ref P))) : (HeapM Mem) Int64 := do
 abbrev caller.spec : Prop :=
   ∀ (p : (Option (Ref P))) (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ caller p
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world); fun _ => True ⦄
+    ⦃ fun _ h => True ∧ True; fun _ => True ⦄
 
 /-- `func callerField(p *P, s S) int` (input.go:136) -/
 def callerField (p : (Option (Ref P))) (s : S) : (HeapM Mem) Int64 := do
@@ -465,8 +428,7 @@ def callerField (p : (Option (Ref P))) (s : S) : (HeapM Mem) Int64 := do
 abbrev callerField.spec : Prop :=
   ∀ (p : (Option (Ref P))) (s : S) (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ callerField p s
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world); fun _ => True ⦄
+    ⦃ fun _ h => True ∧ True; fun _ => True ⦄
 
 /-- `func ident[T any](x T) T` (input.go:140) -/
 def ident {T : Type} [Inhabited T] (x : T) : GoM T := do
@@ -572,8 +534,7 @@ opaque tGeneric (p : (Option (Ref P))) (f : (Option (Unit → GoM Int64))) : (He
 abbrev tGeneric.spec : Prop :=
   ∀ (p : (Option (Ref P))) (f : (Option (Unit → GoM Int64))) (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ tGeneric p f
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `tGeneric` is trusted (//lean:trusted). -/
 axiom tGeneric.trusted : tGeneric.spec
@@ -587,8 +548,7 @@ opaque tGenericMethod (p : (Option (Ref P))) (f : (Option (Unit → GoM Int64)))
 abbrev tGenericMethod.spec : Prop :=
   ∀ (p : (Option (Ref P))) (f : (Option (Unit → GoM Int64))) (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ tGenericMethod p f
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `tGenericMethod` is trusted (//lean:trusted). -/
 axiom tGenericMethod.trusted : tGenericMethod.spec
@@ -602,8 +562,7 @@ opaque tLibraryVariable (p : (Option (Ref P))) (f : (Option (Int32 → GoM Int32
 abbrev tLibraryVariable.spec : Prop :=
   ∀ (p : (Option (Ref P))) (f : (Option (Int32 → GoM Int32))) (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ tLibraryVariable p f
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `tLibraryVariable` is trusted (//lean:trusted). -/
 axiom tLibraryVariable.trusted : tLibraryVariable.spec
@@ -617,8 +576,7 @@ opaque tMethodValue (p : (Option (Ref P))) (f : (Option (Unit → GoM Unit))) : 
 abbrev tMethodValue.spec : Prop :=
   ∀ (p : (Option (Ref P))) (f : (Option (Unit → GoM Unit))) (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ tMethodValue p f
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `tMethodValue` is trusted (//lean:trusted). -/
 axiom tMethodValue.trusted : tMethodValue.spec
@@ -632,8 +590,7 @@ opaque tMethodExpr (p : (Option (Ref P))) (f : (Option (Unit → GoM Unit))) : (
 abbrev tMethodExpr.spec : Prop :=
   ∀ (p : (Option (Ref P))) (f : (Option (Unit → GoM Unit))) (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ tMethodExpr p f
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `tMethodExpr` is trusted (//lean:trusted). -/
 axiom tMethodExpr.trusted : tMethodExpr.spec
@@ -647,8 +604,7 @@ opaque tInterface (p : (Option (Ref P))) (f : (Option (Int64 → Int64 → GoM B
 abbrev tInterface.spec : Prop :=
   ∀ (p : (Option (Ref P))) (f : (Option (Int64 → Int64 → GoM Bool))) (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ tInterface p f
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `tInterface` is trusted (//lean:trusted). -/
 axiom tInterface.trusted : tInterface.spec
@@ -662,8 +618,7 @@ opaque tRange (p : (Option (Ref P))) (fs : (Slice (Option (Unit → GoM Int64)))
 abbrev tRange.spec : Prop :=
   ∀ (p : (Option (Ref P))) (fs : (Slice (Option (Unit → GoM Int64)))) (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ tRange p fs
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `tRange` is trusted (//lean:trusted). -/
 axiom tRange.trusted : tRange.spec
@@ -677,8 +632,7 @@ opaque tAddress (p : (Option (Ref P))) (f : (Option (Unit → GoM Int64))) : (He
 abbrev tAddress.spec : Prop :=
   ∀ (p : (Option (Ref P))) (f : (Option (Unit → GoM Int64))) (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ tAddress p f
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `tAddress` is trusted (//lean:trusted). -/
 axiom tAddress.trusted : tAddress.spec

@@ -15,15 +15,31 @@ import (
 	"testing"
 )
 
-// liftSource gives the text of a file after liftClosures, or "" if it lifts
-// nothing.
+// liftSource gives the text of a file after liftLits, or "" if it lifts
+// nothing. Each new text must type-check, and keep the meaning of its names.
 func liftSource(t *testing.T, name string, src []byte) string {
 	t.Helper()
-	text, same := liftWith(t, name, src, "")
-	if !same {
-		t.Fatalf("the names changed:\n%s", text)
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, name, src, parser.ParseComments)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return text
+	conf := types.Config{Importer: importer.ForCompiler(fset, "source", nil)}
+	check := func(files []*ast.File) (*types.Package, *types.Info, error) {
+		info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{},
+			Scopes: map[ast.Node]*types.Scope{}, Selections: map[*ast.SelectorExpr]*types.Selection{}, Instances: map[*ast.Ident]types.Instance{}, Implicits: map[ast.Node]types.Object{}}
+		pkg, err := conf.Check("p", fset, files, info)
+		if err != nil {
+			t.Errorf("a new file does not type-check: %v", err)
+		}
+		return pkg, info, err
+	}
+	pkg, info, err := check([]*ast.File{f})
+	if err != nil {
+		t.FailNow()
+	}
+	_, _, _, srcs, _ := liftLits(fset, pkg, info, []*ast.File{f}, map[string][]byte{name: src}, check)
+	return string(srcs[name])
 }
 
 // liftWith lifts the literals of a file, and tells if sameLifted accepts the
@@ -149,9 +165,9 @@ func TestLiftedProgramsRun(t *testing.T) {
 		}
 		tables.WriteString("}\n")
 	}
-	// Those keep the literal: a hidden name, a literal that is stored, passed
-	// or deferred, and so on.
-	if want := "C03 C23 C44 C45 C47 C48 C51 C53 C54 C55 C56 C60 C62 C64 C68 C69 C72"; strings.Join(kept, " ") != want {
+	// Those keep the literal: a hidden name, a literal that is stored, compared
+	// or deferred, an argument of a function that does one of these, and so on.
+	if want := "C03 C23 C44 C45 C47 C48 C51 C53 C54 C55 C56 C60 C62 C64 C68 C69 C72 C84 C85 C86 C87 C88 C89 C90 C91 C92 C93 C94 C95 C96 C97"; strings.Join(kept, " ") != want {
 		t.Errorf("the programs that keep all their literals: %s, want %s", strings.Join(kept, " "), want)
 	}
 	dir := t.TempDir()

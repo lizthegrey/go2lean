@@ -163,7 +163,7 @@ theorem decodeAt_width (b : Array UInt8) (i : Nat) (h : i < b.size) :
   all_goals first
     | (simp; omega; done)
     | (simp_all; omega; done)
-    | (simp_all [Bool.and_eq_true, decide_eq_true_eq]; omega; done)
+    | (simp_all; omega; done)
     | (simp only [beq_iff_eq] at *; omega; done)
     | skip
 end GoString
@@ -990,7 +990,7 @@ def bufferUnreadByte (b : Buffer) : GoM (Option Err × Buffer) :=
   vcgen [bufferUnreadByte]
   all_goals first
     | (simp_all; done)
-    | (simp_all [Slice.size]; omega)
+    | (simp_all; omega)
 
 def bufferErrUnreadRune : Option Err :=
   errorsNew (GoString.ofString "bytes.Buffer: UnreadRune: previous operation was not a successful ReadRune")
@@ -1315,7 +1315,7 @@ def strReaderUnreadByte (r : StrReader) : GoM (Option Err × StrReader) :=
   vcgen [strReaderUnreadByte]
   all_goals first
     | (simp_all; done)
-    | (simp_all [Slice.size]; omega)
+    | (simp_all; omega)
 
 /-- Go `r.UnreadRune()` of a `strings.Reader`: at position 0, or if the last operation was not
 a `ReadRune`, an error (a new one each call) that changes nothing; otherwise the position goes

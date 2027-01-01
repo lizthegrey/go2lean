@@ -380,6 +380,42 @@ func (s shareState) sortedOf(v *types.Var) []sharePair {
 	return s.sortedIf(func(p *sharePair) bool { return p.a.v == v || p.b.v == v })
 }
 
+// reduced gives the state without the pairs that another pair of it has in it:
+// (a.f, b.g) says nothing new next to an inexact (a, b), which says that any
+// memory behind a can be any memory behind b. A pair of two names of one variable
+// (cell) stays, for the variable is not behind a place. A call costs a step for
+// each pair of the summary, and a type with pointers to its own type has hundreds
+// (issue #1605).
+func (s shareState) reduced() shareState {
+	if s == nil {
+		return nil
+	}
+	var wide []sharePair // no pair of wide has another one in it
+	for _, p := range s.sorted() {
+		if !p.exact && !slices.ContainsFunc(wide, func(w sharePair) bool { return w.covers(p) }) {
+			wide = append(slices.DeleteFunc(wide, p.covers), p)
+		}
+	}
+	same := func(p, q sharePair) bool {
+		return p.a.v == q.a.v && p.b.v == q.b.v && slices.Equal(p.a.path, q.a.path) && slices.Equal(p.b.path, q.b.path)
+	}
+	return s.filter(func(p sharePair) bool {
+		return !slices.ContainsFunc(wide, func(w sharePair) bool { return !same(w, p) && w.covers(p) })
+	})
+}
+
+// covers tells if p, which is not exact, says all that o says.
+func (p sharePair) covers(o sharePair) bool {
+	if p.exact || o.cell {
+		return false
+	}
+	q := p.flip()
+	in := func(a, b sharePlace) bool {
+		return a.v == o.a.v && b.v == o.b.v && hasPathPrefix(o.a.path, a.path) && hasPathPrefix(o.b.path, b.path)
+	}
+	return p.has(o) && in(p.a, p.b) || q.has(o) && in(q.a, q.b)
+}
+
 // filter keeps the pairs that keep accepts.
 func (s shareState) filter(keep func(sharePair) bool) shareState {
 	return s.replace(nil, func(p sharePair) ([]sharePair, bool) { return nil, keep(p) })

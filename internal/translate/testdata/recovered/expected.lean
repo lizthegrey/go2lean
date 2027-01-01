@@ -350,6 +350,7 @@ def Labels (s : (Slice Int64)) (x : Int64) : GoM (Int64 × (Option Go2Lean.Err))
         while true
           invariant done =>
             (¬ done → ((0 ≤ i.toInt) ∧ (i.toInt ≤ (s.size : Int)))) ∧
+              (¬ done → ret = none) ∧
               (match ret with | none => True | some («at», err) => (err = none) → (((0 ≤ «at».toInt) ∧ («at».toInt < (s.size : Int))) ∧ (((s.at! «at».toInt.toNat).toInt) = x.toInt))) ∧
               (done → ret = none → ¬ true)
           decreasing ((s.size : Int) - i.toInt).toNat

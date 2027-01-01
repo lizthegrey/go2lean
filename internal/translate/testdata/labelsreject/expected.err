@@ -1,9 +1,9 @@
 input.go:17:6: unsupported: a copy of a slice or map shares its memory
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:27:3: //lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable
-input.go:28:2: unsupported: labels (the code jumps back to the label again, which is not in the outer block of the function or of a loop)
+input.go:28:2: unsupported: labels (the code jumps back to the label again in an inner block, and can go on after that block)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:31:4: unsupported: labels (the code jumps back to the label again, which is not in the outer block of the function or of a loop)
+input.go:31:4: unsupported: labels (the code jumps back to the label again in an inner block, and can go on after that block)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:41:2: //lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable
 input.go:42:1: unsupported: labels (m is declared after the label one and used after the label two; declare it before the first label)
@@ -26,3 +26,10 @@ input.go:122:2: unsupported: labels (in a function literal)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:133:1: //lean:may_block on Blocks, which has no loop of its own without a //lean:decreases, and calls no function with the directive. Remove it: it only makes the contract weaker
 input.go:134:1: a label that the code jumps back to, and each label after it in its block, needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:148:3: //lean: comment is not in the doc comment of a function or directly before a for loop or a label that starts one, or before a function literal that the code only calls by the one name of its variable
+input.go:149:2: unsupported: labels (the code jumps back to the label again in an inner block, and can go on after that block)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:152:4: unsupported: break in a switch
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:155:4: unsupported: labels (the code jumps back to the label again in an inner block, and can go on after that block)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

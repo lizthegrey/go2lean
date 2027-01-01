@@ -54,6 +54,11 @@ type pairFlow struct {
 	sumIDs  *shareIDs
 	pass    map[*types.Var]int // the index of the running loop that each loop variable gives
 	addr    map[*types.Var]bool
+	// kept has a variable for each parameter that the caller gets back and that the
+	// body sets to nil: the value from before that, which the model keeps for the
+	// caller (keepParam). It is a name for the memory of the parameter that lives to
+	// the end of the body (issue #1624). keptOf gives the parameter of each.
+	kept, keptOf map[*types.Var]*types.Var
 	// check is nil when the body only gives its summary. quiet: the loop
 	// around has not reached its last pass.
 	check *pairCheck
@@ -61,6 +66,8 @@ type pairFlow struct {
 	group int        // the last group of a call (shareLeaf)
 	sum   shareState // the summary: places with no variable (see record)
 	used  map[*types.Func]bool
+	// shiftCopies has the copies of the body that only move elements (shift.go).
+	shiftCopies map[*ast.CallExpr]bool
 }
 
 // pairLoop is a statement that break or continue leaves.
@@ -74,11 +81,20 @@ const (
 	sumRes = "#" // a result: "#0"
 	sumOld = "o" // a parameter at the call: "o#0"
 	sumNew = "n" // a parameter that the function writes, after the call: "n#0"
+	// A pair of sumTo and sumFrom is a move in one parameter: after the call, the
+	// memory that was at "f#0" is at "t#0" (issue #963).
+	sumTo   = "t"
+	sumFrom = "f"
 )
+
+// isMove tells if the pair r of a summary is a move in a parameter.
+func isMove(r sharePair) bool {
+	return r.a.path[0][:1] == sumTo || r.a.path[0][:1] == sumFrom
+}
 
 func (t *translator) newPairFlow(body *ast.BlockStmt, sig *types.Signature, ft *ast.FuncType, inout []int) *pairFlow {
 	fl := &pairFlow{t: t, ids: newShareIDs(), sumIDs: newShareIDs(), overs: map[ast.Stmt]*types.Var{}, noName: map[*types.Var]int{}, body: body, ghostOf: map[*types.Var]int{}, inout: map[*types.Var]bool{},
-		labels: map[string]shareState{}, nloop: map[ast.Stmt]int{}, pass: map[*types.Var]int{}, addr: map[*types.Var]bool{},
+		labels: map[string]shareState{}, nloop: map[ast.Stmt]int{}, pass: map[*types.Var]int{}, addr: map[*types.Var]bool{}, kept: map[*types.Var]*types.Var{}, keptOf: map[*types.Var]*types.Var{},
 		sum: newShareState(), used: map[*types.Func]bool{}}
 	fl.params = allParams(sig)
 	for i, p := range fl.params {
@@ -104,6 +120,16 @@ func (t *translator) newPairFlow(body *ast.BlockStmt, sig *types.Signature, ft *
 		}
 	}
 	ast.Inspect(body, func(n ast.Node) bool {
+		if as, ok := n.(*ast.AssignStmt); ok {
+			for _, l := range as.Lhs {
+				p := fl.setParam(l)
+				if p == nil || fl.kept[p] != nil {
+					continue
+				}
+				k := types.NewVar(p.Pos(), p.Pkg(), p.Name(), p.Type())
+				fl.kept[p], fl.keptOf[k], fl.inout[k] = k, p, true
+			}
+		}
 		if u, ok := n.(*ast.UnaryExpr); ok && u.Op == token.AND {
 			if id, _ := t.placeRoot(u.X); id != nil {
 				if v := fl.obj(id); v != nil {
@@ -114,6 +140,29 @@ func (t *translator) newPairFlow(body *ast.BlockStmt, sig *types.Signature, ft *
 		return true
 	})
 	return fl
+}
+
+// setParam gives the pointer parameter that the caller gets back and that an
+// assignment to l sets, or nil. The value is nil, or else the assignment is an error
+// of its own (checkParamWrites).
+func (fl *pairFlow) setParam(l ast.Expr) *types.Var {
+	id, ok := ast.Unparen(l).(*ast.Ident)
+	if !ok {
+		return nil
+	}
+	v, _ := fl.t.info.Uses[id].(*types.Var)
+	if v == nil || !fl.inout[v] || !slices.Contains(fl.params, v) || !isPointerType(v.Type()) {
+		return nil
+	}
+	return v
+}
+
+// paramOf gives the parameter v, or the one whose kept value v is.
+func (fl *pairFlow) paramOf(v *types.Var) *types.Var {
+	if p := fl.keptOf[v]; p != nil {
+		return p
+	}
+	return v
 }
 
 func (fl *pairFlow) obj(id *ast.Ident) *types.Var {
@@ -400,6 +449,33 @@ func (fl *pairFlow) address(x ast.Expr) shareVal {
 	return fl.inside(fl.value(x))
 }
 
+// moved gives the value of a slice with the elements of v at other indexes, which are
+// not known: v[i:] (issue #968), or slices.Delete(v, i, j) (issue #964).
+func (v shareVal) moved() shareVal {
+	var out shareVal
+	for _, l := range v.leaves {
+		if len(l.dst) == 0 {
+			l.srcLong, l.exact = true, false
+		}
+		l.dst, l.text = movedElem(l.dst), ""
+		out.leaves = append(out.leaves, l)
+	}
+	for _, r := range v.rels {
+		r.a, r.b = sharePlace{path: movedElem(r.a.path)}, sharePlace{path: movedElem(r.b.path)}
+		r.exact, r.aLong, r.bLong = false, true, true
+		out.rels = append(out.rels, r)
+	}
+	return out
+}
+
+// movedElem gives the path of an element after a move.
+func movedElem(path []string) []string {
+	if len(path) == 0 || !isIndexStep(path[0]) {
+		return path
+	}
+	return joinPath([]string{"s[]"}, path[1:])
+}
+
 // slice gives the value of a slice expression.
 func (fl *pairFlow) slice(x *ast.SliceExpr) shareVal {
 	ty := fl.t.typeOf(x.X)
@@ -421,16 +497,15 @@ func (fl *pairFlow) slice(x *ast.SliceExpr) shareVal {
 		steps = []string{"*"}
 	default:
 		v := fl.value(x.X)
+		if !fromStart {
+			return v.moved()
+		}
 		for i := range v.leaves {
 			l := &v.leaves[i]
 			l.text = ""
-			if len(l.dst) == 0 {
-				l.srcLong = true
-				l.exact = l.exact && fromStart
-			}
+			l.srcLong = l.srcLong || len(l.dst) == 0
 		}
 		for i := range v.rels {
-			v.rels[i].exact = v.rels[i].exact && fromStart
 			v.rels[i].aLong, v.rels[i].bLong = true, true
 		}
 		return v
@@ -785,7 +860,7 @@ func (fl *pairFlow) instance(c *ast.CallExpr, sum shareState, args []shareVal) s
 	var parts []part
 	generic := fl.genericHolds(c)
 	for _, r := range sum.sorted() {
-		if r.param && !generic {
+		if r.param && !generic || isMove(r) {
 			continue
 		}
 		if !strings.HasPrefix(r.a.path[0], sumRes) {
@@ -909,7 +984,11 @@ func (fl *pairFlow) library(c *ast.CallExpr, fn *types.Func, args []shareVal, he
 	var out shareVal
 	all := func(related bool) shareVal { return fl.insides(args, held, related) }
 	if t.isStdAppend(c) {
-		return fl.appendTo(c.Args[0], c.Args[1:], c.Ellipsis.IsValid()).under(sumRes + "0")
+		v := fl.appendTo(c.Args[0], c.Args[1:], c.Ellipsis.IsValid())
+		if movesElems[fn.Name()] {
+			v = v.moved()
+		}
+		return v.under(sumRes + "0")
 	}
 	if _, ok := t.aliasCall(c); ok {
 		return all(true) // bytes.Cut
@@ -917,6 +996,10 @@ func (fl *pairFlow) library(c *ast.CallExpr, fn *types.Func, args []shareVal, he
 	switch fn.Pkg().Path() + "." + funcKey(fn) {
 	case "encoding/csv.NewReader", "encoding/csv.NewWriter":
 		return shareVal{} // csv.go accepts only the uses that the model has
+	case "bytes.NewReader":
+		return all(true) // stdReads does not say so: see readerUse
+	case "io.ReadAll":
+		return shareVal{} // new memory, also of a bytes.Reader
 	case "cmp.Or", "slices.MaxFunc", "slices.MinFunc":
 		return all(false) // one of the arguments, or an element of one
 	case "fmt.Errorf", "errors.Join", "errors.Unwrap":
@@ -946,6 +1029,10 @@ func (fl *pairFlow) library(c *ast.CallExpr, fn *types.Func, args []shareVal, he
 	}
 	return shareVal{}
 }
+
+// movesElems are the append functions of slices whose result has the elements of the
+// argument at other indexes.
+var movesElems = map[string]bool{"Insert": true, "Delete": true, "DeleteFunc": true, "Compact": true, "CompactFunc": true, "Replace": true}
 
 // appendTo gives the value of append(a, xs...), or of a function such as
 // slices.Insert, whose result has the elements of a and of the others.
@@ -1231,6 +1318,12 @@ func (fl *pairFlow) set(s shareState, lhs, rhs []ast.Expr, at ast.Node) shareSta
 	}
 	dests := map[int]pairDest{}
 	for i, l := range lhs {
+		if p := fl.setParam(l); p != nil && fl.kept[p] != nil {
+			// The model keeps the first value (keepParam), so the pairs of an
+			// earlier one stay.
+			val := shareVal{leaves: []shareLeaf{{src: sharePlace{v: p}, exact: true}}}
+			s = fl.assign(s, map[int]pairDest{0: {at: sharePlace{v: fl.kept[p]}}}, val.under(sumRes+"0"))
+		}
 		if d, ok := fl.dest(l); ok {
 			dests[i] = d
 		}
@@ -1653,7 +1746,9 @@ func (fl *pairFlow) rangeStmt(st *ast.RangeStmt, s shareState, label string) sha
 		over = types.NewVar(token.NoPos, nil, "the range value", ty)
 		fl.overs[st] = over
 	}
-	s = fl.assign(s, map[int]pairDest{0: {at: sharePlace{v: over}, strong: true}}, fl.value(st.X).under(sumRes+"0"))
+	if !lenOnly(st, ty) {
+		s = fl.assign(s, map[int]pairDest{0: {at: sharePlace{v: over}, strong: true}}, fl.value(st.X).under(sumRes+"0"))
+	}
 	if _, ok := fl.nloop[st]; !ok {
 		fl.nloop[st] = len(fl.nloop) + 1
 	}
@@ -1707,6 +1802,16 @@ func (fl *pairFlow) rangeStmt(st *ast.RangeStmt, s shareState, label string) sha
 		return fl.block(st.Body.List, s)
 	}, func(s shareState) shareState { return s }, true)
 	return fl.forget(out, append(fl.declared(st), over))
+}
+
+// lenOnly tells if the range st over a value of type ty reads only its length, one time:
+// for i := range s[1:] over a slice or an array. The body can then write the elements.
+func lenOnly(st *ast.RangeStmt, ty types.Type) bool {
+	switch ty.Underlying().(type) {
+	case *types.Slice, *types.Array, *types.Pointer:
+		return st.Value == nil || isBlank(st.Value)
+	}
+	return false
 }
 
 // clauses runs the clauses of a switch or a select. x is the value of a type
@@ -1821,6 +1926,11 @@ func (fl *pairFlow) calls(n ast.Node, s shareState) shareState {
 				for _, r := range []sharePair{r, r.flip()} {
 					if r.a.v == p.v && comparablePaths(r.a.path, p.path) && (r.b.v != p.v || !comparablePaths(r.b.path, p.path)) {
 						r.param = fl.onlyParam(r)
+						if at, ok := fl.shifted(c, r.a, p); ok {
+							r.a = at
+							s.add(fl.ids, r)
+							continue
+						}
 						places, moves := fl.readMoves(r.a, p)
 						if !moves {
 							places = []sharePlace{r.a}
@@ -1839,6 +1949,9 @@ func (fl *pairFlow) calls(n ast.Node, s shareState) shareState {
 		}
 		if len(fl.t.inoutArgs(c)) > 0 {
 			count++
+			if !fl.isShift(c) {
+				fl.moves(c, s)
+			}
 		}
 		s = fl.stores(c, s)
 		return true
@@ -1850,7 +1963,11 @@ func (fl *pairFlow) calls(n ast.Node, s shareState) shareState {
 			return false
 		case *ast.CallExpr:
 			if isBuiltinCall(fl.t.info, n, "copy") && len(n.Args) == 2 {
-				s = fl.copyElems(s, n)
+				if fl.isShift(n) {
+					fl.shiftPairs(s, n)
+				} else {
+					s = fl.copyElems(s, n)
+				}
 			}
 		}
 		return true
@@ -1859,6 +1976,91 @@ func (fl *pairFlow) calls(n ast.Node, s shareState) shareState {
 		fl.writes(st, s) // a call can write what another call shared
 	}
 	return s
+}
+
+// moves adds to s the pairs of two parts of one argument after the call c, which
+// writes the argument and can move the parts: func (t *T) pop() { t.xs = t.xs[1:] }
+// (issue #963). The old pairs stay.
+func (fl *pairFlow) moves(c *ast.CallExpr, s shareState) {
+	type move struct {
+		to, from sharePlace
+		exact    bool
+	}
+	var ms []move
+	var sum shareState
+	known := false
+	if fn := fl.t.callee(c); fn != nil {
+		sig, _ := fn.Origin().Type().(*types.Signature)
+		if sum, known = fl.summary(c, fn.Origin(), sig); known {
+			var args []shareVal
+			for _, r := range sum.sorted() {
+				if !isMove(r) || r.param && !fl.genericHolds(c) {
+					continue
+				}
+				if r.a.path[0][:1] != sumTo {
+					r = r.flip()
+				}
+				if args == nil {
+					args = fl.args(c, sig)
+				}
+				_, num, _ := strings.Cut(r.a.path[0], "#")
+				k, _ := strconv.Atoi(num)
+				if k >= len(args) {
+					continue
+				}
+				for _, to := range args[k].part(r.a.path[1:]...).leaves {
+					for _, from := range args[k].part(r.b.path[1:]...).leaves {
+						ms = append(ms, move{to.src, from.src, r.exact && to.exact && from.exact && len(to.dst) == 0 && len(from.dst) == 0})
+					}
+				}
+			}
+		}
+	}
+	if !known {
+		for _, a := range fl.t.inoutArgs(c) {
+			if p, ok := fl.writePlace(a); ok && fl.holds(fl.typeAt(p)) {
+				ms = append(ms, move{p, p, false})
+			}
+		}
+	}
+	seen := map[*types.Var]bool{}
+	for _, m := range ms {
+		if seen[m.from.v] {
+			continue
+		}
+		seen[m.from.v] = true
+		// after gives the places where the memory at p can be.
+		after := func(p sharePlace) []sharePlace {
+			out := []sharePlace{p}
+			for _, m := range ms {
+				if m.from.v != p.v || !comparablePaths(m.from.path, p.path) {
+					continue
+				}
+				if m.exact && len(p.path) >= len(m.from.path) {
+					out = append(out, m.to.at(p.path[len(m.from.path):]...))
+				} else {
+					out = append(out, m.to)
+				}
+			}
+			return out
+		}
+		for _, r := range s.sortedOf(m.from.v) {
+			if r.a.v != r.b.v {
+				continue // calls has these
+			}
+			r.param = fl.onlyParam(r)
+			as, bs := after(r.a), after(r.b)
+			r.exact, r.aLong, r.bLong = false, true, true
+			for i, a := range as {
+				for j, b := range bs {
+					if i+j > 0 {
+						r.a, r.b = a, b
+						s.add(fl.ids, r)
+					}
+				}
+			}
+		}
+	}
 }
 
 // stores gives the state after the call c of a function that puts the memory
@@ -1877,7 +2079,7 @@ func (fl *pairFlow) stores(c *ast.CallExpr, s shareState) shareState {
 	}
 	var args []shareVal
 	for _, r := range sum.sorted() {
-		if r.a.path[0][0] == '#' || r.b.path[0][0] == '#' || r.param && !fl.genericHolds(c) {
+		if r.a.path[0][0] == '#' || r.b.path[0][0] == '#' || isMove(r) || r.param && !fl.genericHolds(c) {
 			continue // the results: see instance
 		}
 		if args == nil {
@@ -1901,7 +2103,8 @@ func (fl *pairFlow) stores(c *ast.CallExpr, s shareState) shareState {
 			l.dstLong, l.srcLong = l.dstLong || r.aLong, l.srcLong || r.bLong
 		}
 		for _, l := range to.leaves {
-			if !fl.holds(fl.typeAt(l.src)) {
+			// A place in an interface has no type here, and it can hold memory (#1708).
+			if ty := fl.typeAt(l.src); ty != nil && !fl.holds(ty) {
 				continue // Push of a Stack[int]
 			}
 			d := map[int]pairDest{0: {at: l.src}}
@@ -1959,6 +2162,9 @@ func (fl *pairFlow) leave(s shareState, at ast.Node, results []ast.Expr) {
 	for i, p := range fl.params {
 		if fl.inout[p] {
 			param[p] = i
+			if k := fl.kept[p]; k != nil {
+				param[k] = i
+			}
 		}
 	}
 	name := func(v *types.Var) (string, bool) {
@@ -1983,11 +2189,17 @@ func (fl *pairFlow) leave(s shareState, at ast.Node, results []ast.Expr) {
 		b, _ := name(r.b.v)
 		own := func(x, y *types.Var) bool { // a parameter, and its old value
 			g, ok := fl.ghostOf[x]
-			return ok && fl.params[g] == y
+			return ok && fl.params[g] == fl.paramOf(y)
 		}
 		r.param = fl.onlyParam(r)
 		if a[0] == '#' || b[0] == '#' || (a[0] == 'n' || b[0] == 'n') && !own(r.a.v, r.b.v) && !own(r.b.v, r.a.v) {
 			r.a, r.b = sharePlace{path: joinPath([]string{a}, r.a.path)}, sharePlace{path: joinPath([]string{b}, r.b.path)}
+			fl.sum.add(fl.sumIDs, r)
+		} else if (a[0] == 'n' || b[0] == 'n') && !(r.exact && samePath(r.a.path, r.b.path)) {
+			if a[0] != 'n' {
+				r, a, b = r.flip(), b, a
+			}
+			r.a, r.b = sharePlace{path: joinPath([]string{sumTo + a[1:]}, r.a.path)}, sharePlace{path: joinPath([]string{sumFrom + b[1:]}, r.b.path)}
 			fl.sum.add(fl.sumIDs, r)
 		}
 	}
@@ -1999,13 +2211,18 @@ func (fl *pairFlow) leave(s shareState, at ast.Node, results []ast.Expr) {
 // way that the flow does not follow: each result can have the memory of each
 // parameter that bodyFlow does not keep out of the results.
 func (fl *pairFlow) addHidden(fd *ast.FuncDecl, fn *types.Func) {
-	if !docHas(fd.Doc, "//lean:trusted") || fl.t.pairsFollow(fd.Body, map[*ast.BlockStmt]bool{}) {
+	if !docHas(fd.Doc, "//lean:trusted") {
 		return
 	}
 	t := fl.t
+	// The flow does not follow a bytes.Reader through a pointer to a result (p := &r; *p = x).
+	follow := t.pairsFollow(fd.Body, map[*ast.BlockStmt]bool{})
+	if follow && !t.usesReader(fd.Body) {
+		return
+	}
 	res := func(i int) sharePlace { return sharePlace{path: []string{sumRes + strconv.Itoa(i)}} }
 	for i, r := range fl.results {
-		if !fl.holds(r.Type()) || isError(r.Type()) {
+		if !fl.holds(r.Type()) || isError(r.Type()) || follow && !t.holdsBytesReader(r.Type()) {
 			continue
 		}
 		for k, p := range fl.params {
@@ -2235,12 +2452,13 @@ type sumFunc struct {
 type roundSum struct {
 	round int
 	sum   shareState
+	use   shareState // sum for the calls: without the pairs in another pair
 }
 
 // last gives the last change of the summary of f.
 func (f *sumFunc) last() roundSum {
 	if len(f.sums) == 0 {
-		return roundSum{sum: newShareState()}
+		return roundSum{sum: newShareState(), use: newShareState()}
 	}
 	return f.sums[len(f.sums)-1]
 }
@@ -2287,14 +2505,14 @@ func (ss *shareSums) get(f *sumFunc) (shareState, bool) {
 		return nil, false
 	case ss.group == nil:
 		ss.need(f)
-		return f.last().sum, true
+		return f.last().use, true
 	case !f.done && !ss.group[f]:
 		ss.missed = true
 	}
 	// What f has when the function cur runs in this round.
 	for i := len(f.sums) - 1; i >= 0; i-- {
 		if r := f.sums[i]; r.round < ss.round || r.round == ss.round && f.pos < ss.cur.pos {
-			return r.sum, true
+			return r.use, true
 		}
 	}
 	return newShareState(), true
@@ -2410,7 +2628,7 @@ func (ss *shareSums) run(group []*sumFunc) {
 				sum, changed := f.last().sum.clone().join(f.ids, fl.sum)
 				sum = sum.bound(f.ids, 1)
 				if changed || f.ids.steps != steps {
-					f.sums = append(f.sums, roundSum{ss.round, sum})
+					f.sums = append(f.sums, roundSum{ss.round, sum, sum.reduced()})
 				}
 			}
 			more = more || f.last().round >= ss.round

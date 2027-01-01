@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/kitproj/go2lean/internal/base64call"
 	"github.com/kitproj/go2lean/internal/reflectmeta"
 )
 
@@ -244,6 +245,9 @@ func calls(dir string, rows map[string]*row, survey bool) error {
 // restrictedCall approximates restrictions on mapped calls using syntax and
 // types. Examples include promoted writer calls and receiver ownership.
 func restrictedCall(key string, c *ast.CallExpr, info *types.Info) bool {
+	if strings.HasPrefix(key, "encoding/base64.Encoding.") {
+		return !base64call.Direct(c, info)
+	}
 	if strings.HasPrefix(key, "reflect.") {
 		return !reflectKnown(c, info)
 	}

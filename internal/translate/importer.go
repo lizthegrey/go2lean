@@ -97,6 +97,7 @@ type listedPackage struct {
 	ImportPath, Export, Dir, Name string
 	Imports                       []string
 	GoFiles, CgoFiles             []string
+	IgnoredGoFiles                []string
 	SFiles, HFiles                []string
 	DepOnly, Standard             bool
 	Module                        *struct{ Path, GoVersion string }

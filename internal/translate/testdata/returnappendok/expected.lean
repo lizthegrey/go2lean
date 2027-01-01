@@ -42,8 +42,9 @@ def Graph_Cycle_visit (g : (Option Graph)) (state : (Slice Int64)) (left : (Opti
     invariant done =>
       (0 ≤ i.toInt ∧ i.toInt ≤ n_1.toInt) ∧
         ((xs.size : Int) = n_1.toInt) ∧
-        (ret = none → True) ∧
+        (ret = none → ((left_1 ≠ none) ∧ (stack_1 ≠ none) ∧ True)) ∧
         (¬ done → ret = none) ∧
+        (match ret with | none => True | some (result, state', left', stack') => (left' ≠ none) ∧ (stack' ≠ none)) ∧
         (done → ret = none → ¬ (i < n_1))
     decreasing (n_1.toInt - i.toInt).toNat
   do
@@ -58,8 +59,9 @@ def Graph_Cycle_visit (g : (Option Graph)) (state : (Slice Int64)) (left : (Opti
         invariant done =>
           (0 ≤ i_1.toInt ∧ i_1.toInt ≤ n_2.toInt) ∧
             ((xs_1.size : Int) = n_2.toInt) ∧
-            (ret = none → True) ∧
+            (ret = none → ((left_1 ≠ none) ∧ (stack_1 ≠ none) ∧ True)) ∧
             (¬ done → ret = none) ∧
+            (match ret with | none => True | some (result, state', left', stack') => (left' ≠ none) ∧ (stack' ≠ none)) ∧
             (done → ret = none → ¬ (i_1 < n_2))
         decreasing (n_2.toInt - i_1.toInt).toNat
       do
@@ -93,12 +95,12 @@ decreasing_by all_goals exact rec_lt
 /-- The contract of `Graph_Cycle_visit`. -/
 abbrev Graph_Cycle_visit.spec : Prop :=
   ∀ (g : (Option Graph)) (state : (Slice Int64)) (left : (Option Int64)) (stack : (Option (Slice Int64))) (n : Int64),
-    ⦃ (left ≠ none) ∧ (stack ≠ none) ⦄ Graph_Cycle_visit g state left stack n ⦃ fun _ => True ⦄
+    ⦃ (left ≠ none) ∧ (stack ≠ none) ⦄ Graph_Cycle_visit g state left stack n ⦃ fun (result, state', left', stack') => (left' ≠ none) ∧ (stack' ≠ none) ⦄
 
 /-- The contract of `Graph_Cycle_visit` for the calls with a measure less than `bound`: a proof goes by induction on it. -/
 abbrev Graph_Cycle_visit.specBelow (bound : Nat) : Prop :=
   ∀ (g : (Option Graph)) (state : (Slice Int64)) (left : (Option Int64)) (stack : (Option (Slice Int64))) (n : Int64), Graph_Cycle_visit.measure g state left stack n < bound →
-    ⦃ (left ≠ none) ∧ (stack ≠ none) ⦄ Graph_Cycle_visit g state left stack n ⦃ fun _ => True ⦄
+    ⦃ (left ≠ none) ∧ (stack ≠ none) ⦄ Graph_Cycle_visit g state left stack n ⦃ fun (result, state', left', stack') => (left' ≠ none) ∧ (stack' ≠ none) ⦄
 
 /-- `func (g *Graph) Cycle() []int` (input.go:9) -/
 def Graph.Cycle (g : (Option Graph)) : GoM (Slice Int64) := do

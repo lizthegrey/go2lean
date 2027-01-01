@@ -39,8 +39,8 @@ import (
 //   - any use of a variable whose value holds memory (a slice, a map, a
 //     pointer, a channel, an interface, error included, or a struct or an
 //     array that holds one; a variable of type error whose value is
-//     errors.New with a constant is the one exception): the importer can
-//     keep it and write the memory later.
+//     errors.New with a constant, or another such variable, is the one
+//     exception): the importer can keep it and write the memory later.
 //
 // The files of the module are the .go files under the directory of its
 // go.mod file, also in testdata and in directories whose names start with _
@@ -93,7 +93,8 @@ func parseModuleFiles(root string, fset *token.FileSet) []*ast.File {
 
 // walkModule calls visit for each file of the module at root (see above), with
 // its path and its name.
-func walkModule(root string, visit func(path, name string)) {
+func walkModule(root string, visit func(path, name string)) bool {
+	complete := true
 	seen := map[string]bool{}
 	var walk func(dir string)
 	walk = func(dir string) {
@@ -101,11 +102,13 @@ func walkModule(root string, visit func(path, name string)) {
 		// #740): a package in it can be imported by its path.
 		real, err := filepath.EvalSymlinks(dir)
 		if err != nil || seen[real] {
+			complete = complete && err == nil
 			return
 		}
 		seen[real] = true
 		entries, err := os.ReadDir(dir)
 		if err != nil {
+			complete = false
 			return
 		}
 		for _, e := range entries {
@@ -114,6 +117,7 @@ func walkModule(root string, visit func(path, name string)) {
 			if e.Type()&os.ModeSymlink != 0 {
 				st, err := os.Stat(path)
 				if err != nil {
+					complete = false
 					continue
 				}
 				isDir = st.IsDir()
@@ -136,6 +140,7 @@ func walkModule(root string, visit func(path, name string)) {
 		}
 	}
 	walk(root)
+	return complete
 }
 
 // isProgramFile tells if go build reads a file with this name: not a test, and
@@ -483,7 +488,7 @@ func fieldOrMethod(ty types.Type, pkg *types.Package, name string) types.Object 
 // varHoldsMemory tells if the value of the package-level variable v can hold
 // memory that another package can write: its type does (holdsMemory),
 // except for a variable of type error whose value is errors.New with a
-// constant (issue #741). An error type of the package can be a pointer,
+// constant (issue #741), or names another such variable (namesSentinel). An error type of the package can be a pointer,
 // which a type assertion or errors.As gives to the importer; the dynamic
 // type of errors.New, *errors.errorString, has no field that another
 // package can write. The exception is for the variable's own type only: an
@@ -502,11 +507,35 @@ func (t *translator) varHoldsMemory(v *types.Var) bool {
 				vs := sp.(*ast.ValueSpec)
 				for i, n := range vs.Names {
 					if t.info.Defs[n] == v {
-						return len(vs.Values) != len(vs.Names) || !isSentinelInit(t.info, vs.Values[i])
+						return len(vs.Values) != len(vs.Names) || !isSentinelInit(t.info, vs.Values[i]) && !t.namesSentinel(vs.Values[i])
 					}
 				}
 			}
 		}
 	}
 	return true
+}
+
+// namesSentinel tells if e, the value of an error variable of the package, names a variable
+// whose error has no memory that another package can write (issue #784): an error variable
+// of the package for which varHoldsMemory says so, a sentinel of the model of another package
+// of the program (nothing writes that variable, or the model would not have it), or one of
+// stdSentinels (checkStdSentinels rejects a use in a program that writes one). If a function
+// of the package writes the variable that e names, pkgVars rejects the one with the value e.
+func (t *translator) namesSentinel(e ast.Expr) bool {
+	id := identOf(ast.Unparen(e))
+	if id == nil {
+		return false
+	}
+	v, ok := t.info.Uses[id].(*types.Var)
+	switch {
+	case !ok || v.Pkg() == nil || v.Parent() != v.Pkg().Scope() || !isError(v.Type()):
+		return false
+	case v.Pkg() == t.pkg:
+		return !t.varHoldsMemory(v)
+	case t.isDep(v.Pkg()):
+		m := t.depModelOf(v)
+		return m.err == nil && m.sentinels[v.Name()] != ""
+	}
+	return stdSentinelKey(v) != ""
 }

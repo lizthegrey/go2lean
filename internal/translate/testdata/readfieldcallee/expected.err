@@ -4,8 +4,6 @@ input.go:33:9: unsupported: the elements of a //lean:reads field in a call of a 
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:40:58: unsupported: the elements of a //lean:reads field in a call of a function that can write or keep them, or give them back
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:44:38: unsupported: a copy of a slice or map shares its memory
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:51:9: unsupported: the elements of a //lean:reads field in a call of a function that can write or keep them, or give them back
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:63:8: unsupported: the elements of a //lean:reads field in a place where go2lean does not see each read of them (use them there, or copy them)

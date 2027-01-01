@@ -1,0 +1,6 @@
+table.go:13:1: unsupported: the function Get can run code that the program registers in the standard library (expvar.Publish at deptable.go:14:22), and this code changes a package-level variable or the heap: no contract shows this change (issue #1438)
+    Register code that changes only memory of its own, or do not call the library in this function.
+table.go:16:1: unsupported: the function Text can run code that the program registers in the standard library (expvar.Publish at deptable.go:14:22), and this code changes a package-level variable or the heap: no contract shows this change (issue #1438)
+    Register code that changes only memory of its own, or do not call the library in this function.
+table.go:19:1: unsupported: the function Serve can run code that the program registers in the standard library (net/http.HandleFunc at deptable.go:17:22), and this code changes a package-level variable or the heap: no contract shows this change (issue #1438)
+    Register code that changes only memory of its own, or do not call the library in this function.

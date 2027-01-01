@@ -57,14 +57,12 @@ abbrev node.start.spec : Prop :=
 
 /-- `func (g *graph) startAll()` (input.go:19) -/
 def graph.startAll (g : (Option graph)) : (HeapM Mem) Unit := do
-  let xs := ((← Ptr.get g).nodes).orderSlice
+  let xs ← ((← Ptr.get g).nodes).rangeSlice
   let n := xs.len
   let mut i : Int64 := 0
-  let loop_h ← get
   while i < n
     invariant done _h =>
-      (_h.world = loop_h.world) ∧
-        (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
+      (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
         ((xs.size : Int) = n.toInt) ∧
         True ∧
         (done → ¬ i < n)
@@ -82,7 +80,6 @@ abbrev graph.startAll.spec : Prop :=
   ∀ (g : (Option graph)) (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ graph.startAll g
     ⦃ fun _ h => True ∧
-        (h.world = h0.world) ∧
         (h.heapnode.next = h0.heapnode.next) ∧
         (∀ r, (h.heapnode.read r).name = (h0.heapnode.read r).name) ⦄
 
@@ -101,8 +98,7 @@ def Range : (HeapM Mem) Int64 := do
 abbrev Range.spec : Prop :=
   ∀ (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ Range
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- `func Same() int` (input.go:36) -/
 def Same : (HeapM Mem) Int64 := do

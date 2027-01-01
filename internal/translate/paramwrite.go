@@ -20,7 +20,8 @@ import (
 //
 // p = nil on a pointer parameter is not: after it, no write goes through p. The
 // model keeps the value of p from before it, and gives the caller that value
-// (keptParams, keepParam).
+// (keptParams, keepParam). A write through a copy of p after it is an error
+// (pairFlow.kept).
 //
 // A call that gets the address of the parameter can set it too: cut(&s) with
 // *p = nil in cut, or s.Push(1) with a pointer receiver. So that is an error

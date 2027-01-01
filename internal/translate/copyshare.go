@@ -379,6 +379,12 @@ func (sc *sharedCopies) checkStores(writes []writeAt, seen map[token.Position]bo
 		if ty == nil || types.IsInterface(ty) || !shareType(ty) && !isRefType(ty) {
 			return
 		}
+		if !always && f.fd != nil && sc.lc.body == f.fd.Body && f.pairsFollowCopy(at) && f.storesParam(e) {
+			return // the pairs follow it (checkLeave)
+		}
+		if !always && f.fd != nil && sc.lc.body == f.fd.Body && f.pairsFollowCopy(at) && sc.inNew(dst) && f.isPointerParam(e) {
+			return // as in a literal, v := &T{f: p}: the pairs follow it
+		}
 		rule := sc.storeRule(e, res, at, dst, outer)
 		pos := t.fset.Position(e.Pos())
 		if rule == "" || seen[pos] {
@@ -555,6 +561,35 @@ func (t *translator) permutes(a *ast.AssignStmt) bool {
 		count[k]--
 	}
 	return true
+}
+
+// inNew tells whether the target dst of an assignment is a field of a local that
+// holds new memory: v.f.
+func (sc *sharedCopies) inNew(dst ast.Expr) bool {
+	sel, ok := dst.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	v, _ := sc.lc.f.t.info.Uses[id].(*types.Var)
+	if v == nil || sc.lc.params[v] || sc.lc.f.isParamVar(v) || !sc.lc.declared(v) {
+		return false
+	}
+	ok, _ = sc.newLocal(v)
+	return ok
+}
+
+// isPointerParam tells whether e is a parameter that is a pointer.
+func (f *funcCtx) isPointerParam(e ast.Expr) bool {
+	id, ok := e.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	v, _ := f.t.info.Uses[id].(*types.Var)
+	return v != nil && f.isParamVar(v) && isPointerType(v.Type())
 }
 
 // newLocal tells whether the local v of the body holds new memory: its
@@ -1079,7 +1114,11 @@ func (sc *sharedCopies) checkRanges(writes []writeAt, seen map[token.Position]bo
 // r at the index of the pass, or a field of it: x[i] or x[i].f, with x the
 // range expression and i the key of r, which the body does not change.
 func (sc *sharedCopies) thisElem(r *ast.RangeStmt, e ast.Expr) bool {
-	t := sc.lc.f.t
+	return sc.lc.f.t.rangeElem(r, e)
+}
+
+// rangeElem is thisElem.
+func (t *translator) rangeElem(r *ast.RangeStmt, e ast.Expr) bool {
 	key, ok := r.Key.(*ast.Ident)
 	if !ok || key.Name == "_" {
 		return false
@@ -1361,7 +1400,7 @@ func newValue(t *translator, e ast.Expr) bool {
 	case *ast.CallExpr:
 		if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok {
 			if b, ok := t.info.Uses[id].(*types.Builtin); ok {
-				return b.Name() == "make" || b.Name() == "new"
+				return b.Name() == "make" || isNewOfType(t.info, x)
 			}
 		}
 	}
@@ -1542,6 +1581,12 @@ func (t *translator) sharedArgs(c *ast.CallExpr, res int) ([]ast.Expr, map[int]b
 	// bytes.TrimSpace, b.Bytes(): in Go the result shares the memory of
 	// the argument (issue #87).
 	if _, ok := t.aliasCall(c); ok {
+		if fn.Pkg() != nil && fn.Pkg().Path() == "bytes" && fn.Type().(*types.Signature).Recv() == nil {
+			// Each function of bytes that gives a part of an argument gives
+			// one of the first: TrimSpace(s), TrimPrefix(s, prefix),
+			// Cut(s, sep), Split(s, sep).
+			return args, map[int]bool{0: true}
+		}
 		return args, all()
 	}
 	fn = fn.Origin()
@@ -1886,6 +1931,20 @@ func (t *translator) newBodyShareFlow(body *ast.BlockStmt, ft *ast.FuncType, sig
 					}
 				}
 			}
+		case *ast.CallExpr:
+			// copy(w, x): the elements of w hold what those of x hold
+			// (issue #1572).
+			if isBuiltinCall(t.info, n, "copy") && len(n.Args) == 2 {
+				st, ok := t.typeOf(n.Args[0]).Underlying().(*types.Slice)
+				if !ok || !mayHold(st.Elem()) || fl.skips(st.Elem()) {
+					return true
+				}
+				if id, _ := t.placeRoot(n.Args[0]); id != nil {
+					if v := obj(id); v != nil {
+						srcs[v] = append(srcs[v], flowSrc{n.Args[1], 0})
+					}
+				}
+			}
 		case *ast.TypeSwitchStmt:
 			// switch v := x.(type): each v takes the value of x.
 			if a, ok := n.Assign.(*ast.AssignStmt); ok && len(a.Rhs) == 1 {
@@ -2071,6 +2130,9 @@ func (fl *shareFlow) shares(e ast.Expr, res int, out map[int]bool, busy map[*typ
 							fl.shares(a, 0, out, busy)
 						}
 					}
+				}
+				if b.Name() == "new" && !isNewOfType(t.info, x) {
+					fl.shares(x.Args[0], 0, out, busy) // new(x) holds what x holds
 				}
 				return
 			}

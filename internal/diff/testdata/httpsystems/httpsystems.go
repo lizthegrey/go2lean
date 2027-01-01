@@ -3,6 +3,7 @@ package httpsystems
 import (
 	"context"
 	"errors"
+	"log"
 	"net"
 	"net/http"
 )
@@ -27,12 +28,34 @@ func ShutdownBeforeListenOK() {
 		},
 	}
 	cancel()
-	if err := server.Shutdown(ctx); err != nil {
+	err := server.Shutdown(ctx)
+	log.Println(err)
+	log.Printf("server address: %s", server.Addr)
+	if err != nil {
 		panic(err)
 	}
 	if err := server.ListenAndServe(); err == nil || !errors.Is(err, http.ErrServerClosed) {
 		panic(err)
 	}
+}
+
+func logSend(ch chan int) int {
+	ch <- 42
+	return 0
+}
+
+func logReceive(ch chan int) int {
+	value := <-ch
+	return value
+}
+
+//lean:system
+func LogArguments() {
+	ch := make(chan int, 1)
+	log.Print(logSend(ch), logReceive(ch))
+	ch <- 1
+	log.Println(logReceive(ch))
+	ch <- 2
 }
 
 //lean:system

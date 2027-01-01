@@ -30,8 +30,8 @@ var LeanReservedNames = []string{
 	"Repr", "Thunk", "True", "UInt16", "UInt32", "UInt64",
 	"UInt8", "Unit",
 	// Types of the library.
-	"DefersOk", "Err", "ErrField", "ErrType", "Exec", "GoError", "GoInteger", "GoIO", "GoM", "GoMap", "GoOrdered", "GoString", "HasStore",
-	"HasWorld", "HeapM", "Ptr", "Ref", "Slice", "Store", "World",
+	"AnyForm", "AnyKey", "AnyMap", "DefersOk", "Err", "ErrField", "ErrType", "Exec", "GoAny", "GoError", "GoInteger", "GoIO", "GoM", "GoMap", "GoOrdered", "GoString", "HasStore",
+	"HasWorld", "HeapM", "Ptr", "Ref", "RefTo", "Slice", "Store", "World",
 	// Functions and constants of the prelude.
 	"default", "false", "get", "max", "min", "modify", "none", "pure", "rfl",
 	"set", "sizeOf", "some", "throw", "true", "decide", "getModify",
@@ -40,7 +40,10 @@ var LeanReservedNames = []string{
 	"errorsSentinel", "floatToInt", "floatToInt16", "floatToInt32", "floatToInt8",
 	"floatToUInt16", "floatToUInt32", "floatToUInt64", "floatToUInt8", "fmtArg",
 	"fmtErrArg", "fmtOpaque", "goDiv", "goMod", "goShiftCount", "placeholder", "placeholderOn", "toErr",
-	"toErrPtr", "runDefers", "runDefersMayPanic", "loopBound", "loopTurn",
+	"toErrIf", "toErrPtr", "runDefers", "runDefersMayPanic", "loopBound", "loopTurn",
+	// Names that the harness of run-diff and refute writes without a
+	// qualifier in the namespace of the package (issue #868).
+	"GoShow", "IO", "goShow", "showResult", "toString",
 	// The binder of a loop invariant (`invariant done =>`): an invariant that
 	// names a Go variable or a //lean:def function done would mean the binder.
 	"done",

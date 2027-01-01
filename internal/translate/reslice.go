@@ -39,14 +39,20 @@ func (f *funcCtx) checkReslice() {
 		if reads[h.node] {
 			continue
 		}
+		if h.obj == nil && t.anyMapOp(h.node) {
+			t.unsupportedFix(h.node, "an operation on a map with an any key, in a function literal or a goroutine of a function with "+why,
+				"an operation on a map with an any key can stop with an outcome that no contract permits (issue #340); the model can lose it in a function value, so "+why+" would let a contract prove a false postcondition",
+				"Put the operation in a function that is called directly")
+			continue
+		}
 		if h.obj == nil {
 			t.unsupportedFix(h.node, "a slice expression with an upper bound that can be more than the length, in a function literal or a goroutine of a function with "+why,
 				"Go allows an upper bound up to cap(s) and the model has no capacity; the model can lose the error of a function value, so "+why+" would let a contract prove a false postcondition (issue #400)",
 				"Put the slice expression in a function that is called directly, or use len(s) as the upper bound")
 			continue
 		}
-		t.unsupportedFix(h.node, "a use of "+h.obj.Name()+" in a function with "+why+", which reaches a slice expression with an upper bound that can be more than the length",
-			h.obj.Name()+" (or a function that it uses) slices a slice up to a bound that Go allows up to cap(s); the model has no capacity, and it can lose the error of a function value and of a method that an interface or the standard library calls, so "+why+" would let a contract prove a false postcondition (issue #407)",
+		t.unsupportedFix(h.node, "a use of "+h.obj.Name()+" in a function with "+why+", which reaches a slice expression with an upper bound that can be more than the length, or an operation on a map with an any key",
+			h.obj.Name()+" (or a function that it uses) slices a slice up to a bound that Go allows up to cap(s), and the model has no capacity, or it uses a map[any]V (issue #340); the model can lose the error of a function value and of a method that an interface or the standard library calls, so "+why+" would let a contract prove a false postcondition (issue #407)",
 			"Call the function with the slice expression directly, or change it to use len(s) as the upper bound")
 	}
 }
@@ -84,6 +90,11 @@ func (t *translator) hiddenReslices(n ast.Node, reaches func(types.Object) bool)
 				if inside && t.badReslice(n) {
 					out = append(out, hiddenReslice{node: n})
 				}
+			}
+			if inside && n != nil && t.anyMapOp(n) {
+				out = append(out, hiddenReslice{node: n})
+			}
+			switch n := n.(type) {
 			case *ast.CallExpr:
 				fun := ast.Unparen(n.Fun)
 				switch x := fun.(type) {
@@ -137,7 +148,7 @@ func (t *translator) badReslice(se *ast.SliceExpr) bool {
 }
 
 // capTainted computes, once, the functions of the package that reach a slice
-// expression that badReslices finds, or assembly with a //lean:reads line
+// expression that badReslices finds, an operation on a map[any]V (anymap.go), or assembly with a //lean:reads line
 // (capTaint), and those that reach one where the model can lose its error
 // (capHidden, see taintFrom).
 func (t *translator) capTainted() {
@@ -145,7 +156,7 @@ func (t *translator) capTainted() {
 		return
 	}
 	t.findReadTaint()
-	t.capTaint = t.taintFrom(func(n ast.Node) bool { return len(t.badReslices(n)) > 0 }, t.capDepTainted)
+	t.capTaint = t.taintFrom(func(n ast.Node) bool { return len(t.badReslices(n)) > 0 || t.makesErrCond(n) || t.hasAnyMapOp(n) }, t.capDepTainted)
 	maps.Copy(t.capTaint, t.readTaint)
 	none := func(types.Object) bool { return false }
 	t.capHidden = t.taintFrom(func(n ast.Node) bool { return len(t.hiddenReslices(n, none)) > 0 }, t.capDepHidden)

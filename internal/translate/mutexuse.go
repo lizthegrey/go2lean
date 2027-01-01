@@ -465,6 +465,20 @@ func (f *funcCtx) newAt(e ast.Expr, path []mutexStep) bool {
 	case *ast.UnaryExpr:
 		in, ok := rest("*")
 		return ok && e.Op == token.AND && f.newAt(e.X, in)
+	case *ast.IndexExpr: // an element of a new value
+		in := []mutexStep{{text: "*", kind: '*'}, {text: "[?]", kind: 'i'}}
+		switch info.TypeOf(e.X).Underlying().(type) {
+		case *types.Array:
+			in = in[1:]
+		case *types.Slice:
+		default:
+			return false
+		}
+		return f.newAt(e.X, append(in, path...))
+	case *ast.StarExpr:
+		return f.newAt(e.X, append([]mutexStep{{text: "*", kind: '*'}}, path...))
+	case *ast.SliceExpr:
+		return f.newAt(e.X, path) // of a slice or a pointer to an array
 	case *ast.SelectorExpr: // a field of a new value
 		s := info.Selections[e]
 		if s == nil || s.Kind() != types.FieldVal {
@@ -702,10 +716,11 @@ func (f *funcCtx) checkMutexCopies(body *ast.BlockStmt) {
 				f.t.errorf(n.Pos(), "a copy to %s, which has a mutex (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use a pointer)", v.Name())
 			}
 		case *ast.RangeStmt:
-			if id, ok := n.Value.(*ast.Ident); ok && id.Name != "_" {
-				if ty := f.t.info.TypeOf(id); ty != nil && hasMutex(ty) {
-					f.t.errorf(id.Pos(), "a copy of an element of %s, which has a mutex (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use the index)", types.ExprString(n.X))
-				}
+			if n.Key != nil && !isBlank(n.Key) && hasMutex(f.t.info.TypeOf(n.Key)) {
+				f.t.errorf(n.Key.Pos(), "a copy of a key or a value of %s, which has a mutex (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use pointers)", types.ExprString(n.X))
+			}
+			if n.Value != nil && !isBlank(n.Value) && hasMutex(f.t.info.TypeOf(n.Value)) {
+				f.t.errorf(n.Value.Pos(), "a copy of an element of %s, which has a mutex (in Go the copy of a locked mutex is locked, and the model of a mutex has no state; use the index)", types.ExprString(n.X))
 			}
 		}
 		return true
@@ -959,10 +974,11 @@ func (w *mutexWalk) stmt(s ast.Stmt, st mutexState) mutexState {
 			w.uses(s.X, st)
 		}
 		return w.loop(st, false, func(mutexState) {}, func(st mutexState) mutexState {
-			for _, e := range []ast.Expr{s.Key, s.Value} {
-				if e != nil {
-					w.assign(e, nil, false, st)
-				}
+			if s.Key != nil {
+				w.assign(s.Key, nil, false, st)
+			}
+			if s.Value != nil {
+				w.assign(s.Value, &ast.IndexExpr{X: s.X}, false, st)
 			}
 			return w.stmts(s.Body.List, st)
 		}, nil)

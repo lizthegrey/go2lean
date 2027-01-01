@@ -426,4 +426,26 @@ theorem FindAt.correct : FindAt.spec := by
     simpa [Int64.lt_iff_toInt_lt, Slice.at!] using this
 go_spec FindAt.correct
 
+theorem SortByQuotient.correct : SortByQuotient.spec := by
+  intro a
+  unfold SortByQuotient
+  -- A name for the less function: the proof needs nothing about it.
+  generalize hl : (fun (x : Int64) (y : Int64) =>
+    (do return decide ((← goDiv (10 : Int64) (x - y)) < 0) : GoM Bool)) = lt
+  cases h : Std.sortSlice a lt with
+  | error e =>
+    simp only [h]
+    exact (by vcgen : ⦃ True ⦄ (throw e : GoM (Slice Int64)) ⦃ _; fun _ => True ⦄)
+  | ok r =>
+    have hp := (Std.sortSlice_perm_of_return h).length_eq
+    have hs : r.data.size = a.data.size := by simpa using hp
+    simp only [h]
+    have ht : ⦃ True ⦄ (pure r : GoM (Slice Int64))
+        ⦃ fun a' => (a'.size : Int) = (a.size : Int); fun _ => True ⦄ := by
+      vcgen
+      show (r.data.size : Int) = (a.data.size : Int)
+      rw [hs]
+    exact ht
+go_spec SortByQuotient.correct
+
 end examples.funcs

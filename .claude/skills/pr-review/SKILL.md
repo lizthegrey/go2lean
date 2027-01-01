@@ -10,7 +10,7 @@ Nobody reads the code by hand in this project. Your report is what the maintaine
 Two roles:
 
 - The **reviewer** follows sections 1 to 8 and hands back a report.
-- The **orchestrator** started the reviewer. It posts the comments, requests changes or merges, and files follow-up issues (sections 9 to 11).
+- The **orchestrator** started the reviewer. It posts the comments and files follow-up issues, and it lands a contributor's PR (sections 9 to 11). For an agent's PR, it is a session of the review [lane](../../../AGENTS.md#lanes), and the lane that owns the PR merges it.
 
 Use this file and `.github/CODEOWNERS` from `main`, not from the PR.
 
@@ -62,7 +62,7 @@ This isn't a sandbox. The code can still read your home directory, which is why 
 
 ## 3. Protected paths
 
-Compare the changed files, with the old name of each renamed file, with `.github/CODEOWNERS` on `main` (the last pattern that matches wins):
+Compare the changed files, with the old name of each renamed file, with `.github/CODEOWNERS` on `main` (the last pattern that matches wins). If no path has an owner there, no path is protected:
 
 ```sh
 gh api --paginate 'repos/kitproj/go2lean/pulls/<n>/files?per_page=100' --jq '.[] | .filename, .previous_filename // empty'
@@ -136,7 +136,7 @@ If a list is empty, say that it is empty. If it is long, group the entries that 
   ```
 
   If the cap breaks a job that runs Lean, run that job alone, under the lock and without the cap. If a run is denied, or the user paused the mutants, don't look for another way. List the ones that you didn't run.
-- Check CI on the exact head. `go`, `lean` and `unicode-target` must each be there and have succeeded. A fork's CI can be waiting for approval, and then there are no runs, which isn't green.
+- Check CI on the exact head. `go`, `lean` and `unicode-target` must each be there and have succeeded. A fork's CI can be waiting for approval, and a draft runs no CI jobs. Then there are no results, which isn't green.
 
   ```sh
   gh api repos/kitproj/go2lean/commits/$head/check-runs --jq '.check_runs[] | [.name, .status, .conclusion] | @tsv'
@@ -147,7 +147,7 @@ If a list is empty, say that it is empty. If it is long, group the entries that 
 
 Check the PR against [AGENTS.md](../../../AGENTS.md):
 
-- An agent's PR was a draft claim PR (`Claim: <what>`) and has its `agent:` label. It has `Closes #<issue>` if there is an issue. Don't block an outside contributor on these.
+- An agent's PR was a draft claim PR (`Claim: <what>`) and has its `lane:` and `goal:` labels, if it has a lane and a goal. It has `Closes #<issue>` if there is an issue. Don't block an outside contributor on these.
 - `Closes #` names only issues that the PR fixes in full.
 - The README progress table is honest, and isn't rounded up. `docs/subset.md` and the other docs say what is and isn't covered.
 - Accepted and rejected shapes both have golden files.
@@ -160,8 +160,8 @@ Start with the verdict. Leave out praise and a summary of the code.
 
 1. **Verdict**, and one sentence of why:
    - `Merge`: nothing is left to do.
-   - `Merge after small changes`: only minor items are left, such as a missing test, a nit, a message or a doc row. It can land now, and they become a follow-up issue.
-   - `Fix first`: a major problem. A false acceptance, a proof that can be false, a good program that is newly rejected without a reason, a broken build or test, or anything unsafe is always major.
+   - `Merge after small changes`: only minor items are left, such as a missing test, a nit, a message or a doc row. A contributor's PR can land now, and they become a follow-up issue. An agent's PR lands only on `Merge`, so its lane makes the changes first, and the new head needs a review of what changed.
+   - `Changes needed`: a major problem. A false acceptance, a proof that can be false, a good program that is newly rejected without a reason, a broken build or test, or anything unsafe is always major.
 2. **Head**: the full SHA that you reviewed, CI on it, and `mergeable_state`.
 3. **Protected paths**: each file and what changed in it, or "none". With a hit, write "needs the maintainer" next to the verdict.
 4. **Anything outside the stated change**, or "none".
@@ -169,7 +169,7 @@ Start with the verdict. Leave out praise and a summary of the code.
 6. **Behaviour report**.
 7. **Mutants**: run, killed, survived (name each).
 8. **Not run**: each step of this file that you skipped or cut short, and why.
-9. **Comment text** for the PR, ready to post, and for `Merge after small changes` the text of the follow-up issue.
+9. **Comment text** for the PR, ready to post, and for `Merge after small changes` on a contributor's PR the text of the follow-up issue.
 
 The comment thanks the author, is friendly and specific, and keeps **Blocking** items apart from **Optional** nits. Each blocking item has its reproducer and says what would fix it. Leave out machine paths and other private details. End it with:
 
@@ -186,15 +186,17 @@ Other agents work on this machine at the same time. Keep scratch in your own uni
 
 ## 9. The orchestrator: comment on every PR
 
-The orchestrator does not fix the PR, and does not ask the maintainer before it comments, requests changes, files a follow-up issue or merges. Review open PRs in order, oldest first, unless the maintainer names one.
+The orchestrator does not fix the PR, and does not ask the maintainer before it comments, requests changes, files a follow-up issue or merges a contributor's PR. Review open PRs in order, oldest first, unless the maintainer names one. An agent's PR is ready for a review when it has the label `needs-review`. Never review a PR that your own session wrote.
 
 Read the reviewer's text and check that the head hasn't moved. Then act on the verdict:
 
-| Verdict | Action |
-|---|---|
-| `Merge` | Post the comment, then merge (section 10). |
-| `Merge after small changes` | File the follow-up issue (section 11), post a comment that links it, then merge. |
-| `Fix first` | Request changes. Don't merge. |
+| Verdict | A contributor's PR | An agent's PR |
+|---|---|---|
+| `Merge` | Post the comment, then merge (section 10). | Post the comment. Its lane merges (section 10). |
+| `Merge after small changes` | File the follow-up issue (section 11), post a comment that links it, then merge. | Post the comment. Its lane makes the changes and asks for a review of the new head. |
+| `Changes needed` | Request changes. Don't merge. | Post the comment. |
+
+On an agent's PR, the comment names the verdict and the head SHA. Then replace the label `needs-review` with `reviewed`.
 
 ```sh
 gh api repos/kitproj/go2lean/issues/<n>/comments -F body=@comment.md
@@ -205,22 +207,22 @@ The body of a `REQUEST_CHANGES` review is the whole comment, with each blocking 
 
 Each comment ends with the footer above. Report a possible attack to the maintainer first, and not on the PR.
 
-## 10. The orchestrator: merge
+## 10. Merge
 
-Merge only if all of these are true:
+The orchestrator merges a contributor's PR. The lane that owns an agent's PR merges it. Merge only if all of these are true:
 
-- the verdict is `Merge` or `Merge after small changes`, from an independent review of this exact head
-- `go`, `lean` and `unicode-target` succeeded on this exact head
-- it has no conflict with `main`, and if `main` moved since CI ran, the tests pass on a merge of the two
+- the verdict is `Merge`, or `Merge after small changes` for a contributor's PR, from an independent review of this exact head
+- `go`, `lean`, `unicode-target` and `changes` succeeded on this exact head
+- it has no conflict with `main` (the merge queue tests the merge of the two)
 - no protected path changed, or the maintainer approved this change, which they can do in advance
 - the maintainer has not said to hold it
 
-Pass the reviewed SHA, so that GitHub refuses if the head moved: `gh api -X PUT repos/kitproj/go2lean/pulls/<n>/merge -f merge_method=squash -f sha=<sha>`.
+Check that the head is still the reviewed SHA (`gh api repos/kitproj/go2lean/pulls/<n> --jq .head.sha`), then put the PR in the merge queue of `main`: `gh api -X PUT repos/kitproj/go2lean/pulls/<n>/ccr/auto_merge -f merge_method=squash`. The queue tests it with `main` and squash-merges it. Never call `pulls/<n>/merge`: GitHub accepts it, but it bypasses the queue.
 
 Agents use the maintainer's GitHub account. So GitHub can't tell an agent's approval from the maintainer's, and a CODEOWNERS review can only hold back other contributors, until the agents have an account of their own or a status check does this job. Until then, an agent keeps to this rule because it is written here. "The maintainer approved" means that the maintainer said so to you, not that the account did.
 
 ## 11. The orchestrator: follow-up issues
 
-For `Merge after small changes`, open one issue with a checklist of the minor items, each clear enough to do without the review, with the label of the agent whose area it is ([AGENTS.md](../../../AGENTS.md)). Link the PR. A soundness bug that the review found on `main` gets an issue of its own.
+For `Merge after small changes` on a contributor's PR, open one issue with a checklist of the minor items, each clear enough to do without the review, with the label of the lane it belongs to, if there is one ([AGENTS.md](../../../AGENTS.md#lanes)). Link the PR. A soundness bug that the review found on `main` gets an issue of its own.
 
 Don't push to a fork's branch, and never rewrite or force-push it.

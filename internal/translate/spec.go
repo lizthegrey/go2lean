@@ -170,16 +170,36 @@ func (f *funcCtx) contracts() (requires, ensures []string) {
 		t.errorf(f.fd.Pos(), "//lean:may_panic and //lean:on_panic on one function: //lean:on_panic permits a panic too, and says what is true then")
 	}
 	// A captured variable that a lifted function literal gets by its address
-	// (closurelift.go) is never nil: each call shows it.
-	if l := t.lifted[f.fd.Name.Name]; l != nil && f.sig.Recv() == nil {
-		for _, p := range allParams(f.sig)[:len(l.ptrs)+l.vals] {
-			if slices.Contains(l.ptrs, p.Name()) {
-				requires = append(requires, f.paramNames[p]+" ≠ none")
-			}
+	// (closurelift.go) is never nil: each call shows it. The user cannot say so,
+	// because the variable is not a pointer in the code. A caller gets the
+	// pointer back, and gives it to the next call.
+	for _, p := range f.liftedPtrs() {
+		requires = append(requires, f.paramNames[p]+" ≠ none")
+		if final := f.paramNames[p] + "'"; slices.Contains(f.finalNames, final) {
+			ensures = append(ensures, final+" ≠ none")
 		}
 	}
 
 	return requires, ensures
+}
+
+// liftedPtrs gives the parameters of a lifted function literal that are the
+// addresses of captured variables.
+func (f *funcCtx) liftedPtrs() []*types.Var {
+	if f.fd == nil || f.fd.Recv != nil {
+		return nil
+	}
+	l := f.t.lifted[f.fd.Name.Name]
+	if l == nil {
+		return nil
+	}
+	var out []*types.Var
+	for _, p := range allParams(f.sig)[:len(l.ptrs)+l.vals] {
+		if slices.Contains(l.ptrs, p.Name()) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // sliceNil translates s == nil, or s != nil if not, for a slice in a contract
@@ -232,6 +252,13 @@ func (f *funcCtx) loopContracts(s ast.Node, pos token.Pos, optionalDec bool) (in
 			}
 		}
 	}
+	// The loop can set the variable that has the pointer, from the result of a
+	// call (see contracts).
+	for _, p := range f.liftedPtrs() {
+		if n := f.names[p]; n != "" && n != f.paramNames[p] {
+			invs = append(invs, n+" ≠ none")
+		}
+	}
 	g := t.commentBefore(t.loopLabel(s))
 	for _, d := range t.directives(g) {
 		switch d.kind {
@@ -259,17 +286,23 @@ func (f *funcCtx) loopContracts(s ast.Node, pos token.Pos, optionalDec bool) (in
 	return invs, dec
 }
 
-// commentBefore finds the comment group that ends on the line before n.
+// commentBefore finds the comment group that ends on the line before n. The
+// copies of a function (closurearg.go) have the lines of the function, so it is
+// the last one before n in the text.
 func (t *translator) commentBefore(n ast.Node) *ast.CommentGroup {
 	p := t.fset.Position(n.Pos())
 	for _, file := range t.files {
 		if t.fset.Position(file.Pos()).Filename != p.Filename {
 			continue
 		}
+		var last *ast.CommentGroup
 		for _, g := range file.Comments {
-			if t.fset.Position(g.End()).Line == p.Line-1 {
-				return g
+			if g.End() <= n.Pos() && t.fset.Position(g.End()).Line == p.Line-1 {
+				last = g
 			}
+		}
+		if last != nil {
+			return last
 		}
 	}
 	return nil
@@ -305,7 +338,7 @@ func (f *funcCtx) specExpr(d directive, scopePos token.Pos, resObjs map[types.Ob
 		pkg = t.embedLow.pkg
 	}
 	if types.CheckExpr(t.fset, pkg, scopePos, e, promoted) == nil {
-		namePromoted(pkg, promoted, e)
+		namePromoted(pkg, promoted, e, t.embedLow.named())
 	}
 	if err := types.CheckExpr(t.fset, t.pkg, scopePos, e, info); err != nil {
 		msg := err.Error()
@@ -313,6 +346,9 @@ func (f *funcCtx) specExpr(d directive, scopePos token.Pos, resObjs map[types.Ob
 			msg = te.Msg
 		}
 		return t.errorf(d.pos, "//lean:%s: %s", d.kind, msg)
+	}
+	if x, n := t.exprNode(e, info); n != nil {
+		return t.errorf(d.pos, "//lean:%s: %s has a node of the //lean:heap type %s.%s of another package: the nodes are in the state of that package (issue #1785)", d.kind, types.ExprString(x), n.Obj().Pkg().Name(), n.Obj().Name())
 	}
 	derefArrayIndexes(e, info)
 	if !t.checkStdUses(info.Uses, d.pos) {
@@ -667,7 +703,26 @@ func (c *specCtx) readsArrayLen(e ast.Expr, is func(a ast.Expr) bool) bool {
 	return found
 }
 
+// anyMapRead tells if e reads a map[any]V in the contract: len(m), m[k], has(m, k) or
+// m == nil. The model of the map has no value for these if a key is not plain (anymap.go).
+func (c *specCtx) anyMapRead(e ast.Expr) bool {
+	is := func(e ast.Expr) bool { return c.f.t.isAnyMap(c.info.Types[e].Type) }
+	switch e := e.(type) {
+	case *ast.IndexExpr:
+		return is(e.X)
+	case *ast.BinaryExpr:
+		return (e.Op == token.EQL || e.Op == token.NEQ) && (is(e.X) || is(e.Y))
+	case *ast.CallExpr:
+		fun := identOf(ast.Unparen(e.Fun))
+		return fun != nil && len(e.Args) > 0 && is(e.Args[0]) && (fun.Name == "len" || fun.Name == "lean_has")
+	}
+	return false
+}
+
 func (c *specCtx) expr(e ast.Expr) specVal {
+	if c.anyMapRead(e) {
+		return c.errorf("a contract cannot read a map with an any key (issue #340): write a function with //lean:def, whose Lean text can say m ≠ .other, k.plain = true and m.look k (lean/Go2Lean/AnyMap.lean)")
+	}
 	tv := c.info.Types[e]
 	if tv.Value != nil && (c.constLen || !c.readsArrayLen(e, nil)) {
 		switch tv.Value.Kind() {
@@ -790,6 +845,9 @@ func (c *specCtx) expr(e ast.Expr) specVal {
 		if isHeapPtr(c.info.Types[e.X].Type) {
 			// A read of a node: the value at the address in the heap of
 			// the contract, or the zero value if it is nil (Heap.at!).
+			if why := c.f.t.noNodeRead(c.f.t.funcObj(c.f.fd), c.info.Types[e.X].Type); why != "" {
+				return c.errorf("%s", why)
+			}
 			x := c.expr(e.X)
 			h, ok := c.heap()
 			if !ok {
@@ -806,6 +864,9 @@ func (c *specCtx) expr(e ast.Expr) specVal {
 		return c.typed(base+"."+modelField(sel.Recv(), e.Sel.Name), sel.Type())
 	case *ast.StarExpr:
 		if isHeapPtr(c.info.Types[e.X].Type) {
+			if why := c.f.t.noNodeRead(c.f.t.funcObj(c.f.fd), c.info.Types[e.X].Type); why != "" {
+				return c.errorf("%s", why)
+			}
 			x := c.expr(e.X)
 			h, ok := c.heap()
 			if !ok {
@@ -920,13 +981,16 @@ func (c *specCtx) expr(e ast.Expr) specVal {
 				}
 			}
 			// Reject == and != where the model compares values instead of Go
-			// addresses or error/time identity (issue #1177). Type parameters
-			// stay allowed here (#1122).
+			// addresses, error/time identity or floats (issues #1177, #1252 and
+			// #1253). Type parameters stay allowed here (#1122).
 			if !isNil(c.info, e.X) && !isNil(c.info, e.Y) {
 				for _, side := range []ast.Expr{e.X, e.Y} {
 					ty := types.Unalias(c.f.t.substType(c.info.Types[side].Type))
 					if isHeapPtr(ty) {
 						continue
+					}
+					if !isFloat(ty) && c.f.t.comparesFloat(ty) { // typed has the message for a float
+						return c.errorf("comparison of %s, which has a float (= in Lean is not == of Go for NaN, 0 and -0)", types.TypeString(ty, c.f.t.qualifier))
 					}
 					if _, isPtr := ty.Underlying().(*types.Pointer); isPtr {
 						return c.errorf("comparison of two pointers (the model has no pointer identity)")
@@ -939,6 +1003,13 @@ func (c *specCtx) expr(e ast.Expr) specVal {
 					}
 					if containsError(ty, map[types.Type]bool{}) {
 						return c.errorf("comparison of %s with an error in it (each errors.New makes a new error)", types.TypeString(ty, c.f.t.qualifier))
+					}
+					if c.f.t.comparesInterface(ty) {
+						name := types.TypeString(ty, c.f.t.qualifier)
+						if isAny(ty) {
+							name = "any" // go/types gives any or interface{}, by its version
+						}
+						return c.errorf("comparison of %s, which is or has an interface value (Go compares the types and then the values, by their addresses for a pointer or an error, and the model has no addresses)", name)
 					}
 				}
 			}
@@ -1187,11 +1258,11 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 			// measure of a loop that walks it.
 			id, _ := ast.Unparen(e.Args[0]).(*ast.Ident)
 			if id == nil || c.d.kind != "decreases" {
-				return c.errorf("length(p) of a //lean:heap pointer is permitted only in the //lean:decreases of a loop that walks a list, p = p.next (issue #90)")
+				return c.errorf("length(p) of a //lean:heap pointer is permitted only in the //lean:decreases of a loop that walks a list, p = p.next, or of a function that calls itself with p.next (issue #90)")
 			}
 			s, ok := c.f.heapMeasure(c.info.Uses[id], tn, e)
 			if !ok || !c.f.heap {
-				return c.errorf("length(p) of a //lean:heap pointer needs a loop that steps by p = p.f, with p a variable of the function")
+				return c.errorf("length(p) of a //lean:heap pointer needs a loop that steps by p = p.f, or a function that calls itself with p.f for one field f, with p a variable of the function")
 			}
 			return specVal{s: s, kind: kInt}
 		}

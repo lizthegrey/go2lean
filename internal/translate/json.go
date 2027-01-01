@@ -467,6 +467,7 @@ func (t *translator) checkJson() {
 					return true
 				}
 				switch {
+				case t.httpJSONCalls().calls[c]: // see syshttpjson.go
 				case isPkgFunc(t.info, c, "encoding/json", "Marshal") && len(c.Args) == 1:
 					shape := jsonShape(t.typeOf(c.Args[0]))
 					if shape == "String" || shape == "StringMap" {

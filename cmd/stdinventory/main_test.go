@@ -375,3 +375,31 @@ func f(x any) {
 		t.Fatalf("unexpected counts %+v", c)
 	}
 }
+
+func TestBase64Restricted(t *testing.T) {
+	dir := t.TempDir()
+	for path, src := range map[string]string{
+		"go.mod": "module example.org/calls\n\ngo 1.24\n",
+		"calls.go": `package calls
+import b "encoding/base64"
+func f(d []byte, s string) {
+ b.StdEncoding.Encode(d, []byte(s))
+ b.StdEncoding.Encode(d,d[:1])
+ b.RawStdEncoding.Encode(d,[]byte(s))
+ b.StdEncoding.DecodeString(s)
+ b.URLEncoding.DecodeString(s)
+}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, path), []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	enc := &row{Package: "encoding/base64", Status: "modelled", Fidelity: "exact"}
+	dec := &row{Package: "encoding/base64", Status: "modelled", Fidelity: "exact"}
+	if err := calls(dir, map[string]*row{"encoding/base64.Encoding.Encode": enc, "encoding/base64.Encoding.DecodeString": dec}, true); err != nil {
+		t.Fatal(err)
+	}
+	if enc.Survey != 3 || enc.SurveyRestricted != 2 || dec.Survey != 2 || dec.SurveyRestricted != 1 {
+		t.Fatalf("unexpected counts %+v %+v", enc, dec)
+	}
+}

@@ -138,3 +138,23 @@ again:
 	}
 	return n
 }
+
+// The break leaves the switch, so the code goes on after the block.
+//
+//lean:ensures true
+func Break(n int) int {
+	switch {
+	case n > 0:
+		//lean:decreases n
+	again:
+		n--
+		if n == 5 {
+			break
+		}
+		if n > 0 {
+			goto again
+		}
+		return 1
+	}
+	return n
+}

@@ -17,7 +17,10 @@ import (
 // that writes a node, also if the call does not give it the node: it can have the
 // pointer already, or call a function of the package that changes a variable. So
 //
-//   - a translated function that uses the state of the package cannot run such code;
+//   - a translated function that uses the state of the package can call such a function value
+//     itself, if it gives and gets no memory: the result and all of the state are unknown after
+//     the call (findUnseenCalls). In another form, such as a call of a function with no state
+//     that runs it, it is an error;
 //   - a //lean:trusted function that runs such code has no frame: its axiom does not
 //     say that something stays the same.
 //
@@ -847,7 +850,7 @@ func (t *translator) checkUnseenCode(fd *ast.FuncDecl) {
 	b := t.newCodeBody(fn, fd.Type, fd.Body)
 	b.noTypeParams = true
 	b.run(func(n ast.Node, u codeUse) {
-		if c, ok := n.(*ast.CallExpr); ok && t.noFrame(t.callee(c)) {
+		if c, ok := n.(*ast.CallExpr); ok && (t.noFrame(t.callee(c)) || t.unseenCalls[c] || t.hasUnseen(c)) {
 			return
 		}
 		if (u.open || len(u.params) > 0) && !slices.Contains(at, n) {
@@ -867,10 +870,36 @@ func (t *translator) checkUnseenCode(fd *ast.FuncDecl) {
 	})
 }
 
+// hasUnseen tells if c calls a function of the heap of the package by its name: the model of the
+// function has the unknown state (findUnseenCalls), and so has its effect.
+func (t *translator) hasUnseen(c *ast.CallExpr) bool {
+	fn := t.calledFunc(c)
+	if fn == nil || fn.Pkg() != t.pkg || !t.heapFuncs[fn.Origin()] {
+		return false
+	}
+	if it, _ := t.ifaceCall(c); it != nil {
+		return false
+	}
+	r := t.codeRuns[fn.Origin()]
+	if r == nil {
+		return false
+	}
+	if r.runs.openType {
+		// The function itself has no error for a function value in a value of its type
+		// parameter: the types at the call decide. If they are type parameters of this
+		// function, the types at its own calls do (codeBody.at).
+		if t.atTypes(calleeIdent(c)).open {
+			return false
+		}
+	}
+	fd := t.declOf(fn.Origin())
+	return fd != nil && fd.Body != nil && !docHas(fd.Doc, "//lean:trusted")
+}
+
 // noFrame tells if fn is a trusted function of the package whose axiom lets it write all
 // of the state (openState). A caller of it writes all of the state too.
 func (t *translator) noFrame(fn *types.Func) bool {
-	if fn == nil || !t.heapFuncs[fn.Origin()] || t.codeRuns[fn.Origin()].runs.known() {
+	if fn == nil || !t.heapFuncs[fn.Origin()] || t.codeRuns[fn.Origin()].runs.known() && !t.outsideUses[fn.Origin()].runsArg {
 		return false
 	}
 	fd := t.declOf(fn.Origin())
@@ -880,7 +909,7 @@ func (t *translator) noFrame(fn *types.Func) bool {
 // openState adds to u, the use of the state by the trusted function fn, that it can write
 // all of it, if it can run code that go2lean does not see.
 func (t *translator) openState(fn *types.Func, u *stateUse) {
-	if r := t.codeRuns[fn]; r == nil || r.runs.known() {
+	if r, o := t.codeRuns[fn], t.outsideUses[fn]; (r == nil || r.runs.known()) && (o == nil || !o.runsArg) {
 		return
 	}
 	for _, tn := range t.markedTypes() {

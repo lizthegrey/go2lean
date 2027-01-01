@@ -81,6 +81,8 @@ type lifter struct {
 	byVar  map[*types.Var]*liftedLit
 	byLit  map[*ast.FuncLit]*liftedLit
 	ptr    map[*types.Var]bool // the variables that go by their address
+	// keepSync: a call of a method of sync does not make a literal needed.
+	keepSync bool
 }
 
 // liftedFunc says where a lifted function comes from.
@@ -514,9 +516,9 @@ func paramWriters(info *types.Info, files []*ast.File) map[*types.Func]map[int]b
 	return out
 }
 
-// plan finds the literals of the function to lift, and tells if there is one.
-func (l *lifter) plan() bool {
-	hasGoto := false
+// parents computes the parent of each node of the body, and tells if the body
+// has a goto.
+func (l *lifter) parents() (hasGoto bool) {
 	l.parent = map[ast.Node]ast.Node{}
 	var stack []ast.Node
 	ast.Inspect(l.fd.Body, func(n ast.Node) bool {
@@ -529,12 +531,17 @@ func (l *lifter) plan() bool {
 		}
 		stack = append(stack, n)
 		if b, ok := n.(*ast.BranchStmt); ok && b.Tok == token.GOTO {
-			hasGoto = true // it can pass over the statement that sets the variable
+			hasGoto = true
 		}
 		return true
 	})
-	if hasGoto {
-		return false
+	return hasGoto
+}
+
+// plan finds the literals of the function to lift, and tells if there is one.
+func (l *lifter) plan() bool {
+	if l.parents() {
+		return false // a goto can pass over the statement that sets the variable
 	}
 	l.candidates()
 	for len(l.lits) > 0 {
@@ -825,11 +832,16 @@ func (l *lifter) docOf(c *liftedLit) *ast.CommentGroup {
 		before = append(before, c.decl)
 	}
 	for _, n := range before {
+		// The last one: two copies of a function have the same lines (closurearg.go).
+		var last *ast.CommentGroup
 		for _, g := range l.file.Comments {
-			if hasDirective(g) && within(l.fd.Body, g.Pos()) &&
+			if g.End() <= n.Pos() && hasDirective(g) && within(l.fd.Body, g.Pos()) &&
 				l.fset.Position(g.End()).Line == l.fset.Position(n.Pos()).Line-1 {
-				return g
+				last = g
 			}
+		}
+		if last != nil {
+			return last
 		}
 	}
 	return nil
@@ -1374,7 +1386,7 @@ func (l *lifter) keepNeeded() {
 // that calls recover is an error too.
 func (l *lifter) needed(c *liftedLit) bool {
 	info := l.info
-	if c.v == nil && l.deferredRecover(c.calls[0]) {
+	if c.v == nil && len(c.calls) > 0 && l.deferredRecover(c.calls[0]) {
 		return true
 	}
 	if r := info.TypeOf(c.lit).(*types.Signature).Results(); r.Len() > 0 && r.At(0).Name() != "" {
@@ -1415,7 +1427,12 @@ func (l *lifter) needed(c *liftedLit) bool {
 					}
 				}
 				if fn != nil && fn.Pkg() != l.pkg && fn.Type().(*types.Signature).Recv() != nil && len(args) > 0 {
-					// A method of another package with a pointer receiver.
+					// A method of another package with a pointer receiver. The model
+					// of a literal that is a value can lock a mutex around it, so
+					// this alone is no reason for a copy of a function (closurearg.go).
+					if l.keepSync && fn.Pkg().Path() == "sync" {
+						return true
+					}
 					if _, ok := fn.Type().(*types.Signature).Recv().Type().Underlying().(*types.Pointer); ok {
 						if v := directRoot(info, args[0]); v != nil && l.ptr[v] {
 							mark(args[0])

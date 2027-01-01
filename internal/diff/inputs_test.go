@@ -29,11 +29,13 @@ func TestInputsDiffer(t *testing.T) {
 		t.Fatal(err)
 	}
 	models := "Std.timeNow, Std.timeSince, Std.readerRead, Std.readAt, Std.osReadFile, Std.osWriteFile, " +
-		"Std.osOpen, Std.fileClose, Std.bufferWriteTo, Std.sliceIsNil, Std.sameFirst, Slice.withFirst, Std.poolGet, World.fresh, now"
+		"Std.osOpen, Std.fileClose, Std.bufferWriteTo, Std.sliceIsNil, Std.sameFirst, Slice.withFirst, Std.poolGet, World.fresh, now, " +
+		"Std.filepathGlob, Std.execLookPath, Std.debugStack, Std.osMkdirTemp, Std.osChmod, Std.osRemoveAll"
 	var ok strings.Builder
 	ok.WriteString(res.Gen)
 	fmt.Fprintf(&ok, "\nnamespace %s\n", res.Namespace)
-	want := map[string]bool{"SameNow": true, "SameSince": true, "SameRead": true, "SameFile": true, "SameClose": true, "SameNowCall": true, "SameWriteTo": true, "SameNil": true, "SameFirst": true, "SamePool": true}
+	want := map[string]bool{"SameNow": true, "SameSince": true, "SameRead": true, "SameFile": true, "SameClose": true, "SameNowCall": true, "SameWriteTo": true, "SameNil": true, "SameFirst": true, "SamePool": true,
+		"SameGlob": true, "SameLookPath": true, "SameStack": true, "SameTemp": true, "SameRemoveAll": true}
 	for _, fn := range res.Funcs {
 		if !want[fn.Name] {
 			continue
@@ -79,5 +81,39 @@ func TestInputsDiffer(t *testing.T) {
 	fmt.Fprintf(&ok, "\nend %s\n", res.Namespace)
 	if out, err := runLeanFile(lean, ok.String(), false); err != nil {
 		t.Errorf("Lean did not prove that the functions do not panic: %v\n%s", err, out)
+	}
+}
+
+// TestHostValues proves the contracts of the values of the host that do not
+// change in a run (#1475): two reads of the number of processors, the version of
+// Go or a variable of the environment are equal, also by os.LookupEnv and
+// syscall.Getenv. That number is positive in Go, and the model does not know it.
+func TestHostValues(t *testing.T) {
+	t.Parallel()
+	lean, err := filepath.Abs(needLean(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := translate.Dir(filepath.Join("..", "translate", "testdata", "hostinputs"), translate.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof := func(body string) string {
+		return res.Gen + "\nnamespace " + res.Namespace + "\n\n" + body + "\n\nend " + res.Namespace + "\n"
+	}
+	if out, err := runLeanFile(lean, proof(`theorem SameEnv.correct : SameEnv.spec := by
+  intro name
+  go_verify [SameEnv, Std.osLookupEnv]
+
+theorem SameHost.correct : SameHost.spec := by
+  go_verify [SameHost, Std.runtimeNumCPU, Std.runtimeVersion]`), false); err != nil {
+		t.Errorf("Lean did not prove the contracts: %v\n%s", err, out)
+	}
+	out, err := runLeanFile(lean, proof(`theorem positive : ⦃ True ⦄ Std.runtimeNumCPU ⦃ fun r => 0 < r.toInt ⦄ := by
+  go_verify [Std.runtimeNumCPU]`), false)
+	if err == nil {
+		t.Errorf("Lean proved that the number of processors is positive:\n%s", out)
+	} else if !strings.Contains(out, "go_verify could not prove this condition") {
+		t.Errorf("Lean failed, but not in the proof:\n%s", out)
 	}
 }

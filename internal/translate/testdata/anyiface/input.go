@@ -47,13 +47,13 @@ func MustArea(n int) int {
 }
 
 func Kind(x any) int {
-	switch v := x.(type) {
+	switch x.(type) {
 	case nil:
 		return 0
 	case error:
 		return 3
 	case Shape:
-		return v.Area()
+		return 1
 	case fmt.Stringer:
 		return 2
 	}

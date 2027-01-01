@@ -152,7 +152,7 @@ func (f *funcCtx) checkTrustedResult() {
 	// A function value of the model is in GoM: it gives one result for the same
 	// arguments. The body can put a literal in it that reads an input (issue #988).
 	u := t.trustedState(f.fd)
-	if u == nil || !u.input {
+	if u == nil || !u.input && !t.showsCap(t.funcObj(f.fd)) {
 		return
 	}
 	gives := false

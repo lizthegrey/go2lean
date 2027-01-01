@@ -22,6 +22,12 @@ func NoPanic(s []int, n int) int { return lib.Take(s, n) }
 //lean:may_panic
 func Sorted(a []int) { lib.SortBy(a) }
 
+//lean:on_panic len(a) > 1
+func SortedOnPanic(a []int) { lib.SortBy(a) }
+
+//lean:may_panic
+func Instant(sec int64) int64 { return lib.Instant(sec) }
+
 func SortedNoPanic(a []int) { lib.SortBy(a) }
 
 //lean:on_panic len(a) == 0

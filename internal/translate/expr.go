@@ -37,6 +37,9 @@ func (f *funcCtx) valueAs(e ast.Expr, to types.Type) string {
 	if _, isTP := types.Unalias(to).(*types.TypeParam); !isTP && types.IsInterface(to) && reflectNamed(to) != "Type" && !isNil(f.t.info, e) && holdsReflect(f.t.info.Types[e].Type, map[types.Type]bool{}) {
 		return f.t.unsupported(e, "a value of type "+types.TypeString(f.t.info.Types[e].Type, f.t.qualifier)+" as the interface "+types.TypeString(to, f.t.qualifier)+" (the sum type of an interface has no case for a reflect.Type or a reflect.Value)")
 	}
+	if types.IsInterface(to) && !isError(to) && f.t.errCondIn(f.t.info.Types[e].Type) != nil {
+		return f.t.unsupported(e, "a value of type "+types.TypeString(f.t.info.Types[e].Type, f.t.qualifier)+" as the interface "+types.TypeString(to, f.t.qualifier)+", with a //lean:requires on its Error or Unwrap method (go2lean checks the condition only where a value becomes an error)")
+	}
 	if isAny(to) {
 		return f.toAny(e)
 	}
@@ -224,6 +227,9 @@ func (f *funcCtx) expr(e ast.Expr) val {
 				return val{s: "sorry"} // depVar gave the error
 			}
 		}
+		if name, ok := t.unicodeFunc(e); ok {
+			return val{s: "(some " + name + ")"}
+		}
 		return val{s: t.unsupported(e, "this selector")}
 	case *ast.CompositeLit:
 		return val{s: f.compositeLit(e)}
@@ -257,6 +263,9 @@ func (f *funcCtx) expr(e ast.Expr) val {
 		switch xt.(type) {
 		case *types.Slice, *types.Array:
 		case *types.Map:
+			if t.isAnyMap(xt) {
+				return val{s: "(← " + f.anyMapFind(e, "find") + ")"}
+			}
 			// m[k] is the value of k, or the zero value: it does not panic.
 			return val{s: t.mapFind(atom(f.value(e.X)), atom(f.value(e.Index)), xt.(*types.Map), e)}
 		default:
@@ -466,6 +475,15 @@ func (f *funcCtx) binary(e *ast.BinaryExpr) val {
 			if isNil(t.info, e.X) {
 				other = e.Y
 			}
+			if t.isAnyMap(t.info.Types[other].Type) {
+				if f.pure {
+					return val{s: t.anyMapNotHere(e, "a comparison in a loop condition")}
+				}
+				if e.Op == token.EQL {
+					return val{s: "(← " + atom(f.value(other)) + ".isNil)"}
+				}
+				return val{s: "(!(← " + atom(f.value(other)) + ".isNil))"}
+			}
 			if e.Op == token.EQL {
 				return val{s: "(" + atom(f.value(other)) + ".live = false)", prop: true}
 			}
@@ -593,6 +611,9 @@ func (f *funcCtx) binary(e *ast.BinaryExpr) val {
 			}
 			if t.keyNeedsPointerIdentity(xt) {
 				return val{s: t.unsupportedShared(e, "comparison of "+types.TypeString(xt, t.qualifier)+", which has a pointer that is not to a //lean:heap type (the value model compares the pointed-to values, not the addresses)", RuleHeap)}
+			}
+			if holdsAny(xt) {
+				return val{s: t.unsupported(e, "comparison of "+types.TypeString(xt, t.qualifier)+", which has an any in it (Go compares the dynamic types and then the values, by their addresses for a pointer or an error, and the model has no addresses)")}
 			}
 			if containsError(xt, map[types.Type]bool{}) {
 				return val{s: t.unsupportedIn(e, "comparison of structs with an error field (each errors.New makes a new error)", issueErrors)}
@@ -765,9 +786,45 @@ func shiftIf(op token.Token, xs, n, lt string, w int, signed bool) string {
 }
 
 func (f *funcCtx) call(c *ast.CallExpr) val {
+	v := f.callValue(c)
+	if f.t.outsideCalls[c] && !f.outsideDone[c] {
+		v.s = "(← " + f.t.outsideName(c) + " " + f.t.memBase(f.t.funcObj(f.fd)) + ".unknown (do return " + v.s + "))"
+	}
+	return v
+}
+
+// multiArgWhat is the reason of a call that multiArg finds.
+const multiArgWhat = "f(g()) with a multi-value g"
+
+// multiArg tells if c is f(g()) where g has more than one result, which Go
+// gives to f as its arguments: c has one argument, and the model would give f
+// one tuple (issue #817), or read an argument that is not there (issue #815).
+// A print function with no format and no writer is not one: nothing reads its
+// text, so its model takes the results as one opaque argument.
+func (t *translator) multiArg(c *ast.CallExpr) bool {
+	if len(c.Args) != 1 {
+		return false
+	}
+	if tup, ok := t.info.Types[c.Args[0]].Type.(*types.Tuple); !ok || tup.Len() < 2 {
+		return false
+	}
+	if fn := t.callee(c); fn != nil && fn.Pkg() != nil && (fn.Pkg().Path() == "fmt" || fn.Pkg().Path() == "log") {
+		switch fn.Name() {
+		case "Print", "Println", "Fatal", "Fatalln", "Panic", "Panicln":
+			return false
+		}
+	}
+	return true
+}
+
+// callValue is call without the unknown state after a call of outsideCalls.
+func (f *funcCtx) callValue(c *ast.CallExpr) val {
 	t := f.t
 	if tv := t.info.Types[c.Fun]; tv.IsType() {
 		return val{s: f.conversion(c, tv.Type)}
+	}
+	if t.multiArg(c) {
+		return val{s: t.unsupported(c, multiArgWhat)}
 	}
 	if id, ok := ast.Unparen(c.Fun).(*ast.Ident); ok {
 		if b, ok := t.info.Uses[id].(*types.Builtin); ok {
@@ -791,6 +848,12 @@ func (f *funcCtx) call(c *ast.CallExpr) val {
 					lo, hi := f.partBounds(se, atom(f.value(se.X)))
 					return val{s: fmt.Sprintf("(%s - %s)", hi, lo)}
 				}
+				if t.isAnyMap(at) {
+					if f.pure {
+						return val{s: t.anyMapNotHere(c, "len in a loop condition")}
+					}
+					return val{s: "(← " + atom(f.value(c.Args[0])) + ".len)"}
+				}
 				switch at.Underlying().(type) {
 				case *types.Slice, *types.Array, *types.Map:
 					return val{s: atom(f.value(c.Args[0])) + ".len"}
@@ -800,6 +863,9 @@ func (f *funcCtx) call(c *ast.CallExpr) val {
 				}
 				return val{s: t.unsupported(c, "len of this type")}
 			case "new":
+				if !isNewOfType(t.info, c) {
+					return val{s: t.unsupportedFix(c, "new(x) of a value (Go 1.26)", "new(x) of a value x, which is a pointer to a copy of x (Go 1.26)", "Use v := x and &v, or &T{…}")}
+				}
 				et := t.info.Types[c.Args[0]].Type
 				if heapNamed(et) != nil {
 					return val{s: f.heapNew(nil, et, c)}
@@ -808,13 +874,17 @@ func (f *funcCtx) call(c *ast.CallExpr) val {
 			case "make":
 				mt := t.info.Types[c.Args[0]].Type
 				if isMap(mt) {
+					mk := "GoMap.make"
+					if t.isAnyMap(mt) {
+						mk = "AnyMap.make"
+					}
 					// A size hint has no effect on the map. Go evaluates
 					// it and ignores its value, also a negative one (no
 					// panic), so the model evaluates it for its effects.
 					if len(c.Args) == 2 && t.info.Types[c.Args[1]].Value == nil {
-						return val{s: fmt.Sprintf("((fun _ => (GoMap.make : %s)) %s)", t.leanType(mt, c), atom(f.value(c.Args[1])))}
+						return val{s: fmt.Sprintf("((fun _ => (%s : %s)) %s)", mk, t.leanType(mt, c), atom(f.value(c.Args[1])))}
 					}
-					return val{s: "(GoMap.make : " + t.leanType(mt, c) + ")"}
+					return val{s: "(" + mk + " : " + t.leanType(mt, c) + ")"}
 				}
 				st, ok := mt.Underlying().(*types.Slice)
 				if !ok {
@@ -852,6 +922,9 @@ func (f *funcCtx) call(c *ast.CallExpr) val {
 						}
 						return val{s: cur}
 					}
+				}
+				if f.appendsToNew(c) {
+					return val{s: f.appendNew(c)}
 				}
 				// A move (issue #87): b := append(a, v), with a not used
 				// after it. sharedCopies follows b as a copy of a.
@@ -929,6 +1002,21 @@ func (f *funcCtx) call(c *ast.CallExpr) val {
 
 // callTerm translates a call of a function in the package to a GoM term.
 func (f *funcCtx) callTerm(c *ast.CallExpr) string {
+	if f.t.multiArg(c) {
+		return f.t.unsupported(c, multiArgWhat) // x, y := f(g()) does not pass callValue
+	}
+	if !f.t.outsideCalls[c] {
+		return f.seenTerm(c)
+	}
+	if f.outsideDone == nil {
+		f.outsideDone = map[*ast.CallExpr]bool{}
+	}
+	f.outsideDone[c] = true
+	return f.t.outsideName(c) + " " + f.t.memBase(f.t.funcObj(f.fd)) + ".unknown (do return (← " + f.seenTerm(c) + "))"
+}
+
+// seenTerm is callTerm without the unknown state after a call of outsideCalls.
+func (f *funcCtx) seenTerm(c *ast.CallExpr) string {
 	t := f.t
 	if s, ok := f.stateCall(c); ok {
 		return s
@@ -966,11 +1054,9 @@ func (f *funcCtx) callTerm(c *ast.CallExpr) string {
 	if t.isInputFunc(fn) {
 		f.needIO(c)
 	}
-	if t.floatTypeArg(c) {
-		return t.unsupported(c, "a call of a generic function with a float type argument (NaN is not equal to itself, so the model has no equality or order of floats)")
+	if !t.checkGenericCall(c, fn) {
+		return "sorry"
 	}
-	t.checkCallTypeArgs(c)
-	t.checkLibElems(c, fn)
 	s := t.callableLeanName(fn)
 	if it, m := t.ifaceCall(c); it != nil && m == fn {
 		// A method that the interface embeds (issue #342): the dispatcher
@@ -1005,7 +1091,7 @@ func (f *funcCtx) callTerm(c *ast.CallExpr) string {
 		tps := fn.Type().(*types.Signature).TypeParams()
 		for i, ta := range targs {
 			if tps != nil && i < tps.Len() {
-				s += fmt.Sprintf(" (%s := %s)", leanName(tps.At(i).Obj().Name()), t.leanType(t.info.Types[ta].Type, c))
+				s += fmt.Sprintf(" (%s := %s)", typeParamName(tps.At(i)), t.leanType(t.info.Types[ta].Type, c))
 			}
 		}
 	}
@@ -1037,12 +1123,7 @@ func (f *funcCtx) callTerm(c *ast.CallExpr) string {
 		}
 		s += " " + atom(recv)
 	}
-	if len(c.Args) == 1 {
-		if tup, ok := t.info.Types[c.Args[0]].Type.(*types.Tuple); ok && tup.Len() > 1 {
-			return t.unsupported(c, "f(g()) with a multi-value g")
-		}
-	}
-	term := f.liftPackage(c, fn, s+f.callArgs(c, fn.Type().(*types.Signature), nil))
+	term := f.liftInstance(c, fn, f.liftPackage(c, fn, s+f.callArgs(c, fn.Type().(*types.Signature), nil)))
 	return f.dropPacked(term, c, fn)
 }
 
@@ -1076,6 +1157,7 @@ func (f *funcCtx) dropPacked(term string, c *ast.CallExpr, fn *types.Func) strin
 // with s...: then that slice is the parameter. subst, if not nil, gives the
 // type of a parameter in an instance of a generic function.
 func (f *funcCtx) callArgs(c *ast.CallExpr, sig *types.Signature, subst func(types.Type) types.Type) string {
+	f.t.checkPromotedCall(c)
 	t := f.t
 	params := sig.Params()
 	ptype := func(i int) types.Type {
@@ -1151,11 +1233,6 @@ func (f *funcCtx) stdCall(s string, m stdModel, c *ast.CallExpr) string {
 		return t.unsupported(c, "this call")
 	}
 	params := sig.Params()
-	if len(c.Args) == 1 {
-		if tup, ok := t.info.Types[c.Args[0]].Type.(*types.Tuple); ok && tup.Len() > 1 {
-			return t.unsupported(c, "f(g()) with a multi-value g")
-		}
-	}
 	n := len(c.Args)
 	if m.variadic {
 		n = params.Len() - 1
@@ -1189,8 +1266,26 @@ func (f *funcCtx) stdCall(s string, m stdModel, c *ast.CallExpr) string {
 // panicValue gives the GoError of a call of panic. Its message is the text of
 // a constant string, except one that starts as StopPrefix, which run-diff
 // reads as a recursion that the model does not know.
+//
+// The model does not have the value, so nothing translates the argument. An error with a
+// function in it is an error here as it is elsewhere (errTypeProblem): a //lean:trusted
+// function can recover it, and write the memory that the function gives (issue #1419).
 func (f *funcCtx) panicValue(c *ast.CallExpr) string {
 	msg := "panic"
+	ast.Inspect(c, func(n ast.Node) bool {
+		e, ok := n.(ast.Expr)
+		if !ok || !f.t.info.Types[e].IsValue() {
+			return true
+		}
+		if ty := f.t.typeOf(e); !types.IsInterface(ty) && f.t.isErrorType(ty) && holdsFuncOnly(ty) {
+			const what = "a panic with an error that has a function in it"
+			f.t.unsupportedFix(e, what,
+				what+": a //lean:trusted function can recover it and write the memory that the function gives, and the model does not see the write (issue #1419)",
+				"Give the error what the function gives, or a string.")
+			return false
+		}
+		return true
+	})
 	if len(c.Args) == 1 {
 		if v := f.t.info.Types[c.Args[0]].Value; v != nil && v.Kind() == constant.String {
 			if s := constant.StringVal(v); !strings.HasPrefix(s, StopPrefix) {
@@ -1218,7 +1313,7 @@ func (f *funcCtx) conversion(c *ast.CallExpr, to types.Type) string {
 	if isAny(to) {
 		return f.toAny(c.Args[0])
 	}
-	if isNil(t.info, c.Args[0]) && isSliceType(to) {
+	if _, isFunc := to.Underlying().(*types.Signature); isNil(t.info, c.Args[0]) && (isSliceType(to) || isMap(to) || isFunc) {
 		return f.nilOf(to, c) // []int(nil)
 	}
 	if (isIntegerParam(from) || isInteger(from)) && isIntegerParam(to) || isIntegerParam(from) && isInteger(to) {
@@ -1258,6 +1353,10 @@ func (f *funcCtx) conversion(c *ast.CallExpr, to types.Type) string {
 		return "(← GoString.toRunesM " + atom(f.value(c.Args[0])) + ")"
 	case isString(to) && isRune(from):
 		return "(← GoString.ofRuneM " + atom(f.value(c.Args[0])) + ")"
+	case isString(to) && smallInteger(from):
+		// string(b) of a byte: Go converts the value to a rune, which has
+		// each value of the type, and gives U+FFFD for a negative one.
+		return "(← GoString.ofRuneM (conv " + atom(f.value(c.Args[0])) + " : Int32))"
 	case isString(to) && isInteger(from):
 		return t.unsupported(c, "string(x) for an integer x that is not a rune (use string(rune(x)))")
 	}
@@ -1332,17 +1431,15 @@ func (f *funcCtx) compositeLitOf(e *ast.CompositeLit, ty types.Type) string {
 		}
 		return fmt.Sprintf("(Slice.ofList [%s] : %s)", strings.Join(elems, ", "), t.leanType(ty, e))
 	}
+	if t.isAnyMap(ty) {
+		return f.anyMapLit(e, ty)
+	}
 	if isMap(ty) {
 		var pairs []string
 		for _, el := range e.Elts {
 			kv := el.(*ast.KeyValueExpr)
-			var val string
-			if isNil(t.info, kv.Value) {
-				// nil of the type of the values (a function value, a pointer).
-				val = f.valueAs(kv.Value, ty.Underlying().(*types.Map).Elem())
-			} else {
-				val = f.value(kv.Value)
-			}
+			// The value can be nil, or a value of a type that an any or an interface holds.
+			val := f.valueAs(kv.Value, ty.Underlying().(*types.Map).Elem())
 			pairs = append(pairs, "("+strip(f.value(kv.Key))+", "+strip(val)+")")
 		}
 		return fmt.Sprintf("(GoMap.ofList [%s] : %s)", strings.Join(pairs, ", "), t.leanType(ty, e))
@@ -1475,8 +1572,84 @@ func (f *funcCtx) floatConversion(c *ast.CallExpr, from, to types.Type) string {
 	return t.unsupported(c, "conversion from "+types.TypeString(from, t.qualifier)+" to "+types.TypeString(to, t.qualifier))
 }
 
+// checkGenericCall refuses a call of fn with a type argument, or with elements of
+// a library function, that the model does not have. It gives false if the call has
+// no term. Each place that makes the term of a call must use it (issue #1575: a
+// defer statement did not).
+func (t *translator) checkGenericCall(c *ast.CallExpr, fn *types.Func) bool {
+	if t.floatTypeArg(c) {
+		t.unsupported(c, "a call of a generic function with a float type argument (NaN is not equal to itself, so the model has no equality or order of floats)")
+		return false
+	}
+	t.checkCallTypeArgs(c)
+	if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok {
+		if named := recvNamed(fn.Type().(*types.Signature)); named != nil && plainNamed(named) && named.TypeArgs().Len() > 0 {
+			// The receiver can come from a conversion of a type that is not
+			// generic: Mapper[string, [2]int](m).Get(k).
+			t.leanType(named, sel.X)
+		}
+	}
+	t.checkLibElems(c, fn)
+	return true
+}
+
+// holdsAny tells if ty is an any, or has one in it: also in a field, a named type, a
+// type argument, or the signature of a function.
+func holdsAny(ty types.Type) bool {
+	return holdsAnyIn(ty, func() bool { return false }, map[types.Type]bool{})
+}
+
+// holdsAnyIn is holdsAny; iface is the answer for an interface with methods.
+func holdsAnyIn(ty types.Type, iface func() bool, seen map[types.Type]bool) bool {
+	ty = types.Unalias(ty)
+	if isAny(ty) {
+		return true
+	}
+	if seen[ty] {
+		return false
+	}
+	seen[ty] = true
+	switch u := ty.(type) {
+	case *types.Interface:
+		return !isError(ty) && iface()
+	case *types.Pointer:
+		return holdsAnyIn(u.Elem(), iface, seen)
+	case *types.Slice:
+		return holdsAnyIn(u.Elem(), iface, seen)
+	case *types.Array:
+		return holdsAnyIn(u.Elem(), iface, seen)
+	case *types.Map:
+		return holdsAnyIn(u.Key(), iface, seen) || holdsAnyIn(u.Elem(), iface, seen)
+	case *types.Signature:
+		return holdsAnyIn(u.Params(), iface, seen) || holdsAnyIn(u.Results(), iface, seen)
+	case *types.Tuple:
+		for i := range u.Len() {
+			if holdsAnyIn(u.At(i).Type(), iface, seen) {
+				return true
+			}
+		}
+	case *types.Struct:
+		for i := range u.NumFields() {
+			if holdsAnyIn(u.Field(i).Type(), iface, seen) {
+				return true
+			}
+		}
+	case *types.Named:
+		if isError(ty) {
+			return false
+		}
+		for i := range u.TypeArgs().Len() {
+			if holdsAnyIn(u.TypeArgs().At(i), iface, seen) {
+				return true
+			}
+		}
+		return holdsAnyIn(u.Underlying(), iface, seen)
+	}
+	return false
+}
+
 // checkCallTypeArgs refuses a call of a generic function with a type argument
-// whose zero value is not the default of its Lean type (checkTypeArg).
+// that the model does not have (checkTypeArg).
 func (t *translator) checkCallTypeArgs(c *ast.CallExpr) {
 	fun := ast.Unparen(c.Fun)
 	switch ix := fun.(type) {
@@ -1496,8 +1669,13 @@ func (t *translator) checkCallTypeArgs(c *ast.CallExpr) {
 	if !ok {
 		return
 	}
+	fn, _ := t.info.Uses[id].(*types.Func)
 	for i := 0; i < inst.TypeArgs.Len(); i++ {
-		t.checkTypeArg(inst.TypeArgs.At(i), c)
+		var tp *types.TypeParam
+		if fn != nil && !t.isStd(fn) {
+			tp = fn.Type().(*types.Signature).TypeParams().At(i)
+		}
+		t.checkTypeArg(inst.TypeArgs.At(i), tp, c)
 	}
 }
 

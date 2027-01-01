@@ -377,4 +377,18 @@ theorem Descending.correct : Descending.spec := by
   go_verify [Descending]
 go_spec Descending.correct
 
+theorem MaxKey.correct : MaxKey.spec := by
+  intro m
+  vcgen [MaxKey]
+  all_goals (try go_fn_inst)
+  all_goals (try (go_norm <;> grind))
+  all_goals go_norm
+  rename_i h _ _ _ _ he _ hlt hinv _ _ _ _ _ _ _ _
+  have h0 : 0 ≤ i.toInt := by grind
+  -- The key that the loop reads is a key of the map, for each order.
+  have hk := GoMap.get?_of_range h.2 (i := i.toInt.toNat) (by omega)
+  rw [← he] at hk
+  exact ⟨by omega, .inr (by simp [hk])⟩
+go_spec MaxKey.correct
+
 end examples.collections

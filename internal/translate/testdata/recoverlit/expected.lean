@@ -26,7 +26,7 @@ def At_func1 (panicking : Bool) (ret : (Option Int64)) : GoM (Option Int64) := d
 /-- The contract of `At_func1`. -/
 abbrev At_func1.spec : Prop :=
   ∀ (panicking : Bool) (ret : (Option Int64)),
-    ⦃ ret ≠ none ⦄ At_func1 panicking ret ⦃ fun ret' => ((panicking = true) → (((ret'.getD default).toInt) = (-1))) ∧ ((¬ (panicking = true)) → (((ret'.getD default).toInt) = ((ret.getD default).toInt))) ⦄
+    ⦃ ret ≠ none ⦄ At_func1 panicking ret ⦃ fun ret' => ((panicking = true) → (((ret'.getD default).toInt) = (-1))) ∧ ((¬ (panicking = true)) → (((ret'.getD default).toInt) = ((ret.getD default).toInt))) ∧ (ret' ≠ none) ⦄
 
 /-- `func At(s []uint8, i int) (ret int)` (input.go:14) -/
 def At (s : (Slice UInt8)) (i : Int64) : GoM Int64 := do
@@ -67,7 +67,7 @@ def Zero_func1 (panicking : Bool) (err : (Option (Option Go2Lean.Err))) : GoM (O
 /-- The contract of `Zero_func1`. -/
 abbrev Zero_func1.spec : Prop :=
   ∀ (panicking : Bool) (err : (Option (Option Go2Lean.Err))),
-    ⦃ err ≠ none ⦄ Zero_func1 panicking err ⦃ fun err' => ((err'.getD default) = none) ↔ (((err.getD default) = none) ∧ (¬ (panicking = true))) ⦄
+    ⦃ err ≠ none ⦄ Zero_func1 panicking err ⦃ fun err' => (((err'.getD default) = none) ↔ (((err.getD default) = none) ∧ (¬ (panicking = true)))) ∧ (err' ≠ none) ⦄
 
 /-- `func Zero(s []uint8, i int) (n int, err error)` (input.go:36) -/
 def Zero (s : (Slice UInt8)) (i : Int64) : GoM (Int64 × (Option Go2Lean.Err) × (Slice UInt8)) := do
@@ -107,7 +107,7 @@ def Value_func1 (panicking : Bool) (k : Int64) (ret : (Option Int64)) («at» : 
 /-- The contract of `Value_func1`. -/
 abbrev Value_func1.spec : Prop :=
   ∀ (panicking : Bool) (k : Int64) (ret : (Option Int64)) («at» : Int64),
-    ⦃ ((((0 ≤ «at».toInt) ∧ («at».toInt < 100)) ∧ (0 ≤ k.toInt)) ∧ (k.toInt < 100)) ∧ (ret ≠ none) ⦄ Value_func1 panicking k ret «at» ⦃ fun ret' => (panicking = true) → (((ret'.getD default).toInt) = («at».toInt + k.toInt)) ⦄
+    ⦃ ((((0 ≤ «at».toInt) ∧ («at».toInt < 100)) ∧ (0 ≤ k.toInt)) ∧ (k.toInt < 100)) ∧ (ret ≠ none) ⦄ Value_func1 panicking k ret «at» ⦃ fun ret' => ((panicking = true) → (((ret'.getD default).toInt) = («at».toInt + k.toInt))) ∧ (ret' ≠ none) ⦄
 
 /-- `func Value(s []uint8, j int, k int) (ret int)` (input.go:58) -/
 def Value (s : (Slice UInt8)) (j : Int64) (k : Int64) : GoM Int64 := do

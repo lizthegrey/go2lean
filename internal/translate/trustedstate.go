@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"iter"
 	"maps"
 	"slices"
 	"strings"
@@ -41,8 +42,14 @@ type stateUse struct {
 	// type it does not know: a package that imports this one can give it a
 	// value. See anyMethod and libraryMethod.
 	dynamic map[string]bool
+	// hidden is the part of dynamic that is of //lean:trusted functions: the model does not
+	// show these calls (crossmethods.go).
+	hidden map[string]bool
 	// deps are the packages of the program whose state it can use.
 	deps map[string]*types.Package
+	// changes are the paths of the packages whose state it can change. Unlike deps it has each
+	// one, also if this package does not import it or it has no model (registeredFor).
+	changes map[string]bool
 	// vars are the packages of the program of which it names a variable that
 	// can hold a function: any function of that package.
 	vars map[*types.Package]bool
@@ -56,8 +63,13 @@ type stateUse struct {
 	// waited: it has a goroutine that writes, and waits for it unless it
 	// panics. recovers: it can go on after a panic of the code that it calls.
 	waited, recovers bool
-	recv, arg        memUse // what a method can do with its receiver and its first argument (paramUses)
-	reads            bool   // it can run assembly with a //lean:reads line (checkReads)
+	// thrown: it can write the memory of a value that it recovers, or keep the memory
+	// (writesRecovered).
+	thrown bool
+	early  []*types.Func // the functions of endsEarly
+	recv   memUse        // what a method can do with its receiver (paramUses)
+	args   []memUse      // the same for each argument
+	reads  bool          // it can run assembly with a //lean:reads line (checkReads)
 	// runs are the libraries whose registered code it can run (registered.go).
 	runs library
 	// held: it writes memory that a package-level variable of the program points to, or that
@@ -67,7 +79,7 @@ type stateUse struct {
 }
 
 func newStateUse() *stateUse {
-	return &stateUse{eff: newHeapEffect(), calls: map[*types.Func]bool{}, dynamic: map[string]bool{},
+	return &stateUse{eff: newHeapEffect(), calls: map[*types.Func]bool{}, dynamic: map[string]bool{}, hidden: map[string]bool{}, changes: map[string]bool{},
 		deps: map[string]*types.Package{}, vars: map[*types.Package]bool{}, given: map[*types.Func][]*types.TypeName{}}
 }
 
@@ -76,8 +88,10 @@ func (u *stateUse) addBody(o *stateUse) {
 	u.addFlags(o)
 	u.uses = u.uses || o.uses
 	u.eff.add(o.eff)
+	u.early = append(u.early, o.early...)
 	maps.Copy(u.calls, o.calls)
 	maps.Copy(u.dynamic, o.dynamic)
+	maps.Copy(u.hidden, o.hidden)
 	maps.Copy(u.deps, o.deps)
 	maps.Copy(u.vars, o.vars)
 	for fn, tns := range o.given {
@@ -88,12 +102,29 @@ func (u *stateUse) addBody(o *stateUse) {
 // addFlags adds what holds for a function that calls one with the use o, and
 // tells if u changed.
 func (u *stateUse) addFlags(o *stateUse) bool {
-	was := *u
+	was, n := *u, len(u.changes)
+	maps.Copy(u.changes, o.changes)
 	u.input, u.late, u.lateResult = u.input || o.input, u.late || o.late, u.lateResult || o.lateResult
 	u.waited, u.recovers, u.reads = u.waited || o.waited, u.recovers || o.recovers, u.reads || o.reads
 	u.runs |= o.runs
+	u.thrown = u.thrown || o.thrown
 	u.held, u.funcs = u.held || o.held, u.funcs || o.funcs
-	return u.funcs != was.funcs || u.held != was.held || u.runs != was.runs || u.reads != was.reads || u.input != was.input || u.late != was.late || u.lateResult != was.lateResult || u.waited != was.waited || u.recovers != was.recovers
+	return len(u.changes) != n || u.thrown != was.thrown || u.funcs != was.funcs || u.held != was.held || u.runs != was.runs || u.reads != was.reads || u.input != was.input || u.late != was.late || u.lateResult != was.lateResult || u.waited != was.waited || u.recovers != was.recovers
+}
+
+// addChanges adds the packages of u.eff to u.changes, and tells if u changed.
+func (u *stateUse) addChanges() bool {
+	n := len(u.changes)
+	for tn := range u.eff.writes {
+		u.changes[tn.Pkg().Path()] = true
+	}
+	for tn := range u.eff.allocs {
+		u.changes[tn.Pkg().Path()] = true
+	}
+	for v := range u.eff.vars {
+		u.changes[v.Pkg().Path()] = true
+	}
+	return len(u.changes) != n
 }
 
 // Two elements of stateUse.dynamic: each method, and the ones of
@@ -103,9 +134,38 @@ const (
 	libraryMethod = "library"
 )
 
-// canCall tells if the names of stateUse.dynamic have the method name.
+// canCall tells if the names of stateUse.dynamic have the method name. The Error of an error
+// of the library can print a value in it: that of a *net.OpError calls the String of its
+// Addr. So a call of Error can be one of each method of fmtCalls (issue #1721).
 func canCall(dynamic map[string]bool, name string) bool {
-	return dynamic[anyMethod] || dynamic[name] || dynamic[libraryMethod] && libraryCalls[name]
+	return dynamic[anyMethod] || dynamic[name] || dynamic["Error"] && slices.Contains(fmtCalls, name) || dynamic[libraryMethod] && libraryCalls[name]
+}
+
+// addDep adds what a function of the package p of the program does, with the use o, to the
+// use u of a function that can run it. It tells if the flags of u changed.
+func (t *translator) addDep(u *stateUse, p *types.Package, o *stateUse) bool {
+	maps.Copy(u.dynamic, o.dynamic)
+	if callsUnseen(o.dynamic) {
+		u.dynamic[anyMethod] = true
+	}
+	maps.Copy(u.hidden, o.hidden)
+	t.usesDep(u, p, o)
+	return u.addFlags(o)
+}
+
+// callsUnseen tells if a function of another package with these names in stateUse.dynamic can
+// run any method. It calls a method of an interface, and does not see each value that is in
+// it: this package can give it a value of the library, such as an *exec.Cmd, whose Run
+// calls the Write of its Stdout. The Error of an error calls only the methods of fmtCalls
+// (canCall), and what the library calls when it only reads a value (libraryMethod) calls
+// only methods with such names.
+func callsUnseen(dynamic map[string]bool) bool {
+	for name := range dynamic {
+		if name != "Error" && name != libraryMethod {
+			return true
+		}
+	}
+	return false
 }
 
 // onlyNumbers tells if fn has no body and gets no value with a method, or a
@@ -159,7 +219,7 @@ func (t *translator) findStateUses() {
 		changed = false
 		for _, b := range bodies {
 			u := b.u
-			n := len(u.dynamic) + len(u.deps)
+			n := len(u.dynamic) + len(u.hidden) + len(u.deps)
 			uses := u.uses
 			from := func(f *types.Func, caller *ast.FuncDecl) {
 				o := t.stateUses[f]
@@ -173,7 +233,19 @@ func (t *translator) findStateUses() {
 					u.uses = u.uses || o.uses
 					changed = u.eff.add(o.eff) || changed
 					maps.Copy(u.dynamic, o.dynamic)
+					maps.Copy(u.hidden, o.hidden)
 					maps.Copy(u.deps, o.deps)
+				}
+			}
+			for _, f := range u.early {
+				var o *stateUse
+				if f.Pkg() == t.pkg {
+					o = t.stateUses[f]
+				} else {
+					o = t.depModelOf(f).stateUses[funcKey(f)]
+				}
+				if (o == nil || o.waited) && !u.recovers {
+					u.recovers, changed = true, true
 				}
 			}
 			for f := range u.calls {
@@ -188,12 +260,10 @@ func (t *translator) findStateUses() {
 					u.input = true
 					continue
 				}
-				changed = u.addFlags(o) || changed
-				maps.Copy(u.dynamic, o.dynamic)
-				t.usesDep(u, f.Pkg(), o)
+				changed = t.addDep(u, f.Pkg(), o) || changed
 				for _, tn := range u.given[f] {
 					u.uses = u.uses || len(o.dynamic) > 0
-					if o.dynamic[anyMethod] {
+					if callsUnseen(o.dynamic) {
 						changed = u.eff.write(tn, "*") || changed
 						u.eff.allocs[tn] = true
 					}
@@ -207,9 +277,7 @@ func (t *translator) findStateUses() {
 					continue
 				}
 				for _, o := range t.depModelOfPkg(p).stateUses {
-					changed = u.addFlags(o) || changed
-					maps.Copy(u.dynamic, o.dynamic)
-					t.usesDep(u, p, o)
+					changed = t.addDep(u, p, o) || changed
 				}
 			}
 			for name, ms := range methods {
@@ -222,23 +290,27 @@ func (t *translator) findStateUses() {
 			if len(u.dynamic) > 0 {
 				imports := imports
 				if b.r != nil {
-					imports = t.allDeps()
+					imports = t.programImports()
 				}
 				for _, p := range imports {
 					for key, o := range t.depModelOfPkg(p).stateUses {
 						if _, name, ok := strings.Cut(key, "."); ok && canCall(u.dynamic, name) {
-							changed = u.addFlags(o) || changed
-							t.usesDep(u, p, o)
+							// What the method calls can be a method of this package (issue #1713).
+							changed = t.addDep(u, p, o) || changed
 						}
 					}
 				}
 			}
 			u.uses = u.uses || len(u.deps) > 0
+			changed = u.addChanges() || changed
+			if b.fd != nil && docHas(b.fd.Doc, "//lean:trusted") {
+				maps.Copy(u.hidden, u.dynamic)
+			}
 			if r := b.r; r != nil && u.funcs && !r.funcs {
 				t.addFuncs(r)
 				changed = true
 			}
-			changed = changed || u.uses != uses || len(u.dynamic)+len(u.deps) != n
+			changed = changed || u.uses != uses || len(u.dynamic)+len(u.hidden)+len(u.deps) != n
 		}
 	}
 	t.findRegisteredWhy()
@@ -274,12 +346,70 @@ func (t *translator) varCode() *ast.FuncDecl {
 	return t.litCode(lits)
 }
 
+// initCode gives a function with the initial values of the package-level variables: n = v for
+// var n = v. It has the function literals of varCode too. It is nil if no variable has a value.
+func (t *translator) initCode() *ast.FuncDecl {
+	if t.initValues != nil {
+		return t.initValues
+	}
+	t.initNames = map[*ast.Ident]bool{}
+	var sets []ast.Stmt
+	for _, f := range t.files {
+		for _, d := range f.Decls {
+			g, ok := d.(*ast.GenDecl)
+			if !ok || g.Tok != token.VAR {
+				continue
+			}
+			for _, s := range g.Specs {
+				vs := s.(*ast.ValueSpec)
+				if len(vs.Values) == 0 || len(vs.Names) == 1 && vs.Names[0].Name == "_" && identOf(vs.Values[0]) != nil {
+					continue // _ = pkg.F runs nothing
+				}
+				as := &ast.AssignStmt{TokPos: vs.Names[0].Pos(), Tok: token.ASSIGN, Rhs: vs.Values}
+				for _, name := range vs.Names {
+					id := &ast.Ident{NamePos: name.Pos(), Name: name.Name}
+					if o := t.info.Defs[name]; o != nil && name.Name != "_" {
+						t.info.Uses[id] = o
+						t.initNames[id] = true
+					}
+					as.Lhs = append(as.Lhs, id)
+				}
+				sets = append(sets, as)
+			}
+		}
+	}
+	if len(sets) == 0 {
+		return nil
+	}
+	t.initValues = t.codeOf(sets)
+	return t.initValues
+}
+
+// usesInCode gives the identifiers of the code of the package and what they name: info.Uses
+// without the names that initCode made, which are no use of a variable. Each loop over the uses
+// takes this one, since initCode can run before it.
+func (t *translator) usesInCode() iter.Seq2[*ast.Ident, types.Object] {
+	return func(yield func(*ast.Ident, types.Object) bool) {
+		for id, o := range t.info.Uses {
+			if !t.initNames[id] && !yield(id, o) {
+				return
+			}
+		}
+	}
+}
+
 // litCode gives a function with the function literals lits as its body.
 func (t *translator) litCode(lits []*ast.FuncLit) *ast.FuncDecl {
-	body := &ast.BlockStmt{Lbrace: lits[0].Pos(), Rbrace: lits[len(lits)-1].End()}
+	var list []ast.Stmt
 	for _, lit := range lits {
-		body.List = append(body.List, &ast.ExprStmt{X: lit})
+		list = append(list, &ast.ExprStmt{X: lit})
 	}
+	return t.codeOf(list)
+}
+
+// codeOf gives a function with the statements list as its body.
+func (t *translator) codeOf(list []ast.Stmt) *ast.FuncDecl {
+	body := &ast.BlockStmt{Lbrace: list[0].Pos(), List: list, Rbrace: list[len(list)-1].End()}
 	id := ast.NewIdent("(the values of the variables)")
 	t.info.Defs[id] = types.NewFunc(body.Lbrace, t.pkg, id.Name, types.NewSignatureType(nil, nil, nil, nil, nil, false))
 	return &ast.FuncDecl{Name: id, Type: &ast.FuncType{Func: body.Lbrace, Params: &ast.FieldList{}}, Body: body}
@@ -308,10 +438,13 @@ func (t *translator) bodyState(fd *ast.FuncDecl) *stateUse {
 	b := t.newBodyFlow(fd)
 	u.late, u.lateResult = len(b.late) > 0, b.lateLocals()
 	u.waited, u.recovers, u.reads = b.waitedWrites(), b.recovers(), len(namesIn(fd, "reads")) > 0
+	early, any := b.endsEarly()
+	u.early, u.recovers = early, u.recovers || any
 	if fd.Recv != nil {
-		u.recv, u.arg = t.paramUse(t.funcObj(fd), 0), t.paramUse(t.funcObj(fd), 1)
+		u.recv = t.paramUse(t.funcObj(fd), 0)
+		u.args = t.argUses(t.funcObj(fd))
 	}
-	skip := map[ast.Expr]bool{}
+	skip, called := map[ast.Expr]bool{}, map[ast.Expr]bool{}
 	ast.Inspect(fd.Body, func(n ast.Node) bool {
 		if n == nil {
 			return true
@@ -319,7 +452,7 @@ func (t *translator) bodyState(fd *ast.FuncDecl) *stateUse {
 		if e, ok := n.(ast.Expr); ok {
 			t.usesFuncs(u, e, skip)
 		}
-		u.input = u.input || b.readsUnseen(n)
+		u.input = u.input || b.readsUnseen(n) || b.readsOther(n)
 		u.uses = u.uses || t.heapDirect(n)
 		for _, tn := range t.otherNodePlaces(n) {
 			u.uses = true
@@ -350,7 +483,14 @@ func (t *translator) bodyState(fd *ast.FuncDecl) *stateUse {
 				u.calls[f] = true
 			}
 		case *ast.CallExpr:
+			called[ast.Unparen(n.Fun)] = true
 			t.argsState(u, n)
+			u.thrown = u.thrown || b.writesRecovered(n)
+		case *ast.SelectorExpr:
+			if s := t.info.Selections[n]; s != nil && s.Kind() == types.MethodVal && !called[n] {
+				// f := x.M: the call f() does not show x, so it counts here.
+				t.argsState(u, &ast.CallExpr{Fun: n})
+			}
 		case *ast.AssignStmt:
 			if slices.ContainsFunc(n.Lhs, b.outsidePlace) {
 				for _, r := range n.Rhs {
@@ -384,14 +524,19 @@ func (t *translator) argsState(u *stateUse, c *ast.CallExpr) {
 		// A builtin (the ones of unsafe get no node), or a function value: a
 		// function of the package that is one is named in a body, and a
 		// function value of the translated code does not use the state
-		// (checkHeapUses).
-		return
-	} else if fn.Pkg() == nil || fn.Pkg() == t.pkg {
+		// (checkHeapUses). A function of the library that is one does (#1166).
+		if tv.IsBuiltin() || !t.canBeLibrary(c.Fun) {
+			return
+		}
+	} else if fn.Pkg() == nil || fn.Pkg() == t.pkg && !t.libraryBehind(fn) {
 		return
 	}
 	args := c.Args
 	if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok && t.info.Selections[sel] != nil {
 		args = append([]ast.Expr{sel.X}, args...)
+	}
+	if fn != nil && t.opaqueMethod(fn) {
+		fn = nil // any function of the library, or of a package that this one does not see
 	}
 	open := fn == nil || t.takesInterface(c)
 	for _, a := range args {
@@ -429,6 +574,105 @@ func (t *translator) argsState(u *stateUse, c *ast.CallExpr) {
 			})
 		}
 	}
+}
+
+// opaqueMethod tells if fn is a method of an interface of the program that a value of the
+// standard library, or of any package of the program, can be in. For an interface of another
+// package it is always true: that package can give a *json.Decoder as a dep.Decoder.
+func (t *translator) opaqueMethod(fn *types.Func) bool {
+	recv := fn.Type().(*types.Signature).Recv()
+	return recv != nil && types.IsInterface(recv.Type()) && (t.isDep(fn.Pkg()) || t.libraryBehind(fn))
+}
+
+// canBeLibrary tells if the function value fun can be a function or a method of the
+// standard library, or of a package that this one does not see: a value of the type of fun
+// is in the code of the package (f := json.Unmarshal), or the program has other packages.
+func (t *translator) canBeLibrary(fun ast.Expr) bool {
+	if _, isLit := ast.Unparen(fun).(*ast.FuncLit); isLit {
+		return false
+	}
+	if fn, ok := t.info.Uses[identOf(ast.Unparen(fun))].(*types.Func); ok && t.libraryBehind(fn) {
+		return true // D.Decode(d, p)
+	}
+	if t.libraryValues == nil {
+		t.libraryValues = &[]types.Type{}
+		for _, f := range t.files {
+			called := map[ast.Expr]bool{}
+			ast.Inspect(f, func(n ast.Node) bool {
+				e, ok := n.(ast.Expr)
+				if !ok {
+					return true
+				}
+				if c, ok := e.(*ast.CallExpr); ok {
+					called[ast.Unparen(c.Fun)] = true
+				}
+				id := identOf(e) // of json.Unmarshal, both the selector and its Sel
+				if fn, ok := t.info.Uses[id].(*types.Func); ok && !called[e] && (t.isStd(fn) || t.libraryBehind(fn)) {
+					if sel, ok := e.(*ast.SelectorExpr); ok {
+						called[sel.Sel] = true
+					}
+					*t.libraryValues = append(*t.libraryValues, t.typeOf(e))
+				} else if sel, ok := e.(*ast.SelectorExpr); ok {
+					called[sel.Sel] = true
+				}
+				return true
+			})
+		}
+	}
+	sig := t.typeOf(fun).Underlying()
+	return len(t.programImports()) > 0 || slices.ContainsFunc(*t.libraryValues, func(ty types.Type) bool {
+		return ty != nil && types.Identical(ty.Underlying(), sig)
+	})
+}
+
+// libraryBehind tells if fn is a method of an interface of this package that a value of the
+// standard library, or of another package of the program, can be in: then a call of fn can run
+// code that this package does not have.
+func (t *translator) libraryBehind(fn *types.Func) bool {
+	recv := fn.Type().(*types.Signature).Recv()
+	if fn.Pkg() != t.pkg || recv == nil {
+		return false
+	}
+	iface, ok := recv.Type().Underlying().(*types.Interface)
+	if !ok {
+		return false
+	}
+	if out, ok := t.behind[fn]; ok {
+		return out
+	}
+	// can tells if a value of type ty can be in the interface, with a method of another package.
+	can := func(ty types.Type) bool {
+		for _, ty := range []types.Type{ty, types.NewPointer(ty)} {
+			m, _, _ := types.LookupFieldOrMethod(ty, false, t.pkg, fn.Name())
+			n, _ := types.Unalias(ty).(*types.Named)
+			generic := n != nil && n.TypeParams().Len() > n.TypeArgs().Len()
+			if m, ok := m.(*types.Func); ok && m.Pkg() != t.pkg && (generic || types.Implements(ty, iface)) {
+				return true
+			}
+		}
+		return false
+	}
+	out := false
+	for _, p := range t.programImports() {
+		for _, n := range p.Scope().Names() {
+			tn, ok := p.Scope().Lookup(n).(*types.TypeName)
+			out = out || ok && can(tn.Type())
+		}
+	}
+	for e, tv := range t.info.Types {
+		if out {
+			break
+		}
+		if a, ok := e.(*ast.TypeAssertExpr); ok && a.Type != nil && types.Identical(t.typeOf(a.Type).Underlying(), iface) {
+			out = true // the value can have a type that no expression has
+		}
+		out = out || tv.Type != nil && (tv.IsValue() || tv.IsType()) && !isTypeParam(tv.Type) && can(tv.Type)
+	}
+	if t.behind == nil {
+		t.behind = map[*types.Func]bool{}
+	}
+	t.behind[fn] = out
+	return out
 }
 
 // onlyReads tells if the call c of the function fn of the standard library
@@ -753,26 +997,12 @@ func (t *translator) takesInterface(c *ast.CallExpr) bool {
 }
 
 // programImports gives the packages of the program that the package imports,
-// also through another one.
+// also through another one, and also one that only a body names (importsOf, issue #1422).
 func (t *translator) programImports() []*types.Package {
 	if t.progImports != nil {
 		return *t.progImports
 	}
-	out := []*types.Package{}
-	seen := map[*types.Package]bool{}
-	var walk func(p *types.Package)
-	walk = func(p *types.Package) {
-		for _, q := range p.Imports() {
-			if !seen[q] {
-				seen[q] = true
-				if t.isDep(q) {
-					out = append(out, q)
-					walk(q)
-				}
-			}
-		}
-	}
-	walk(t.pkg)
+	out := slices.DeleteFunc(slices.Clone(t.importsOf(t.pkg)), func(p *types.Package) bool { return !t.isDep(p) })
 	out = slices.Clip(out)
 	t.progImports = &out
 	return out

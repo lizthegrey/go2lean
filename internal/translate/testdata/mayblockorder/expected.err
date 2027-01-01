@@ -1,5 +1,3 @@
-input.go:18:6: unsupported: embedded field node of type *node in struct outer
-    give the field a name, for example `node *node`, and go through it where the code uses its promoted methods or fields
 input.go:39:14: unsupported: wait has //lean:may_block, and the statement also has an index: Go does not say which one is first, so the program can panic where the model waits for the call (issue #1140)
     Make the call in a statement of its own: v := wait(…)
 input.go:50:10: unsupported: wait has //lean:may_block, and the statement also has an index: Go does not say which one is first, so the program can panic where the model waits for the call (issue #1140)
@@ -82,10 +80,6 @@ input.go:435:6: unsupported: wait has //lean:may_block, and the statement also h
     Make the call in a statement of its own: v := wait(…)
 input.go:446:12: unsupported: wait has //lean:may_block, and the statement also has a use of the pointer or the interface g: Go does not say which one is first, so the program can panic where the model waits for the call (issue #1140)
     Make the call in a statement of its own: v := wait(…)
-input.go:457:6: unsupported: a method with a pointer receiver on a value (it takes the address of the value)
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:457:12: unsupported: wait has //lean:may_block, and the statement also has a use of the pointer or the interface o: Go does not say which one is first, so the program can panic where the model waits for the call (issue #1140)
-    Make the call in a statement of its own: v := wait(…)
 input.go:468:2: unsupported: go statements
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:468:16: unsupported: wait has //lean:may_block, and the statement also has an index: Go does not say which one is first, so the program can panic where the model waits for the call (issue #1140)
@@ -118,7 +112,7 @@ input.go:557:11: unsupported: a slice of an array pointer outside len(p[:]) or a
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:557:17: unsupported: wait has //lean:may_block, and the statement also has a use of a pointer to an array: Go does not say which one is first, so the program can panic where the model waits for the call (issue #1140)
     Make the call in a statement of its own: v := wait(…)
-input.go:561:6: unsupported: the type any in a struct or in a named type (GoAny has a case for each struct)
+input.go:566:10: unsupported: comparison of box, which has an any in it (Go compares the dynamic types and then the values, by their addresses for a pointer or an error, and the model has no addresses)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:566:18: unsupported: wait has //lean:may_block, and the statement also has a comparison of interfaces: Go does not say which one is first, so the program can panic where the model waits for the call (issue #1140)
     Make the call in a statement of its own: v := wait(…)

@@ -154,6 +154,7 @@ def Down (n : Int64) : GoM Int64 := do
   while true
     invariant done =>
       (¬ done → (n_1.toInt ≥ 0)) ∧
+        (¬ done → ret = none) ∧
         (match ret with | none => True | some result => result.toInt = 0) ∧
         (done → ret = none → ¬ true)
     decreasing n_1.toInt.toNat

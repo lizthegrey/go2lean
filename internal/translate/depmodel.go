@@ -33,9 +33,10 @@ type depModel struct {
 	// those where the model can lose its error (reslice.go). readTaint gives
 	// those that can reach assembly with a //lean:reads line.
 	capTaint, capHidden, readTaint map[string]bool
+	anyMaps                        map[string]bool // see Result.anyMaps
 	// sortTaint gives the functions that can reach a sort with a less or
-	// cmp function (sortpanic.go).
-	sortTaint map[string]bool
+	// cmp function, and unixTaint those that can reach time.Unix (sortpanic.go).
+	sortTaint, unixTaint map[string]bool
 	// deferTaint gives the functions that can reach a deferred call that Go
 	// runs after a panic, and the model does not (recover.go).
 	deferTaint map[string]bool
@@ -50,16 +51,27 @@ type depModel struct {
 	mayBlock map[string]bool
 	// heap gives the functions that run in the state of their package
 	// (HeapM Mem: package-level variables that change, or a marked type).
-	heap  map[string]bool
-	mem   string
-	slots map[packageSlot]string
-	sync  map[string]bool
+	heap map[string]bool
+	mem  string
+	// marked are the names of the types of the package with //lean:heap. The
+	// importer has other objects for them, so heapNamed does not know them.
+	marked map[string]bool
+	// argStructs is translator.argStructs.
+	argStructs map[string]bool
+	// nodeConversions are translator.nodeConversions, by typeKey.
+	nodeConversions map[string]bool
+	// ifaceParams and boxedParams are those of translator, by paramKeys, or nil if they
+	// are not known.
+	ifaceParams, boxedParams map[string]bool
+	slots                    map[packageSlot]string
+	sync                     map[string]bool
 	// impure gives, for each String and Error method of the package, why it
 	// is not pure, or "" (depPurity), by funcKey. Read it with fmtImpurity.
 	impure map[string]string
 	// panics gives methodPanic for the same methods, and varies textVaries.
 	panics map[string]string
 	varies map[string]string
+	tree   map[string]string // treeFuncs
 	// clean gives the results that have no effect in any program
 	// (cleanResults), stdErrWrite tells if the package can change an error of
 	// the standard library (stdErrorWrites), and inert has the functions of
@@ -83,6 +95,8 @@ type depModel struct {
 	readKeeps map[string]bool
 	// codeRuns gives translator.codeRuns, by funcKey.
 	codeRuns map[string]*codeRun
+	// outsideUses gives translator.outsideUses, by funcKey.
+	outsideUses map[string]*outsideUse
 	// consts are the package-level variables that the model has as
 	// constants (no package of the module changes them, issue #721), and
 	// sentinels gives, for the ones of them that are sentinel errors, their
@@ -127,7 +141,9 @@ type localType struct {
 	// panic is textPanic.
 	panic   foundHook
 	methods map[string]bool // the names of the methods of ty
-	unknown bool            // the types are not known: it can implement any interface
+	// tree is treeEffects (issue #872).
+	tree    map[string]string
+	unknown bool // the types are not known: it can implement any interface
 }
 
 // foundHook is a method that fmt calls on a value, or on a value inside it
@@ -198,6 +214,7 @@ func (dt *translator) findLocalTypes(err error) (out []localType) {
 		if name, why := dt.textPanic(m.ty); name != "" {
 			l.panic = foundHook{name, m.ty, why}
 		}
+		l.tree = dt.treeEffects(m.ty)
 		ms := types.NewMethodSet(m.ty)
 		for i := 0; i < ms.Len(); i++ {
 			l.methods[ms.At(i).Obj().Name()] = true
@@ -219,15 +236,15 @@ func (t *translator) keptNames(res *Result, named []*types.TypeName) map[string]
 	for _, f := range res.Funcs {
 		kept[funcKey(f.Obj)] = true
 	}
-	for fn := range t.leanDefs {
-		kept[funcKey(fn)] = true
-	}
 	return kept
 }
 
 // whyNames gives the reasons that declarations are left out, by name.
 func (t *translator) whyNames() map[string]string {
 	why := map[string]string{}
+	for fn := range t.leanDefs {
+		why[funcKey(fn)] = "it is a //lean:def function, a definition for contracts: the code cannot use it (issue #1435)"
+	}
 	for obj, w := range t.scope.why {
 		if f, ok := obj.(*types.Func); ok {
 			why[funcKey(f)] = w
@@ -251,6 +268,7 @@ func (m *depModel) forFmt(dt *translator) {
 	m.impure = dt.depPurity()
 	m.panics = dt.depTextMethods(dt.methodPanic)
 	m.varies = dt.depTextMethods(dt.textVaries)
+	m.tree = dt.treeFuncs()
 	m.clean = dt.cleanResults()
 	m.stdErrWrite = dt.stdErrorWrites()
 	m.inert = map[string]bool{}
@@ -280,15 +298,50 @@ type depFacts struct {
 	// noRetypes has each function that gives no memory another type
 	// (translator.retypes).
 	noRetypes map[string]bool
+	// forges has each function (translator.forges). It is nil if this is not known.
+	forges map[string]forged
+	// forgeSigs has the types of the functions that make a pointer from a number, with those
+	// of the packages that this one imports (translator.forgingSigs).
+	forgeSigs map[string]forged
+	// textBytes has each function that gives the bytes of a string (translator.textBytes).
+	textBytes map[string]bool
+	// argUses has each method with a body (translator.argUses), or anyMethod if they are not known.
+	// It is nil for a package of another module.
+	argUses map[string][]memUse
+	// givesText has each function that gives a string with shared memory (translator.givesShared),
+	// or is nil if this is not known.
+	givesText map[string]bool
+	losesText bool // sharedTexts lost a string
+	// lateFuncs has each function (translator.findLateFuncs), and "" for anyLate.
+	lateFuncs map[string]bool
+	// givesReader has each function (translator.givesReader).
+	givesReader map[string]bool
+	// acquires has each function (translator.acquires).
+	acquires map[string]bool
+	// waits says for each function why it can wait, or "" (translator.canWaitIf).
+	waits map[bool]map[string]string
+	// acquiresGiven has each function (translator.acquiresGiven).
+	acquiresGiven map[string]acquireFrom
+	// jsonPure has each MarshalJSON (translator.jsonPure).
+	jsonPure map[string]string
+	// givesSync has each function (translator.givesSync).
+	givesSync   map[string]acquireFrom
+	anyAcquires bool // translator.anyAcquires
+	loadsWords  bool // translator.loadsWords
 	// contextErrs says why the package can change context.Canceled or
 	// context.DeadlineExceeded, or is "" (contextErrChanges).
-	contextErrs string
-	httpErrs    string            // likewise for net/http.ErrServerClosed
-	httpEnv     string            // a mutable resolver or logger hook (httpEnvChanges)
-	onlyCalls   map[string][]bool // the function parameters that a function only calls (translator.onlyCalls)
-	registers   bool              // translator.registers
-	gets        *libraryGets      // translator.findLibraryGets
-	captures    bool              // translator.captures
+	contextErrs    string
+	httpErrs       string            // likewise for net/http.ErrServerClosed
+	httpEnv        string            // a mutable resolver or logger hook (httpEnvChanges)
+	httpInstallers []httpInstaller   // candidates still checked in the importing program
+	onlyCalls      map[string][]bool // the function parameters that a function only calls (translator.onlyCalls)
+	registers      bool              // translator.registers
+	gets           *libraryGets      // translator.findLibraryGets
+	captures       bool              // translator.captures
+	// heapAny is translator.ownHeapAny. guardsAny: the package or one that it imports has
+	// such a node, so it has the errors of anyKeepsNoMemory.
+	heapAny   string
+	guardsAny bool
 }
 
 // factsKey is a key of Options.depFacts: an import path, and whether the
@@ -299,22 +352,53 @@ type factsKey struct {
 }
 
 // findFacts gives the depFacts of the package. Of a package of another module
-// (Options.source) it does not give leaky and onlyCalls.
+// (Options.source) it does not give leaky, argUses and onlyCalls.
 func (t *translator) findFacts() (d *depFacts) {
 	defer func() {
 		if r := recover(); r != nil {
-			d = &depFacts{leaky: true, contextErrs: "a package that go2lean cannot read", httpErrs: "a package that go2lean cannot read", httpEnv: "a package that go2lean cannot read", registers: true, gets: &libraryGets{map[string]bool{anyMethod: true}, true}, captures: true} // not known
+			d = &depFacts{leaky: true, contextErrs: "a package that go2lean cannot read", httpErrs: "a package that go2lean cannot read", httpEnv: "a package that go2lean cannot read", registers: true, gets: &libraryGets{map[string]bool{anyMethod: true}, map[string]bool{anyMethod: true}, map[string]bool{anyMethod: true}, true}, captures: true, anyAcquires: true, loadsWords: true, argUses: map[string][]memUse{anyMethod: {methodUse | usedHidden}}} // not known
 		}
 	}()
-	d = &depFacts{registers: t.registers(), gets: t.findLibraryGets(), noMemError: !t.ownMemError(), noErrorsMade: !t.makesErrors(), onlyCalls: map[string][]bool{}, noRetypes: map[string]bool{}}
-	t.eachFunc(func(_ *ast.FuncDecl, fn *types.Func) { d.noRetypes[funcKey(fn)] = !t.retypes(fn) })
+	d = &depFacts{registers: t.registers(), gets: t.findLibraryGets(), noMemError: !t.ownMemError(), noErrorsMade: !t.makesErrors(), onlyCalls: map[string][]bool{}, noRetypes: map[string]bool{}, forges: map[string]forged{}, textBytes: map[string]bool{}, lateFuncs: map[string]bool{}, givesReader: map[string]bool{}, acquires: map[string]bool{}, waits: map[bool]map[string]string{false: {}, true: {}}, acquiresGiven: map[string]acquireFrom{}, givesSync: map[string]acquireFrom{}}
+	t.eachFunc(func(_ *ast.FuncDecl, fn *types.Func) {
+		d.noRetypes[funcKey(fn)] = !t.retypes(fn)
+		d.forges[funcKey(fn)] = t.forges(fn)
+		d.textBytes[funcKey(fn)] = t.textBytes[fn]
+		d.acquires[funcKey(fn)] = t.acquires(fn)
+		for _, words := range []bool{false, true} {
+			d.waits[words][funcKey(fn)] = t.canWaitIf(fn, words)
+		}
+		d.acquiresGiven[funcKey(fn)] = t.acquiresGiven(fn)
+		d.givesSync[funcKey(fn)] = t.givesSync(fn)
+	})
+	d.heapAny, d.guardsAny = t.ownHeapAny(), t.heapAny() != ""
+	d.givesText = map[string]bool{}
+	d.losesText = t.sharedTexts().lost != nil
+	for fn := range t.sharedTexts().gives {
+		d.givesText[funcKey(fn)] = true
+	}
+	d.jsonPure = t.jsonPurities()
+	d.anyAcquires = t.anyAcquires()
+	d.loadsWords = t.loadsWords()
+	d.forgeSigs = t.forgingSigs
+	t.findLateFuncs()
+	t.eachFunc(func(_ *ast.FuncDecl, fn *types.Func) { d.lateFuncs[funcKey(fn)] = t.lateFuncs[fn] })
+	t.eachFunc(func(_ *ast.FuncDecl, fn *types.Func) { d.givesReader[funcKey(fn)] = t.givesReader(fn) })
+	d.lateFuncs[""] = t.anyLate()
 	if ws := t.ownContextErrWrites(); len(ws) > 0 {
 		d.contextErrs = "the package " + t.pkg.Path() + ", which changes context." + ws[0].name
 	}
 	if len(t.ownHTTPErrWrites()) != 0 {
 		d.httpErrs = "the package " + t.pkg.Path() + ", which changes net/http.ErrServerClosed"
 	}
-	if hook, id := t.ownHTTPHook(); id != nil {
+	collectInstaller := func(f *ast.File, id *ast.Ident, path string) bool {
+		installer, ok := httpInstallerAt(f, id, path, t.fset)
+		if ok {
+			d.httpInstallers = append(d.httpInstallers, installer)
+		}
+		return ok
+	}
+	if hook, id := t.ownHTTPHook(collectInstaller); id != nil {
 		d.httpEnv = "the package " + t.pkg.Path() + ", which refers to " + hook
 	}
 	if t.opts.source {
@@ -326,6 +410,12 @@ func (t *translator) findFacts() (d *depFacts) {
 	}
 	d.captures = t.captures()
 	d.leaky = slices.ContainsFunc(t.allMethods(), t.leaky)
+	d.argUses = map[string][]memUse{}
+	for _, m := range t.allMethods() {
+		if t.declOf(m).Body != nil {
+			d.argUses[funcKey(m)] = t.argUses(m)
+		}
+	}
 	t.eachFunc(func(_ *ast.FuncDecl, fn *types.Func) {
 		t.onlyCalls(fn, 0)
 		d.onlyCalls[funcKey(fn)] = t.callsOnly[fn]
@@ -357,7 +447,7 @@ func (t *translator) depFactsOf(p *types.Package) *depFacts {
 // depOptions gives the options of the translation of another package of the
 // program.
 func (t *translator) depOptions(p *types.Package) Options {
-	opts := Options{PkgPath: p.Path(), sourcePkgPath: p.Path(), ModulePath: t.opts.modules[p.Path()], Dir: t.opts.goPackages[p.Path()].Dir, Version: t.opts.Version, Imported: true, shared: t.opts.shared,
+	opts := Options{PkgPath: p.Path(), sourcePkgPath: p.Path(), ModulePath: t.opts.modules[p.Path()], Dir: t.opts.goPackages[p.Path()].Dir, Version: t.opts.Version, Imported: true, looks: t.opts.looks, shared: t.opts.shared,
 		exports: t.opts.exports, modules: t.opts.modules, goPackages: t.opts.goPackages, settings: t.opts.settings, depFuncs: t.opts.depFuncs, depDeep: t.opts.depDeep, depGrow: t.opts.depGrow,
 		depRes: t.opts.depRes, depSum: t.opts.depSum, depPairs: t.opts.depPairs, depInputs: t.opts.depInputs, depModels: t.opts.depModels, depFacts: t.opts.depFacts}
 	if opts.rootModule = t.opts.rootModule; opts.rootModule == "" {
@@ -436,6 +526,8 @@ func (t *translator) depModelOfPkg(p *types.Package) *depModel {
 	for obj := range dt.embeddedTypes() {
 		m.embeds[typeKey(obj)] = true
 	}
+	dt.findConvs()
+	m.ifaceParams, m.boxedParams = dt.paramKeys(dt.ifaceParams), dt.paramKeys(dt.boxedParams)
 	m.handOut = map[string]flow{}
 	for fn, fl := range dt.handOut {
 		m.handOut[funcKey(fn)] = fl
@@ -451,6 +543,19 @@ func (t *translator) depModelOfPkg(p *types.Package) *depModel {
 	m.codeRuns = map[string]*codeRun{}
 	for fn, r := range dt.codeRuns {
 		m.codeRuns[funcKey(fn)] = r
+	}
+	m.outsideUses = map[string]*outsideUse{}
+	for fn, u := range dt.outsideUses {
+		m.outsideUses[funcKey(fn)] = u
+	}
+	m.marked = map[string]bool{}
+	for _, tn := range dt.markedTypes() {
+		m.marked[tn.Name()] = true
+	}
+	m.argStructs = dt.argStructs()
+	m.nodeConversions = map[string]bool{}
+	for tn := range dt.nodeConversions {
+		m.nodeConversions[typeKey(tn)] = true
 	}
 	m.heap = map[string]bool{}
 	for fn, h := range dt.heapFuncs {
@@ -473,7 +578,8 @@ func (t *translator) depModelOfPkg(p *types.Package) *depModel {
 	if err != nil {
 		return m
 	}
-	m.kept, m.why, m.capTaint, m.capHidden, m.sortTaint, m.recTaint = res.kept, res.why, res.capTaint, res.capHidden, res.sortTaint, res.recTaint
+	m.kept, m.why, m.capTaint, m.capHidden, m.sortTaint, m.unixTaint, m.recTaint = res.kept, res.why, res.capTaint, res.capHidden, res.sortTaint, res.unixTaint, res.recTaint
+	m.anyMaps = res.anyMaps
 	m.recovers, m.deferTaint, m.readTaint = res.recovers, res.deferTaint, res.readTaint
 	m.consts, m.sentinels = map[string]bool{}, map[string]string{}
 	for obj, l := range dt.pkgVarNames {
@@ -481,6 +587,9 @@ func (t *translator) depModelOfPkg(p *types.Package) *depModel {
 			m.consts[obj.Name()] = true
 			if dt.sentinels[obj] {
 				m.sentinels[obj.Name()] = dt.sentinelID(obj)
+			}
+			if id := dt.aliases[obj]; id != "" {
+				m.sentinels[obj.Name()] = id
 			}
 		}
 	}

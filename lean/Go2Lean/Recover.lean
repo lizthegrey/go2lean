@@ -61,6 +61,8 @@ def GoM.recovering {α : Type} (x : GoM α) : GoM (Option α) :=
       exact (by vcgen : ⦃ E .pastLen ⦄ (throw .pastLen : GoM (Option α)) ⦃ Q; E ⦄).le_wp this
     | blocked =>
       exact (by vcgen : ⦃ E .blocked ⦄ (throw .blocked : GoM (Option α)) ⦃ Q; E ⦄).le_wp this
+    | otherKey =>
+      exact (by vcgen : ⦃ E .otherKey ⦄ (throw .otherKey : GoM (Option α)) ⦃ Q; E ⦄).le_wp this
 
 /-- The value of a place that a function wrote before it panicked: unknown. It
 depends on the place and on the arguments of the call, so two reads of one
@@ -127,6 +129,9 @@ def GoIO.recovering {α : Type} (place : String) (x : GoIO α) : GoIO (Option α
         ⦃ fun p => Q p.1 p.2; E ⦄).le_wp this
     | blocked =>
       exact (by vcgen : ⦃ E .blocked ⦄ (throw .blocked : GoM (Option α × World))
+        ⦃ fun p => Q p.1 p.2; E ⦄).le_wp this
+    | otherKey =>
+      exact (by vcgen : ⦃ E .otherKey ⦄ (throw .otherKey : GoM (Option α × World))
         ⦃ fun p => Q p.1 p.2; E ⦄).le_wp this
 
 /-! ## The operations that can panic
@@ -284,6 +289,16 @@ theorem Slice.within_panics (a : Slice α) (hi : GoInt) (Q : GoInt → Prop) (E 
   simpa using GoM.triple_panics (Slice.within_spec a hi) (msg := "slice bounds out of range")
     (fun h => by simp only [Slice.within, ite_eq_right h]) Q E
 
+theorem toErrIf_panics {α : Type} (ok : α → Prop) [DecidablePred ok] (conv : α → Option Err) (x : α)
+    (Q : Option Err → Prop) (E : GoError → Prop) :
+    ⦃ (ok x → Q (conv x)) ∧ (¬ ok x → E .pastLen) ⦄ toErrIf ok conv x ⦃ Q; E ⦄ := by
+  refine Triple.intro fun ⟨hq, he⟩ => ?_
+  by_cases h : ok x
+  · simp only [toErrIf, h, ite_true]
+    exact (by vcgen : ⦃ Q (conv x) ⦄ (pure (conv x) : GoM (Option Err)) ⦃ Q; E ⦄).le_wp (hq h)
+  · simp only [toErrIf, h, ite_false]
+    exact (by vcgen : ⦃ E .pastLen ⦄ (throw .pastLen : GoM (Option Err)) ⦃ Q; E ⦄).le_wp (he h)
+
 theorem Slice.splice_panics (a : Slice α) (lo hi : GoInt) (b : Slice α) (Q : Slice α → Prop)
     (E : GoError → Prop) :
     ⦃ (0 ≤ lo.toInt ∧ lo.toInt ≤ hi.toInt ∧ hi.toInt ≤ a.size ∧ (b.size : Int) = hi.toInt - lo.toInt →
@@ -373,6 +388,7 @@ theorem GoM.triple_onPanic {α : Type} {x : GoM α} {P C : Prop} {R : α → Pro
     | exit c => exact this.elim
     | pastLen => exact this.elim
     | blocked => exact this.elim
+    | otherKey => exact this.elim
 
 /-- `GoM.triple_onPanic` for a function that reads an input. -/
 theorem GoIO.triple_onPanic {α : Type} {x : GoIO α} {P C : Prop} {R : α → Prop}
@@ -399,6 +415,7 @@ theorem GoIO.triple_onPanic {α : Type} {x : GoIO α} {P C : Prop} {R : α → P
     | exit c => exact this.elim
     | pastLen => exact this.elim
     | blocked => exact this.elim
+    | otherKey => exact this.elim
 
 /-- `GoM.recovering` is right: with a proved triple of the body, a panic gives
 `none`, and only a panic. -/
@@ -410,14 +427,14 @@ theorem GoM.recovering_eq_none {α : Type} (x : GoM α) :
 
 /-- `x` returns a value for which `Q` is false, panics with `C` false, or
 exits. A slice past its length decides nothing, and nor does a stop at the bound
-of a loop. -/
+of a loop or at a key of a `map[any]V`. -/
 def GoM.refutesOnPanic {α : Type} (x : GoM α) (Q : α → Prop) (C : Prop) [DecidablePred Q]
     [Decidable C] : Bool :=
   match x with
   | .ok r => !decide (Q r)
   | .error (.panic _) => !decide C
   | .error (.exit _) => true
-  | .error .pastLen | .error .blocked => false
+  | .error .pastLen | .error .blocked | .error .otherKey => false
 
 /-- A contract with `//lean:on_panic C` is false if its precondition is true
 and `GoM.refutesOnPanic` is (`go2lean refute`). -/
@@ -436,6 +453,7 @@ theorem GoM.not_triple_onPanic {α : Type} {x : GoM α} {P C : Prop} {Q : α →
     | exit c => exact this.elim
     | pastLen => exact this.elim
     | blocked => exact this.elim
+    | otherKey => exact this.elim
 
 end Go2Lean
 
@@ -447,6 +465,7 @@ macro "go_verify_panic" "[" defs:Lean.Parser.Tactic.simpLemma,* "]" : tactic => 
   vcgen [$defs,*, Go2Lean.Slice.get_panics, Go2Lean.Slice.set_panics, Go2Lean.Slice.swap_panics,
     Go2Lean.Slice.make_panics, Go2Lean.Slice.slice_panics, Go2Lean.Slice.extract_panics,
     Go2Lean.Slice.slice3_panics, Go2Lean.Slice.partIdx_panics, Go2Lean.Slice.splice_panics,
+    Go2Lean.toErrIf_panics,
     Go2Lean.Slice.withFirst_panics, Go2Lean.Slice.within_panics,
     Go2Lean.GoString.get_panics, Go2Lean.GoString.slice_panics, Go2Lean.goDiv_panics,
     Go2Lean.goMod_panics, Go2Lean.goShiftCount_panics, Go2Lean.Ptr.get_panics]

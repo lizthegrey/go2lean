@@ -549,8 +549,8 @@ func (l *jumpLowerer) list(list []ast.Stmt, loop ast.Stmt, top bool) []ast.Stmt 
 
 // region makes the loop from the label at start to the end of the list.
 func (l *jumpLowerer) region(list []ast.Stmt, groups [][]ast.Stmt, labels map[*ast.LabeledStmt]int, start int, loop ast.Stmt, top bool, sk *jumpSkip) []ast.Stmt {
-	if loop == nil && !top {
-		l.fail("the code jumps back to the label %s, which is not in the outer block of the function or of a loop", list[start].(*ast.LabeledStmt).Label.Name)
+	if loop == nil && !top && l.comesOut(slices.Concat(groups[start:]...)) {
+		l.fail("the code jumps back to the label %s in an inner block, and can go on after that block", list[start].(*ast.LabeledStmt).Label.Name)
 		return nil
 	}
 	pos, end := list[start].Pos(), list[len(list)-1].End()
@@ -910,6 +910,19 @@ func falls(list []ast.Stmt) bool {
 		return clauses(s.Body)
 	}
 	return true
+}
+
+// comesOut tells if the code can go on after the block that ends with the
+// list: at the end of the list, or by a break of the switch that has the block
+// as a case. That break would leave the loop that the labels make.
+func (l *jumpLowerer) comesOut(list []ast.Stmt) bool {
+	out := falls(list)
+	eachBranch(list, false, func(b *ast.BranchStmt, inSwitch bool) []ast.Stmt {
+		_, ok := l.target[b]
+		out = out || b.Tok == token.BREAK && !ok && !inSwitch
+		return nil
+	})
+	return out
 }
 
 // loopFacts are the contracts of a loop that is translated now, for the jumps

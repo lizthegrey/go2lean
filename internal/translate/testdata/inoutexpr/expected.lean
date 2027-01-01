@@ -278,7 +278,7 @@ def Closure_inc (x : (Option Int64)) (d : Int64) : GoM (Int64 × (Option Int64))
 /-- The contract of `Closure_inc`. -/
 abbrev Closure_inc.spec : Prop :=
   ∀ (x : (Option Int64)) (d : Int64),
-    ⦃ x ≠ none ⦄ Closure_inc x d ⦃ fun _ => True ⦄
+    ⦃ x ≠ none ⦄ Closure_inc x d ⦃ fun (result, x') => x' ≠ none ⦄
 
 /-- `func Closure(k int) (int, int)` (input.go:151) -/
 def Closure (k : Int64) : GoM (Int64 × Int64) := do

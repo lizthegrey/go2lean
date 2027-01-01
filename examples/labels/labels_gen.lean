@@ -96,6 +96,7 @@ def Digits (n : Int64) : GoM Int64 := do
   while true
     invariant done =>
       (¬ done → ((((n_1.toInt ≥ 0) ∧ (1 ≤ d.toInt)) ∧ (d.toInt ≤ ((1 + n_1_entry.toInt) - n_1.toInt))) ∧ ((n_1_entry_1.toInt < 10) → (n_1.toInt = n_1_entry_2.toInt)))) ∧
+        (¬ done → ret = none) ∧
         (match ret with | none => True | some result => (result.toInt ≥ 1) ∧ ((n.toInt < 10) → (result.toInt = 1))) ∧
         (done → ret = none → ¬ true)
     decreasing n_1.toInt.toNat
@@ -127,6 +128,7 @@ def Words (a : (Slice Int64)) : GoM Int64 := do
       (¬ done → label = 1 → (((0 ≤ n.toInt) ∧ (n.toInt ≤ i.toInt)) ∧ (i.toInt ≤ (a.size : Int)))) ∧
         (¬ done → label = 2 → (((0 ≤ n.toInt) ∧ (n.toInt ≤ i.toInt)) ∧ (i.toInt ≤ (a.size : Int)))) ∧
         (¬ done → label = 1 ∨ label = 2) ∧
+        (¬ done → ret = none) ∧
         (match ret with | none => True | some result => (0 ≤ result.toInt) ∧ (result.toInt ≤ (a.size : Int))) ∧
         (done → ret = none → ¬ true)
     decreasing (if label = 1 then 2 * ((a.size : Int) - i.toInt).toNat + 1 else 2 * ((a.size : Int) - i.toInt).toNat)

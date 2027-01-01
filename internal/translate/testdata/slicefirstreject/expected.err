@@ -17,5 +17,5 @@ input.go:50:60: unsupported: comparison of two pointers (the model has no pointe
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:50:61: unsupported: the elements of a //lean:reads field can be written here: the line says that nothing writes them through the field
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:61:34: unsupported: a call of same.Same through the interface: the method of pair reads an input (the clock, a file, a reader, or s == nil for a slice s that can be empty), and the dispatch of a method does not (issue #138)
+input.go:61:34: unsupported: a call of same.Same through the interface: the method of pair reads an input (the clock, a file, a reader, the order of a map, or s == nil for a slice s that can be empty), and the dispatch of a method does not (issue #138)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

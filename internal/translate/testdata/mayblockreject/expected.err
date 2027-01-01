@@ -34,6 +34,8 @@ input.go:130:1: unsupported: the standard library can call a method Error on a v
     Give the method another name, or make each of its loops end
 input.go:137:1: unsupported: the standard library can call a method MarshalText on a value that it gets, and its model can call it where Go does not, or use a value for a call that does not return (issue #1140)
     Give the method another name, or make each of its loops end
+input.go:143:6: unsupported: the interface runner, which the type outer implements: the type is left out of the model (input.go:150:6: unsupported: embedded field loop of type loop in struct outer)
+    Make the type translate, or remove the method that makes it an implementation
 input.go:153:41: unsupported: wait has //lean:may_block, and the statement also has another call: Go does not say which one is first, so the program can panic where the model waits for the call (issue #1140)
     Make the call in a statement of its own: v := wait(…)
 input.go:153:53: unsupported: a call through an interface does not show that it can block (issue #1140): loop.run has the directive

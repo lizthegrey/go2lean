@@ -1,5 +1,3 @@
-input.go:8:44: unsupported: a copy of a slice or map shares its memory
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:10:6: unsupported: the parameter b.s, which the caller gets back, holds memory that has a second name, a: in Go a write through one name is seen through the other, and the model gives the caller two copies (store a new value)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:18:10: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)

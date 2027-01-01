@@ -320,7 +320,7 @@ func (t *translator) errorHook(errType *types.Interface) (string, types.Type) {
 			}
 		}
 	}
-	return "", nil
+	return t.stdErrorHook()
 }
 
 // funcLabel names a function or a method of the package for a message:
@@ -906,6 +906,9 @@ func (t *translator) interfaceImpurity(recv types.Type, iface *types.Interface, 
 			return "it calls " + name + " of an interface, and " + types.TypeString(l.ty, t.qualifier) + " has one that is not pure: " + why
 		}
 	}
+	if hook, holder := t.stdErrorHook(); hook != "" {
+		return "it calls " + name + " of an interface, and the one of a *net.OpError calls a method of " + types.TypeString(holder, t.qualifier) + " that is not pure: " + t.found(hook, holder).why
+	}
 	return ""
 }
 
@@ -1040,6 +1043,9 @@ func (t *translator) errorCallEffect() string {
 			if why := inside(&l); why != "" {
 				return types.TypeString(l.ty, t.qualifier) + ": " + why
 			}
+		}
+		if why := t.stdErrorEffect(); why != "" {
+			return "*net.OpError, which calls a method of a net.Addr: " + why
 		}
 		return ""
 	}()

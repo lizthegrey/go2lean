@@ -106,8 +106,6 @@ input.go:322:44: unsupported: channels
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:322:46: unsupported: a value with a //lean:reads field in a channel: go2lean does not follow the memory of the field there
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:324:6: unsupported: the type any in a struct or in a named type (GoAny has a case for each struct)
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:330:13: unsupported: a value with a //lean:reads field in an interface: go2lean does not follow the memory of the field there
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:337:16: unsupported: a value with a //lean:reads field in an interface: go2lean does not follow the memory of the field there

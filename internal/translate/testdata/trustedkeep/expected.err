@@ -8,6 +8,8 @@ input.go:36:1: unsupported: the //lean:trusted function Deferred can keep the me
     Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
 input.go:39:1: unsupported: the //lean:trusted function Panic can keep the memory of its parameter s in its parameter p: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
     Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+input.go:39:1: unsupported: the //lean:trusted function Panic can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
 input.go:45:1: unsupported: the //lean:trusted function Reflect can keep the memory of its parameter p in the package-level variable trustedkeep.kept []int: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
     Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
 input.go:48:1: unsupported: the //lean:trusted function List can keep the memory of its parameter s in its parameter p: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)

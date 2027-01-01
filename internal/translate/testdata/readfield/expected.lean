@@ -289,7 +289,7 @@ def InLiteral_f (src : (Slice UInt8)) (r : (Option reader)) : GoM (Option reader
 /-- The contract of `InLiteral_f`. -/
 abbrev InLiteral_f.spec : Prop :=
   ∀ (src : (Slice UInt8)) (r : (Option reader)),
-    ⦃ r ≠ none ⦄ InLiteral_f src r ⦃ fun _ => True ⦄
+    ⦃ r ≠ none ⦄ InLiteral_f src r ⦃ fun r' => r' ≠ none ⦄
 
 /-- `func InLiteral(src []byte) byte` (input.go:176) -/
 def InLiteral (src : (Slice UInt8)) : GoM UInt8 := do
@@ -315,7 +315,7 @@ def FromLiteral_f (src : (Slice UInt8)) (calls : (Option UInt8)) : GoM (reader �
 /-- The contract of `FromLiteral_f`. -/
 abbrev FromLiteral_f.spec : Prop :=
   ∀ (src : (Slice UInt8)) (calls : (Option UInt8)),
-    ⦃ calls ≠ none ⦄ FromLiteral_f src calls ⦃ fun _ => True ⦄
+    ⦃ calls ≠ none ⦄ FromLiteral_f src calls ⦃ fun (result, calls') => calls' ≠ none ⦄
 
 /-- `func FromLiteral(src []byte) byte` (input.go:189) -/
 def FromLiteral (src : (Slice UInt8)) : GoM UInt8 := do

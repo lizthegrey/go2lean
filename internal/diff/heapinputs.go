@@ -118,13 +118,13 @@ func (s *heapScenario) ptr(typ *types.Named, i int) value {
 	v := value{ptr: true, cell: i}
 	if i < 0 {
 		v.goLit = "(*" + tn + ")(nil)"
-		v.leanLit = "(none : Option (Ref " + tn + "))"
+		v.leanLit = "(none : Option (Ref " + tn + translate.HeapTag(typ.Obj()) + "))"
 		v.show = "nil"
 		return v
 	}
 	v.goLit = fmt.Sprintf("c%d", i)
 	if s.lit {
-		v.leanLit = fmt.Sprintf("(some (⟨%d⟩ : Ref %s))", s.addr(i), tn)
+		v.leanLit = fmt.Sprintf("(some (⟨%d⟩ : Ref %s))", s.addr(i), tn+translate.HeapTag(typ.Obj()))
 	} else {
 		v.leanLit = fmt.Sprintf("hc%d", i)
 	}
@@ -190,7 +190,11 @@ func (s *heapScenario) leanCell(c heapCell) string {
 func (s *heapScenario) leanSetup(indent string) string {
 	var b strings.Builder
 	for i, c := range s.cells {
-		fmt.Fprintf(&b, "%slet hc%d ← Heap.new %s\n", indent, i, s.leanCell(c))
+		alloc := "Heap.new"
+		if tag := translate.HeapTag(c.typ.Obj()); tag != "" {
+			alloc = "Heap.newAt " + typeName(c.typ) + tag
+		}
+		fmt.Fprintf(&b, "%slet hc%d ← %s %s\n", indent, i, alloc, s.leanCell(c))
 	}
 	return b.String()
 }
@@ -211,7 +215,7 @@ func (s *heapScenario) leanMem(name, mem string) string {
 		if !seen[tn] {
 			seen[tn] = true
 			order = append(order, tn)
-			fmt.Fprintf(&b, "  let s_%s : Store %s := default\n", tn.Name(), typeName(c.typ))
+			fmt.Fprintf(&b, "  let s_%s : Store %s := default\n", tn.Name(), translate.HeapStoreArgs(typeName(c.typ), tn))
 		}
 	}
 	for _, c := range s.cells {
@@ -435,7 +439,7 @@ func leanHeapHelpers(res *translate.Result) string {
 	for _, n := range types_ {
 		name := n.Obj().Name()
 		st := cellStruct(n)
-		fmt.Fprintf(&b, "partial def diffShow_%s (m : %s) (seen : %s) (p : Option (Ref %s)) : String × %s :=\n", name, res.MemName, seenT, typeName(n), seenT)
+		fmt.Fprintf(&b, "partial def diffShow_%s (m : %s) (seen : %s) (p : Option (Ref %s)) : String × %s :=\n", name, res.MemName, seenT, typeName(n)+translate.HeapTag(n.Obj()), seenT)
 		b.WriteString("  match p with\n  | none => (\"nil\", seen)\n  | some r =>\n")
 		fmt.Fprintf(&b, "    match seen.findIdx? (fun e => e.1 == \"%s\" && e.2 == r.addr) with\n", name)
 		fmt.Fprintf(&b, "    | some i => (\"%s#\" ++ toString i, seen)\n    | none =>\n", name)

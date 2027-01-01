@@ -9,8 +9,9 @@ and #60).
 | `maps.DeleteFunc(m, del)` | `Std.mapsDeleteFunc` (in-out): Go's loop over `m`, in the order of `range` |
 
 `EqualFunc` and `DeleteFunc` call the function in the order of a `range`
-loop over the map (`GoMap.order`), which the proofs do not know, as Go
-does. Their specs have the hypothesis that each call returns a value.
+loop over the map (`GoMap.orderAt`), which the proofs do not know, as Go
+does. The order is new for each call, so a call is an input (`GoIO`, issue
+#1578). Their specs have the hypothesis that each call returns a value.
 -/
 import Go2Lean.Funcs
 
@@ -61,6 +62,15 @@ theorem mem_of_get? (m : GoMap K V) (k : K) (v : V) (h : m.get? k = some v) : (k
 
 theorem get?_eq_some_iff (m : GoMap K V) (k : K) (v : V) : m.get? k = some v ↔ (k, v) ∈ m.entries :=
   ⟨mem_of_get? m k v, fun h => get?_of_mem m (k, v) h⟩
+
+/-- Each entry that a `range` loop reads (`rangeSlice_spec`) is an entry of the
+map. -/
+theorem get?_of_range [Inhabited K] [Inhabited V] {m : GoMap K V} {xs : Slice (K × V)}
+    (h : xs.data.toList.Perm m.entries) {i : Nat} (hi : i < xs.data.size) :
+    m.get? (xs.data[i]!).1 = some (xs.data[i]!).2 := by
+  refine (get?_eq_some_iff m _ _).2 (h.mem_iff.1 ?_)
+  rw [getElem!_pos xs.data i hi]
+  exact Array.mem_toList_iff.2 (Array.getElem_mem hi)
 
 theorem get?_eq_none_iff (m : GoMap K V) (k : K) : m.get? k = none ↔ k ∉ m.entries.map Prod.fst := by
   constructor
@@ -237,14 +247,14 @@ Assumes a pure total comparison independent of traversal order.
 
 Go `maps.EqualFunc(m1, m2, eq)`: the same length, and for each entry
 `(k, v1)` of `m1` in the order of `range`, `m2[k]` is there and
-`eq(v1, m2[k])` is true. -/
-def mapsEqualFunc (m1 : GoMap K V1) (m2 : GoMap K V2) (eq : V1 → V2 → GoM Bool) : GoM Bool :=
-  if m1.size = m2.size then eqFuncM m2 eq m1.order else pure false
+`eq(v1, m2[k])` is true. `k` is the tick of the call. -/
+def mapsEqualFuncAt (k : Nat) (m1 : GoMap K V1) (m2 : GoMap K V2) (eq : V1 → V2 → GoM Bool) : GoM Bool :=
+  if m1.size = m2.size then eqFuncM m2 eq (m1.orderAt k).1 else pure false
 
 /-- `maps.EqualFunc`: true if the lengths are equal and each key of `m1` is
 in `m2`, with `eq` true of the two values. -/
-@[spec] theorem mapsEqualFunc_spec (m1 : GoMap K V1) (m2 : GoMap K V2) (eq : V1 → V2 → GoM Bool) :
-    ⦃ ∀ k v1 v2, m1.get? k = some v1 → m2.get? k = some v2 → (eq v1 v2).Returns ⦄ mapsEqualFunc m1 m2 eq
+@[spec] theorem mapsEqualFuncAt_spec (k : Nat) (m1 : GoMap K V1) (m2 : GoMap K V2) (eq : V1 → V2 → GoM Bool) :
+    ⦃ ∀ k v1 v2, m1.get? k = some v1 → m2.get? k = some v2 → (eq v1 v2).Returns ⦄ mapsEqualFuncAt k m1 m2 eq
     ⦃ fun r => (r = true ↔ m1.size = m2.size ∧
         ∀ k v1, m1.get? k = some v1 → ∃ v2, m2.get? k = some v2 ∧ GoM.valueD (eq v1 v2) false = true) ∧
       (r = true → ∀ k, (m1.get? k).isSome = (m2.get? k).isSome) ⦄ := by
@@ -258,20 +268,37 @@ in `m2`, with `eq` true of the two values. -/
     refine ⟨hr, fun ht k => ?_⟩
     obtain ⟨hs, h⟩ := hr.1 ht
     exact isSome_eq_of_sub m1 m2 hs (fun k v1 h1 => (h k v1 h1).imp fun _ h' => h'.1) k
-  have hmem : ∀ e, e ∈ m1.order ↔ m1.get? e.1 = some e.2 := fun e => by
-    rw [(GoMap.order_perm m1).mem_iff, GoMap.get?_eq_some_iff]
+  have hmem : ∀ e, e ∈ (m1.orderAt k).1 ↔ m1.get? e.1 = some e.2 := fun e => by
+    rw [(m1.orderAt k).2.mem_iff, GoMap.get?_eq_some_iff]
   by_cases hs : m1.size = m2.size
-  · have hx : mapsEqualFunc m1 m2 eq = pure (decide (∀ e ∈ m1.order, ∃ v2, m2.get? e.1 = some v2 ∧
+  · have hx : mapsEqualFuncAt k m1 m2 eq = pure (decide (∀ e ∈ (m1.orderAt k).1, ∃ v2, m2.get? e.1 = some v2 ∧
         GoM.valueD (eq e.2 v2) false = true)) := by
-      simp only [mapsEqualFunc, hs, ↓reduceIte]
+      simp only [mapsEqualFuncAt, hs, ↓reduceIte]
       exact eqFuncM_ok m2 eq _ (fun e he v2 hv => hp e.1 e.2 v2 ((hmem e).1 he) hv)
     refine ⟨_, hx, hboth _ ?_⟩
     simp only [decide_eq_true_eq, hs, true_and]
     constructor
     · intro h k v1 h1; exact h (k, v1) ((hmem _).2 h1)
     · intro h e he; exact h e.1 e.2 ((hmem e).1 he)
-  · have hx : mapsEqualFunc m1 m2 eq = pure false := by simp only [mapsEqualFunc, hs, ↓reduceIte]
+  · have hx : mapsEqualFuncAt k m1 m2 eq = pure false := by simp only [mapsEqualFuncAt, hs, ↓reduceIte]
     exact ⟨false, hx, hboth _ (by simp [hs])⟩
+
+/-- Go `maps.EqualFunc(m1, m2, eq)`: the order of the calls of `eq` is new for
+each call, so it is an input (issue #1578). -/
+def mapsEqualFunc (m1 : GoMap K V1) (m2 : GoMap K V2) (eq : V1 → V2 → GoM Bool) : GoIO Bool := do
+  mapsEqualFuncAt (← World.fresh) m1 m2 eq
+
+/-- `maps.EqualFunc`: true if the lengths are equal and each key of `m1` is
+in `m2`, with `eq` true of the two values. -/
+@[spec] theorem mapsEqualFunc_spec (m1 : GoMap K V1) (m2 : GoMap K V2) (eq : V1 → V2 → GoM Bool) :
+    ⦃ fun _ => ∀ k v1 v2, m1.get? k = some v1 → m2.get? k = some v2 → (eq v1 v2).Returns ⦄
+    mapsEqualFunc m1 m2 eq
+    ⦃ fun r _ => (r = true ↔ m1.size = m2.size ∧
+        ∀ k v1, m1.get? k = some v1 → ∃ v2, m2.get? k = some v2 ∧ GoM.valueD (eq v1 v2) false = true) ∧
+      (r = true → ∀ k, (m1.get? k).isSome = (m2.get? k).isSome) ⦄ := by
+  vcgen [mapsEqualFunc, World.fresh]
+  rename_i h _ _ _ h1 h2
+  exact h _ _ _ h1 h2
 
 /-! ## DeleteFunc -/
 
@@ -299,28 +326,29 @@ theorem delKeysM_ok (del : K → V → GoM Bool) (l : List (K × V)) (h : ∀ e 
 Assumes a pure total predicate independent of traversal order.
 
 Go `maps.DeleteFunc(m, del)`: deletes each entry where `del` is true. It
-calls `del` on each entry, in the order of `range`. The map is in-out. -/
-def mapsDeleteFunc (m : GoMap K V) (del : K → V → GoM Bool) : GoM (GoMap K V) := do
-  let ks ← delKeysM del m.order
+calls `del` on each entry, in the order of `range`. The map is in-out. `t` is
+the tick of the call. -/
+def mapsDeleteFuncAt (t : Nat) (m : GoMap K V) (del : K → V → GoM Bool) : GoM (GoMap K V) := do
+  let ks ← delKeysM del (m.orderAt t).1
   pure (GoMap.eraseAll m ks)
 
 /-- `maps.DeleteFunc`: the value of a key is there if it was, and `del` of it
 is false. -/
-@[spec] theorem mapsDeleteFunc_spec (m : GoMap K V) (del : K → V → GoM Bool) :
-    ⦃ ∀ k v, m.get? k = some v → (del k v).Returns ⦄ mapsDeleteFunc m del
+@[spec] theorem mapsDeleteFuncAt_spec (t : Nat) (m : GoMap K V) (del : K → V → GoM Bool) :
+    ⦃ ∀ k v, m.get? k = some v → (del k v).Returns ⦄ mapsDeleteFuncAt t m del
     ⦃ fun r => r.live = m.live ∧ r.size ≤ m.size ∧
         ∀ k, r.get? k = (m.get? k).filter (fun v => !GoM.valueD (del k v) false) ⦄ := by
   refine triple_of fun hp => ?_
-  have hmem : ∀ e, e ∈ m.order ↔ m.get? e.1 = some e.2 := fun e => by
-    rw [(GoMap.order_perm m).mem_iff, GoMap.get?_eq_some_iff]
-  have hok := delKeysM_ok del m.order (fun e he => hp e.1 e.2 ((hmem e).1 he))
-  refine ⟨_, by simp only [mapsDeleteFunc, hok, bind, Except.bind]; rfl,
+  have hmem : ∀ e, e ∈ (m.orderAt t).1 ↔ m.get? e.1 = some e.2 := fun e => by
+    rw [(m.orderAt t).2.mem_iff, GoMap.get?_eq_some_iff]
+  have hok := delKeysM_ok del (m.orderAt t).1 (fun e he => hp e.1 e.2 ((hmem e).1 he))
+  refine ⟨_, by simp only [mapsDeleteFuncAt, hok, bind, Except.bind]; rfl,
     GoMap.live_eraseAll _ _, GoMap.size_eraseAll _ _, fun k => ?_⟩
   rw [GoMap.get?_eraseAll]
   cases hk : m.get? k with
   | none => simp
   | some v =>
-    have hin : (k ∈ (m.order.filter (fun e => GoM.valueD (del e.1 e.2) false)).map Prod.fst) ↔
+    have hin : (k ∈ ((m.orderAt t).1.filter (fun e => GoM.valueD (del e.1 e.2) false)).map Prod.fst) ↔
         GoM.valueD (del k v) false = true := by
       simp only [List.mem_map, List.mem_filter]
       constructor
@@ -332,12 +360,27 @@ is false. -/
       · intro hd
         exact ⟨(k, v), ⟨(hmem (k, v)).2 hk, hd⟩, rfl⟩
     by_cases hd : GoM.valueD (del k v) false = true
-    · rw [if_pos (hin.2 hd), Option.filter_some]
+    · rw [ite_eq_left (hin.2 hd), Option.filter_some]
       simp [hd]
-    · have : ¬ (k ∈ (m.order.filter (fun e => GoM.valueD (del e.1 e.2) false)).map Prod.fst) :=
+    · have : ¬ (k ∈ ((m.orderAt t).1.filter (fun e => GoM.valueD (del e.1 e.2) false)).map Prod.fst) :=
         fun h => hd (hin.1 h)
       simp only [this, ↓reduceIte, Option.filter_some]
       simp [hd]
+
+/-- Go `maps.DeleteFunc(m, del)`: the order of the calls of `del` is new for each
+call, so it is an input (issue #1578). -/
+def mapsDeleteFunc (m : GoMap K V) (del : K → V → GoM Bool) : GoIO (GoMap K V) := do
+  mapsDeleteFuncAt (← World.fresh) m del
+
+/-- `maps.DeleteFunc`: the value of a key is there if it was, and `del` of it
+is false. -/
+@[spec] theorem mapsDeleteFunc_spec (m : GoMap K V) (del : K → V → GoM Bool) :
+    ⦃ fun _ => ∀ k v, m.get? k = some v → (del k v).Returns ⦄ mapsDeleteFunc m del
+    ⦃ fun r _ => r.live = m.live ∧ r.size ≤ m.size ∧
+        ∀ k, r.get? k = (m.get? k).filter (fun v => !GoM.valueD (del k v) false) ⦄ := by
+  vcgen [mapsDeleteFunc, World.fresh]
+  rename_i h _ _ h1
+  exact h _ _ h1
 
 end Std
 

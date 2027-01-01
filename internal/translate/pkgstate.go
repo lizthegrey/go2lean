@@ -247,7 +247,7 @@ func (t *translator) stateRoot(l ast.Expr) types.Object {
 // hasState tells if the package has a state Mem: a //lean:heap type or a
 // package-level variable that changes.
 func (t *translator) hasState() bool {
-	return len(t.heapStores) > 0 || len(t.stateFields()) > 0 || len(t.packageViews) > 0
+	return len(t.heapStores) > 0 || len(t.genericStores) > 0 || len(t.stateFields()) > 0 || len(t.packageViews) > 0
 }
 
 // stateFields gives the variables that are fields of Mem, in the order of
@@ -674,11 +674,7 @@ func (t *translator) checkStateOrder(body ast.Node) {
 		if !isCall {
 			return true
 		}
-		callee := t.calledFunc(c)
-		if callee == nil {
-			return true
-		}
-		eff := t.heapEff[callee.Origin()]
+		eff := t.callEffect(c)
 		if eff == nil || len(eff.vars) == 0 {
 			return true
 		}
@@ -722,7 +718,7 @@ func (t *translator) checkStateOrder(body ast.Node) {
 			return true
 		})
 		if found != "" {
-			t.unsupportedIn(c, fmt.Sprintf("a call of %s, which changes the package-level variable %s, in a statement that reads %s (Go does not fix the order of the read and the call: read it in a statement of its own)", callee.Name(), found, found), issuePkgState)
+			t.unsupportedIn(c, fmt.Sprintf("a call of %s, which changes the package-level variable %s, in a statement that reads %s (Go does not fix the order of the read and the call: read it in a statement of its own)", t.calledName(c), found, found), issuePkgState)
 		}
 		return true
 	})

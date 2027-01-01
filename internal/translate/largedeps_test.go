@@ -18,7 +18,10 @@ import (
 // that the dependency imports.
 func TestDepWork(t *testing.T) {
 	var q strings.Builder
-	q.WriteString("package q\n\nimport \"m/r\"\n\nfunc Used(s []int) []int { return r.Same(help(s)) }\n\nfunc help(s []int) []int { return s[1:] }\n\n")
+	q.WriteString("package q\n\nimport (\n\t\"io\"\n\t\"m/r\"\n)\n\n")
+	// x.Read can be a method of package r (hookMethods, issue #1698).
+	q.WriteString("func Fill(x io.Reader, b []byte) { r.Fill(x, b) }\n\n")
+	q.WriteString("func Used(s []int) []int { return r.Same(help(s)) }\n\nfunc help(s []int) []int { return s[1:] }\n\n")
 	for i := range 50 {
 		fmt.Fprintf(&q, "func Other%d(s []int) []int { return help(s) }\n\n", i)
 	}
@@ -26,7 +29,7 @@ func TestDepWork(t *testing.T) {
 		"go.mod": "module m\n\ngo 1.24\n",
 		"p.go":   "package p\n\nimport \"m/q\"\n\nfunc F(s []int) int {\n\ta := q.Used(s)\n\treturn len(a)\n}\n",
 		"q/q.go": q.String(),
-		"r/r.go": "package r\n\nfunc Same(s []int) []int { return s }\n\ntype T struct{ X []int }\n\nfunc (t T) Get() func() []int { return func() []int { return t.X } }\n",
+		"r/r.go": "package r\n\nimport \"io\"\n\nfunc Fill(x io.Reader, b []byte) { x.Read(b) }\n\nfunc Same(s []int) []int { return s }\n\ntype T struct{ X []int }\n\nfunc (t T) Get() func() []int { return func() []int { return t.X } }\n",
 	})
 	s := NewSession()
 	opts := Options{Dir: dir, PkgPath: "m", ModulePath: "m", Session: s}
@@ -157,7 +160,8 @@ func TestShareSumsReplay(t *testing.T) {
 			if whole {
 				tr.shareSums.run(slices.Clone(tr.shareSums.funcs))
 			}
-			sum, _ := tr.shareSums.ofKey("vals")
+			tr.shareSums.ofKey("vals")
+			sum := tr.shareSums.byKey["vals"].last().sum
 			exact := false
 			for _, r := range sum.sorted() {
 				exact = exact || r.exact

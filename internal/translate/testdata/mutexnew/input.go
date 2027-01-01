@@ -189,3 +189,48 @@ func UnlockOld(p *Q, i int) {
 	p.xs = append(p.xs, S{})
 	p.xs[i].mu.Unlock()
 }
+
+// Issue #1353: a mutex in an element of a literal that a caller can hold, or that the
+// function locks.
+
+func IndexOfShared(s *S) int {
+	t := []*S{s}[0]
+	t.mu.Unlock()
+	return 1
+}
+
+func RangeOfNew() int {
+	for _, t := range []*S{&S{n: 1}, &S{n: 2}} {
+		t.mu.Lock()
+		t.mu.Unlock()
+	}
+	return 1
+}
+
+func RangeBlank(xs []S) int {
+	n := 0
+	for i, _ := range xs {
+		n = i
+	}
+	return n
+}
+
+func RangeValueOnly(m map[S]int) int {
+	n := 0
+	for _, v := range m {
+		n += v
+	}
+	return n
+}
+
+func lockOf(s *S) { s.mu.Lock() }
+
+// UnlockRanged is right in Go: lockOf locks the mutex, and go2lean does not see
+// a lock in another function.
+func UnlockRanged() int {
+	for _, t := range []*S{&S{n: 1}} {
+		lockOf(t)
+		t.mu.Unlock()
+	}
+	return 1
+}

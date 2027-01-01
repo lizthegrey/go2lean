@@ -18,7 +18,7 @@ Hello. We are the authors of [go2lean](https://github.com/kitproj/go2lean), whic
 
 "Does not panic" covers each index and slice expression (including the 256-entry `xvalues` table and the 16 offsets of the dashed form). Each proof also shows that each loop ends.
 
-**How.** The contracts are comments, in a patch over v1.6.0; the code is not changed. The proofs and the patch are in [`corpus/google-uuid`](https://github.com/kitproj/go2lean/tree/main/corpus/google-uuid) of the go2lean repository, and `make corpus` checks them again. No function is assumed correct without a proof (no `//lean:trusted` contract). Besides the proofs, the Lean model and the Go code were run on the same inputs (840 random calls and 13 targeted probes across the supported forms) with no difference.
+**How.** The contracts are comments, in a patch over v1.6.0; the code is not changed. The proofs and the patch are in [`corpus/google-uuid`](https://github.com/kitproj/go2lean/tree/main/corpus/google-uuid) of the go2lean repository, and `make corpus` checks them again. No function is assumed correct without a proof (no `//lean:trusted` contract). Besides the proofs, the Lean model and the Go code were run on the same inputs (1,280 random calls and 13 targeted probes across the supported forms) with no difference; the model does not know the result of 71 of the random calls, such as those that read random data.
 
 **What the proofs do not cover:**
 

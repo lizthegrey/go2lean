@@ -19,41 +19,21 @@ structure P where
   N : Int64 := 0
   deriving Repr, DecidableEq, Inhabited
 
-/-- `any`: the dynamic types that go2lean knows: the basic types, the struct types and
-the named types of the package, and an error. -/
-inductive GoAny where
-  | nil
-  | bool (v : Bool)
-  | int (v : Int64)
-  | int8 (v : Int8)
-  | int16 (v : Int16)
-  | int32 (v : Int32)
-  | int64 (v : Int64)
-  | uint (v : UInt64)
-  | uint8 (v : UInt8)
-  | uint16 (v : UInt16)
-  | uint32 (v : UInt32)
-  | uint64 (v : UInt64)
-  | uintptr (v : UInt64)
-  | string (v : GoString)
-  | T (v : T)
-  | P (v : P)
-  | err (v : Go2Lean.Err)
-  deriving Inhabited
+/-- The form of `T` in an `any`. -/
+@[simp, go_simp] def T.anyForm : AnyForm T where
+  to x := .named "local:trustedhidden.T" [AnyForm.string.to x.Name, (AnyForm.slice AnyForm.int).to x.Xs]
+  of
+    | .named n [f0, f1] => if n = "local:trustedhidden.T" then do return { Name := ← AnyForm.string.of f0, Xs := ← (AnyForm.slice AnyForm.int).of f1 } else none
+    | _ => none
+  of_to x := by simp only [AnyForm.of_to, _root_.ite_true]; rfl
 
-@[simp, go_simp] def GoAny.isNil : GoAny → Bool
-  | .nil => true
-  | _ => false
-
-/-- An `error` as an `any`: a nil error is a nil `any`. -/
-@[simp, go_simp] def GoAny.ofError : Option Go2Lean.Err → GoAny
-  | none => .nil
-  | some e => .err e
-
-/-- The error that an `any` holds, if its dynamic type implements `error`. -/
-@[simp, go_simp] def GoAny.toError : GoAny → Option Go2Lean.Err
-  | .err e => some e
-  | _ => none
+/-- The form of `P` in an `any`. -/
+@[simp, go_simp] def P.anyForm : AnyForm P where
+  to x := .named "local:trustedhidden.P" [AnyForm.string.to x.Name, AnyForm.int.to x.N]
+  of
+    | .named n [f0, f1] => if n = "local:trustedhidden.P" then do return { Name := ← AnyForm.string.of f0, N := ← AnyForm.int.of f1 } else none
+    | _ => none
+  of_to x := by simp only [AnyForm.of_to, _root_.ite_true]; rfl
 
 /-- `func IsNil(s []int) bool` (input.go:28), trusted: go2lean did not translate its body. -/
 opaque IsNil (s : (Slice Int64)) : GoIO Bool :=

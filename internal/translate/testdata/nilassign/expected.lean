@@ -17,41 +17,6 @@ structure T where
   e : (Option Go2Lean.Err) := none
   deriving Inhabited
 
-/-- `any`: the dynamic types that go2lean knows: the basic types, the struct types and
-the named types of the package, and an error. -/
-inductive GoAny where
-  | nil
-  | bool (v : Bool)
-  | int (v : Int64)
-  | int8 (v : Int8)
-  | int16 (v : Int16)
-  | int32 (v : Int32)
-  | int64 (v : Int64)
-  | uint (v : UInt64)
-  | uint8 (v : UInt8)
-  | uint16 (v : UInt16)
-  | uint32 (v : UInt32)
-  | uint64 (v : UInt64)
-  | uintptr (v : UInt64)
-  | string (v : GoString)
-  | T (v : T)
-  | err (v : Go2Lean.Err)
-  deriving Inhabited
-
-@[simp, go_simp] def GoAny.isNil : GoAny → Bool
-  | .nil => true
-  | _ => false
-
-/-- An `error` as an `any`: a nil error is a nil `any`. -/
-@[simp, go_simp] def GoAny.ofError : Option Go2Lean.Err → GoAny
-  | none => .nil
-  | some e => .err e
-
-/-- The error that an `any` holds, if its dynamic type implements `error`. -/
-@[simp, go_simp] def GoAny.toError : GoAny → Option Go2Lean.Err
-  | .err e => some e
-  | _ => none
-
 /-- `func Reset(n int, p *int, s []int, m map[string]int, f func(int) int, e error, a any) int` (input.go:17) -/
 def Reset (n : Int64) (p : (Option Int64)) (s : (Slice Int64)) (m : (GoMap GoString Int64)) (f : (Option (Int64 → GoM Int64))) (e : (Option Go2Lean.Err)) (a : GoAny) : GoM Int64 := do
   let mut n_1 := n

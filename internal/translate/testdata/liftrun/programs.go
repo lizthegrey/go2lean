@@ -822,3 +822,252 @@ func C73(a, b int, s []int) (int, []int) { // an array and a struct are not shar
 	f(b)
 	return c.n*10 + arr[0] + arr[1], nil
 }
+
+// Literals that are an argument of a call (issue #1750).
+
+type liftList struct {
+	xs   []int
+	sum  int
+	next *liftList
+}
+
+func (l liftList) each(f func(int)) {
+	for _, x := range l.xs {
+		f(x)
+	}
+}
+func (l *liftList) until(from int, f func(i, x int) bool, to int) (n int) {
+	for i := from; i < len(l.xs) && i < to; i++ {
+		l.sum += l.xs[i]
+		n++
+		if !f(i, l.xs[i]) {
+			return
+		}
+	}
+	return -n
+}
+func (l *liftList) walk(f func(*liftList) bool) bool {
+	if l == nil {
+		return false
+	}
+	return f(l) || l.next.walk(f)
+}
+func (l liftList) all(f func(int))   { l.each(f); liftTwice(f, l.sum) }
+func liftTwice(f func(int), x int)   { f(x); f(x + 1) }
+func liftKeep(f func(int)) func(int) { return f }
+func liftSet(f func(int), x int)     { f = func(int) {}; f(x) }
+func liftNil(f func(int), x int) {
+	if f != nil {
+		f(x)
+	}
+}
+func liftDefer(f func(int), x int)       { defer f(x) }
+func liftUnused(_ int, f func())         {}
+func liftTwo(f, g func(int), x int)      { f(x); g(x) }
+func liftSum(f func(int) int, n int) int { return f(n) + f(n+1) }
+func liftNames(s []int, f func(int)) bool {
+	n := 0
+	for _, x := range s {
+		n += x
+		f(n)
+	}
+	return n > 0
+}
+
+func C74(a, b int, s []int) (int, []int) { // a method that calls its parameter
+	n, out := a, []int(nil)
+	liftList{xs: s}.each(func(x int) { n += x; out = append(out, n) })
+	return n, out
+}
+func C75(a, b int, s []int) (int, []int) { // a pointer receiver, other arguments and a result
+	n := 0
+	l := liftList{xs: s}
+	r := l.until(b, func(i, x int) bool { n += i * x; return x < a }, a+4)
+	return n*100 + r + l.sum, l.xs
+}
+func C76(a, b int, s []int) (int, []int) { // a function that calls itself
+	n := 0
+	l := &liftList{s, 1, &liftList{nil, a, &liftList{s, b, nil}}}
+	if l.walk(func(m *liftList) bool { n += m.sum; return m.sum == b }) {
+		n = -n
+	}
+	return n, nil
+}
+func C77(a, b int, s []int) (int, []int) { // a function that gives the parameter to others
+	var out []int
+	liftList{s, a, nil}.all(func(x int) { out = append(out, x) })
+	return len(out), out
+}
+func C78(a, b int, s []int) (int, []int) { // the function has variables with the names n, x and s
+	n, x := 0, b
+	ok := liftNames(s, func(d int) { n += d * x; s[0]++ })
+	if ok {
+		n++
+	}
+	return n, s
+}
+func C79(a, b int, s []int) (int, []int) { // in a condition of a loop, in a loop, with a label
+	n := 0
+outer:
+	for i := 0; liftSum(func(k int) int { n += k; return n }, i) < a*10 && i < 9; i++ {
+		for j := range 3 {
+			if liftSum(func(k int) int { n++; return k + j }, i) > 5 {
+				continue outer
+			}
+		}
+	}
+	return n, nil
+}
+func C80(a, b int, s []int) (int, []int) { // a panic in the literal and in the function
+	n := 0
+	defer func() {
+		if r := recover(); r != nil {
+			s = append(s, n)
+			s[0] = n
+			panic(r)
+		}
+	}()
+	p := &liftList{xs: s}
+	if a < 0 {
+		p = nil
+	}
+	p.each(func(x int) { n++; n += a / x })
+	return n, s
+}
+func C81(a, b int, s []int) (int, []int) { // the order of the arguments
+	n := a
+	get := func(d int) int { n = n*3 + d; return n }
+	mk := func() *liftList { n = n*3 + 7; return &liftList{xs: s} }
+	r := mk().until(get(1)%3, func(i, x int) bool { n += i; return true }, get(2))
+	return n*10 + r, nil
+}
+func C82(a, b int, s []int) (int, []int) { // a literal in a literal, which is kept, and two calls
+	n := 0
+	liftTwice(func(x int) {
+		n += x
+		liftTwice(func(y int) { n += x * y }, x)
+	}, a)
+	liftTwice(func(x int) { n -= x }, b)
+	return n, nil
+}
+func C83(a, b int, s []int) (int, []int) { // the variable of a statement: kept in the condition of the loop
+	m := 0
+	if n := a; true {
+		liftTwice(func(x int) { n += x }, b)
+		m = n
+	}
+	for n := a; liftSum(func(x int) int { n += 2; return n }, b) < 20; n++ {
+		m += n
+	}
+	return m, nil
+}
+func C84(a, b int, s []int) (int, []int) { // stored: kept
+	n := 0
+	f := liftKeep(func(x int) { n += x })
+	f(a)
+	f(b)
+	return n, nil
+}
+func C85(a, b int, s []int) (int, []int) { // set: kept
+	n := 0
+	liftSet(func(x int) { n += x }, a)
+	return n, nil
+}
+func C86(a, b int, s []int) (int, []int) { // compared: kept
+	n := 0
+	liftNil(func(x int) { n += x }, a)
+	return n, nil
+}
+func C87(a, b int, s []int) (int, []int) { // deferred: kept
+	n := 0
+	liftDefer(func(x int) { n += x }, a)
+	return n, nil
+}
+func C88(a, b int, s []int) (int, []int) { // two literals: kept
+	n := 0
+	liftTwo(func(x int) { n += x }, func(x int) { n *= x }, a)
+	return n, nil
+}
+func C89(a, b int, s []int) (int, []int) { // a name of the package that the function hides: kept
+	liftTwice, n := 5, 0
+	liftList{s, a, nil}.all(func(x int) { n += x })
+	return n + liftTwice, nil
+}
+func C90(a, b int, s []int) (int, []int) { // never called
+	n := a
+	liftUnused(b, func() { n++ })
+	return n, nil
+}
+
+func liftSwap(f, g func(int), n int) {
+	f(n)
+	if n > 0 {
+		liftSwap(g, f, n-1)
+	}
+}
+func liftBoth(f, g func(int), n int) { f(n); g(n + 1) }
+func liftCross(f func(int), n int)   { liftBoth(f, liftNone, n); liftBoth(liftNone, f, n) }
+func liftNone(int)                   {}
+
+type liftOuter struct {
+	k int
+	liftList
+}
+
+func liftMany(f func(int), xs ...int) {
+	for _, x := range xs {
+		f(x)
+	}
+}
+func liftSwitch(v any, f func(int)) {
+	switch n := v.(type) {
+	case int:
+		f(n)
+	case string:
+		f(len(n))
+	}
+}
+func (l liftList) from(d int, f func(int)) { f(d + l.sum) }
+
+func C91(a, b int, s []int) (int, []int) { // the function calls itself with the parameter at another place: kept
+	n := 1
+	liftSwap(func(x int) { n = n*2 + x }, liftNone, a%5)
+	return n, nil
+}
+func C92(a, b int, s []int) (int, []int) { // the parameter at two places of another function: kept
+	n := 1
+	liftCross(func(x int) { n = n*2 + x }, a)
+	return n, nil
+}
+func C93(a, b int, s []int) (int, []int) { // *p can panic, and an argument has an effect: kept
+	n := 0
+	p := &liftList{xs: s, sum: b}
+	p.from(len(append(s, a)), func(x int) { n += x })
+	p.from(liftOne(&n), func(x int) { n += x })
+	return n, nil
+}
+func liftOne(p *int) int { *p++; return *p }
+func C94(a, b int, s []int) (int, []int) { // a promoted method: kept
+	n := 0
+	liftOuter{a, liftList{xs: s}}.each(func(x int) { n += x })
+	return n, nil
+}
+func C95(a, b int, s []int) (int, []int) { // variadic: kept
+	n := 0
+	liftMany(func(x int) { n += x }, a, b)
+	liftMany(func(x int) { n += x }, s...)
+	return n, nil
+}
+func C96(a, b int, s []int) (int, []int) { // the variable of a type switch has the name of a captured one: kept
+	n := b
+	liftSwitch(a, func(x int) { n += x })
+	return n, nil
+}
+func C97(a, b int, s []int) (int, []int) { // a type of the function hides the one of the parameter: kept
+	type liftList int
+	n := int(liftList(b))
+	liftPair(liftMake(s), func(x int) { n += x })
+	return n, nil
+}
+func liftMake(s []int) liftList        { return liftList{xs: s} }
+func liftPair(l liftList, f func(int)) { f(len(l.xs)) }

@@ -948,19 +948,19 @@ func (t *translator) cleanFor(fn *types.Func, i int, mode srcMode) srcNeed {
 // checkGiven is crossReject for the argument a, of static type ty, of code of
 // another package: for an argument of an interface type whose values are
 // known, only their types count.
-func (t *translator) checkGiven(a ast.Expr, ty types.Type, callee string, pkg *types.Package) {
+func (t *translator) checkGiven(a ast.Expr, ty types.Type, callee string, pkg *types.Package, fn *types.Func) {
 	if t.isInterfaceExpr(a) {
 		// The code can keep the value, and print it after a write of it.
 		if tys, ok := t.sources(a, srcGive, true); ok {
 			for _, ty := range tys {
-				if t.crossReject(a, ty, callee, "an argument", pkg) {
+				if t.crossReject(a, ty, callee, "an argument", pkg, fn) {
 					return
 				}
 			}
 			return
 		}
 	}
-	t.crossReject(a, ty, callee, "an argument", pkg)
+	t.crossReject(a, ty, callee, "an argument", pkg, fn)
 }
 
 // inertFunc tells if fn, a generic function of the package, does nothing with

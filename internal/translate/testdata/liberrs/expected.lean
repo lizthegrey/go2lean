@@ -17,40 +17,13 @@ structure Exec' where
   N : Int64 := 0
   deriving Repr, DecidableEq, Inhabited
 
-/-- `any`: the dynamic types that go2lean knows: the basic types, the struct types and
-the named types of the package, and an error. -/
-inductive GoAny where
-  | nil
-  | bool (v : Bool)
-  | int (v : Int64)
-  | int8 (v : Int8)
-  | int16 (v : Int16)
-  | int32 (v : Int32)
-  | int64 (v : Int64)
-  | uint (v : UInt64)
-  | uint8 (v : UInt8)
-  | uint16 (v : UInt16)
-  | uint32 (v : UInt32)
-  | uint64 (v : UInt64)
-  | uintptr (v : UInt64)
-  | string (v : GoString)
-  | Exec' (v : Exec')
-  | err (v : Go2Lean.Err)
-  deriving Inhabited
-
-@[simp, go_simp] def GoAny.isNil : GoAny → Bool
-  | .nil => true
-  | _ => false
-
-/-- An `error` as an `any`: a nil error is a nil `any`. -/
-@[simp, go_simp] def GoAny.ofError : Option Go2Lean.Err → GoAny
-  | none => .nil
-  | some e => .err e
-
-/-- The error that an `any` holds, if its dynamic type implements `error`. -/
-@[simp, go_simp] def GoAny.toError : GoAny → Option Go2Lean.Err
-  | .err e => some e
-  | _ => none
+/-- The form of `Exec` in an `any`. -/
+@[simp, go_simp] def Exec'.anyForm : AnyForm Exec' where
+  to x := .named "local:liberrs.Exec" [AnyForm.int.to x.N]
+  of
+    | .named n [f0] => if n = "local:liberrs.Exec" then do return { N := ← AnyForm.int.of f0 } else none
+    | _ => none
+  of_to x := by simp only [AnyForm.of_to, _root_.ite_true]; rfl
 
 /-- `type Lone interface`: the struct types of the package that implement it, or nil. -/
 inductive Lone where
@@ -249,7 +222,7 @@ abbrev Last.spec : Prop :=
 
 /-- `func Exited(x any) bool` (input.go:136) -/
 def Exited (x : GoAny) : GoM Bool := do
-  let r := match (match x with | .err e => if (Err.asType Exec.ExitError true e).isSome || Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:liberrs.CodeErr", false), ("local:liberrs.CodeErr", true)] "ExitCode() int" e then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
+  let r := match (match x with | .named n _ => if GoAny.implements [] ["local:liberrs.Exec"] "ExitCode() int" n then some x else none | .err e => if (Err.asType Exec.ExitError true e).isSome || Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:liberrs.CodeErr", false), ("local:liberrs.CodeErr", true)] "ExitCode() int" e then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
   let ok : Bool := r.2
   return ok
 
@@ -261,13 +234,13 @@ abbrev Exited.spec : Prop :=
 /-- `func Method(x any) int` (input.go:141) -/
 def Method (x : GoAny) : GoM Int64 := do
   let x_1 := x
-  if (match x_1 with | .err e => if Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:liberrs.CodeErr", false), ("local:liberrs.CodeErr", true), ("os/exec.ExitError", true)] "String() int" e then some x_1 else none | _ => none).isSome then
+  if (match x_1 with | .named n _ => if GoAny.implements [] ["local:liberrs.Exec"] "String() int" n then some x_1 else none | .err e => if Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:liberrs.CodeErr", false), ("local:liberrs.CodeErr", true), ("os/exec.ExitError", true)] "String() int" e then some x_1 else none | _ => none).isSome then
     return 1
-  else if (match x_1 with | .err e => if Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:liberrs.CodeErr", false), ("local:liberrs.CodeErr", true), ("os/exec.ExitError", true)] "Error() string; String() string; Unwrap() error" e then some x_1 else none | _ => none).isSome then
+  else if (match x_1 with | .named n _ => if GoAny.implements [] ["local:liberrs.Exec"] "Error() string; String() string; Unwrap() error" n then some x_1 else none | .err e => if Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:liberrs.CodeErr", false), ("local:liberrs.CodeErr", true), ("os/exec.ExitError", true)] "Error() string; String() string; Unwrap() error" e then some x_1 else none | _ => none).isSome then
     return 2
-  else if (match x_1 with | .err e => if (Err.asType Exec.ExitError true e).isSome || Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:liberrs.CodeErr", false), ("local:liberrs.CodeErr", true)] "Sys() interface{}" e then some x_1 else none | _ => none).isSome then
+  else if (match x_1 with | .named n _ => if GoAny.implements [] ["local:liberrs.Exec"] "Sys() interface{}" n then some x_1 else none | .err e => if (Err.asType Exec.ExitError true e).isSome || Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:liberrs.CodeErr", false), ("local:liberrs.CodeErr", true)] "Sys() interface{}" e then some x_1 else none | _ => none).isSome then
     return 3
-  else if (match x_1 with | .err e => if (Err.asType Exec.ExitError true e).isSome || Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:liberrs.CodeErr", false), ("local:liberrs.CodeErr", true)] "Success() bool" e then some x_1 else none | _ => none).isSome then
+  else if (match x_1 with | .named n _ => if GoAny.implements [] ["local:liberrs.Exec"] "Success() bool" n then some x_1 else none | .err e => if (Err.asType Exec.ExitError true e).isSome || Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:liberrs.CodeErr", false), ("local:liberrs.CodeErr", true)] "Success() bool" e then some x_1 else none | _ => none).isSome then
     return 5
   else if let some v := (GoAny.toError x_1) then
     return 4
@@ -294,7 +267,7 @@ abbrev Dyn.spec : Prop :=
 
 /-- `func Alone(x any) int` (input.go:172) -/
 def Alone (x : GoAny) : GoM Int64 := do
-  let r := match (match x with | .err e => if Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:liberrs.CodeErr", false), ("local:liberrs.CodeErr", true), ("os/exec.ExitError", true)] "Lonely() int" e then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
+  let r := match (match x with | .named n _ => if GoAny.implements [] ["local:liberrs.Exec"] "Lonely() int" n then some x else none | .err e => if Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:liberrs.CodeErr", false), ("local:liberrs.CodeErr", true), ("os/exec.ExitError", true)] "Lonely() int" e then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
   let ok : Bool := r.2
   if ok then
     return 1
@@ -307,7 +280,7 @@ abbrev Alone.spec : Prop :=
 
 /-- `func CodeOf(x any) int` (input.go:182) -/
 def CodeOf (x : GoAny) : GoM Int64 := do
-  let r := match (match x with | .err e => if (Err.asType Exec.ExitError true e).isSome || Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:liberrs.CodeErr", false), ("local:liberrs.CodeErr", true)] "ExitCode() int" e then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
+  let r := match (match x with | .named n _ => if GoAny.implements [] ["local:liberrs.Exec"] "ExitCode() int" n then some x else none | .err e => if (Err.asType Exec.ExitError true e).isSome || Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:liberrs.CodeErr", false), ("local:liberrs.CodeErr", true)] "ExitCode() int" e then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
   let ok : Bool := r.2
   if ok then
     return 1

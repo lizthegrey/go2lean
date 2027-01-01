@@ -22,7 +22,7 @@ input.go:115:3: unsupported: a write in the body of a range loop to the memory o
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:126:8: unsupported: a write in the body of a range loop to the entries of its map: in Go the loop reads the entries from the map at each pass, and the model reads them from a copy before the loop (write after the loop)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:136:13: unsupported: a copy of a pointer in a function that writes through a pointer
+input.go:136:13: unsupported: a write through the pointer that is the value of a range loop, or a copy of it in a function that writes through a pointer: in Go the value points to the memory of the element, and the model has a copy (write through the element, x[i].f = …)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:148:4: unsupported: a write in the body of a range loop to memory that an element of its slice points to, when the value of the loop can point to it too: in Go the value sees the write, and the model has a copy (write through the value, or range over the indexes)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

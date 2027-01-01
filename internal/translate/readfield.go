@@ -446,7 +446,7 @@ func (t *translator) keepsInRead(fn *types.Func) bool {
 		return false
 	}
 	for _, r := range sum.sorted() {
-		if !r.param && r.a.path[0][0] != '#' && r.b.path[0][0] != '#' {
+		if !r.param && !isMove(r) && r.a.path[0][0] != '#' && r.b.path[0][0] != '#' {
 			return true
 		}
 	}
@@ -836,7 +836,7 @@ func (r *readUses) arg(c *ast.CallExpr, e ast.Expr, store string) string {
 	if slices.Contains(t.inoutOf(fn), k) || t.keeps(fn, k) || t.keepsInRead(fn) {
 		return call
 	}
-	if fn.Pkg() == t.pkg && t.paramUses[fn] != nil && t.paramUse(fn, k) != 0 {
+	if fn.Pkg() == t.pkg && t.paramUses[fn] != nil && t.paramUse(fn, k)&^usedHook != 0 {
 		return call // a trusted function
 	}
 	for res := range sig.Results().Len() {

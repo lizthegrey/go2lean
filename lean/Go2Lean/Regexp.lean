@@ -1367,6 +1367,29 @@ def regexpMustCompile (p : GoString) : GoM (Option Regexp) :=
   | ok r => exact ⟨_, rfl, by simp, fun x hx => by cases hx; exact ⟨Re.compile_src p r h, rfl⟩⟩
   | error m => simp [h, Except.toBool] at hpre
 
+/-- The value of a package-level `var re = regexp.MustCompile(p)`. `h` says
+that the model compiles `p`, so the definition has a value only if the call
+does not panic. The translator checks that nothing changes the regexp. -/
+def regexpConst (p : GoString) (h : (Re.compile p).toBool = true) : Option Regexp :=
+  match Re.compile p, h with
+  | .ok r, _ => some r
+
+theorem regexpConst_ne_none (p : GoString) (h : (Re.compile p).toBool = true) :
+    regexpConst p h ≠ none := by
+  unfold regexpConst
+  split
+  simp
+
+/-- `regexpConst` is what `regexp.MustCompile` returns. -/
+theorem regexpMustCompile_const (p : GoString) (h : (Re.compile p).toBool = true) :
+    regexpMustCompile p = pure (regexpConst p h) := by
+  unfold regexpMustCompile regexpConst
+  split
+  · split
+    simp_all
+  · rename_i e
+    simp [e, Except.toBool] at h
+
 /-- Go `re.MatchString(s)`.
 [Go 1.24.11, src/regexp/regexp.go:526–528](https://github.com/golang/go/blob/go1.24.11/src/regexp/regexp.go#L526-L528).
 Status: assumption (sufficient matcher fuel). -/

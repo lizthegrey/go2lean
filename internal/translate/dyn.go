@@ -5,16 +5,18 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"strconv"
 	"strings"
 )
 
 // Values of type any, and type assertions and type switches on any and
 // error.
 //
-// The model of `any` is a closed sum type (`GoAny`, made for each package): a
-// case for each basic type, for each struct type of the package that is not
-// an error type, for each named type of a basic type, a slice, an array or a
-// map, and for an error (`err`). A value of an error type of the package is
+// The model of `any` is the type `GoAny` of the Lean library, one for all
+// packages (issue #1618): a case for each basic type, a case `named` for a
+// named type or a struct, with its import path, its name and its fields, and a
+// case for an error (`err`). lean/Go2Lean/Any.lean has the rule: one form for
+// each dynamic type. `T.anyForm` is the form of the type T (anyForm). A value of an error type of the package is
 // an `err`, as it is for an `error`, so that `x.(error)` and `x.(MyErr)` agree
 // for a value that came from an `error`. A nil `any` is `nil`.
 //
@@ -68,27 +70,166 @@ func (t *translator) anyCtor(ty types.Type) (string, bool) {
 		c, ok := anyBasic[ty.Kind()]
 		return c, ok
 	case *types.Named:
-		if ty.Obj().Pkg() != t.pkg || ty.TypeParams().Len() > 0 {
+		if ty.Obj().Pkg() != t.pkg && !t.isDep(ty.Obj().Pkg()) {
 			return "", false
 		}
-		if plainNamed(ty) {
-			if _, ok := ty.Underlying().(*types.Signature); ok {
-				return "", false // a function value: GoAny has no case for it
-			}
-			if types.Implements(ty, errorIface()) {
-				// In Go x.(error) finds it; the model has no error of it.
-				return "", false
-			}
-			return leanName(ty.Obj().Name()), true
-		}
-		if _, ok := ty.Underlying().(*types.Struct); ok {
-			if t.errTypeOf(ty) != nil && types.Implements(ty, errorIface()) {
-				return "", false // an error type: the case err
-			}
-			return leanName(ty.Obj().Name()), true
+		if form, why := t.anyForm(ty); why == "" {
+			return form, true
 		}
 	}
 	return "", false
+}
+
+// anyBasicForm gives the form of a basic type, which is also that of a field.
+func anyBasicForm(b *types.Basic) string {
+	switch b.Kind() {
+	case types.Float64:
+		return "AnyForm.float64"
+	case types.Float32:
+		return "AnyForm.float32"
+	}
+	if c, ok := anyBasic[b.Kind()]; ok {
+		return "AnyForm." + c
+	}
+	return ""
+}
+
+// anyForm gives the Lean term of type AnyForm for the values of ty in an any, as
+// the value itself or as a field or an element, or why there is none. It depends
+// only on the Go type: Lean does not tell `type Kind int` from int. It writes the
+// definitions that the term needs (anyForms).
+func (t *translator) anyForm(ty types.Type) (term, why string) {
+	switch ty := types.Unalias(ty).(type) {
+	case *types.Interface:
+		if isAny(ty) {
+			return "AnyForm.any", ""
+		}
+	case *types.Basic:
+		if f := anyBasicForm(ty); f != "" {
+			return f, ""
+		}
+	case *types.Slice:
+		return t.anyFormOf("AnyForm.slice", ty.Elem())
+	case *types.Array:
+		return t.anyFormOf("AnyForm.slice", ty.Elem())
+	case *types.Pointer:
+		if isHeapPtr(ty) {
+			return "", "a pointer to a //lean:heap type"
+		}
+		if types.Implements(ty, errorIface()) {
+			return "", "a pointer to an error type"
+		}
+		return t.anyFormOf("AnyForm.ptr", ty.Elem())
+	case *types.Named:
+		if isError(ty) {
+			return "AnyForm.error", ""
+		}
+		if isAny(ty) {
+			return "AnyForm.any", ""
+		}
+		return t.anyNamedForm(ty)
+	}
+	return "", types.TypeString(ty, t.qualifier)
+}
+
+// anyFormOf gives the form of a type made from elem.
+func (t *translator) anyFormOf(what string, elem types.Type) (term, why string) {
+	f, why := t.anyForm(elem)
+	if why != "" {
+		return "", why
+	}
+	return "(" + what + " " + f + ")", ""
+}
+
+// anyNamedForm is anyForm for a named type of the program. The definition is in
+// this package also for a type of another package: the two are equal, as the form
+// is made of the name and the fields.
+func (t *translator) anyNamedForm(ty *types.Named) (term, why string) {
+	// The package can have no any in its own code: dep.Give().(dep.P).
+	t.usesAny = true
+	tn := ty.Obj()
+	if d, ok := t.anyForms[tn]; ok {
+		return d.name, d.why
+	}
+	if t.anyForms == nil {
+		t.anyForms = map[*types.TypeName]anyFormDef{}
+	}
+	d := anyFormDef{why: types.TypeString(ty, t.qualifier) + ", which contains itself"}
+	t.anyForms[tn] = d
+	name, text, why := t.makeAnyForm(ty)
+	t.anyForms[tn] = anyFormDef{name, why}
+	if why == "" {
+		t.anyFormText += text
+	}
+	return name, why
+}
+
+// anyID gives the name of a named type in an any: the import path of its package, not
+// the name of the package, and its name. It is the same in each package that names it.
+func (t *translator) anyID(tn *types.TypeName) string {
+	if tn.Pkg() == t.pkg {
+		return t.sentinelID(tn)
+	}
+	return tn.Pkg().Path() + "." + tn.Name()
+}
+
+// anyFormDef is the definition of the form of a named type: its Lean name, or why
+// it has none.
+type anyFormDef struct{ name, why string }
+
+func (t *translator) makeAnyForm(ty *types.Named) (name, text, why string) {
+	tn := ty.Obj()
+	shown := types.TypeString(ty, t.qualifier)
+	switch {
+	case tn.Pkg() != t.pkg && !t.isDep(tn.Pkg()):
+		return "", "", shown
+	case ty.TypeParams().Len() > 0:
+		return "", "", shown + ", a generic type"
+	case tn.Parent() != tn.Pkg().Scope():
+		return "", "", shown + ", a type that a function declares"
+	case types.Implements(ty, errorIface()):
+		// Its form is that of an error (GoAny.err), and never a named one.
+		return "", "", shown + ", an error type"
+	case heapNamed(ty) != nil:
+		return "", "", shown + ", a //lean:heap type"
+	}
+	name = leanName(tn.Name()) + ".anyForm"
+	if tn.Pkg() != t.pkg {
+		// The path of the module stays in the name: x_y.T and x/y.T are two types.
+		name = "anyForm'." + strings.TrimPrefix(t.depModule(tn.Pkg()), "_root_.") + "." + leanName(tn.Name())
+	}
+	lt := t.leanType(ty, nil)
+	id := t.anyID(tn)
+	head := fmt.Sprintf("\n/-- The form of `%s` in an `any`. -/\n@[simp, go_simp] def %s : AnyForm %s", tn.Name(), name, lt)
+	st, ok := ty.Underlying().(*types.Struct)
+	if !ok {
+		if !plainNamed(ty) {
+			return "", "", shown
+		}
+		f, why := t.anyForm(ty.Underlying())
+		if why != "" {
+			return "", "", why
+		}
+		return name, fmt.Sprintf("%s := .named %q %s\n", head, id, f), ""
+	}
+	var to, pats, inits []string
+	for i := range st.NumFields() {
+		fl := st.Field(i)
+		f, why := t.anyForm(fl.Type())
+		if why != "" {
+			return "", "", why
+		}
+		fn := leanField(fl.Name())
+		to = append(to, f+".to x."+fn)
+		pats = append(pats, fmt.Sprintf("f%d", i))
+		inits = append(inits, fmt.Sprintf("%s := ← %s.of f%d", fn, f, i))
+	}
+	var b strings.Builder
+	b.WriteString(head + " where\n")
+	fmt.Fprintf(&b, "  to x := .named %q [%s]\n", id, strings.Join(to, ", "))
+	fmt.Fprintf(&b, "  of\n    | .named n [%s] => if n = %q then do return { %s } else none\n    | _ => none\n", strings.Join(pats, ", "), id, strings.Join(inits, ", "))
+	b.WriteString("  of_to x := by simp only [AnyForm.of_to, _root_.ite_true]; rfl\n")
+	return name, b.String(), ""
 }
 
 func errorIface() *types.Interface {
@@ -100,32 +241,24 @@ func errorIface() *types.Interface {
 func (t *translator) anyCases(structs []*types.TypeName, named []*types.TypeName) []AnyCase {
 	var out []AnyCase
 	for _, k := range anyBasicOrder {
-		out = append(out, AnyCase{anyBasic[k], types.Typ[k]})
+		out = append(out, AnyCase{Ctor: anyBasic[k], Type: types.Typ[k]})
 	}
 	for _, tn := range append(append([]*types.TypeName{}, named...), structs...) {
 		if c, ok := t.anyCtor(tn.Type()); ok {
-			out = append(out, AnyCase{c, tn.Type()})
+			out = append(out, AnyCase{c, tn.Type(), t.anyID(tn)})
 		}
 	}
 	return out
 }
 
-// anyDecl gives the declaration of GoAny, if the package uses `any`.
+// anyDecl gives the forms of the types that this package can put in an any
+// (anyForm), if it uses `any`.
 func (t *translator) anyDecl(structs []*types.TypeName, named []*types.TypeName) string {
 	if !t.usesAny {
 		return ""
 	}
-	var b strings.Builder
-	b.WriteString("\n/-- `any`: the dynamic types that go2lean knows: the basic types, the struct types and\nthe named types of the package, and an error. -/\n")
-	b.WriteString("inductive GoAny where\n  | nil\n")
-	for _, c := range t.anyCases(structs, named) {
-		fmt.Fprintf(&b, "  | %s (v : %s)\n", c.Ctor, t.leanType(c.Type, nil))
-	}
-	b.WriteString("  | err (v : Go2Lean.Err)\n  deriving Inhabited\n")
-	b.WriteString("\n@[simp, go_simp] def GoAny.isNil : GoAny → Bool\n  | .nil => true\n  | _ => false\n")
-	b.WriteString("\n/-- An `error` as an `any`: a nil error is a nil `any`. -/\n@[simp, go_simp] def GoAny.ofError : Option Go2Lean.Err → GoAny\n  | none => .nil\n  | some e => .err e\n")
-	b.WriteString("\n/-- The error that an `any` holds, if its dynamic type implements `error`. -/\n@[simp, go_simp] def GoAny.toError : GoAny → Option Go2Lean.Err\n  | .err e => some e\n  | _ => none\n")
-	return b.String()
+	t.anyCases(structs, named)
+	return t.anyFormText
 }
 
 // toAny translates a value that is converted to any.
@@ -141,6 +274,8 @@ func (f *funcCtx) toAny(e ast.Expr) string {
 		return t.unsupported(e, "this value as an any")
 	case isAny(from):
 		return f.value(e)
+	case !f.anyKeepsNoMemory(e, from):
+		return "sorry"
 	case isError(from):
 		return "(GoAny.ofError " + f.value(e) + ")"
 	}
@@ -148,9 +283,32 @@ func (f *funcCtx) toAny(e ast.Expr) string {
 		return "(GoAny.ofError " + f.toError(e, from) + ")"
 	}
 	if c, ok := t.anyCtor(from); ok {
-		return "(GoAny." + c + " " + atom(f.value(e)) + ")"
+		return "(" + anyTo(c) + " " + atom(f.value(e)) + ")"
 	}
-	return t.unsupported(e, "a value of type "+types.TypeString(from, t.qualifier)+" as an any (go2lean has basic types, errors, structs of the package, and named types of the package that are not functions and have no Error method)")
+	if named, ok := types.Unalias(from).(*types.Named); ok && (named.Obj().Pkg() == t.pkg || t.isDep(named.Obj().Pkg())) {
+		if _, why := t.anyForm(named); why != "" && why != types.TypeString(named, t.qualifier) {
+			return t.unsupportedFix(e, "a value of a type that has no form in an any",
+				"a value of type "+types.TypeString(from, t.qualifier)+" as an any: the type is or has in it "+why+", which has no form in an any",
+				"Give the any a type without it, or a basic type.")
+		}
+	}
+	return t.unsupported(e, "a value of type "+types.TypeString(from, t.qualifier)+" as an any (go2lean has basic types, errors, structs, and named types that are not functions and have no Error method)")
+}
+
+// anyTo gives the function that puts a value of the case c (anyCtor) in an any, and
+// anyAssert the Option of the value of the case that the any x has.
+func anyTo(c string) string {
+	if strings.Contains(c, "anyForm") {
+		return c + ".to"
+	}
+	return "GoAny." + c
+}
+
+func anyAssert(c, x string) string {
+	if strings.Contains(c, "anyForm") {
+		return "(" + c + ".of " + x + ")"
+	}
+	return fmt.Sprintf("(match %s with | .%s v => some v | _ => none)", x, c)
 }
 
 // A probe is the test of a type assertion or a case of a type switch: the Lean
@@ -169,10 +327,12 @@ type probe struct {
 
 // probeOf gives the probe for x.(T), where x has type any or error. noError
 // tells that x does not hold an error.
-func (f *funcCtx) probeOf(at ast.Node, x string, subject, target types.Type, noError bool) probe {
+func (f *funcCtx) probeOf(at ast.Node, x string, subject, target types.Type, noError, known bool) probe {
 	t := f.t
 	target = types.Unalias(target)
 	switch {
+	case isAny(subject) && !isAny(target) && !f.anyKeepsNoMemory(at, target), isAny(target) && !f.anyKeepsNoMemory(at, subject):
+		return probe{}
 	case isAny(subject):
 		if isAny(target) {
 			return probe{s: fmt.Sprintf("(match %s with | .nil => none | v => some v)", x), ok: true}
@@ -188,12 +348,12 @@ func (f *funcCtx) probeOf(at ast.Node, x string, subject, target types.Type, noE
 				wrap: ref.ptr, ok: true}
 		}
 		if c, ok := t.anyCtor(target); ok {
-			return probe{s: fmt.Sprintf("(match %s with | .%s v => some v | _ => none)", x, c), ok: true}
+			return probe{s: anyAssert(c, x), ok: true}
 		}
 		if iface, ok := target.Underlying().(*types.Interface); ok {
-			return f.ifaceProbe(at, x, target, iface, noError)
+			return f.ifaceProbe(at, x, target, iface, noError, known)
 		}
-		t.unsupported(at, "an assertion or a case of type "+types.TypeString(target, t.qualifier)+" on an any (go2lean has basic types, errors, structs of the package, named types of the package that are not functions and have no Error method, and interfaces)")
+		t.unsupported(at, "an assertion or a case of type "+types.TypeString(target, t.qualifier)+" on an any (go2lean has basic types, the error types of the package, structs, named types that are not functions and have no Error method, and interfaces)")
 	case isError(subject):
 		if isAny(target) {
 			t.usesAny = true
@@ -278,13 +438,7 @@ func (t *translator) errImplements(iface *types.Interface) (verdict, no string, 
 	// The error types of the package and of the other packages of the
 	// program.
 	errI := errorIface()
-	seen := map[*types.Package]bool{}
-	var walk func(p *types.Package) bool
-	walk = func(p *types.Package) bool {
-		if seen[p] {
-			return false
-		}
-		seen[p] = true
+	for _, p := range append([]*types.Package{t.pkg}, t.programImports()...) {
 		scope := p.Scope()
 		for _, n := range scope.Names() {
 			tn, ok := scope.Lookup(n).(*types.TypeName)
@@ -296,22 +450,13 @@ func (t *translator) errImplements(iface *types.Interface) (verdict, no string, 
 					continue
 				}
 				if types.Implements(ty, iface) {
-					return true
+					return "", "", false
 				}
 				if t.errTypeOf(ty) == tn {
 					known = append(known, fmt.Sprintf("(%q, %t)", t.sentinelID(tn), ptr == 1))
 				}
 			}
 		}
-		for _, q := range p.Imports() {
-			if t.isDep(q) && walk(q) {
-				return true
-			}
-		}
-		return false
-	}
-	if walk(t.pkg) {
-		return "", "", false
 	}
 	exit = exitErrorImplements(iface)
 	if !exit {
@@ -341,7 +486,7 @@ func ifaceKey(iface *types.Interface) string {
 // value for it, so the probe is opaque, some x: it has no type for another
 // interface (fmt.Stringer, an interface literal), and an interface of the
 // package has no case for an error of a type that the package does not know.
-func (f *funcCtx) ifaceProbe(at ast.Node, x string, target types.Type, iface *types.Interface, noError bool) probe {
+func (f *funcCtx) ifaceProbe(at ast.Node, x string, target types.Type, iface *types.Interface, noError, known bool) probe {
 	t := f.t
 	name := types.TypeString(target, t.qualifier)
 	if hasTypeParam(target, map[types.Type]bool{}) {
@@ -351,24 +496,50 @@ func (f *funcCtx) ifaceProbe(at ast.Node, x string, target types.Type, iface *ty
 		return probe{}
 	}
 	it := t.ifaceOf(target)
-	if !noError {
+	if !noError || !known {
 		it = nil
 	}
+	// Lean reads a call in x once, and only outside of the arms of the match.
+	val, as := x, ""
+	if strings.Contains(x, "←") {
+		val = f.tmp("av")
+		as = val + "@"
+	}
+	pat := func(p string) string {
+		if as == "" {
+			return "| " + p
+		}
+		return "| " + as + "(" + p + ")"
+	}
 	var arms []string
+	// A named type that the package does not know can implement I too: another
+	// package can give one (GoAny.dynImplements).
+	var yes, not []string
 	for _, c := range t.anyCases(t.anyStructs, t.anyNamed) {
-		if !types.Implements(c.Type, iface) {
-			continue
-		}
-		if it == nil {
-			arms = append(arms, fmt.Sprintf("| .%s _ => some %s", c.Ctor, x))
-			continue
-		}
 		named, _ := c.Type.(*types.Named)
-		if _, isStruct := c.Type.Underlying().(*types.Struct); !isStruct || named == nil {
+		if named == nil {
+			if types.Implements(c.Type, iface) { // the empty interface
+				arms = append(arms, fmt.Sprintf("%s => some %s", pat("."+c.Ctor+" _"), val))
+			}
+			continue
+		}
+		id := strconv.Quote(t.anyID(named.Obj()))
+		if !types.Implements(c.Type, iface) {
+			not = append(not, id)
+			continue
+		}
+		yes = append(yes, id)
+		if it == nil {
+			continue
+		}
+		if _, isStruct := c.Type.Underlying().(*types.Struct); !isStruct {
 			t.unsupported(at, "an assertion or a case of type "+name+" on an any: the type "+types.TypeString(c.Type, t.qualifier)+" implements it, and the interface has a case only for each struct type")
 			return probe{}
 		}
-		arms = append(arms, fmt.Sprintf("| .%s v => some (%s.%s v)", c.Ctor, leanName(it.Name()), leanName(named.Obj().Name())))
+		arms = append(arms, fmt.Sprintf("| .named %s fs => (%s.of (.named %s fs)).map %s.%s", id, c.Ctor, id, leanName(it.Name()), leanName(named.Obj().Name())))
+	}
+	if it == nil {
+		arms = append(arms, fmt.Sprintf("%s => if GoAny.implements [%s] [%s] %q n then some %s else none", pat(".named n _"), strings.Join(yes, ", "), strings.Join(not, ", "), ifaceKey(iface), val))
 	}
 	verdict, no, exit := "none", "", false
 	if !noError {
@@ -376,13 +547,13 @@ func (f *funcCtx) ifaceProbe(at ast.Node, x string, target types.Type, iface *ty
 	}
 	switch verdict {
 	case "all":
-		arms = append(arms, fmt.Sprintf("| .err _ => some %s", x))
+		arms = append(arms, fmt.Sprintf("%s => some %s", pat(".err _"), val))
 	case "some":
 		cond := fmt.Sprintf("Err.implements %s %q e", no, ifaceKey(iface))
 		if exit {
 			cond = "(Err.asType Exec.ExitError true e).isSome || " + cond
 		}
-		arms = append(arms, fmt.Sprintf("| .err e => if %s then some %s else none", cond, x))
+		arms = append(arms, fmt.Sprintf("%s => if %s then some %s else none", pat(".err e"), cond, val))
 	case "":
 		t.unsupported(at, "an assertion or a case of type "+name+" on an any: an error in the any can implement it, and the model does not know the dynamic type of an error")
 		return probe{}
@@ -401,17 +572,20 @@ func (f *funcCtx) ifaceProbe(at ast.Node, x string, target types.Type, iface *ty
 
 // holdsNoError tells if e, an any, is a local variable that never holds an
 // error: the function assigns only values of types that are known and are not
-// errors to it, and does not take its address.
-func (f *funcCtx) holdsNoError(e ast.Expr) bool {
+// errors to it, and does not take its address. known tells if each of them is also
+// a type of this package or a basic type: ifaceProbe has no other type in its list,
+// so it would say that a type of another package does not implement the interface.
+func (f *funcCtx) holdsNoError(e ast.Expr) (noError, known bool) {
 	t := f.t
 	id, ok := ast.Unparen(e).(*ast.Ident)
 	if !ok || f.fd == nil || f.fd.Body == nil {
-		return false
+		return false, false
 	}
 	v, ok := t.info.Uses[id].(*types.Var)
 	if !ok {
-		return false
+		return false, false
 	}
+	known = true
 	is := func(e ast.Expr) bool {
 		id, ok := ast.Unparen(e).(*ast.Ident)
 		return ok && (t.info.Uses[id] == v || t.info.Defs[id] == v)
@@ -427,6 +601,9 @@ func (f *funcCtx) holdsNoError(e ast.Expr) bool {
 			}
 		}
 		ty := t.info.Types[e].Type
+		if n, ok := types.Unalias(ty).(*types.Named); ok && n.Obj().Pkg() != t.pkg {
+			known = false
+		}
 		return ty != nil && !types.IsInterface(ty) && !types.Implements(ty, errorIface())
 	}
 	declared, good := false, true
@@ -455,14 +632,14 @@ func (f *funcCtx) holdsNoError(e ast.Expr) bool {
 		}
 		return good
 	})
-	return declared && good
+	return declared && good, declared && good && known
 }
 
 // opaqueUse reports a use of the value of an assertion to an interface that
 // the model has no value for.
 func (t *translator) opaqueUse(at ast.Node, target types.Type) {
 	if t.ifaceOf(target) != nil {
-		t.unsupported(at, "the value of an assertion to "+types.TypeString(target, t.qualifier)+" on an any that can hold an error (an error of a type that the package does not know can implement the interface, and the model has no value for it; use _, ok := x.(I), a case for each struct type, or a type switch with case error before this case)")
+		t.unsupported(at, "the value of an assertion to "+types.TypeString(target, t.qualifier)+" on an any that can hold a value of a type that the package does not know (an error, or a type of another package, which can implement the interface; the model has no value for it: use _, ok := x.(I), a case for each struct type, or a local variable that gets only values of this package)")
 		return
 	}
 	t.unsupported(at, "the value of an assertion to "+types.TypeString(target, t.qualifier)+" (the model has a type only for the interfaces of the package; use _, ok := x.(I), or a case of a type switch whose value is not used)")
@@ -491,7 +668,8 @@ func (t *translator) dynSubject(ty types.Type) bool {
 func (f *funcCtx) assertExpr(e *ast.TypeAssertExpr) string {
 	t := f.t
 	subject := t.info.Types[e.X].Type
-	p := f.probeOf(e, atom(f.value(e.X)), subject, t.info.Types[e.Type].Type, f.holdsNoError(e.X))
+	noError, known := f.holdsNoError(e.X)
+	p := f.probeOf(e, atom(f.value(e.X)), subject, t.info.Types[e.Type].Type, noError, known)
 	if !p.ok {
 		return "sorry"
 	}
@@ -515,7 +693,8 @@ func (f *funcCtx) assertOk(e *ast.TypeAssertExpr, blankValue bool) (string, bool
 	t := f.t
 	subject := t.info.Types[e.X].Type
 	target := t.info.Types[e.Type].Type
-	p := f.probeOf(e, atom(f.value(e.X)), subject, target, f.holdsNoError(e.X))
+	noError, known := f.holdsNoError(e.X)
+	p := f.probeOf(e, atom(f.value(e.X)), subject, target, noError, known)
 	if !p.ok {
 		return "", false
 	}
@@ -546,7 +725,7 @@ func (f *funcCtx) dynTypeSwitch(s *ast.TypeSwitchStmt, x ast.Expr, subject types
 	}
 	var def *ast.CaseClause
 	first := true
-	noError := f.holdsNoError(x)
+	noError, known := f.holdsNoError(x)
 	f.switches++
 	for _, c := range s.Body.List {
 		cc := c.(*ast.CaseClause)
@@ -575,7 +754,7 @@ func (f *funcCtx) dynTypeSwitch(s *ast.TypeSwitchStmt, x ast.Expr, subject types
 				f.line(ind, head+isNilTest+" then")
 				bind(xs)
 			default:
-				p := f.probeOf(cc, xs, subject, t.info.Types[cc.List[0]].Type, noError)
+				p := f.probeOf(cc, xs, subject, t.info.Types[cc.List[0]].Type, noError, known)
 				if !p.ok {
 					continue
 				}
@@ -604,7 +783,7 @@ func (f *funcCtx) dynTypeSwitch(s *ast.TypeSwitchStmt, x ast.Expr, subject types
 					tests = append(tests, isNilTest)
 					continue
 				}
-				p := f.probeOf(cc, xs, subject, t.info.Types[ce].Type, noError)
+				p := f.probeOf(cc, xs, subject, t.info.Types[ce].Type, noError, known)
 				if !p.ok {
 					continue
 				}

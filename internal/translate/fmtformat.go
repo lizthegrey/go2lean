@@ -161,23 +161,11 @@ func (t *translator) userNamedTypes() []*types.Named {
 	for _, o := range objs {
 		add(o)
 	}
-	seen := map[*types.Package]bool{t.pkg: true}
-	var visit func(p *types.Package)
-	visit = func(p *types.Package) {
-		for _, q := range p.Imports() {
-			if seen[q] {
-				continue
-			}
-			seen[q] = true
-			if !isStdPath(q.Path()) {
-				for _, name := range q.Scope().Names() {
-					add(q.Scope().Lookup(name))
-				}
-			}
-			visit(q)
+	for _, q := range t.importsOf(t.pkg) {
+		for _, name := range q.Scope().Names() {
+			add(q.Scope().Lookup(name))
 		}
 	}
-	visit(t.pkg)
 	t.fmtTypes = &out
 	return out
 }
@@ -269,8 +257,8 @@ func (t *translator) depLocalTypes() []localType {
 
 // importsOf gives the packages that p imports, directly or not, that are not
 // the standard library. Export data lists only the packages that it refers
-// to, not one that only a body uses (issue #845), so go list gives the rest;
-// such a package has only a path and a name here.
+// to, not one that only a body uses (issue #845), so go list gives the rest.
+// If the export data of such a package cannot be read, it has only a path and a name here.
 func (t *translator) importsOf(p *types.Package) []*types.Package {
 	if out, ok := t.pkgImports[p.Path()]; ok {
 		return out
@@ -301,7 +289,13 @@ func (t *translator) importsOf(p *types.Package) []*types.Package {
 			}
 			if !seen[q] {
 				seen[q] = true
-				out = append(out, types.NewPackage(q, t.opts.goPackages[q].Name))
+				full := types.NewPackage(q, t.opts.goPackages[q].Name)
+				if t.imp != nil {
+					if p, err := t.imp.Import(q); err == nil {
+						full = p
+					}
+				}
+				out = append(out, full)
 			}
 			list(q)
 		}
@@ -315,6 +309,25 @@ func (t *translator) importsOf(p *types.Package) []*types.Package {
 		t.pkgImports = map[string][]*types.Package{}
 	}
 	t.pkgImports[p.Path()] = out
+	return out
+}
+
+// directImports gives the packages that p imports, also the ones that only a body names,
+// which the export data of p does not have.
+func (t *translator) directImports(p *types.Package) []*types.Package {
+	out := slices.Clone(p.Imports())
+	path := p.Path()
+	if p == t.pkg && t.opts.sourcePkgPath != "" {
+		path = t.opts.sourcePkgPath
+	}
+	for _, q := range t.opts.goPackages[path].Imports {
+		if t.imp == nil || slices.ContainsFunc(out, func(p *types.Package) bool { return p.Path() == q }) {
+			continue
+		}
+		if full, err := t.imp.Import(q); err == nil {
+			out = append(out, full)
+		}
+	}
 	return out
 }
 
@@ -407,19 +420,24 @@ func methodNames(u *types.Interface, name func(*types.Func) string) string {
 //     (methodTypes, depLocalTypes). The package of a type of depLocalTypes
 //     does not see each type that an interface inside the type can hold, so
 //     the interfaces inside it are followed here too (issue #853);
-//   - each result of a tuple, f(g()).
+//   - each result of a tuple, f(g());
+//   - the values that the String or the Error of a type of the standard library
+//     prints (stdHeld, stdInside).
 //
-// It does not follow a channel or a function: fmt prints an address. Nor does
-// it know what the String of a type of the standard library prints (issue
-// #826).
+// It does not follow a channel or a function: fmt prints an address.
 func (t *translator) fmtReach(ty types.Type, w *fmtWalk) bool {
 	ty = types.Unalias(ty)
 	if w.seen[ty] {
 		return false
 	}
 	w.seen[ty] = true
-	if t.canHaveMethods(ty) && w.visit(ty) {
+	if (t.canHaveMethods(ty) || t.stdRuns(ty)) && w.visit(ty) {
 		return true
+	}
+	for _, u := range t.stdHeld(ty) {
+		if t.fmtReachInterface(u, false, w) {
+			return true
+		}
 	}
 	switch u := ty.Underlying().(type) {
 	case *types.Tuple:
@@ -602,6 +620,11 @@ func (t *translator) fmtReachInterface(u *types.Interface, byName bool, w *fmtWa
 			}
 		}
 		w.depsDone[key] = true
+	}
+	for _, v := range t.stdInside(u) {
+		if t.fmtReachInterface(v, byName, w) {
+			return true
+		}
 	}
 	return false
 }

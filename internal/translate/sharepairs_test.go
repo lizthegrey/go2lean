@@ -68,6 +68,46 @@ func TestSharePairCut(t *testing.T) {
 	}
 }
 
+// TestShareReduced: a summary for a call has no pair that an inexact pair of the
+// values around the two places has in it, and keeps each one that says more.
+func TestShareReduced(t *testing.T) {
+	x, y := shareVar("x"), shareVar("y")
+	at := func(v *types.Var, path ...string) sharePlace { return sharePlace{v: v, path: path} }
+	wide := sharePair{a: at(x, "*"), b: at(y), aLong: true, bLong: true}
+	for _, c := range []struct {
+		name    string
+		wide, p sharePair
+		stays   bool
+	}{
+		{"parts of both", wide, sharePair{a: at(x, "*", ".f"), b: at(y, ".g"), aLong: true}, false},
+		{"an exact pair of parts", wide, sharePair{a: at(x, "*", ".f"), b: at(y, ".f"), exact: true}, false},
+		{"the other order", wide, sharePair{a: at(y, ".g"), b: at(x, "*", ".f"), bLong: true}, false},
+		{"the first place is not a part", wide, sharePair{a: at(x), b: at(y, ".g")}, true},
+		{"the second place is not a part", sharePair{a: at(x), b: at(y, "*"), aLong: true, bLong: true}, sharePair{a: at(x, ".f"), b: at(y)}, true},
+		{"another second variable", wide, sharePair{a: at(x, "*", ".f"), b: at(x, "*", ".g")}, true},
+		{"another first variable", wide, sharePair{a: at(y, "*", ".f"), b: at(y, ".g")}, true},
+		{"one variable by two names", wide, sharePair{a: at(x, "*", ".f"), b: at(y, ".g"), cell: true}, true},
+		{"one variable next to one variable", sharePair{a: at(x), b: at(y), cell: true, aLong: true, bLong: true}, sharePair{a: at(x, ".f"), b: at(y, ".g"), cell: true}, true},
+		{"next to an exact pair", sharePair{a: at(x, "*"), b: at(y), exact: true, aLong: true, bLong: true}, sharePair{a: at(x, "*", ".f"), b: at(y, ".g")}, true},
+		{"exact next to an exact pair", sharePair{a: at(x, "*"), b: at(y), exact: true, aLong: true, bLong: true}, sharePair{a: at(x, "*", ".f"), b: at(y, ".g"), exact: true}, true},
+		{"next to one of a type parameter", sharePair{a: at(x, "*"), b: at(y), param: true, aLong: true, bLong: true}, sharePair{a: at(x, "*", ".f"), b: at(y, ".g")}, true},
+		{"a longer slice", sharePair{a: at(x, "*"), b: at(y), aLong: true}, sharePair{a: at(x, "*", ".f"), b: at(y, ".g"), bLong: true}, true},
+		{"parts of one variable", sharePair{a: at(x), b: at(x, ".f"), aLong: true, bLong: true}, sharePair{a: at(x, ".f", ".q"), b: at(x, ".g")}, false},
+		{"a longer slice in one variable", sharePair{a: at(x), b: at(x, ".f"), aLong: true}, sharePair{a: at(x, ".f", ".q"), b: at(x, ".g"), aLong: true}, true},
+		{"a longer slice in the other order", sharePair{a: at(x, "*"), b: at(y), aLong: true}, sharePair{a: at(y, ".g"), b: at(x, "*", ".f"), aLong: true}, true},
+	} {
+		ids, s := newShareIDs(), newShareState()
+		s.add(ids, c.wide)
+		s.add(ids, c.p)
+		if got := s.reduced().size() == 2; got != c.stays {
+			t.Errorf("%s: the pair stays: %v, want %v", c.name, got, c.stays)
+		}
+		if s.size() != 2 {
+			t.Errorf("%s: reduced changed the state", c.name)
+		}
+	}
+}
+
 func TestSameStep(t *testing.T) {
 	for _, c := range []struct {
 		a, b string
@@ -227,6 +267,84 @@ again:
 }`},
 		{"many-pairs", "type big struct {\n" + fields.String() + "}\n//lean:trusted\nfunc Many(b, c *big, n int) *big {\nfor range n {\nfor range n {\n" +
 			sets.String() + takes.String() + "}\n}\nreturn c\n}"},
+		// Methods that write a type with pointers to its own type, as those of the
+		// Command of cobra do: the summaries have many pairs of its parts (#1605).
+		{"own-type", `type Set struct {
+	actual, formal map[string]*Flag
+	sorted         []*Flag
+	norm           func(string) string
+}
+
+type Flag struct {
+	name string
+	vals []string
+}
+
+type Cmd struct {
+	parent *Cmd
+	kids   []*Cmd
+	help   *Cmd
+	args   []string
+	set0   *Set
+	set1   *Set
+}
+
+//lean:trusted
+func (s *Set) Add(f *Flag) {
+	s.formal[f.name] = f
+	s.sorted = append(s.sorted, f)
+}
+
+//lean:trusted
+func (s *Set) Join(o *Set) {
+	for _, f := range o.sorted {
+		s.Add(f)
+	}
+}
+
+//lean:trusted
+func (c *Cmd) Set0() *Set {
+	if c.set0 == nil {
+		c.set0 = &Set{}
+	}
+	if c.parent != nil {
+		c.set0.Join(c.parent.Set1())
+	}
+	return c.set0
+}
+
+//lean:trusted
+func (c *Cmd) Set1() *Set {
+	if c.set1 == nil {
+		c.set1 = &Set{}
+	}
+	if c.parent != nil {
+		c.set1.Join(c.parent.Set0())
+	}
+	return c.set1
+}
+
+//lean:trusted
+func (c *Cmd) Child(k *Cmd) {
+	k.parent = c
+	c.kids = append(c.kids, k)
+	c.help = k
+}
+
+//lean:trusted
+func (c *Cmd) Run0(k *Cmd) {
+	c.Child(k)
+	c.Set0().Join(k.Set0())
+	c.Set1().Join(k.Set1())
+}
+
+//lean:trusted
+func (c *Cmd) Run1(k *Cmd) {
+	c.Child(k)
+	c.Set0().Join(k.Set1())
+	c.Set1().Join(k.Set0())
+	k.Run0(c.help)
+}`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()

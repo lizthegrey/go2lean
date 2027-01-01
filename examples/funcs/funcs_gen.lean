@@ -517,4 +517,17 @@ abbrev FindAt.spec : Prop :=
   ∀ (a : (Slice Int64)) (x : Int64),
     ⦃ ∀ (p : Int) (q : Int), (((0 ≤ p) ∧ (p ≤ q)) ∧ (q < (a.size : Int))) → (((a.at! p.toNat).toInt) ≤ ((a.at! q.toNat).toInt)) ⦄ FindAt a x ⦃ fun (result0, result1) => ((0 ≤ result0.toInt) ∧ (result0.toInt ≤ (a.size : Int))) ∧ ((result1 = true) ↔ ((result0.toInt < (a.size : Int)) ∧ (((a.at! result0.toInt.toNat).toInt) = x.toInt))) ∧ (∀ (k : Int), ((0 ≤ k) ∧ (k < result0.toInt)) → (((a.at! k.toNat).toInt) < x.toInt)) ⦄
 
+/-- `func SortByQuotient(a []int)` (funcs.go:402) -/
+def SortByQuotient (a : (Slice Int64)) : GoM (Slice Int64) := do
+  let mut a_1 := a
+  let r ← Std.sortSlice a_1 (fun (x : Int64) (y : Int64) => do
+      return decide ((← goDiv (10 : Int64) (x - y)) < 0))
+  a_1 := r
+  return a_1
+
+/-- The contract of `SortByQuotient`. -/
+abbrev SortByQuotient.spec : Prop :=
+  ∀ (a : (Slice Int64)),
+    ⦃ True ⦄ SortByQuotient a ⦃ fun a' => (a'.size : Int) = (a.size : Int); fun _ => True ⦄
+
 end examples.funcs

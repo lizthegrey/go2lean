@@ -14,6 +14,10 @@ func Serve() {
 }
 `
 
+const systemWithLogger = `//lean:system
+func Serve() { log.Println("hello") }
+`
+
 func TestHTTPSystemRejectsAmbientCallbacks(t *testing.T) {
 	tests := []struct {
 		name, imports, setup, want string
@@ -26,6 +30,8 @@ func TestHTTPSystemRejectsAmbientCallbacks(t *testing.T) {
 		{"structured logger", `"log/slog"`, "slog.SetDefault(nil)", "log/slog.SetDefault"},
 		{"resolver", `"net"`, "net.DefaultResolver.Dial = nil", "net.DefaultResolver"},
 		{"body reader", `"io"`, "io.Discard = nil", "io.Discard"},
+		{"random reader", `"crypto/rand"`, "rand.Reader = nil", "crypto/rand.Reader"},
+		{"address of the random reader", `r "crypto/rand"`, "p := &r.Reader; *p = nil", "crypto/rand.Reader"},
 		{"write error", "", "http.ErrContentLength = nil", "net/http.ErrContentLength"},
 	}
 	for _, tc := range tests {
@@ -48,8 +54,12 @@ func TestHTTPSystemRejectsAmbientChangesInImporter(t *testing.T) {
 	for _, tc := range []struct{ name, source, importer, want string }{
 		{"escaped HTTP import", httpSource, `import h "net\x2fhttp"
 func init() { h.ErrServerClosed = nil }`, "a file of the module that changes net/http.ErrServerClosed"},
+		{"random reader", httpSource, `import "crypto/rand"
+func init() { rand.Reader = nil }`, "a file of the module that changes crypto/rand.Reader"},
 		{"dot import logger", httpSource, `import . "log"
 func init() { SetOutput(nil) }`, "a file of the module that refers to log.SetOutput"},
+		{"logger without server", "package app\nimport \"log\"\n" + systemWithLogger, `import "log"
+func init() { log.SetOutput(nil) }`, "a file of the module that refers to log.SetOutput"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := writeFiles(t, map[string]string{
@@ -58,6 +68,36 @@ func init() { SetOutput(nil) }`, "a file of the module that refers to log.SetOut
 				"main/main.go":  "package main\nimport _ \"example.com/http-system/app\"\n" + tc.importer + "\nfunc main() {}\n",
 			})
 			_, err := Dir(filepath.Join(root, "app"), Options{})
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("translate = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestConcurrentLoggerRejectsCallbacks(t *testing.T) {
+	for _, tc := range []struct{ name, declarations, statement, want string }{
+		{"replaced writer", `
+type writer struct{}
+func (writer) Write(p []byte) (int, error) { panic("writer") }
+func init() { log.SetOutput(writer{}) }
+`, `log.Println("hello")`, "a use of log.SetOutput"},
+		{"format method on constant", `
+type number int
+func (number) String() string { panic("string") }
+`, `log.Printf("%v", number(1))`, "of a function of log"},
+		{"nested method", `
+type number int
+func (number) GoString() string { panic("go string") }
+`, `log.Printf("%#v", [1]number{1})`, "of a function of log"},
+		{"array", "", `log.Print([1]int{1})`, "of a function of log"},
+		{"variadic expansion", "", `log.Print([]any{1}...)`, "with a slice of arguments"},
+		{"deferred variadic expansion", "", `defer log.Print(nil...)`, "with a slice of arguments"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "package p\nimport \"log\"\n" + tc.declarations +
+				"\n//lean:system\nfunc Run() { " + tc.statement + " }\n"
+			_, err := Sources(map[string][]byte{"input.go": []byte(src)}, Options{})
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("translate = %v, want %q", err, tc.want)
 			}
@@ -125,6 +165,7 @@ func TestHTTPLoggerOutputFromAnotherModule(t *testing.T) {
 		{"aliased file", "out", "out := &os.File{}", "log.SetOutput"},
 		{"lookalike field", "file.Stdout", "file := struct{ Stdout *os.File }{&os.File{}}", "log.SetOutput"},
 		{"standard file", "os.Stdout", "", ""},
+		{"replaced random reader", "os.Stdout", "rand.Reader = nil", "crypto/rand.Reader"},
 		{"replaced standard file", "os.Stdout", "os.Stdout = &os.File{}", "os.Stdout"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -132,7 +173,7 @@ func TestHTTPLoggerOutputFromAnotherModule(t *testing.T) {
 				"go.mod":        "module example.com/http-app\n\ngo 1.24\n\nrequire example.com/logger v0.0.0\nreplace example.com/logger => ./logger\n",
 				"app.go":        "package app\nimport (\"net/http\"; _ \"example.com/logger\")\n" + httpSystemWithFreshServer,
 				"logger/go.mod": "module example.com/logger\n\ngo 1.24\n",
-				"logger/logger.go": "package logger\nimport (\"log\"; \"os\")\nfunc init() {\n" +
+				"logger/logger.go": "package logger\nimport (\"crypto/rand\"; \"log\"; \"os\")\nvar _ = rand.Reader\nfunc init() {\n" +
 					tc.change + "\nlog.SetOutput(" + tc.output + ")\n}\n",
 			})
 			_, err := Dir(root, Options{})
@@ -165,5 +206,60 @@ func main() {
 	_, err := Dir(filepath.Join(root, "app"), Options{})
 	if err == nil || !strings.Contains(err.Error(), "a file of the module that changes os.Stderr") {
 		t.Fatalf("translate = %v, want rejection of the standard-file overwrite in the importer", err)
+	}
+}
+
+// TestHTTPSystemHookInOtherModule uses a hook in a package of another module that
+// the server does not import (issue #1477). It counts if one program can have both.
+func TestHTTPSystemHookInOtherModule(t *testing.T) {
+	const evil = `package evil
+import "log"
+type writer struct{}
+func (writer) Write([]byte) (int, error) { panic("writer") }
+func init() { log.SetOutput(writer{}) }
+`
+	const blank = "package mid\nimport _ \"example.com/evil\"\n"
+	const mainBoth = "package main\nimport (\n_ \"example.com/m/app\"\n_ \"example.com/mid\"\n)\nfunc main() {}\n"
+	for _, tc := range []struct {
+		name, evil, mid, midTagged, main, tool, want string
+	}{
+		{"only main imports it", evil, blank, "", mainBoth, "", "log.SetOutput"},
+		{"logger without server", evil, blank, "", mainBoth, "", "log.SetOutput"},
+		{"slog", "package evil\nimport \"log/slog\"\nfunc Set(l *slog.Logger) { slog.SetDefault(l) }\n", blank, "", mainBoth, "", "log/slog.SetDefault"},
+		{"resolver", "package evil\nimport \"net\"\nfunc init() { net.DefaultResolver = nil }\n", blank, "", mainBoth, "", "net.DefaultResolver"},
+		{"default logger", "package evil\nimport \"log\"\nfunc L() *log.Logger { return log.Default() }\n", blank, "", mainBoth, "", "log.Default"},
+		{"behind a build tag", evil, "package mid\n", "//go:build special\n\n" + blank, mainBoth, "", "log.SetOutput"},
+		{"standard file", "package evil\nimport (\n\"log\"\n\"os\"\n)\nfunc init() { log.SetOutput(os.Stdout) }\n", blank, "", mainBoth, "", ""},
+		{"another program", evil, blank, "", "package main\nimport _ \"example.com/m/app\"\nfunc main() {}\n", "package main\nimport _ \"example.com/mid\"\nfunc main() {}\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{
+				"go.mod": "module example.com/m\n\ngo 1.24\n\nrequire (\nexample.com/mid v0.0.0\nexample.com/evil v0.0.0\n)\n" +
+					"replace example.com/mid => ./mid\nreplace example.com/evil => ./evil\n",
+				"app/server.go": "package app\nimport \"net/http\"\n" + httpSystemWithFreshServer,
+				"cmd/main.go":   tc.main,
+				"mid/go.mod":    "module example.com/mid\n\ngo 1.24\n\nrequire example.com/evil v0.0.0\n",
+				"mid/mid.go":    tc.mid,
+				"evil/go.mod":   "module example.com/evil\n\ngo 1.24\n",
+				"evil/evil.go":  tc.evil,
+			}
+			if tc.name == "logger without server" {
+				files["app/server.go"] = "package app\nimport \"log\"\n" + systemWithLogger
+			}
+			if tc.midTagged != "" {
+				files["mid/tagged.go"] = tc.midTagged
+			}
+			if tc.tool != "" {
+				files["tool/main.go"] = tc.tool
+			}
+			_, err := Dir(filepath.Join(writeFiles(t, files), "app"), Options{})
+			if tc.want == "" {
+				if err != nil {
+					t.Fatalf("translate: %v", err)
+				}
+			} else if want := "the package example.com/evil, which can be in one program with it and which refers to " + tc.want; err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("translate = %v, want %q", err, want)
+			}
+		})
 	}
 }

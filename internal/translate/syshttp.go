@@ -16,9 +16,19 @@ import (
 // goroutine. Nothing else gets either pointer. Check these restrictions
 // before translating the calls: there is no general model of a Handler.
 type sysHTTPProgram struct {
-	setup   map[ast.Stmt]*sysHTTPServer
-	calls   map[*ast.CallExpr]*sysHTTPServer
-	servers map[types.Object]bool
+	setup     map[ast.Stmt]*sysHTTPServer
+	calls     map[*ast.CallExpr]*sysHTTPServer
+	servers   map[types.Object]bool
+	addresses map[*ast.SelectorExpr]types.Object
+	all       []*sysHTTPServer
+	// The goroutine of the reads of a handler, and the set of these
+	// (syshttpreads.go).
+	requests map[*ast.FuncLit]*ast.FuncLit
+	reads    map[*ast.FuncLit][][]*httpRun
+	// The maps of streams, with the type of the events, and their statements
+	// (syshttpstream.go).
+	streams     map[types.Object]types.Type
+	streamStmts map[ast.Stmt]types.Object
 }
 
 type sysHTTPServer struct {
@@ -37,7 +47,12 @@ type sysHTTPServer struct {
 var sysHTTPPath = regexp.MustCompile(`^/(?:[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*(?:/\{[a-zA-Z_][a-zA-Z0-9_]*\})?)?$`)
 
 func (t *translator) httpServers(order []*ast.FuncDecl) sysHTTPProgram {
-	p := sysHTTPProgram{map[ast.Stmt]*sysHTTPServer{}, map[*ast.CallExpr]*sysHTTPServer{}, map[types.Object]bool{}}
+	p := sysHTTPProgram{
+		setup: map[ast.Stmt]*sysHTTPServer{}, calls: map[*ast.CallExpr]*sysHTTPServer{},
+		servers: map[types.Object]bool{}, addresses: map[*ast.SelectorExpr]types.Object{},
+		requests: map[*ast.FuncLit]*ast.FuncLit{}, reads: map[*ast.FuncLit][][]*httpRun{},
+		streams: map[types.Object]types.Type{}, streamStmts: map[ast.Stmt]types.Object{},
+	}
 	for _, fd := range order {
 		if fd.Body == nil {
 			continue
@@ -70,6 +85,7 @@ func (t *translator) httpDecl(st ast.Stmt) (types.Object, ast.Expr) {
 func (p *sysHTTPProgram) checkServer(t *translator, body *ast.BlockStmt, start int, mux types.Object) {
 	s := &sysHTTPServer{}
 	p.setup[body.List[start]] = s
+	p.all = append(p.all, s)
 	allowed := map[*ast.Ident]bool{}
 	paths := map[string]bool{}
 	for _, st := range body.List[start+1:] {
@@ -141,7 +157,38 @@ func (p *sysHTTPProgram) checkServer(t *translator, body *ast.BlockStmt, start i
 	if s.listen == nil {
 		t.unsupported(body.List[start], "a new ServeMux without a local http.Server{Handler: mux} and one direct ListenAndServe in a concurrent program")
 	}
+	// Mark selectors that cannot be reads, before their children are visited.
+	writes := map[*ast.SelectorExpr]bool{}
+	mark := func(e ast.Expr) {
+		if sel, ok := ast.Unparen(e).(*ast.SelectorExpr); ok {
+			writes[sel] = true
+		}
+	}
 	ast.Inspect(body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.AssignStmt:
+			for _, lhs := range x.Lhs {
+				mark(lhs)
+			}
+		case *ast.RangeStmt:
+			mark(x.Key)
+			mark(x.Value)
+		case *ast.UnaryExpr:
+			if x.Op == token.AND {
+				mark(x.X)
+			}
+		case *ast.SelectorExpr:
+			id, ok := ast.Unparen(x.X).(*ast.Ident)
+			if !ok || s.obj == nil || t.info.Uses[id] != s.obj || x.Sel.Name != "Addr" {
+				return true
+			}
+			if writes[x] {
+				t.unsupported(x, "writing or taking the address of read-only http.Server.Addr in a concurrent program")
+				allowed[id] = true
+				return true
+			}
+			allowed[id], p.addresses[x] = true, s.obj
+		}
 		if id, ok := n.(*ast.Ident); ok && !allowed[id] {
 			if obj := t.info.Uses[id]; obj != nil && (obj == mux || obj == s.obj) {
 				t.unsupported(id, "this use of "+id.Name+" (only direct local HTTP registrations, one ListenAndServe and at most one Shutdown in a concurrent program)")
@@ -214,20 +261,27 @@ func (sf *sysFunc) httpSetup(s *sysHTTPServer, st ast.Stmt) {
 	if st != s.init {
 		return // mux and registrations: checked statically, dispatched below
 	}
+	addr := "(.lit 0)" // Go leaves Addr empty when it is omitted.
 	if s.addr != nil {
-		sf.expr(s.addr) // evaluate even though the network is external
+		addr = sf.expr(s.addr)
 	}
+	address := sf.tmp()
+	sf.emit(st, fmt.Sprintf(".assign %d %s", address, addr))
 	phase, stop, done := sf.tmp(), sf.tmp(), sf.tmp()
 	sf.emit(st, fmt.Sprintf(".alloc %d [(.lit 0)]", phase))
 	sf.emit(st, fmt.Sprintf(".makeChan %d 0", stop))
 	sf.emit(st, fmt.Sprintf(".makeChan %d 0", done))
-	sf.emit(st, fmt.Sprintf(".assign %d (.snoc (.snoc (.snoc .nil (.var %d)) (.var %d)) (.var %d))", sf.local(s.obj), phase, stop, done))
+	sf.emit(st, fmt.Sprintf(".assign %d (.snoc (.snoc (.snoc (.snoc .nil (.var %d)) (.var %d)) (.var %d)) (.var %d))", sf.local(s.obj), phase, stop, done, address))
+}
+
+func (sf *sysFunc) httpPart(server types.Object, index int) string {
+	return fmt.Sprintf("(.index (.var %d) (.lit %d))", sf.local(server), index)
 }
 
 func (sf *sysFunc) httpCall(c *ast.CallExpr, s *sysHTTPServer) string {
-	h := sf.local(s.obj)
-	part := func(i int) string { return fmt.Sprintf("(.index (.var %d) (.lit %d))", h, i) }
-	phase, stop, done := part(0), part(1), part(2)
+	phase := sf.httpPart(s.obj, 0)
+	stop := sf.httpPart(s.obj, 1)
+	done := sf.httpPart(s.obj, 2)
 	if c == s.listen {
 		return sf.httpListen(c, s, phase, stop, done)
 	}
@@ -236,7 +290,7 @@ func (sf *sysFunc) httpCall(c *ast.CallExpr, s *sysHTTPServer) string {
 
 func (sf *sysFunc) httpListen(c *ast.CallExpr, s *sysHTTPServer, phase, stop, done string) string {
 	sf.t.httpErrChanges(c)
-	sf.t.httpEnvChanges(c)
+	sf.t.httpEnvChanges(c, "a concurrent HTTP server")
 	state, result := sf.tmp(), sf.tmp()
 	v := fmt.Sprintf("(.var %d)", state)
 	closed, failed, untrack, end := sf.newLabel(), sf.newLabel(), sf.newLabel(), sf.newLabel()
@@ -250,22 +304,14 @@ func (sf *sysFunc) httpListen(c *ast.CallExpr, s *sysHTTPServer, phase, stop, do
 	if s.base != nil {
 		sf.check(s.base, sf.expr(s.base)) // nil from BaseContext panics
 	}
-	// The checked handlers have only response-local effects. Execute
-	// zero or more requests, in any order, without allocating an
-	// unbounded number of goroutines. Shutdown may see a busy server
-	// even after an accept failure.
-	if len(s.handlers) > 0 {
-		again := sf.newLabel()
-		sf.setLabel(again)
-		sf.emit(c, fmt.Sprintf(".load %d %s true", state, phase))
-		sf.jz(c, "(.eq "+v+" (.lit 1))", untrack)
-		for _, lit := range s.handlers {
-			next := sf.newLabel()
-			sf.jz(lit, sf.choice(lit), next)
-			sf.httpHandler(lit)
-			sf.jmp(lit, again)
-			sf.setLabel(next)
-		}
+	sf.startRequests(s, c)
+	// startRequests has the reads of shared memory of the handlers. All else
+	// that a handler does has an effect on its response only, so the model
+	// does not run it: the program cannot see if a request is there, or what it
+	// gets. Shutdown may see a busy server at any time, also after an accept
+	// failure.
+	for _, lit := range s.handlers {
+		sf.checkHandler(lit)
 	}
 	// Accept can fail permanently, or wait for the listener to close.
 	// If Shutdown has started, its error wins over the accept error.
@@ -317,4 +363,41 @@ func (sf *sysFunc) httpShutdown(c *ast.CallExpr, phase, stop, done string) strin
 	sf.emit(c, fmt.Sprintf(".ctxErr %d %s", result, v))
 	sf.setLabel(end)
 	return fmt.Sprintf("(.var %d)", result)
+}
+
+// httpOnlyAddr gives the address of each server, as a text that the program can
+// build without having an unknown string: it goes to the network, and s.Addr
+// only to the functions that print. It gives none if the program uses an s.Addr
+// in another way, as in a comparison or as the key of a map.
+func (t *translator) httpOnlyAddr(order []*ast.FuncDecl) map[ast.Expr]bool {
+	printed := map[ast.Expr]bool{}
+	for _, fd := range order {
+		ast.Inspect(fd.Body, func(n ast.Node) bool {
+			if c, ok := n.(*ast.CallExpr); ok && t.sysTextFunc(c) == "print" {
+				for _, a := range c.Args {
+					printed[ast.Unparen(a)] = true
+				}
+			}
+			return true
+		})
+	}
+	for sel := range t.sysHTTP.addresses {
+		if !printed[sel] {
+			return nil
+		}
+	}
+	out := map[ast.Expr]bool{}
+	for _, s := range t.sysHTTP.all {
+		// Only the call or the sum itself: pick(fmt.Sprint(n)) gives the text to pick.
+		for e := s.addr; e != nil; {
+			e = ast.Unparen(e)
+			out[e] = true
+			sum, ok := e.(*ast.BinaryExpr)
+			if !ok {
+				break
+			}
+			e = sum.X // a + b + c is (a + b) + c
+		}
+	}
+	return out
 }

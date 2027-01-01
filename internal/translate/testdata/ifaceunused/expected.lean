@@ -12,40 +12,13 @@ structure assertInterfaceDevice where
   n : Int64 := 0
   deriving Repr, DecidableEq, Inhabited
 
-/-- `any`: the dynamic types that go2lean knows: the basic types, the struct types and
-the named types of the package, and an error. -/
-inductive GoAny where
-  | nil
-  | bool (v : Bool)
-  | int (v : Int64)
-  | int8 (v : Int8)
-  | int16 (v : Int16)
-  | int32 (v : Int32)
-  | int64 (v : Int64)
-  | uint (v : UInt64)
-  | uint8 (v : UInt8)
-  | uint16 (v : UInt16)
-  | uint32 (v : UInt32)
-  | uint64 (v : UInt64)
-  | uintptr (v : UInt64)
-  | string (v : GoString)
-  | assertInterfaceDevice (v : assertInterfaceDevice)
-  | err (v : Go2Lean.Err)
-  deriving Inhabited
-
-@[simp, go_simp] def GoAny.isNil : GoAny → Bool
-  | .nil => true
-  | _ => false
-
-/-- An `error` as an `any`: a nil error is a nil `any`. -/
-@[simp, go_simp] def GoAny.ofError : Option Go2Lean.Err → GoAny
-  | none => .nil
-  | some e => .err e
-
-/-- The error that an `any` holds, if its dynamic type implements `error`. -/
-@[simp, go_simp] def GoAny.toError : GoAny → Option Go2Lean.Err
-  | .err e => some e
-  | _ => none
+/-- The form of `assertInterfaceDevice` in an `any`. -/
+@[simp, go_simp] def assertInterfaceDevice.anyForm : AnyForm assertInterfaceDevice where
+  to x := .named "local:main.assertInterfaceDevice" [AnyForm.int.to x.n]
+  of
+    | .named n [f0] => if n = "local:main.assertInterfaceDevice" then do return { n := ← AnyForm.int.of f0 } else none
+    | _ => none
+  of_to x := by simp only [AnyForm.of_to, _root_.ite_true]; rfl
 
 /-- `type assertInterfaceReader interface`: the struct types of the package that implement it, or nil. -/
 inductive assertInterfaceReader where
@@ -82,8 +55,8 @@ abbrev assertInterfaceDevice.read.spec : Prop :=
 
 /-- `func typeAssertInterface() int` (input.go:19) -/
 def typeAssertInterface : GoM Int64 := do
-  let x : GoAny := GoAny.assertInterfaceDevice ({ n := 5 } : assertInterfaceDevice)
-  let r := match (match x with | .assertInterfaceDevice v => some (assertInterfaceReader.assertInterfaceDevice v) | _ => none) with | some v => (v, true) | none => (assertInterfaceReader.nil, false)
+  let x : GoAny := assertInterfaceDevice.anyForm.to ({ n := 5 } : assertInterfaceDevice)
+  let r := match (match x with | .named "local:main.assertInterfaceDevice" fs => (assertInterfaceDevice.anyForm.of (.named "local:main.assertInterfaceDevice" fs)).map assertInterfaceReader.assertInterfaceDevice | _ => none) with | some v => (v, true) | none => (assertInterfaceReader.nil, false)
   let reader : assertInterfaceReader := r.1
   let okReader : Bool := r.2
   let r_1 := match (none : Option assertInterfaceWriter) with | some v => (v, true) | none => (assertInterfaceWriter.nil, false)

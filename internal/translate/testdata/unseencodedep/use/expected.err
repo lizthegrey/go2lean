@@ -1,6 +1,10 @@
+use.go:11:43: unsupported: a read of p.n in a statement that calls Run, which writes the field n of a node: Go does not say which is first
+    Read the field in a statement of its own.
 use.go:11:49: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
     Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+use.go:15:41: unsupported: a read of p.n in a statement that calls Do, which writes the field n of a node: Go does not say which is first
+    Read the field in a statement of its own.
 use.go:15:47: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
     Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
-use.go:19:70: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
-    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+use.go:19:64: unsupported: a read of p.n in a statement that calls h, which writes the field n of a node: Go does not say which is first
+    Read the field in a statement of its own.

@@ -149,11 +149,11 @@ func (t *translator) callWritesMemory(c *ast.CallExpr) bool {
 	if t.isBuiltinAppend(c) || t.isStdAppend(c) || len(t.inoutArgs(c)) > 0 {
 		return true
 	}
+	if e := t.callEffect(c); e != nil && (len(e.vars) > 0 || len(e.writes) > 0 || e.imports) {
+		return true
+	}
 	if fn := t.calledFunc(c); fn != nil {
 		if _, ok := t.appendRetOf(fn); ok {
-			return true
-		}
-		if e := t.heapEff[fn.Origin()]; e != nil && (len(e.vars) > 0 || len(e.writes) > 0 || e.imports) {
 			return true
 		}
 		if t.depHeap(fn) != nil {

@@ -38,14 +38,39 @@ func (t *translator) checkOmittedStorage(decls []*ast.GenDecl, allFuncs, sequent
 		}
 	}
 	vars := map[types.Object]*ast.ValueSpec{}
+	var nodeVars []*ast.Ident // the variables that change and that can reach a node
 	for _, d := range decls {
 		for _, s := range d.Specs {
 			vs := s.(*ast.ValueSpec)
 			for _, id := range vs.Names {
 				if o := t.info.Defs[id]; o != nil && id.Name != "_" {
 					vars[o] = vs
+					if t.isStateObj(o) && t.reachesNode(o.Type()) {
+						nodeVars = append(nodeVars, id)
+						t.checkNodeAnyVar(id, vs)
+					}
 				}
 			}
+		}
+	}
+	t.checkOmittedText(decls)
+	lookNodes := func(fd *ast.FuncDecl, name string) {
+		if len(nodeVars) == 0 {
+			return
+		}
+		at := t.sharedNode(fd, "", func(*types.Func) {})
+		if at == nil {
+			return
+		}
+		for _, id := range nodeVars {
+			vs := vars[t.info.Defs[id]]
+			if t.stateRejected[vs] {
+				continue
+			}
+			what := "the package-level variable " + id.Name + ", which can reach a //lean:heap node that shares memory with other code"
+			t.unsupportedFix(vs, what, what+": "+name+" at "+t.filePos(at.Pos())+" gives a slice, a map or the address of a place of a node a second name, and the model, which leaves that code out, would not see a change through the other name (issue #1434)",
+				"Give the node a copy: slices.Clone(x) or maps.Clone(x).")
+			t.stateRejected[vs] = true
 		}
 	}
 	for _, d := range t.scope.decls {
@@ -66,7 +91,7 @@ func (t *translator) checkOmittedStorage(decls []*ast.GenDecl, allFuncs, sequent
 			}
 			if id, ok := n.(*ast.Ident); ok {
 				o := t.info.Uses[id]
-				if vs := vars[o]; vs != nil && !t.stateRejected[vs] && (writes[o] || t.mayExposeStorage(id, stack, analyzed, initialized)) {
+				if vs := vars[o]; vs != nil && !t.stateRejected[vs] && !t.constRegexps()[o] && (writes[o] || t.mayExposeStorage(id, stack, analyzed, initialized)) {
 					t.unsupportedIn(vs, fmt.Sprintf("package storage of %s may escape through %s at %s, even if left out of the model (issue #723)", id.Name, d.obj.Name(), t.filePos(id.Pos())), issuePkgState)
 					t.stateRejected[vs] = true
 				}
@@ -83,8 +108,13 @@ func (t *translator) checkOmittedStorage(decls []*ast.GenDecl, allFuncs, sequent
 					t.stateRejected[vs] = true
 				}
 			})
+			if isFunc {
+				lookNodes(fd, d.obj.Name())
+			}
 		}
 	}
+	lookNodes(t.initCode(), "the initial value")
+	t.checkImporterNodes(nodeVars, vars)
 }
 
 // Follow a place through projections before deciding whether a copy

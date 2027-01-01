@@ -77,7 +77,9 @@ func (sf *sysFunc) rangeMap(s *ast.RangeStmt, index map[*ast.FuncDecl]int) {
 	if k >= 0 {
 		sf.emit(s, fmt.Sprintf(".assign %d %s", k, key))
 	}
-	if v >= 0 {
+	if v >= 0 && sysMapPtr(t.info.TypeOf(s.X)) {
+		sf.unpack(v, sf.width(sf.obj(s.Value.(*ast.Ident)).Type()), fmt.Sprintf("(.index (.var %d) (.lit 1))", entry), s)
+	} else if v >= 0 {
 		sf.emit(s, fmt.Sprintf(".assign %d (.index (.var %d) (.lit 1))", v, entry))
 	}
 	// The same state for each order: the search has less to do.

@@ -1,2 +1,2 @@
-input.go:9:4: unsupported: a pointer to a place that the function keeps: in Go the place has two names after the call, and the model writes the value back to the place
+input.go:12:3: unsupported: a call that reads an input (the clock, a file, a reader or the order of a map: bytes.Grow) in a function literal: the model reads an input only in a function or a method that it calls directly (issue #138)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

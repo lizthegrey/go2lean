@@ -90,6 +90,13 @@ func (t *translator) methodPanic(fn *types.Func) string {
 	if t.panicFree(fn) {
 		return ""
 	}
+	if r := fn.Signature().Recv(); r != nil && (fn.Name() == "Error" || fn.Name() == "Unwrap") && t.scope != nil {
+		if tn := t.errCondIn(r.Type()); tn != nil {
+			if why := t.errCondProblem(tn); why != "" {
+				return "it has a //lean:requires, and go2lean cannot check each value of the type where it becomes an error: " + why
+			}
+		}
+	}
 	return t.canPanic(fn)
 }
 
@@ -113,7 +120,11 @@ func (t *translator) panicFree(fn *types.Func) bool {
 			case "requires":
 				// The receiver is trusted not to be nil. Another one can be false.
 				if _, text, _ := cutDirective(c); recv == "" || strings.TrimSpace(text) != recv+" != nil" {
-					return false
+					// The condition is checked for each value of the type
+					// that is an error (errcond.go).
+					if tn := t.errCondIn(fn.Signature().Recv().Type()); tn == nil || fn.Name() != "Error" && fn.Name() != "Unwrap" || t.errCondProblem(tn) != "" {
+						return false
+					}
 				}
 			}
 		}

@@ -511,3 +511,79 @@ func ValueReceiverInner() int {
 	p.s.mu.Unlock()
 	return n
 }
+
+// Issue #1353: a mutex in the key of a range, and in an element of a literal.
+
+func RangeKey(m map[S]int) int { // fatal for a map with one key
+	for k := range m {
+		k.mu.Unlock()
+		k.mu.Lock()
+	}
+	return 1
+}
+
+func RangeSeqCopy(xs []S) int { // right in Go if each mutex is free
+	n := 0
+	for s := range slices.Values(xs) {
+		n += s.n
+	}
+	return n
+}
+
+func IndexOfLiteral() int {
+	s := []*S{&S{n: 1}}[0]
+	s.mu.Unlock()
+	return s.n
+}
+
+func IndexOfArrayLiteral() int {
+	s := [1]*S{&S{n: 1}}[0]
+	s.mu.Unlock()
+	return s.n
+}
+
+func IndexOfArrayPointer() int {
+	s := (&[1]*S{&S{n: 1}})[0]
+	s.mu.Unlock()
+	return s.n
+}
+
+func SliceOfLiteral() int {
+	s := []*S{&S{n: 1}, &S{n: 2}}[1:][0]
+	s.mu.Unlock()
+	return s.n
+}
+
+func SliceOfArrayPointer() int {
+	s := (&[2]*S{&S{n: 1}, &S{n: 2}})[1:][0]
+	s.mu.Unlock()
+	return s.n
+}
+
+func RangeOfLiteral() int {
+	for _, s := range []*S{&S{n: 1}} {
+		s.mu.Unlock()
+		s.mu.Lock()
+	}
+	return 1
+}
+
+// A deferred call of a function does not count as a Lock.
+
+func (s *S) size() int { return s.n }
+
+func DeferReader() int { // there is no Lock
+	s := &S{n: 1}
+	defer s.mu.Unlock()
+	defer s.size()
+	return 1
+}
+
+func lockMutex(mu *sync.Mutex) { mu.Lock() }
+
+func DeferLock() int { // right in Go: go2lean does not look into lockMutex
+	mu := &sync.Mutex{}
+	defer mu.Unlock()
+	defer lockMutex(mu)
+	return 1
+}

@@ -148,7 +148,7 @@ func RawIface(s []byte) string {
 //lean:trusted
 //lean:ensures true
 func RawExpr(s []byte) string {
-	b, _ := json.RawMessage.MarshalJSON(json.RawMessage(s))
+	b, _ := json.RawMessage.MarshalJSON(json.RawMessage(s[:len(s):len(s)]))
 	return string(b)
 }
 

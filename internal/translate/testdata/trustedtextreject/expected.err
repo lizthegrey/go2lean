@@ -4,6 +4,8 @@ input.go:27:1: unsupported: the //lean:trusted function TextCast can put the mem
     Give a copy, or give the numbers that the caller needs.
 input.go:30:1: unsupported: the //lean:trusted function TextHeader can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
+input.go:30:1: unsupported: the //lean:trusted function TextHeader can make a pointer from a number (a use of memory that can write over a pointer there at input.go:31): the model does not know which memory has that address, so it does not see a write there (issue #910)
+    Give the function the pointer or the slice. A number that comes from a pointer in the same function is accepted: unsafe.Pointer(uintptr(p) + n). So is memory that has pointers and numbers at the same places in both types, and a type without pointers that the code only reads through.
 input.go:37:1: unsupported: the //lean:trusted function TextPart can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
 input.go:42:1: unsupported: the //lean:trusted function TextIn can put the memory of its parameter b, with another type, in its parameter n: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
@@ -12,14 +14,22 @@ input.go:45:1: unsupported: the //lean:trusted function TextKey can put the memo
     Give a copy, or give the numbers that the caller needs.
 input.go:48:1: unsupported: the //lean:trusted function TextPanic can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
+input.go:48:1: unsupported: the //lean:trusted function TextPanic can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
 input.go:54:1: unsupported: the //lean:trusted function Bytes can put the memory of its parameter s, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
 input.go:57:1: unsupported: the //lean:trusted function BytesCast can put the memory of its parameter s, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
+input.go:57:1: unsupported: the //lean:trusted function BytesCast can make a pointer from a number (a read of a pointer from memory that can have a number there at input.go:57): the model does not know which memory has that address, so it does not see a write there (issue #910)
+    Give the function the pointer or the slice. A number that comes from a pointer in the same function is accepted: unsafe.Pointer(uintptr(p) + n). So is memory that has pointers and numbers at the same places in both types, and a type without pointers that the code only reads through.
 input.go:62:1: unsupported: the //lean:trusted function Reflect can put the memory of its parameter s, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
+input.go:62:1: unsupported: the //lean:trusted function Reflect can make a pointer from a number (a use of memory that can write over a pointer there at input.go:64): the model does not know which memory has that address, so it does not see a write there (issue #910)
+    Give the function the pointer or the slice. A number that comes from a pointer in the same function is accepted: unsafe.Pointer(uintptr(p) + n). So is memory that has pointers and numbers at the same places in both types, and a type without pointers that the code only reads through.
 input.go:68:1: unsupported: the //lean:trusted function ReflectNumber can put the memory of its parameter s, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
+input.go:68:1: unsupported: the //lean:trusted function ReflectNumber can make a pointer from a number (a use of memory that can write over a pointer there at input.go:69): the model does not know which memory has that address, so it does not see a write there (issue #910)
+    Give the function the pointer or the slice. A number that comes from a pointer in the same function is accepted: unsafe.Pointer(uintptr(p) + n). So is memory that has pointers and numbers at the same places in both types, and a type without pointers that the code only reads through.
 input.go:75:1: unsupported: the //lean:trusted function Convert can put the memory of its parameter s, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
 input.go:78:1: unsupported: the //lean:trusted function ReflectConvert can put the memory of its parameter s, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
@@ -30,6 +40,8 @@ input.go:91:1: unsupported: the //lean:trusted function LiteralNamed can put the
     Give a copy, or give the numbers that the caller needs.
 input.go:99:1: unsupported: the //lean:trusted function LiteralLater can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
+input.go:99:1: unsupported: the //lean:trusted function LiteralLater can make a pointer from a number (a read of a pointer from memory that can have a number there at input.go:101): the model does not know which memory has that address, so it does not see a write there (issue #910)
+    Give the function the pointer or the slice. A number that comes from a pointer in the same function is accepted: unsafe.Pointer(uintptr(p) + n). So is memory that has pointers and numbers at the same places in both types, and a type without pointers that the code only reads through.
 input.go:105:1: unsupported: the //lean:trusted function LiteralText can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
     Give a copy, or give the numbers that the caller needs.
 input.go:111:1: unsupported: the //lean:trusted function Bare can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe

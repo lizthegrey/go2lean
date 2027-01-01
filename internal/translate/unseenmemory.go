@@ -463,6 +463,8 @@ func (m *memFlow) call(c *ast.CallExpr, e ast.Expr, j int) bool {
 		switch elems := c.Ellipsis.IsValid() || isBuiltinCall(t.info, c, "copy"); {
 		case isBuiltinCall(t.info, c, "panic"):
 			m.visit(c, codeUse{panics: true})
+		case isBuiltinCall(t.info, c, "new"):
+			return true // new(e) has a copy of e
 		case isBuiltinCall(t.info, c, "append"):
 			return j == 0 || !elems || m.elemsHold(e)
 		case elems && j == 1 && m.elemsHold(e):

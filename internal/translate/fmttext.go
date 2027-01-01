@@ -12,7 +12,7 @@ import (
 // one value give the same text. No model has the code of another module, and
 // what that code changes is not known here: a function of it can write the
 // memory that a method reads (issue #942 is the same for the standard
-// library), and a range over a map has another order each time (issue #953).
+// library), and a range over a map has another order each time (issue #1578).
 // So a String or Error method of another module counts as pure only if it also
 // gives one text for one value: the value holds no memory that other code can
 // have, and the body, with the functions that it calls, has nothing that can

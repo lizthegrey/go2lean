@@ -34,19 +34,6 @@ func Plain(p *T) {
 	p = nil
 }
 
-// Reused sets p with :=, which also declares n (issue #1458).
-//
-//lean:requires p != nil
-//lean:ensures p != nil && p.n == 5 && result == 5
-func Reused(p *T) int {
-	p.n = 5
-	p, n := nil, p.n
-	if p != nil {
-		p.n = 6
-	}
-	return n
-}
-
 // Twice keeps the first value.
 //
 //lean:requires p != nil
@@ -108,5 +95,16 @@ func Loop(p *T, n int) int {
 			p = nil
 		}
 	}
+	return k
+}
+
+// Define sets p to nil with :=, where only k is new: p on the right is the old
+// pointer.
+//
+//lean:requires p != nil
+//lean:ensures p != nil && p.n == 5 && result == 1
+func Define(p *T) int {
+	p.n = 5
+	p, k := nil, 1
 	return k
 }

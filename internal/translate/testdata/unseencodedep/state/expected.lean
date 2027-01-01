@@ -49,8 +49,7 @@ opaque unseen (p : (Option (Ref P))) (f : (Option (Unit → GoM Int64))) : (Heap
 abbrev unseen.spec : Prop :=
   ∀ (p : (Option (Ref P))) (f : (Option (Unit → GoM Int64))) (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ unseen p f
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `unseen` is trusted (//lean:trusted). -/
 axiom unseen.trusted : unseen.spec

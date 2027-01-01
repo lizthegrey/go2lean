@@ -49,12 +49,13 @@ instance {K V : Type} [GoShow K] [GoShow V] [Ord K] : GoShow (GoMap K V) :=
 
 /-- The result of a call: the value, `panic` (also for a slice past its length,
 which panics in Go if the slice has no more capacity), `blocked`
-(`//lean:may_block`), or `exit` and the status that the process
+(`//lean:may_block`), `otherKey` (a key of a `map[any]V`, issue #340), or `exit` and the status that the process
 gives (the code modulo 256: the operating system keeps its low 8 bits). -/
 def showResult {α : Type} (fmt : α → String) : GoM α → String
   | .ok v => fmt v
   | .error (.panic _) | .error .pastLen => "panic"
   | .error (.exit c) => s!"exit {c % 256}"
   | .error .blocked => "blocked"
+  | .error .otherKey => "otherKey"
 
 end Go2Lean

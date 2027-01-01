@@ -481,7 +481,7 @@ func (f *funcCtx) unionIf(s *ast.IfStmt, c *unionCase, ind int) {
 		return
 	}
 	con := leanName(c.con.Name()) + "." + c.term
-	fam := fmt.Sprintf("(fun %s => %s)", leanName(c.tp.Obj().Name()), strip(f.t.leanType(c.v.Type(), s)))
+	fam := fmt.Sprintf("(fun %s => %s)", typeParamName(c.tp), strip(f.t.leanType(c.v.Type(), s)))
 	f.use(con + ".get")
 	if !c.bind {
 		f.line(ind, fmt.Sprintf("if let some _ := %s.get %s %s then", con, fam, outer))

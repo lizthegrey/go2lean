@@ -34,6 +34,18 @@ func Switch(x any) int {
 	return 7
 }
 
+// The case error takes the errors, but another package can give a type of its own that
+// implements Coder too (issue #1618).
+func AfterError(x any) int {
+	switch c := x.(type) {
+	case error:
+		return 0
+	case Coder:
+		return c.Code()
+	}
+	return 7
+}
+
 // Nothing implements Lone.
 type Lone interface{ Lonely() int }
 

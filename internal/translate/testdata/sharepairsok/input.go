@@ -2,6 +2,8 @@
 // write that a second name can see (issue #913): go2lean accepts them.
 package sharepairsok
 
+import "slices"
+
 type box struct{ a, b []int }
 
 type node struct {
@@ -372,4 +374,215 @@ func SwapTwo(i, j int) int {
 	r[0].a[0] = 7
 	q[0].a[0] = 8
 	return r[1].a[0] + q[1].a[0]
+}
+
+// The elements of the part share no memory, or nothing writes them (issue #968).
+func tailApart() [][]int { t := [][]int{{1}, {0}, {0}}[1:]; return t }
+
+//lean:ensures true
+func TailApart() int {
+	t := tailApart()
+	t[0][0] = 5
+	return t[1][0]
+}
+
+func tailRead() [][]int {
+	s := make([]int, 2)
+	t := [][]int{{1}, s, s}[1:]
+	return t
+}
+
+//lean:ensures true
+func TailRead() int {
+	t := tailRead()
+	return t[1][0]
+}
+
+// The elements that move share no memory, or nothing writes them (issue #964).
+//
+//lean:ensures true
+func DeleteApart() int {
+	t := [][]int{{1}, {0}, {0}}
+	t = slices.Delete(t, 0, 1)
+	t[0][0] = 5
+	return t[1][0]
+}
+
+//lean:ensures true
+func InsertApart() int {
+	t := [][]int{{1}, {0}, {0}}
+	t = slices.Insert(t, 0, []int{3})
+	t[0][0] = 5
+	return t[2][0]
+}
+
+//lean:ensures true
+func DeleteRead() int {
+	s := make([]int, 2)
+	t := [][]int{{1}, s, s}
+	t = slices.Delete(t, 0, 1)
+	return t[1][0]
+}
+
+// The parts that a function moves share no memory, or nothing writes them, or it
+// moves none (issue #963).
+type rowsT struct {
+	xs [][]int
+	n  int
+}
+
+func (t *rowsT) pop() { t.xs = t.xs[1:] }
+
+func (t *rowsT) count() { t.n++ }
+
+//lean:ensures true
+func PopApart() int {
+	t := rowsT{xs: [][]int{{1}, {0}, {0}}}
+	t.pop()
+	t.xs[0][0] = 5
+	return t.xs[1][0]
+}
+
+//lean:ensures true
+func PopRead() int {
+	s := make([]int, 2)
+	t := rowsT{xs: [][]int{{1}, s, s}}
+	t.pop()
+	return t.xs[1][0]
+}
+
+//lean:ensures true
+func CountMovesNone() int {
+	s := make([]int, 2)
+	t := rowsT{xs: [][]int{{1}, s, s}}
+	t.count()
+	t.xs[0][0] = 5
+	return t.xs[1][0] + t.n
+}
+
+func (t *rowsT) popNew() []int {
+	t.xs = t.xs[1:]
+	return []int{0}
+}
+
+// The result shares nothing with the parts that move.
+//
+//lean:ensures true
+func PopNew() int {
+	s := make([]int, 2)
+	t := rowsT{xs: [][]int{{1}, s, s}}
+	v := t.popNew()
+	v[0] = 5
+	return t.xs[0][0]
+}
+
+type pairT struct{ a, b []int }
+
+type pairsT struct {
+	p, q pairT
+	r    []int
+}
+
+func (t *pairsT) swap() { t.p, t.q = t.q, t.p }
+
+// The call moves the part that t.r shares to t.q.a, and not to t.q.b.
+//
+//lean:ensures true
+func SwapPart() int {
+	s := make([]int, 2)
+	t := pairsT{p: pairT{a: s, b: []int{0}}, q: pairT{a: []int{0}, b: []int{0}}, r: s}
+	t.swap()
+	t.q.b[0] = 5
+	return t.r[0]
+}
+
+// A call before the append has read its argument, and len reads no element (issue #982).
+func sameInts() ([]int, []int) {
+	s := []int{1}
+	return s, s
+}
+
+func firstOf(x []int) int {
+	if len(x) > 0 {
+		return x[0]
+	}
+	return 0
+}
+
+//lean:ensures true
+func CallThenAppend() int {
+	a, b := sameInts()
+	y, x := firstOf(b), append(a[:0], 5)
+	return x[0]*10 + y
+}
+
+//lean:ensures true
+func AppendAndLen() int {
+	a, b := sameInts()
+	x, y := append(a[:0], 5), len(b)
+	return x[0]*10 + y
+}
+
+//lean:ensures true
+func AppendApart() int {
+	a, b := []int{1}, []int{1}
+	x, y := append(a[:0], 5), firstOf(b)
+	return x[0]*10 + y
+}
+
+//lean:ensures true
+func AppendOwnRest() int {
+	a := []int{1, 2, 3}
+	a = append(a[:0], a[2])
+	return a[0]
+}
+
+// The target of the append is no read of its memory.
+//
+//lean:ensures true
+func AppendToTarget() int {
+	i := []int{0, 0}
+	r := [][]int{{1}, {2}}
+	r[i[0]] = append(r[i[0]][:0], 7)
+	t := box{a: []int{1}, b: []int{2}}
+	t.a = append(t.a[:0], 8)
+	return r[0][0] + t.a[0] + t.b[0]
+}
+
+// This append writes past the length of a, where a[0] is not.
+//
+//lean:ensures true
+func AppendPastEnd() int {
+	a := []int{1}
+	x, y := append(a, 5), a[0]
+	return x[1]*10 + y
+}
+
+// t.b shares nothing with a.
+//
+//lean:ensures true
+func AppendOtherField() int {
+	a, b := sameInts()
+	t := box{a: b, b: []int{2}}
+	x, y := append(a[:0], 5), t.b[0]
+	return x[0]*10 + y
+}
+
+type listT struct{ a []int }
+
+// The length of a slice is not in its elements, and a literal that is called on the
+// left has run.
+//
+//lean:ensures true
+func AppendAndLenField() int {
+	t := &listT{a: []int{1}}
+	x, y := append(t.a[:0], 5), len(t.a)
+	return x[0]*10 + y
+}
+
+//lean:ensures true
+func LitCallThenAppend() int {
+	a, b := sameInts()
+	y, x := func() int { return b[0] }(), append(a[:0], 5)
+	return x[0]*10 + y
 }

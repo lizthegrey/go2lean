@@ -1,6 +1,7 @@
 package translate
 
 import (
+	"fmt"
 	"go/ast"
 	"go/types"
 	"strings"
@@ -137,7 +138,7 @@ func (t *translator) typeBinders(sig *types.Signature, at ast.Node) (binders, na
 	}
 	var insts []string
 	for i := range tps.Len() {
-		names = append(names, leanName(tps.At(i).Obj().Name()))
+		names = append(names, typeParamName(tps.At(i)))
 		insts = append(insts, t.constraintInstances(tps.At(i), at)...)
 	}
 	binders = append([]string{"{" + strings.Join(names, " ") + " : Type}"}, insts...)
@@ -145,6 +146,16 @@ func (t *translator) typeBinders(sig *types.Signature, at ast.Node) (binders, na
 		names = append(names, "_")
 	}
 	return binders, names
+}
+
+// typeParamName gives the Lean name of a type parameter. One with the name _
+// (`func (m M[_, V]) Len() int`) has a name that no Go name has, as Lean would
+// read the _ as a type to find.
+func typeParamName(tp *types.TypeParam) string {
+	if name := tp.Obj().Name(); name != "_" {
+		return leanName(name)
+	}
+	return fmt.Sprintf("T%d'", tp.Index())
 }
 
 func joinSuffix(a, b string) string {

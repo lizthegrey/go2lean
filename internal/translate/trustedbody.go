@@ -2,6 +2,7 @@ package translate
 
 import (
 	"go/ast"
+	"go/constant"
 	"go/token"
 	"go/types"
 	"slices"
@@ -68,6 +69,19 @@ const (
 	// a go statement that uses it, or a value of the library that has it (libraryHolds).
 	// That matters for the memory of a pool (findPools).
 	usedHeld
+	// usedCap: it slices a slice of the parameter to a bound that is not visibly at most its
+	// length. That shows the capacity, also if nothing reads the elements (issue #1076).
+	usedCap
+	// usedCapIf: the same, for a bound that a //lean:requires of the function gives. It is
+	// usedCap in a body that calls the function, as nothing proves the condition there.
+	usedCapIf
+	// usedPast: the parameter has a pointer in it, and it can read with unsafe outside of the
+	// value that the pointer points to (pastValue). For the address of a field, that can be the
+	// header of a slice or an address in the same struct (issue #1674).
+	usedPast
+	// usedHook: the library can give it to a method of the program with a name of libraryHooks.
+	// A package that calls the function can have such methods that this one does not see.
+	usedHook
 )
 
 // usedLost is a use that go2lean does not follow.
@@ -155,10 +169,12 @@ type flowTo func(v *types.Var, st flowState)
 
 // bodyFlow follows the values in the body of a function.
 type bodyFlow struct {
-	t      *translator
-	fd     *ast.FuncDecl
-	parent map[ast.Node]ast.Node
-	uses   map[*types.Var][]*ast.Ident
+	t          *translator
+	fd         *ast.FuncDecl
+	parent     map[ast.Node]ast.Node
+	uses       map[*types.Var][]*ast.Ident
+	syncCopies uint8               // of copiesSync: 0 is not known, 1 no, 2 yes
+	ownCalls   map[*types.Var]bool // see fromOwnCalls
 	// results are the named results, which a return with no value gives.
 	results map[*types.Var]bool
 	// litResults are those of the function literals.
@@ -167,6 +183,12 @@ type bodyFlow struct {
 	waited     []ast.Node           // the start of each goroutine that the body waits for
 	fresh      map[*types.Var]uint8 // see isFresh
 	escapes    map[*ast.FuncLit]int // see litRuns
+	varRuns    map[*types.Var]int   // see litRuns
+	settledAt  int                  // len(late) when settle computed them
+	asReader   bool                 // a bytes.Reader has the memory of its slice (readerUse)
+	readers    uint8                // see reachesReader
+	lateNames  uint8                // see namesLate
+	hooks      map[ast.Expr]bool    // the values that hook adds
 	// given are the parameters with a function of the translated code, which writes nothing
 	// (bodyWrites), and follows the variables that gives looks at.
 	given   []*types.Var
@@ -175,8 +197,17 @@ type bodyFlow struct {
 	followed *types.Var
 	// pass is the last pass of findParamUses that ran the body, and asked are
 	// the functions whose uses it asked for.
-	pass  int
-	asked map[*types.Func]bool
+	pass      int
+	asked     map[*types.Func]bool
+	givesLate uint8                       // of canRunLate: 1 if not, 2 if it can
+	sources   map[types.Object][]ast.Expr // valueSources, for readsHeader
+	past      *pastReads                  // of findPast, or nil before it ran
+	// recovered: the body recovered the memory, so a panic gives it only to code that
+	// recovers it as the body did (writesRecovered).
+	recovered  bool
+	followText bool // text follows an argument into the functions of the package (textParam)
+	// onCall gets each call that memory finds with the memory in the argument e.
+	onCall func(c *ast.CallExpr, e ast.Expr)
 }
 
 func (t *translator) newBodyFlow(fd *ast.FuncDecl) *bodyFlow {
@@ -207,7 +238,7 @@ func (t *translator) newBodyFlow(fd *ast.FuncDecl) *bodyFlow {
 	for i := 0; i < res.Len(); i++ {
 		b.results[res.At(i)] = true
 	}
-	b.fresh, b.escapes, b.follows = map[*types.Var]uint8{}, map[*ast.FuncLit]int{}, map[*types.Var]bool{}
+	b.fresh, b.follows = map[*types.Var]uint8{}, map[*types.Var]bool{}
 	b.findLate()
 	return b
 }
@@ -256,7 +287,7 @@ func (t *translator) findParamUses() {
 			for i, p := range allParams(fn.Type().(*types.Signature)) {
 				// param can give less for more uses of the calls (a value that is
 				// lost is in no result), so a use stays: else this may not end.
-				if use := t.paramUses[fn][i] | b.param(p); use != t.paramUses[fn][i] {
+				if use := t.paramUses[fn][i] | b.param(p) | b.readerUse(p); use != t.paramUses[fn][i] {
 					t.paramUses[fn][i] = use
 					// nil is each method (methodUses).
 					changed[fn], changed[nil], last = pass, pass, pass
@@ -287,7 +318,7 @@ func (t *translator) hasTrusted() (found bool) {
 // error does not reach, so there no function is left out.
 func (t *translator) trustedUses(fn types.Object) bool {
 	uses := 0
-	for _, o := range t.info.Uses {
+	for _, o := range t.usesInCode() {
 		if o == fn {
 			uses++
 		}
@@ -419,13 +450,6 @@ func (f *funcCtx) checkTrustedWrites() {
 				"Copy the parameter in the code that calls the function, or do not give this value back.")
 			return
 		}
-		if _, ok := p.Type().Underlying().(*types.Slice); ok && use&usedAppend != 0 {
-			what := "the //lean:trusted function " + f.fd.Name.Name + " can append to its parameter " + p.Name()
-			t.unsupportedFix(f.fd, what,
-				what+": the append can write after the end of the slice, in memory that a longer slice of the caller has (issue #892)",
-				"Append to a copy (append([]T(nil), "+p.Name()+"...)), or give the function a pointer to the slice.")
-			return
-		}
 		inout := slices.Contains(t.inout[fn], i)
 		if inout {
 			if where := t.keepsShared(f.sig, p); where != "" && use&usedKeep != 0 {
@@ -439,6 +463,13 @@ func (f *funcCtx) checkTrustedWrites() {
 					"Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe."+fix)
 				return
 			}
+		}
+		if _, ok := p.Type().Underlying().(*types.Slice); ok && use&usedAppend != 0 {
+			what := "the //lean:trusted function " + f.fd.Name.Name + " can append to its parameter " + p.Name()
+			t.unsupportedFix(f.fd, what,
+				what+", or use memory after its length: that is memory that a longer slice of the caller has, and that the model of the function does not have (issues #892 and #1516)",
+				"Append to a copy (append([]T(nil), "+p.Name()+"...)), or give the function a pointer to the slice. For a part of the slice, say that it ends at the length: "+p.Name()+"[:n:len("+p.Name()+")], which panics if n is more.")
+			return
 		}
 		if where := t.retypedIn(fn, use); where != "" {
 			what := "the //lean:trusted function " + f.fd.Name.Name + " can put the memory of its parameter " + p.Name() + ", with another type, in " + where
@@ -463,6 +494,9 @@ func (f *funcCtx) checkTrustedWrites() {
 // that has a place for it. It is "" if there is no such place.
 func (t *translator) retypedIn(fn *types.Func, use memUse) string {
 	sig := fn.Type().(*types.Signature)
+	if use&usedRetyped != 0 && holdsNode(sig.Results()) {
+		return "a //lean:heap node in its result"
+	}
 	if use&usedRetyped != 0 && !opaque(sig.Results()) || use&usedText != 0 && holdsText(sig.Results()) {
 		return "its result"
 	}
@@ -484,7 +518,7 @@ func (t *translator) retypedIn(fn *types.Func, use memUse) string {
 		default:
 			continue
 		}
-		if !opaque(elem) {
+		if !opaque(elem) || holdsNode(elem) {
 			return "its parameter " + q.Name()
 		}
 	}
@@ -579,7 +613,7 @@ func (t *translator) errorHolds(param types.Type) bool {
 func (t *translator) stdErrorHolds(param types.Type) bool {
 	src := t.memPlaces(param)
 	for _, p := range append(t.programImports(), t.pkg) {
-		for _, q := range p.Imports() {
+		for _, q := range t.directImports(p) {
 			if !isStdPath(q.Path()) {
 				continue
 			}
@@ -666,6 +700,9 @@ func (b *bodyFlow) param(p *types.Var) (use memUse) {
 	if !holdsVisible(p.Type()) {
 		return use
 	}
+	if b.pastValue(p) {
+		use |= usedPast
+	}
 	b.followed = p
 	for _, id := range b.uses[p] {
 		use |= b.memory(id, flowState{direct: true, whole: true})
@@ -713,6 +750,13 @@ func (b *bodyFlow) memory(e ast.Expr, st flowState) (use memUse) {
 		}
 	}
 	return use
+}
+
+// holdsNode tells if a value of type ty can reach a //lean:heap node, or has one in it: for
+// a *struct{ p P }, &x.p is a node.
+func holdsNode(ty types.Type) (found bool) {
+	typesIn(ty, func(ty types.Type) { found = found || isHeapPtr(ty) || heapNamed(ty) != nil })
+	return found
 }
 
 // holdsVisible tells if a value of type ty can hold memory that a caller
@@ -828,6 +872,9 @@ func (b *bodyFlow) use(e ast.Expr, st flowState, flow flowTo) (use memUse) {
 		use |= lost
 	}()
 	for {
+		if b.hooks[e] {
+			return use | usedWrite | usedLater // the library can call a method of it later
+		}
 		up := b.parent[e]
 		// The place itself: a part of it, its address, or a write of it.
 		switch p := up.(type) {
@@ -875,8 +922,18 @@ func (b *bodyFlow) use(e ast.Expr, st flowState, flow flowTo) (use memUse) {
 			if p.X != e {
 				return use
 			}
-			if st.whole && t.usesCap(p) {
-				use |= usedWrite | usedAppend // the memory after the end
+			if b.pastLen(p) {
+				if b.requiresLen(p.X, p.High) {
+					use |= usedCapIf
+				} else {
+					use |= usedCap
+				}
+				if st.whole && !b.lenOf(p) {
+					use |= usedWrite | usedAppend // the memory after the end
+				}
+			}
+			if p.Slice3 && b.atMostLen(p.X, p.Max) {
+				st.whole = false // it has no memory after the end
 			}
 			st.shared = true
 			e = p
@@ -1134,6 +1191,15 @@ func (b *bodyFlow) usesNumber(c *ast.CallExpr) bool {
 	return true
 }
 
+// localAddr gives x if e is &x for a local variable x, or nil.
+func (b *bodyFlow) localAddr(e ast.Expr) ast.Expr {
+	u, ok := ast.Unparen(e).(*ast.UnaryExpr)
+	if !ok || u.Op != token.AND || b.localVar(u.X) == nil {
+		return nil
+	}
+	return ast.Unparen(u.X)
+}
+
 // into gives the use of the value i of n values, for an assignment to lhs:
 // a local variable takes it, or a field of one. Any other place keeps it.
 func (b *bodyFlow) into(lhs []ast.Expr, i, n int, st flowState, flow flowTo) (use memUse) {
@@ -1207,6 +1273,9 @@ func (b *bodyFlow) method(sel *ast.SelectorExpr, e ast.Expr, st flowState, flow 
 	}
 	c, ok := b.parent[fun].(*ast.CallExpr)
 	if !ok || c.Fun != fun {
+		if when := b.valueRuns(fun); when == runsLate || when == runsKept && b.canRunLate() {
+			return b.lost() | usedLater // as at says for a function literal
+		}
 		return b.lost()
 	}
 	// A method with a pointer receiver on a value gets its address.
@@ -1244,6 +1313,9 @@ func (b *bodyFlow) arg(c *ast.CallExpr, e ast.Expr, st flowState, flow flowTo) (
 		if isUintptr(t.typeOf(e)) && !holdsVisible(tv.Type) {
 			return b.lost(), 0 // the address as another integer
 		}
+		if isUnsafePointer(t.typeOf(e)) && holdsNode(tv.Type) {
+			return b.lost(), 0 // (*P)(x) for a //lean:heap type P: no use of a node is followed (issue #1168)
+		}
 		return 0, bothKinds
 	}
 	if id := identOf(c.Fun); id != nil {
@@ -1274,6 +1346,10 @@ func (b *bodyFlow) arg(c *ast.CallExpr, e ast.Expr, st flowState, flow flowTo) (
 			case "delete", "clear", "close":
 				if i == 0 {
 					return usedWrite, 0
+				}
+			case "panic":
+				if b.recovered {
+					return 0, 0
 				}
 			}
 			return b.lost(), 0 // also panic: recover gives the value back
@@ -1307,16 +1383,105 @@ func (b *bodyFlow) mayBeParam(ty types.Type) bool {
 	return true
 }
 
-// usesCap tells if the slice expression e uses cap: s[:cap(s)].
-func (t *translator) usesCap(e *ast.SliceExpr) (found bool) {
-	ast.Inspect(e, func(n ast.Node) bool {
-		if id, ok := n.(*ast.Ident); ok {
-			b, ok := t.info.Uses[id].(*types.Builtin)
-			found = found || ok && b.Name() == "cap"
+// pastLen tells if the slice expression e can have elements after the length of its operand:
+// s[:cap(s)], or s[:n] for an n that is not visibly at most len(s) (issue #1516). A read there
+// is as bad as a write: the model does not have the memory, so it gives two calls the same
+// result.
+func (b *bodyFlow) pastLen(e *ast.SliceExpr) bool {
+	if !isSliceType(b.t.typeOf(e.X)) || e.High == nil || b.atMostLen(e.X, e.High) {
+		return false // the length of an array is its capacity, and s[i:] ends at len(s)
+	}
+	return !e.Slice3 || !b.atMostLen(e.X, e.Max)
+}
+
+// atMostLen tells if n is visibly at most len(s): a zero, len(s), len(s)-1, len(s)/2, a min
+// with one of these, the index of a range over s, or a variable that only has such a value.
+func (b *bodyFlow) atMostLen(s, n ast.Expr) bool {
+	t := b.t
+	if v := t.info.Types[n].Value; v != nil {
+		return constant.Sign(constant.ToInt(v)) == 0
+	}
+	switch x := ast.Unparen(n).(type) {
+	case *ast.Ident:
+		v, _ := t.info.Uses[x].(*types.Var)
+		root := b.rootVar(s)
+		if v == nil || root == nil || slices.ContainsFunc(b.uses[root], b.assigned) || slices.ContainsFunc(b.uses[v], b.assigned) {
+			return false
 		}
-		return true
+		if isIdent(s) && b.rangeIndex(v, s) {
+			return true
+		}
+		vals, all := b.valuesOf(v)
+		return all && isIdent(s) && b.atMostLen(s, vals[0])
+	case *ast.BinaryExpr:
+		v := t.info.Types[x.Y].Value
+		if v == nil || constant.Sign(constant.ToInt(v)) < 0 {
+			return false
+		}
+		return slices.Contains([]token.Token{token.SUB, token.QUO, token.SHR}, x.Op) && b.atMostLen(s, x.X)
+	case *ast.CallExpr:
+		id, _ := ast.Unparen(x.Fun).(*ast.Ident)
+		if id == nil {
+			return false
+		}
+		if _, ok := t.info.Uses[id].(*types.Builtin); !ok {
+			return false
+		}
+		if id.Name == "min" {
+			return slices.ContainsFunc(x.Args, func(a ast.Expr) bool { return b.atMostLen(s, a) })
+		}
+		return id.Name == "len" && t.samePlace(s, x.Args[0])
+	}
+	return false
+}
+
+// rangeIndex tells if v is i in for i := range s.
+func (b *bodyFlow) rangeIndex(v *types.Var, s ast.Expr) (found bool) {
+	ast.Inspect(b.fd.Body, func(n ast.Node) bool {
+		if r, ok := n.(*ast.RangeStmt); ok && r.Key != nil && r.Tok == token.DEFINE {
+			id, ok := r.Key.(*ast.Ident)
+			found = found || ok && b.t.info.Defs[id] == v && b.t.samePlace(r.X, s)
+		}
+		return !found
 	})
 	return found
+}
+
+// samePlace tells if a and b are the same variable, or the same field of one.
+func (t *translator) samePlace(a, b ast.Expr) bool {
+	switch a := ast.Unparen(a).(type) {
+	case *ast.Ident:
+		b, ok := ast.Unparen(b).(*ast.Ident)
+		return ok && t.info.Uses[a] != nil && t.info.Uses[a] == t.info.Uses[b]
+	case *ast.SelectorExpr:
+		b, ok := ast.Unparen(b).(*ast.SelectorExpr)
+		return ok && t.info.Uses[a.Sel] == t.info.Uses[b.Sel] && t.samePlace(a.X, b.X)
+	}
+	return false
+}
+
+// lenOf tells if e is only the argument of len or cap, which use none of its memory.
+func (b *bodyFlow) lenOf(e ast.Expr) bool {
+	c, ok := b.outer(e).(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	id, _ := ast.Unparen(c.Fun).(*ast.Ident)
+	if id == nil {
+		return false
+	}
+	_, ok = b.t.info.Uses[id].(*types.Builtin)
+	return ok && (id.Name == "len" || id.Name == "cap")
+}
+
+// pastEnd are the functions of the standard library that write after the end of a slice, up
+// to its capacity, or that give a slice with that memory: the argument (the receiver is 0).
+var pastEnd = map[string]int{
+	"bytes.NewBuffer": 0, "(*bufio.Scanner).Buffer": 1, "(*math/big.Int).SetBits": 1,
+	"(*regexp.Regexp).Expand": 1, "(*regexp.Regexp).ExpandString": 1,
+	"slices.Insert": 0, "slices.Replace": 0,
+	"reflect.Append": 0, "reflect.AppendSlice": 0, "(reflect.Value).Slice": 0, "(reflect.Value).Slice3": 0, "(reflect.Value).SetLen": 0,
+	"(crypto/cipher.AEAD).Seal": 1, "(crypto/cipher.AEAD).Open": 1,
 }
 
 // paramIndex gives the index of the parameter e of the function.
@@ -1338,6 +1503,19 @@ func (b *bodyFlow) paramIndex(e ast.Expr) (int, bool) {
 // of e.
 func (b *bodyFlow) callUse(c *ast.CallExpr, e ast.Expr, j int, st flowState, flow flowTo) (use, result memUse) {
 	use, result = b.calleeUse(c, e, j, st, flow)
+	if fn := b.t.callee(c); fn != nil && st.whole {
+		recv := fn.Type().(*types.Signature).Recv()
+		arg, past := pastEnd[fn.Origin().FullName()]
+		if !past && fn.Pkg() != nil && fn.Pkg() != b.t.pkg && !b.t.isDep(fn.Pkg()) && strings.HasPrefix(fn.Name(), "Append") {
+			past = true // slices.AppendSeq(b, …), t.AppendFormat(b, …)
+			if recv != nil {
+				arg = 1
+			}
+		}
+		if past && arg == j || j > 0 && recv != nil && types.IsInterface(recv.Type()) && appendsByName(fn) {
+			use |= usedWrite | usedAppend
+		}
+	}
 	if use&textLost == usedText || (st.other || st.from != nil) && b.textOf(c, e) {
 		if use&usedTextKeep == 0 {
 			use &^= usedText
@@ -1398,6 +1576,9 @@ func (b *bodyFlow) lost() memUse {
 
 func (b *bodyFlow) calleeUse(c *ast.CallExpr, e ast.Expr, j int, st flowState, flow flowTo) (use, result memUse) {
 	t := b.t
+	if b.onCall != nil {
+		b.onCall(c, e)
+	}
 	fn := t.callee(c)
 	if fn == nil {
 		return b.funcUse(c.Fun, j, len(c.Args), st, flow), 0
@@ -1412,13 +1593,26 @@ func (b *bodyFlow) calleeUse(c *ast.CallExpr, e ast.Expr, j int, st flowState, f
 			use = b.dynamicUse(c, fn, j)
 		} else {
 			use = t.paramUse(fn, j)
-			if ps := allParams(fn.Type().(*types.Signature)); t.samePointers(b.fd, fn, ps[min(j, len(ps)-1)]) {
+			if use&usedCapIf != 0 {
+				use = use&^usedCapIf | usedCap
+			}
+			if st.elem {
+				use &^= usedPast // the elements after it, of a slice that the caller has
+			}
+			ps := allParams(fn.Type().(*types.Signature))
+			if len(ps) > 0 && t.hidesReader(fn, ps[min(j, len(ps)-1)].Type()) && b.runsHidden(fn) {
+				use |= usedWrite | usedLater
+			}
+			if t.samePointers(b.fd, fn, ps[min(j, len(ps)-1)]) {
 				use = usedWrite
 			}
 			if !b.inFollowed(e, st) {
 				use = offsetUse(use)
 			}
 			if use&usedDynamic != 0 && fn.Pkg() != t.pkg {
+				if use&usedHook != 0 {
+					use |= t.hookUse(nil, t.typeOf(e))
+				}
 				return use&^bothKinds | b.importedDynamic(c), use & bothKinds
 			}
 		}
@@ -1440,6 +1634,9 @@ func (b *bodyFlow) calleeUse(c *ast.CallExpr, e ast.Expr, j int, st flowState, f
 		if use&usedCalls != 0 {
 			use |= t.methodUses(t.typeOf(e), true)
 		}
+		if use&usedHook != 0 && fn.Pkg() != t.pkg {
+			use |= t.hookUse(nil, t.typeOf(e))
+		}
 		if use&usedGiven != 0 {
 			use &^= usedGiven
 			for _, a := range recvArgs(t, c) {
@@ -1450,7 +1647,7 @@ func (b *bodyFlow) calleeUse(c *ast.CallExpr, e ast.Expr, j int, st flowState, f
 		}
 		return use &^ bothKinds, use & bothKinds
 	}
-	if t.runsLater(fn) {
+	if b.runsLate(fn) || j == 0 && b.lateMethod(fn) {
 		return usedWrite | usedLater, 0
 	}
 	if use = b.callsBack(c, e, st, flow); use&usedKeep != 0 {
@@ -1474,6 +1671,11 @@ func (b *bodyFlow) calleeUse(c *ast.CallExpr, e ast.Expr, j int, st flowState, f
 		use |= usedCalls // the caller can know the type of the value
 	}
 	r, ok := stdReadsOf(fn)
+	if !ok && !t.keepsArgs(fn) && j > 0 && methodKeeps(fn) {
+		if r := recvArgs(t, c)[0]; r != e && t.canStore(t.typeOf(r), t.typeOf(e), true) {
+			return use | usedWrite | b.sink(r, st, flow), result
+		}
+	}
 	if !ok && t.keepsArgs(fn) {
 		// It can keep the argument in each other one.
 		for _, a := range recvArgs(t, c) {
@@ -1483,8 +1685,14 @@ func (b *bodyFlow) calleeUse(c *ast.CallExpr, e ast.Expr, j int, st flowState, f
 		}
 		return use | usedWrite, result
 	}
-	if (len(r.calls) > 0 || recv != nil && types.IsInterface(recv.Type())) && t.takesCode(t.funcObj(b.fd).Type().(*types.Signature)) {
-		use |= usedCalls // a method that only the caller sees can get the memory
+	if !ok && t.takesHook(c, fn, e) {
+		use |= t.hookUse(fn, t.typeOf(e)) | usedHook // io.ReadFull(r, s) gives s to r.Read
+	}
+	if len(r.calls) > 0 || recv != nil && types.IsInterface(recv.Type()) {
+		use |= usedHook
+		if t.takesCode(t.funcObj(b.fd).Type().(*types.Signature)) {
+			use |= usedCalls // a method that only the caller sees can get the memory
+		}
 	}
 	for _, m := range r.calls {
 		use |= inError(t.namedUse(m, 1)) & methodUse // a method of the program gets the memory
@@ -1499,6 +1707,8 @@ func (b *bodyFlow) calleeUse(c *ast.CallExpr, e ast.Expr, j int, st flowState, f
 		return use | usedWrite, result
 	case ok && j == 0 && recv != nil && types.IsInterface(recv.Type()):
 		return use | usedWrite, result // what the method does with its value is not known
+	case fn.FullName() == "errors.As" && j == 1 && b.localAddr(e) != nil:
+		return use, 0 // an assignment to the variable, and not to what it points to
 	case fn.FullName() == "errors.As" && j == 0:
 		return use | b.sink(c.Args[1], st, flow), result
 	case fn.FullName() == "fmt.Errorf":
@@ -1508,7 +1718,7 @@ func (b *bodyFlow) calleeUse(c *ast.CallExpr, e ast.Expr, j int, st flowState, f
 		return use, 0
 	case ok && r.elems && st.direct && b.elemsOpaque(e):
 		return use, result | opaqueResult
-	case ok && (r.alias || r.elems && b.keepsIn(paramType(fn, c, j), e)):
+	case ok && (r.alias || b.asReader && fn.FullName() == "bytes.NewReader" || r.elems && b.keepsIn(paramType(fn, c, j), e)):
 		return use, result
 	case ok:
 		return use, 0
@@ -1632,8 +1842,9 @@ func (b *bodyFlow) dynamicUse(c *ast.CallExpr, fn *types.Func, j int) memUse {
 
 // importedDynamic gives the use of an argument of the call c of a function of
 // another package that gives the argument to a method of an interface value
-// (usedDynamic). This package can give it a value with any of its methods, or
-// a value of the library whose methods go2lean does not know.
+// (usedDynamic). This package can give it a value with any of its methods, a value of an
+// argument with a type of a third package (issue #911), one that a function in an argument gives,
+// or a value of the library whose methods go2lean does not know.
 func (b *bodyFlow) importedDynamic(c *ast.CallExpr) memUse {
 	t := b.t
 	for _, a := range recvArgs(t, c) {
@@ -1641,12 +1852,16 @@ func (b *bodyFlow) importedDynamic(c *ast.CallExpr) memUse {
 		if p, isPtr := types.Unalias(t.typeOf(a)).(*types.Pointer); isPtr {
 			n, ok = types.Unalias(p.Elem()).(*types.Named)
 		}
-		if ok && (n.Obj().Pkg() != t.pkg && !t.isDep(n.Obj().Pkg()) || t.embeds(n)) || t.holdsInterface(t.typeOf(a)) {
+		if ok && (n.Obj().Pkg() != t.pkg && !t.isDep(n.Obj().Pkg()) || t.embeds(n)) || t.holdsInterface(t.typeOf(a)) || holdsCode(t.typeOf(a)) {
 			return b.lost()
 		}
 	}
 	use := usedWrite
-	for _, m := range t.allMethods() {
+	methods := t.allMethods()
+	for _, a := range recvArgs(t, c) {
+		methods = append(methods, t.depMethodsIn(t.typeOf(a))...)
+	}
+	for _, m := range methods {
 		for i := range allParams(m.Type().(*types.Signature)) {
 			use |= offsetUse(t.paramUse(m, i)) & (methodUse &^ usedWrite)
 			if t.paramUse(m, i)&usedGiven != 0 {
@@ -1655,6 +1870,18 @@ func (b *bodyFlow) importedDynamic(c *ast.CallExpr) memUse {
 		}
 	}
 	return use
+}
+
+// depMethodsIn gives the methods of the types of other packages of the program in ty.
+func (t *translator) depMethodsIn(ty types.Type) (out []*types.Func) {
+	typesIn(ty, func(ty types.Type) {
+		if n, ok := ty.(*types.Named); ok && n.Obj().Pkg() != nil && t.isDep(n.Obj().Pkg()) {
+			for m := range n.Origin().Methods() {
+				out = append(out, m)
+			}
+		}
+	})
+	return out
 }
 
 // namedUse gives what the methods with the name in the program that this
@@ -1689,8 +1916,10 @@ func (t *translator) namedMethods(name string) []*types.Func {
 
 // assigned tells if the variable id gets a value there or can get one through
 // its address.
-func (b *bodyFlow) assigned(id *ast.Ident) bool {
-	var e ast.Expr = id
+func (b *bodyFlow) assigned(id *ast.Ident) bool { return b.setsPlace(id) }
+
+// setsPlace is assigned for the variable or the field e.
+func (b *bodyFlow) setsPlace(e ast.Expr) bool {
 	for {
 		switch p := b.parent[e].(type) {
 		case *ast.ParenExpr:
@@ -1701,6 +1930,8 @@ func (b *bodyFlow) assigned(id *ast.Ident) bool {
 			return p.Op == token.AND
 		case *ast.RangeStmt:
 			return p.X != e
+		case *ast.IncDecStmt:
+			return true
 		default:
 			return false
 		}
@@ -1985,6 +2216,7 @@ var stdReads = map[string]readOnly{
 	"encoding/json.Valid":                     {},
 	"encoding/xml.Marshal":                    {},
 	"encoding/xml.MarshalIndent":              {},
+	"errors.Is":                               {},
 	"errors.Join":                             {elems: true},
 	"fmt.Errorf":                              {},
 	"fmt.Fprint":                              {from: 1},

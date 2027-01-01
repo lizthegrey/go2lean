@@ -3,6 +3,8 @@
 // through both names; the model has two copies.
 package sharepairsreject
 
+import "slices"
+
 import "cmp"
 
 type T struct{ s []int }
@@ -1018,4 +1020,321 @@ func SwapNew() byte {
 	p, q = q, p
 	b[0]++
 	return q[0]
+}
+
+// A slice expression of a call or of a literal gives each element another index
+// (issue #968).
+func threeRows() [][]int {
+	s := make([]int, 2)
+	return [][]int{{1}, s, s}
+}
+
+func tailOfCall() [][]int { t := threeRows()[1:]; return t }
+
+func TailOfCall() int {
+	t := tailOfCall()
+	t[0][0] = 5
+	return t[1][0]
+}
+
+type tailRow struct{ a []int }
+
+func tailOfLit() []tailRow {
+	s := make([]int, 2)
+	t := []tailRow{{}, {a: s}, {a: s}}[1:]
+	return t
+}
+
+func TailOfLit() int {
+	t := tailOfLit()
+	t[0].a[0] = 5
+	return t[1].a[0]
+}
+
+func tailFrom(n int) [][]int {
+	if n < 0 || n > 3 {
+		return nil
+	}
+	t := threeRows()[n:][0:]
+	return t
+}
+
+func TailFrom() int {
+	t := tailFrom(1)
+	t[0][0] = 5
+	return t[1][0]
+}
+
+func tailOfParam(a []int) [][]int { t := [][]int{{1}, a}[1:]; return t }
+
+func TailOfParam() int {
+	a := make([]int, 2)
+	t := tailOfParam(a)
+	a[0] = 5
+	return t[0][0]
+}
+
+// Only one of the two parts that share memory has the lower index.
+type twoParts struct{ a, b []int }
+
+func threeParts() []twoParts {
+	s := make([]int, 2)
+	return []twoParts{{}, {a: s, b: []int{0}}, {a: []int{0}, b: s}}
+}
+
+func tailOfParts() []twoParts { t := threeParts()[1:]; return t }
+
+func WriteFirstPart() int {
+	t := tailOfParts()
+	t[0].a[0] = 5
+	return t[1].b[0]
+}
+
+func WriteSecondPart() int {
+	t := tailOfParts()
+	t[1].b[0] = 5
+	return t[0].a[0]
+}
+
+// These functions of slices move the elements (issue #964).
+func DeleteMoves() int {
+	t := threeRows()
+	t = slices.Delete(t, 0, 1)
+	t[0][0] = 5
+	return t[1][0]
+}
+
+func DeleteFuncMoves() int {
+	t := threeRows()
+	t = slices.DeleteFunc(t, func(r []int) bool { return len(r) == 1 })
+	t[0][0] = 5
+	return t[1][0]
+}
+
+func CompactFuncMoves() int {
+	s := make([]int, 2)
+	t := [][]int{{1}, {1}, s, s}
+	t = slices.CompactFunc(t, func(a, b []int) bool { return len(a) == 1 && len(b) == 1 })
+	t[1][0] = 5
+	return t[2][0]
+}
+
+func InsertMoves() int {
+	s := make([]int, 2)
+	t := [][]int{s, s, {1}}
+	t = slices.Insert(t, 0, []int{3}, []int{4})
+	t[2][0] = 5
+	return t[3][0]
+}
+
+func ReplaceMoves() int {
+	t := threeRows()
+	t = slices.Replace(t, 0, 1)
+	t[0][0] = 5
+	return t[1][0]
+}
+
+// A function moves the parts of its argument (issue #963).
+type rowsT struct{ xs [][]int }
+
+func (t *rowsT) pop() { t.xs = t.xs[1:] }
+
+func (t *rowsT) popTwo() {
+	t.pop()
+	t.pop()
+}
+
+func PopMoves() int {
+	t := rowsT{threeRows()}
+	t.pop()
+	t.xs[0][0] = 5
+	return t.xs[1][0]
+}
+
+func PopTwoMoves() int {
+	s := make([]int, 2)
+	t := rowsT{[][]int{{1}, {1}, s, s}}
+	t.popTwo()
+	t.xs[0][0] = 5
+	return t.xs[1][0]
+}
+
+type stackOf[E any] struct{ xs []E }
+
+func (t *stackOf[E]) pop() { t.xs = t.xs[1:] }
+
+func PopGenericMoves() int {
+	t := stackOf[[]int]{threeRows()}
+	t.pop()
+	t.xs[0][0] = 5
+	return t.xs[1][0]
+}
+
+type threeFields struct{ a, b, c []int }
+
+func newFields() threeFields {
+	s := make([]int, 2)
+	return threeFields{a: s, b: s, c: []int{0, 0}}
+}
+
+func (t *threeFields) swap() { t.b, t.c = t.c, t.b }
+
+func (t *threeFields) rotate() { t.a, t.b, t.c = t.c, t.a, t.b }
+
+func SwapMoves() int {
+	t := newFields()
+	t.swap()
+	t.c[0] = 5
+	return t.a[0]
+}
+
+func RotateMoves() int {
+	t := newFields()
+	t.rotate()
+	t.c[0] = 5
+	return t.b[0]
+}
+
+// The rest of a statement can run after an append in it, or before (issue #982).
+func sameInts() ([]int, []int) {
+	s := []int{1}
+	return s, s
+}
+
+func firstOf(x []int) int {
+	if len(x) > 0 {
+		return x[0]
+	}
+	return 0
+}
+
+func sameSlice(x []int) []int { return x }
+
+func AppendThenCall() int {
+	a, b := sameInts()
+	x, y := append(a[:0], 5), firstOf(b)
+	return x[0]*10 + y
+}
+
+func ReadThenAppend() int {
+	a, b := sameInts()
+	y, x := b[0], append(a[:0], 5)
+	return x[0]*10 + y
+}
+
+func AliasThenAppend() int {
+	a, b := sameInts()
+	y, x := sameSlice(b), append(a[:0], 5)
+	return x[0]*10 + y[0]
+}
+
+func AppendThenSelf() int {
+	a := []int{1}
+	x, y := append(a[:0], 5), a[0]
+	return x[0]*10 + y
+}
+
+func AppendThenField() int {
+	s := []int{1}
+	t := reuse982{s, s}
+	x, y := append(t.a[:0], 5), t.b[0]
+	return x[0]*10 + y
+}
+
+type reuse982 struct{ a, b []int }
+
+func AppendCopy() int {
+	p := &reuse982{a: []int{1}}
+	b := p.a
+	x, y := append(p.a[:0], 5), b[0]
+	return x[0]*10 + y
+}
+
+func AppendLonger() int {
+	a, b := longerInts()
+	x, y := append(a, 5), b[1]
+	return x[1]*10 + y
+}
+
+func longerInts() ([]int, []int) {
+	s := []int{1, 1}
+	return s[:1], s
+}
+
+func AppendThenWrite() int {
+	a, b := sameInts()
+	x := []int{0}
+	x, b[0] = append(a[:0], 5), 1
+	return x[0]
+}
+
+func IndexBesideAppend() int {
+	a, b := sameInts()
+	x, r := []int{0}, []int{0, 0}
+	x, r[b[0]] = append(a[:0], 0), 7
+	return x[0] + r[1]
+}
+
+func DeleteThenRead() int {
+	s := []int{1, 5}
+	t := reuse982{s, s}
+	x, y := slices.Delete(t.a, 0, 1), t.b[0]
+	return x[0]*10 + y
+}
+
+// The parts that move have the type of a type parameter (issue #963).
+type threeOf[E any] struct{ a, b, c E }
+
+func (t *threeOf[E]) swap() { t.a, t.b = t.b, t.a }
+
+func newThreeOf() threeOf[[]int] {
+	s := make([]int, 2)
+	return threeOf[[]int]{[]int{1}, s, s}
+}
+
+func SwapGenericMoves() int {
+	t := newThreeOf()
+	t.swap()
+	t.a[0] = 5
+	return t.c[0]
+}
+
+// The argument of len can read an element, and a function literal reads what its body
+// does (issue #982).
+func AppendThenLenElem() int {
+	a := []string{"a"}
+	x, y := append(a[:0], "ccc"), len(a[0])
+	return len(x) + y
+}
+
+func AppendThenLenIndex() int {
+	a, b := sameInts()
+	r := [][]int{{}, {1}}
+	x, y := append(a[:0], 0), len(r[b[0]])
+	return len(x) + y
+}
+
+func AppendThenLit() int {
+	a := []int{1, 2, 3}
+	x, y := append(a[:0], 5), func() int { return a[0] }()
+	return len(x) + y
+}
+
+func LitThenAppend() int {
+	a, b := sameInts()
+	f, x := func() int { return firstOf(b) }, append(a[:0], 5)
+	return x[0]*10 + f()
+}
+
+func zeros(n int) []int {
+	if n < 0 {
+		return nil
+	}
+	return make([]int, n)
+}
+
+func AppendThenLenCall() int {
+	a := []int{1, 2, 3}
+	x, y := append(a[:0], 5), len(zeros(a[0]))
+	return len(x) + y
 }

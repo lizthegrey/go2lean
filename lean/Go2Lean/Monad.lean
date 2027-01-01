@@ -39,18 +39,26 @@ inductive GoError where
   /-- A slice expression `a[lo:hi]` with `len(a) < hi`. Go returns a slice if
   `hi <= cap(a)` and panics if not, and the model has no capacity, so it does
   not know which. No contract permits it and nothing recovers it: a proof
-  shows that `hi` is at most `len(a)`. -/
+  shows that `hi` is at most `len(a)`. `toErrIf` stops with it too: at a value
+  that becomes an `error` and whose `Error` method can panic. -/
   | pastLen
   /-- The model stopped a loop with no `//lean:decreases` measure after
   `loopBound` turns. Only a contract with `//lean:may_block` permits it. It is
   not an event of the Go program, which can go on, return, or never end. -/
   | blocked
+  /-- An operation on a `map[any]V` with a key whose equality the model does not
+  know, or on a map that has one (issue #340): an error, a float, a pointer, an array or
+  a slice. Go panics, or it goes on with a key that the model cannot compare. No contract
+  permits it and nothing recovers it: a proof shows that each key is plain
+  (`lean/Go2Lean/AnyMap.lean`). -/
+  | otherKey
   deriving Repr, DecidableEq, Inhabited
 
 /-- The error postcondition of `//lean:may_panic` for a function that reaches
-a slice expression with an upper bound that can be more than the length. -/
+a slice expression with an upper bound that can be more than the length, or an
+operation on a `map[any]V`. -/
 @[reducible] def GoError.mayPanic : GoError → Prop
-  | .pastLen => False
+  | .pastLen | .otherKey => False
   | _ => True
 
 /-- The monad of a translated Go function. -/
@@ -167,6 +175,16 @@ abbrev GoIO := StateT World GoM
 
 /-- The tick of a new call of an input. -/
 def World.fresh : GoIO Nat := modifyGet fun w => (w.tick, { w with tick := w.tick + 1 })
+
+/-- The world at the start of the init functions of the package `pkg`. It is not
+known, so a proof cannot equate an input that they read with one of another
+package, or with one that a function reads later. -/
+opaque World.init (pkg : String) : World := {}
+
+/-- The init functions of the package `pkg`, which run one time, one after the
+other, from an unknown world (issue #1578). -/
+def GoIO.runInit {α : Type} (pkg : String) (x : GoIO α) : GoM α := do
+  return (← x.run (World.init pkg)).1
 
 /-- The compiled code of a model whose Lean value is not Go's (issue #144): the
 witness of an `opaque` value that a proof does not know (`parseDurationValue`,

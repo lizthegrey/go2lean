@@ -86,3 +86,29 @@ func Items(p *T) {
 	p = nil
 	s[0] = 1
 }
+
+// Define sets p: only n is new.
+func Define(p *T) int {
+	p.n = 1
+	p, n := &T{}, 2
+	p.n = 3
+	return n
+}
+
+// DefineSlice is the same for a slice.
+func DefineSlice(s []int) int {
+	s[0] = 1
+	s, n := []int{1}, 2
+	s[0] = 3
+	return n
+}
+
+func two() (map[int]int, int) { return map[int]int{}, 2 }
+
+// DefineCall is the same for a map, and the results of a call.
+func DefineCall(m map[int]int) int {
+	m[0] = 1
+	m, n := two()
+	m[0] = 3
+	return n
+}

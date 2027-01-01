@@ -97,13 +97,13 @@ abbrev Collect.spec : Prop :=
     ⦃ True ⦄ Collect a ⦃ fun _ => True ⦄
 
 /-- `func Sorted(a map[string]P) []P` (input.go:38) -/
-def Sorted (a : (GoMap GoString P)) : GoM (Slice P) := do
+def Sorted (a : (GoMap GoString P)) : GoIO (Slice P) := do
   return (← Std.mapsValuesSortedFunc a (fun (x : P) (y : P) => do
       return x.X - y.X))
 
 /-- The contract of `Sorted`. -/
 abbrev Sorted.spec : Prop :=
   ∀ (a : (GoMap GoString P)),
-    ⦃ True ⦄ Sorted a ⦃ fun _ => True ⦄
+    ⦃ fun _ => True ⦄ Sorted a ⦃ fun _ _ => True ⦄
 
 end p

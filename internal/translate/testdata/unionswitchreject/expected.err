@@ -10,7 +10,7 @@ input.go:30:4: unsupported: a write to memory that has a second name, t: in Go t
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:39:2: unsupported: a type switch on a type parameter with a case that sets the variable of the switch to another pointer
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/1136
-input.go:41:7: unsupported: a copy of a pointer in a function that writes through a pointer
+input.go:42:3: unsupported: a write to memory that has a second name, o: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:48:2: unsupported: a type switch on a type parameter with a case that uses the variable outside the switch by its own name (give the variable of the switch the same name)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/1136
@@ -42,7 +42,7 @@ input.go:137:2: unsupported: a type switch on a type parameter on a variable tha
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/1136
 input.go:151:2: unsupported: a type switch on a type parameter on a variable that is another name for a place (use a parameter)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/1136
-input.go:161:7: unsupported: a copy of a pointer in a function that writes through a pointer
+input.go:163:2: unsupported: a write to memory that has a second name, p: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:179:51: unsupported: the same slice or pointer two times in one call
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

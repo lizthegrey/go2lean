@@ -237,7 +237,6 @@ abbrev locked.spec : Prop :=
   ∀ (p : (Option (Ref P))) (mu : (Option Go2Lean.Mutex)) (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ locked p mu
     ⦃ fun _ h => True ∧
-        (h.world = h0.world) ∧
         (h.heapP = h0.heapP) ∧
         (h.heapN = h0.heapN) ⦄
 

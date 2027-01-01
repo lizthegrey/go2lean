@@ -15,40 +15,13 @@ structure Err' where
 /-- `type Code int` -/
 abbrev Code := Int64
 
-/-- `any`: the dynamic types that go2lean knows: the basic types, the struct types and
-the named types of the package, and an error. -/
-inductive GoAny where
-  | nil
-  | bool (v : Bool)
-  | int (v : Int64)
-  | int8 (v : Int8)
-  | int16 (v : Int16)
-  | int32 (v : Int32)
-  | int64 (v : Int64)
-  | uint (v : UInt64)
-  | uint8 (v : UInt8)
-  | uint16 (v : UInt16)
-  | uint32 (v : UInt32)
-  | uint64 (v : UInt64)
-  | uintptr (v : UInt64)
-  | string (v : GoString)
-  | Err' (v : Err')
-  | err (v : Go2Lean.Err)
-  deriving Inhabited
-
-@[simp, go_simp] def GoAny.isNil : GoAny → Bool
-  | .nil => true
-  | _ => false
-
-/-- An `error` as an `any`: a nil error is a nil `any`. -/
-@[simp, go_simp] def GoAny.ofError : Option Go2Lean.Err → GoAny
-  | none => .nil
-  | some e => .err e
-
-/-- The error that an `any` holds, if its dynamic type implements `error`. -/
-@[simp, go_simp] def GoAny.toError : GoAny → Option Go2Lean.Err
-  | .err e => some e
-  | _ => none
+/-- The form of `Err` in an `any`. -/
+@[simp, go_simp] def Err'.anyForm : AnyForm Err' where
+  to x := .named "local:anyifacekey.Err" [AnyForm.int.to x.N]
+  of
+    | .named n [f0] => if n = "local:anyifacekey.Err" then do return { N := ← AnyForm.int.of f0 } else none
+    | _ => none
+  of_to x := by simp only [AnyForm.of_to, _root_.ite_true]; rfl
 
 /-- `func (e *Err) Error() string` (input.go:37) -/
 def Err'.Error (e : (Option Err')) : GoM GoString := do
@@ -81,7 +54,7 @@ instance : ErrType Err' where
 
 /-- `func A(x any) bool` (input.go:8) -/
 def A (x : GoAny) : GoM Bool := do
-  let r := match (match x with | .err e => if Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:anyifacekey.Err", true), ("os/exec.ExitError", true)] "Get(int, strconv.NumError) int" e then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
+  let r := match (match x with | .named n _ => if GoAny.implements [] ["local:anyifacekey.Err"] "Get(int, strconv.NumError) int" n then some x else none | .err e => if Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:anyifacekey.Err", true), ("os/exec.ExitError", true)] "Get(int, strconv.NumError) int" e then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
   let ok : Bool := r.2
   return ok
 
@@ -92,7 +65,7 @@ abbrev A.spec : Prop :=
 
 /-- `func B(x any) bool` (input.go:15) -/
 def B (x : GoAny) : GoM Bool := do
-  let r := match (match x with | .err e => if Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:anyifacekey.Err", true), ("os/exec.ExitError", true)] "Get(int, strconv.NumError) int" e then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
+  let r := match (match x with | .named n _ => if GoAny.implements [] ["local:anyifacekey.Err"] "Get(int, strconv.NumError) int" n then some x else none | .err e => if Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:anyifacekey.Err", true), ("os/exec.ExitError", true)] "Get(int, strconv.NumError) int" e then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
   let ok : Bool := r.2
   return ok
 
@@ -103,7 +76,7 @@ abbrev B.spec : Prop :=
 
 /-- `func Variadic(x any) bool` (input.go:22) -/
 def Variadic (x : GoAny) : GoM Bool := do
-  let r := match (match x with | .err e => if Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:anyifacekey.Err", true), ("os/exec.ExitError", true)] "Get(...int)" e then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
+  let r := match (match x with | .named n _ => if GoAny.implements [] ["local:anyifacekey.Err"] "Get(...int)" n then some x else none | .err e => if Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:anyifacekey.Err", true), ("os/exec.ExitError", true)] "Get(...int)" e then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
   let ok : Bool := r.2
   return ok
 
@@ -114,7 +87,7 @@ abbrev Variadic.spec : Prop :=
 
 /-- `func Slice(x any) bool` (input.go:27) -/
 def Slice' (x : GoAny) : GoM Bool := do
-  let r := match (match x with | .err e => if Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:anyifacekey.Err", true), ("os/exec.ExitError", true)] "Get([]int)" e then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
+  let r := match (match x with | .named n _ => if GoAny.implements [] ["local:anyifacekey.Err"] "Get([]int)" n then some x else none | .err e => if Err.implements [("strconv.NumError", true), ("encoding/hex.InvalidByteError", false), ("net.ParseError", true), ("local:anyifacekey.Err", true), ("os/exec.ExitError", true)] "Get([]int)" e then some x else none | _ => none) with | some v => (v, true) | none => (GoAny.nil, false)
   let ok : Bool := r.2
   return ok
 

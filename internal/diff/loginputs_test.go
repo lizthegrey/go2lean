@@ -23,6 +23,13 @@ func TestLogInputs(t *testing.T) {
 	src.WriteString(`import Go2Lean.LogInputs
 open Go2Lean
 
+example (w : World) :
+    Std.flagPrintDefaults.run w =
+      match Std.logAbortAt w.tick with
+      | some e => .error e
+      | none => .ok ((), { tick := w.tick + 1 }) := by
+  exact Std.logOutput_run .print w
+
 example (l : Logger) (w : World) :
     (show GoIO _ from do
       let a ← Std.loggerFlags l

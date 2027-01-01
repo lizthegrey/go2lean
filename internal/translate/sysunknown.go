@@ -30,6 +30,7 @@ var sysTextFuncs = map[string]string{
 	"fmt.Sprintf": "text", "fmt.Sprint": "text", "fmt.Sprintln": "text",
 	"fmt.Errorf": "text", "errors.New": "text",
 	"fmt.Printf": "print", "fmt.Print": "print", "fmt.Println": "print",
+	"log.Printf": "print", "log.Print": "print", "log.Println": "print",
 	"strings.Join": "text", "strings.Replace": "text", "strings.ReplaceAll": "text",
 	"strings.ToLower": "text", "strings.ToUpper": "text",
 	"strings.Trim": "text", "strings.TrimLeft": "text", "strings.TrimRight": "text",
@@ -52,11 +53,15 @@ func (t *translator) sysTextFunc(c *ast.CallExpr) string {
 }
 
 // sysBuildsText says that a function of the program builds a text, or asks for
-// a boolean about one.
-func (t *translator) sysBuildsText(order []*ast.FuncDecl) bool {
+// a boolean about one. The calls and
+// the sums of skip do not count, but those inside them do.
+func (t *translator) sysBuildsText(order []*ast.FuncDecl, skip map[ast.Expr]bool) bool {
 	found := false
 	for _, fd := range order {
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
+			if e, ok := n.(ast.Expr); ok && skip[e] {
+				return true
+			}
 			switch n := n.(type) {
 			case *ast.CallExpr:
 				if id, ok := ast.Unparen(n.Fun).(*ast.Ident); ok {
@@ -118,6 +123,8 @@ func sysHasTextSeen(ty types.Type, seen map[types.Type]bool) bool {
 
 // textCheck rejects the maps with text in their keys, in a program that builds
 // text: the model would compare the unknown text with each key, with one answer.
+// An HTTP server only makes unknown errors. A program that builds no text has
+// no unknown string, as the texts of a handler stay in it.
 func (sf *sysFunc) textCheck() {
 	seen := map[types.Type]bool{}
 	ast.Inspect(sf.fd.Body, func(n ast.Node) bool {
@@ -133,7 +140,7 @@ func (sf *sysFunc) textCheck() {
 			return true
 		}
 		seen[ty] = true
-		if m, ok := ty.Underlying().(*types.Map); ok && sysHasText(m.Key()) {
+		if m, ok := ty.Underlying().(*types.Map); ok && sysHasText(m.Key()) && (sf.t.sysBuilt || !sysIsString(m.Key())) {
 			sf.errorf(e, "a map with strings as keys, in a program that builds a string or an error (fmt.Sprintf, s + t): the model does not know the text")
 		}
 		return true
@@ -143,6 +150,10 @@ func (sf *sysFunc) textCheck() {
 // choice gives a boolean that is each of the two: the model takes both ways.
 // Channel 0 is closed (see compile), so the two receives are always ready.
 func (sf *sysFunc) choice(at ast.Node) string {
+	return fmt.Sprintf("(.var %d)", sf.choiceVar(at))
+}
+
+func (sf *sysFunc) choiceVar(at ast.Node) int {
 	dst, v, ok := sf.tmp(), sf.tmp(), sf.tmp()
 	yes, end := sf.newLabel(), sf.newLabel()
 	sf.emit(at, fmt.Sprintf(".assign %d (.lit 0)", dst))
@@ -153,7 +164,7 @@ func (sf *sysFunc) choice(at ast.Node) string {
 	sf.setLabel(yes)
 	sf.emit(at, fmt.Sprintf(".assign %d (.lit 1)", dst))
 	sf.setLabel(end)
-	return fmt.Sprintf("(.var %d)", dst)
+	return dst
 }
 
 // textEq gives x == y for two strings or two errors. withNil says that one of
@@ -188,7 +199,10 @@ func (sf *sysFunc) textCall(c *ast.CallExpr, stmt bool) (string, bool) {
 		sf.errorf(c, "a call of "+sf.t.callee(c).FullName()+" with a slice of arguments (args...)")
 		return "(.lit 0)", true
 	}
-	isFmt := sf.t.callee(c).Pkg().Path() == "fmt"
+	path := sf.t.callee(c).Pkg().Path()
+	if path == "log" {
+		sf.t.httpEnvChanges(c, "concurrent logging")
+	}
 	for _, a := range c.Args {
 		tv := sf.t.info.Types[a]
 		// A constant of a type with methods, as Value(1), has them in the
@@ -196,7 +210,11 @@ func (sf *sysFunc) textCall(c *ast.CallExpr, stmt bool) (string, bool) {
 		if tv.IsNil() || tv.Value != nil && !hasMethods(tv.Type) {
 			continue
 		}
-		if isFmt && !fmtPlain(tv.Type) {
+		if path == "log" && !sysLogArg(tv.Type) {
+			sf.errorf(a, "an argument of the type "+types.TypeString(tv.Type, types.RelativeTo(sf.t.pkg))+" of a function of log (only integers, booleans, strings and modeled errors, with no formatting methods of the program)")
+			continue
+		}
+		if path == "fmt" && !fmtPlain(tv.Type) {
 			sf.errorf(a, "an argument of the type "+types.TypeString(tv.Type, types.RelativeTo(sf.t.pkg))+" of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods)")
 			continue
 		}
@@ -208,6 +226,13 @@ func (sf *sysFunc) textCall(c *ast.CallExpr, stmt bool) (string, bool) {
 		return sf.choice(c), true
 	}
 	return unknownText, true
+}
+
+func sysLogArg(ty types.Type) bool {
+	// Limit logging to scalar values. Formatting a composite can read
+	// storage reachable from the argument after its evaluation.
+	_, scalar := ty.Underlying().(*types.Basic)
+	return (scalar || sysError(ty)) && fmtPlain(ty)
 }
 
 // fmtPlain says that fmt prints a value of the type with no call of a method of

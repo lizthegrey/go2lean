@@ -107,6 +107,29 @@ abbrev mix.spec : Prop :=
   ∀ (b : (Slice UInt8)),
     ⦃ True ⦄ mix b ⦃ fun _ => True ⦄
 
+/-- `func total(b []byte) (n int)` (input.go:101) -/
+def total (b : (Slice UInt8)) : GoM Int64 := do
+  let mut n : Int64 := 0
+  let x : (Slice UInt8) := b
+  let n_1 := x.len
+  let mut i : Int64 := 0
+  while i < n_1
+    invariant done =>
+      (0 ≤ i.toInt ∧ i.toInt ≤ n_1.toInt) ∧
+        ((x.size : Int) = n_1.toInt) ∧
+        (done → ¬ i < n_1)
+    decreasing (n_1.toInt - i.toInt).toNat
+  do
+    let v : UInt8 := (← x.get i)
+    i := i + 1
+    n := n + (conv v : Int64)
+  return n
+
+/-- The contract of `total`. -/
+abbrev total.spec : Prop :=
+  ∀ (b : (Slice UInt8)),
+    ⦃ True ⦄ total b ⦃ fun _ => True ⦄
+
 /-- `func Load() byte` (input.go:121) -/
 def Load : GoIO UInt8 := do
   let r ← Std.poolGet (α := UInt8) 64

@@ -21,21 +21,10 @@ type Node struct {
 //
 //lean:heap
 type Bad struct {
-	Cfg  *Config
-	F    func() int
-	Any  any
-	Kids map[string]*Bad
+	Cfg *Config
+	F   func() int
+	Any any
 }
-
-// A and B point to each other.
-//
-//lean:heap
-type A struct{ B *B }
-
-// B points to A.
-//
-//lean:heap
-type B struct{ A *A }
 
 var root = &Node{}
 

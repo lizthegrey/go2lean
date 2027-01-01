@@ -10,6 +10,9 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime/debug"
 	"sync"
 	"time"
 )
@@ -121,4 +124,51 @@ func SamePool() bool {
 	}
 	defer tables.Put(b)
 	return hasA == hasB
+}
+
+// SameGlob looks for the same files two times (#1475).
+//
+//lean:ensures result
+func SameGlob(pattern string) bool {
+	a, _ := filepath.Glob(pattern)
+	b, _ := filepath.Glob(pattern)
+	return len(a) == len(b)
+}
+
+// SameLookPath looks for a program two times (#1475).
+//
+//lean:ensures result
+func SameLookPath(name string) bool {
+	a, _ := exec.LookPath(name)
+	b, _ := exec.LookPath(name)
+	return a == b
+}
+
+// SameStack reads the stack two times, from two lines (#1475).
+//
+//lean:ensures result
+func SameStack() bool {
+	a := debug.Stack()
+	b := debug.Stack()
+	return string(a) == string(b)
+}
+
+// SameTemp makes two directories, whose names differ in Go (#1475).
+//
+//lean:ensures result
+func SameTemp() bool {
+	a, _ := os.MkdirTemp("", "x")
+	b, _ := os.MkdirTemp("", "x")
+	return a == b
+}
+
+// SameRemoveAll changes the mode of a file, removes it, and does both again (#1475).
+//
+//lean:ensures result
+func SameRemoveAll(name string) bool {
+	e1 := os.Chmod(name, 0o600)
+	e2 := os.RemoveAll(name)
+	e3 := os.Chmod(name, 0o600)
+	e4 := os.RemoveAll(name)
+	return (e1 == nil) == (e3 == nil) && (e2 == nil) == (e4 == nil)
 }
