@@ -119,4 +119,16 @@ abbrev Var.spec : Prop :=
   ∀ (n : Int64),
     ⦃ True ⦄ Var n ⦃ fun _ => True ⦄
 
+/-- `func Part(v byte) byte` (input.go:65) -/
+def Part (v : UInt8) : GoM UInt8 := do
+  let mut buf : (Slice UInt8) := Slice.ofList (List.replicate 4 0)
+  buf ← buf.set 1 v
+  let x : byteReader := ({ b := (← buf.slice 1 buf.len) } : byteReader)
+  return (← x.b.get 0)
+
+/-- The contract of `Part`. -/
+abbrev Part.spec : Prop :=
+  ∀ (v : UInt8),
+    ⦃ True ⦄ Part v ⦃ fun result => (result.toNat : Int) = (v.toNat : Int) ⦄
+
 end arraymove

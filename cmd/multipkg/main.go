@@ -10,6 +10,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -51,6 +52,16 @@ func main() {
 		fmt.Fprintln(os.Stderr, "multipkg:", err)
 		os.Exit(1)
 	}
+	funcs := io.Discard
+	if len(os.Args) == 3 && os.Args[1] == "-funcs" {
+		f, err := os.Create(os.Args[2])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "multipkg:", err)
+			os.Exit(1)
+		}
+		defer f.Close()
+		funcs = f
+	}
 	failed := false
 	session := translate.NewSession()
 	for _, dir := range strings.Fields(string(out)) {
@@ -72,6 +83,22 @@ func main() {
 			fmt.Fprintf(os.Stderr, "multipkg: %s: %v\n", dir, err)
 			failed = true
 			continue
+		}
+		fns, err := translate.CrossFuncs(dir, translate.Options{Session: session}, uses)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "multipkg: %s: %v\n", dir, err)
+			failed = true
+			continue
+		}
+		for _, f := range fns {
+			verdict := "in-model"
+			if !f.InModel {
+				verdict = "no"
+				if f.Lost > 0 {
+					verdict = "no-lost" // and a declaration that it uses has no model
+				}
+			}
+			fmt.Fprintf(funcs, "%s\t%s\t%d\t%d\t%s\t%s\n", dir, f.Name, f.Uses, f.Lost, verdict, strings.ReplaceAll(f.Why, "\t", " "))
 		}
 		refused, leftOut := map[string]string{}, map[string]bool{}
 		at := func(file string, l, c int) string { return fmt.Sprintf("%s:%d:%d", filepath.Base(file), l, c) }

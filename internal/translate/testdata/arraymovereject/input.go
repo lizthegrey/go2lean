@@ -103,9 +103,9 @@ again:
 	return r
 }
 
-func Part(v byte) byte {
+func Bound(v byte) byte {
 	var buf [4]byte
-	x := box{b: buf[1:]}
+	x := box{b: buf[buf[0]:]}
 	x.b[0] = v
 	return x.b[0]
 }

@@ -212,12 +212,20 @@ func TestExitCodeRestricted(t *testing.T) {
 	}
 }
 
-func TestNetipReceiverRestrictions(t *testing.T) {
+func TestValueReceiverRestrictions(t *testing.T) {
 	dir := t.TempDir()
 	for name, source := range map[string]string{
 		"go.mod": "module p\n\ngo 1.24\n",
 		"netip.go": `package p
 import "net/netip"
+import "encoding/json"
+type NumberWrapper struct { json.Number }
+func Parse(n json.Number, p *json.Number, w NumberWrapper) {
+	n.Int64()
+	p.Int64()
+	w.Int64()
+	json.Number.Int64(n)
+}
 type Wrapper struct { netip.Addr }
 func Check(a netip.Addr, p *netip.Addr, w Wrapper) {
 	a.IsValid()
@@ -231,11 +239,17 @@ func Check(a netip.Addr, p *netip.Addr, w Wrapper) {
 		}
 	}
 	r := &row{Package: "net/netip", Status: "modelled", Fidelity: "exact"}
-	if err := calls(dir, map[string]*row{"net/netip.Addr.IsValid": r}, true); err != nil {
+	rows := map[string]*row{
+		"net/netip.Addr.IsValid":     r,
+		"encoding/json.Number.Int64": {Package: "encoding/json", Status: "modelled", Fidelity: "assumption"},
+	}
+	if err := calls(dir, rows, true); err != nil {
 		t.Fatal(err)
 	}
-	if r.Survey != 4 || r.SurveyRestricted != 3 {
-		t.Fatalf("unexpected counts %+v", r)
+	for key, row := range rows {
+		if row.Survey != 4 || row.SurveyRestricted != 3 {
+			t.Fatalf("%s: unexpected counts %+v", key, row)
+		}
 	}
 }
 

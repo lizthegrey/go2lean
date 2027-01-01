@@ -366,7 +366,11 @@ func (f *funcCtx) probeOf(at ast.Node, x string, subject, target types.Type, noE
 			return probe{s: fmt.Sprintf("(match %s with | some e => %s %v e | none => none)", x, ref.typedCall("Err.asType"), ref.ptr),
 				wrap: ref.ptr, ok: true}
 		}
-		t.unsupported(at, "an assertion or a case of type "+types.TypeString(target, t.qualifier)+" on an error (go2lean has the error types of the package, and pointers to them)")
+		forms := "go2lean has the error types of the package, and pointers to them"
+		if types.IsInterface(target) && !isError(target) {
+			forms += ", and c, ok := err.(I) for an interface I that an error type of the package implements, where the function only calls methods of c"
+		}
+		t.unsupported(at, "an assertion or a case of type "+types.TypeString(target, t.qualifier)+" on an error ("+forms+")")
 	}
 	return probe{}
 }
@@ -421,8 +425,40 @@ func unnamed(tup *types.Tuple) *types.Tuple {
 // of the error types that do not implement it, and exit tells if
 // *exec.ExitError does.
 func (t *translator) errImplements(iface *types.Interface) (verdict, no string, exit bool) {
+	verdict, yes, no, exit := t.errImplementers(iface)
+	if yes != "" {
+		return "", "", false
+	}
+	return verdict, no, exit
+}
+
+// errHas gives the function that tells if the type of an error implements iface. It
+// gives false for ok if the model does not know that for an error of the standard
+// library.
+func (t *translator) errHas(iface *types.Interface) (has string, ok bool) {
+	verdict, yes, no, exit := t.errImplementers(iface)
+	switch verdict {
+	case "all":
+		return "(fun _ => true)", true
+	case "":
+		return "", false
+	}
+	if yes == "" {
+		yes = "[]"
+	}
+	has = fmt.Sprintf("Err.has %s %s %q", yes, no, ifaceKey(iface))
+	if exit {
+		return "(fun e => (Err.asType Exec.ExitError true e).isSome || " + has + " e)", true
+	}
+	return "(" + has + ")", true
+}
+
+// errImplementers is errImplements, with the error types of the package that implement
+// iface in yes, or "". An error type of another package of the program that does, and
+// one that the model has no form for, are in no list: the model does not know them.
+func (t *translator) errImplementers(iface *types.Interface) (verdict, yes, no string, exit bool) {
 	if types.Implements(types.Universe.Lookup("error").Type(), iface) {
-		return "all", "", false
+		return "all", "", "", false
 	}
 	other := false
 	for i := 0; i < iface.NumMethods(); i++ {
@@ -431,13 +467,15 @@ func (t *translator) errImplements(iface *types.Interface) (verdict, no string, 
 		}
 	}
 	if !other {
-		return "", "", false
+		return "", "", "", false
 	}
 	// The error types of the models have no other method (errorMethods).
 	known := []string{`("strconv.NumError", true)`, `("encoding/hex.InvalidByteError", false)`, `("net.ParseError", true)`}
 	// The error types of the package and of the other packages of the
 	// program.
 	errI := errorIface()
+	var impls []string
+	found := false
 	for _, p := range append([]*types.Package{t.pkg}, t.programImports()...) {
 		scope := p.Scope()
 		for _, n := range scope.Names() {
@@ -450,7 +488,11 @@ func (t *translator) errImplements(iface *types.Interface) (verdict, no string, 
 					continue
 				}
 				if types.Implements(ty, iface) {
-					return "", "", false
+					found = true
+					if t.errTypeOf(ty) == tn {
+						impls = append(impls, fmt.Sprintf("(%q, %t)", t.sentinelID(tn), ptr == 1))
+					}
+					continue
 				}
 				if t.errTypeOf(ty) == tn {
 					known = append(known, fmt.Sprintf("(%q, %t)", t.sentinelID(tn), ptr == 1))
@@ -462,7 +504,10 @@ func (t *translator) errImplements(iface *types.Interface) (verdict, no string, 
 	if !exit {
 		known = append(known, `("os/exec.ExitError", true)`)
 	}
-	return "some", "[" + strings.Join(known, ", ") + "]", exit
+	if found {
+		yes = "[" + strings.Join(impls, ", ") + "]"
+	}
+	return "some", yes, "[" + strings.Join(known, ", ") + "]", exit
 }
 
 // ifaceKey is the name of an interface in the model: its methods, with the

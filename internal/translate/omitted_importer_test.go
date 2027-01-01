@@ -208,6 +208,8 @@ func TestImporterTextMakers(t *testing.T) {
 	const k = "//lean:ensures true\nfunc SetS(s string) { last = s }\n\nvar last = \"z\"\n\n//lean:ensures true\nfunc Len() int { return len(last) }\n\n"
 	const imp = "package k\n\nimport \"unsafe\"\n\n"
 	const b2s = "func B2s(b []byte) string { return unsafe.String(&b[0], len(b)) }\n"
+	const asm = "func Str(b []byte) string\n"
+	const size = "func Size(b []byte) int\n"
 	for _, tc := range []struct {
 		name, k, d, app string
 		bad             bool
@@ -217,6 +219,10 @@ func TestImporterTextMakers(t *testing.T) {
 		{"k gives a pointer in a method", imp + k + "type T struct{}\n\nfunc (T) Ptr(b *[]byte) unsafe.Pointer { return unsafe.Pointer(b) }\n", "", "k.SetS(*(*string)(k.T{}.Ptr(&b)))", true},
 		{"a package below k gives the string", "package k\n\nimport \"m/d\"\n\nvar _ = d.N\n\n" + k, "package d\n\nimport \"unsafe\"\n\nconst N = 1\n\n" + b2s, "k.SetS(d.B2s(b))", true},
 		{"another package gives the string", "package k\n\n" + k, "package d\n\nimport \"unsafe\"\n\n" + b2s, "k.SetS(d.B2s(b))", true},
+		{"assembly in k", "package k\n\n" + k + asm, "", "k.SetS(k.Str(b))", true},
+		{"assembly in another package", "package k\n\n" + k, "package d\n\n" + asm, "k.SetS(d.Str(b))", true},
+		{"assembly in another package that gives a number", "package k\n\n" + k, "package d\n\n" + size, "k.SetS(string(b[:d.Size(b)]))", false},
+		{"assembly in the importer", "package k\n\n" + k, "", "k.SetS(str(b)) }\n\nfunc str(b []byte) string\n\nfunc U() {", true},
 		{"k uses unsafe alone", imp + k + "func size(b []byte) int { return int(unsafe.Sizeof(b)) }\n", "", "k.SetS(string(b))", false},
 	} {
 		files := map[string]string{"go.mod": "module m\n\ngo 1.24\n", "k/k.go": tc.k}
@@ -224,6 +230,11 @@ func TestImporterTextMakers(t *testing.T) {
 		if tc.d != "" {
 			files["d/d.go"] = tc.d
 			imports = "import (\n\t\"m/d\"\n\t\"m/k\"\n)\n"
+		}
+		for dir, src := range map[string]string{"k": tc.k, "d": tc.d, "app": tc.app} {
+			if strings.Contains(src, asm) || strings.Contains(src, size) || strings.Contains(src, "func str(b []byte) string\n") {
+				files[dir+"/a.s"] = "// Go accepts a function with no body in a package with an assembly file.\n"
+			}
 		}
 		files["app/a.go"] = "package app\n\n" + imports + "\nfunc T(b []byte) { " + tc.app + " }\n"
 		_, err := Dir(filepath.Join(writeFiles(t, files), "k"), Options{})
@@ -309,6 +320,10 @@ func TestIndirect(t *testing.T) {
 		{"method: ok method only used here", text, "type g struct{ b []byte }\n\nfunc (g g) Get() string { return unsafe.String(&g.b[0], 1) }\n\nfunc T() { println(g{[]byte{1}}.Get()); k.SetS(\"x\") }", "", false},
 		{"method: ok safe method", iface, "type g struct{ b []byte }\n\nfunc (g g) Get() string { return string(g.b) }\n\nfunc T() { k.Each(g{[]byte{1}}) }", "", false},
 		{"append lit", node, "func T(b []byte) { k.Set(&k.Node{B: append([]byte(nil), b...)}) }", "", false},
+		{"helper: generic result of h", node, "func T() { st = k.Node{B: make([]byte, 2)}; p, q := h.Get[k.Node](), h.Get[k.Node](); p.Next = q; k.Set(p) }\n\nvar st any", "var v any\n\nfunc Get[T any]() *T { x := v.(T); return &x }\n\ntype C[T any] struct{ V any }\n\nfunc (c *C[T]) Get() *T { x := c.V.(T); return &x }\n\nfunc New[T any](v any) *C[T] { return &C[T]{v} }", true},
+		{"helper: generic result of h through one of app", node, "func T() { st = k.Node{B: make([]byte, 2)}; p, q := get[k.Node](), get[k.Node](); p.Next = q; k.Set(p) }\n\nvar st any\n\nfunc get[T any]() *T { return h.Get[T]() }", "var v any\n\nfunc Get[T any]() *T { x := v.(T); return &x }\n\ntype C[T any] struct{ V any }\n\nfunc (c *C[T]) Get() *T { x := c.V.(T); return &x }\n\nfunc New[T any](v any) *C[T] { return &C[T]{v} }", true},
+		{"helper: generic type of h", node, "var c h.C[k.Node]\n\nfunc T() { st = k.Node{B: make([]byte, 2)}; p, q := c.Get(), c.Get(); p.Next = q; k.Set(p) }\n\nvar st any", "var v any\n\nfunc Get[T any]() *T { x := v.(T); return &x }\n\ntype C[T any] struct{ V any }\n\nfunc (c *C[T]) Get() *T { x := c.V.(T); return &x }\n\nfunc New[T any](v any) *C[T] { return &C[T]{v} }", true},
+		{"helper: generic function of k", node + "\nvar any1 any\n\nfunc Get[T any]() *T { x := any1.(T); return &x }\n", "func T() { st = k.Node{B: make([]byte, 2)}; p, q := k.Get[k.Node](), k.Get[k.Node](); p.Next = q; k.Set(p) }\n\nvar st any", "", true},
 		{"in k: initial value: node", node, "var gb = []byte{0, 0}\nvar gn = &Node{B: gb}\n\nfunc T() byte { Set(gn); return F(gb) }", "", true},
 		{"in k: initial value: string", text, "var b = []byte{5}\nvar s = unsafe.String(&b[0], 1)\n\nfunc T() bool { SetS(s); return F(b) }", "", true},
 		{"in k: initial value: reachable", node, "var gb = []byte{0, 0}\nvar gn = &Node{B: gb}\n\n//lean:requires len(b) > 0\n//lean:may_panic\n//lean:ensures r == 1\nfunc F2(b []byte) (r byte) { b[0] = 1; if gn != nil && len(gn.B) > 0 { gn.B[0] = 2 }; return b[0] }\n\nfunc T() byte { return F2(gb) }", "", true},

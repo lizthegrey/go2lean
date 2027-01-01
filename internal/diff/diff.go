@@ -193,7 +193,7 @@ func Run(dir string, opts Options) (*Report, error) {
 		}
 		wg.Wait()
 		if goErr != nil {
-			return goErr
+			return hiddenBuiltins(res.Package, goErr)
 		}
 		if leanErr != nil {
 			return leanErr
@@ -308,6 +308,9 @@ func makeCalls(res *translate.Result, opts Options, only string) (calls []call, 
 			if why := skipReason(fn); why != "" {
 				reasons[fn.Name] = "the test cannot make a heap for its pointers: " + why
 			}
+			if why := omittedWhy(fn); why != "" {
+				reasons[fn.Name] = why
+			}
 			continue
 		}
 		if printsNoErrorText(fn) {
@@ -411,6 +414,21 @@ func goSkip(leanOut map[int]string) string {
 		}
 	}
 	return b.String()
+}
+
+// hiddenBuiltins adds the names of Go that the package declares again to the error of the Go
+// test: the test is a file of the package, and can need the one of Go (issue #868).
+func hiddenBuiltins(pkg *types.Package, err error) error {
+	var names []string
+	for _, n := range types.Universe.Names() {
+		if pkg.Scope().Lookup(n) != nil {
+			names = append(names, n)
+		}
+	}
+	if len(names) == 0 {
+		return err
+	}
+	return fmt.Errorf("the package declares %s, and the Go test, which is a file of the package, can need the one of Go: give it another name\n%w", strings.Join(names, ", "), err)
 }
 
 // goRestart is the Go code that runs the calls after each call of restart in a
@@ -1420,7 +1438,7 @@ func convertsStruct(t types.Type, pkg *types.Package) bool {
 // of the harness ends with ', which no Go name has, so that a function of the
 // package cannot have the same name.
 var leanResult = `
-def diffResult' {α : Type} (fmt : α → String) (x : GoM α) : String :=
+def diffResult' {α : Type} (fmt : α → _root_.String) (x : GoM α) : _root_.String :=
   match x with
   | .error (.panic m) => if m.startsWith ` + strconv.Quote(translate.StopPrefix) + ` then "panic " ++ m else "panic"
   | .error .pastLen => "panic " ++ ` + strconv.Quote(translate.StopPrefix+sliceCapacity) + `
@@ -1480,22 +1498,22 @@ func runLit(lit string) string {
 // second would be lost (issue #797).
 func writeLeanCalls(lean *strings.Builder, res *translate.Result, calls []call) {
 	// The type of a call, and its parameter.
-	typ, param := "Unit → String", "_"
+	typ, param := "Unit → _root_.String", "_"
 	if res.State {
 		// The calls run one after the other from one state (issue #134),
 		// as in the Go process; an error starts again from {}.
 		lean.WriteString(strings.ReplaceAll(leanStateRun, "Mem", res.MemName))
-		typ, param = res.MemName+" → String × "+res.MemName, "mem"
+		typ, param = res.MemName+" → _root_.String × "+res.MemName, "mem"
 	}
 	shows := map[string]string{} // the definition of each function
 	terms := make([]string, len(calls))
 	for i, c := range calls {
 		switch {
 		case c.scn != nil && res.State:
-			terms[i] = fmt.Sprintf("diffRunState' (fun (s : String) => s) diffAct%d' mem", i)
+			terms[i] = fmt.Sprintf("diffRunState' (fun (s : _root_.String) => s) diffAct%d' mem", i)
 			continue
 		case c.scn != nil:
-			terms[i] = fmt.Sprintf("diffResult' (fun (s : String) => s) ((diffAct%d').run' {})", i)
+			terms[i] = fmt.Sprintf("diffResult' (fun (s : _root_.String) => s) ((diffAct%d').run' {})", i)
 			continue
 		}
 		show, ok := shows[c.fn.Name]
@@ -1609,12 +1627,12 @@ func leanShow(fn translate.Func) string {
 // gives the text of the result and the next state: {} after an error, as
 // Go starts a new process after a panic (go2leanReset) or an exit.
 const leanStateRun = `
-def diffRunState' {α : Type} (fmt : α → String) (x : HeapM Mem α) (m : Mem) : String × Mem :=
+def diffRunState' {α : Type} (fmt : α → _root_.String) (x : HeapM Mem α) (m : Mem) : _root_.String × Mem :=
   match x.run m with
   | .ok (v, m') => (fmt v, m')
   | .error e => (diffResult' fmt (.error e), {})
 
-def diffRunPlain' {α : Type} (fmt : α → String) (x : GoM α) (m : Mem) : String × Mem :=
+def diffRunPlain' {α : Type} (fmt : α → _root_.String) (x : GoM α) (m : Mem) : _root_.String × Mem :=
   match x with
   | .ok v => (fmt v, m)
   | .error e => (diffResult' fmt (.error e), {})
@@ -1682,7 +1700,7 @@ func callStringAs(fn translate.Func, args []value, plain bool) string {
 // in Go. The text of fmt would hide the type (an int and an int64 have the same
 // one), and it has the result of a String method, which the model does not run.
 const leanShowAny = `
-partial def go2leanShowAny : GoAny → String
+partial def go2leanShowAny : GoAny → _root_.String
   | .nil => "<nil>"
   | .err e => goShow (some e)
   | .bool v => "bool(" ++ goShow v ++ ")"

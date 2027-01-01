@@ -8,7 +8,7 @@ set_option linter.unusedVariables false
 namespace sameok
 
 /-- `var Limit` (no function changes it) -/
-def Limit : Int64 :=
+@[go_simp] def Limit : Int64 :=
   10
 
 /-- `func Get() int` (sameok.go:10) -/

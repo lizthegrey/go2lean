@@ -267,7 +267,9 @@ attribute [go_simp] UInt32.lt_iff_toNat_lt UInt32.le_iff_toNat_le
   split <;> rename_i h <;> rw [Int64.le_iff_toInt_le] at h <;> omega
 
 /-- A field of a value of an error type of a package, other than a field of
-type `error`: an integer, a `bool` or a string. -/
+type `error`: an integer, a `bool`, a string, or a pointer to a slice of
+`uint64`, `uint` or `uintptr` that nothing writes after the value is an error
+(`internal/translate/errslice.go`). -/
 inductive ErrField where
   | int8 (x : Int8)
   | int16 (x : Int16)
@@ -279,6 +281,7 @@ inductive ErrField where
   | uint64 (x : UInt64)
   | bool (x : Bool)
   | str (x : GoString)
+  | words (x : Option (Slice UInt64))
   deriving Inhabited, Repr
 
 /-- A Go `error` value that is not nil. The model keeps what `errors.Is`,

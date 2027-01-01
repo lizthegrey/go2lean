@@ -496,6 +496,17 @@ func (t *translator) cycleDecls(c *recCycle) (string, []Func) {
 			return leaveOut(fd)
 		}
 	}
+	for _, fd := range c.funcs {
+		if a := t.asserts.of(fd); a != nil {
+			// The model of such a function is not its body (errAssertDecl), and has no measure.
+			if !t.attempt(t.funcObj(fd), fd, func() {
+				t.unsupported(a.at, "a call of "+a.name+"."+a.method+" on an error, in a method that the call can run")
+			}) {
+				return leaveOut(fd)
+			}
+			return "", nil
+		}
+	}
 	var before strings.Builder
 	var parts []recParts
 	var made []Func

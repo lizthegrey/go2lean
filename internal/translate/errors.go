@@ -662,8 +662,14 @@ func (t *translator) errTypeProblem(tn *types.TypeName) string {
 			if isError(fl.Type()) {
 				continue
 			}
+			if s := t.errSliceType(fl.Type()); s != nil {
+				if why := t.errSliceProblem(s, fl); why != "" {
+					return "an error type with a field of type *" + s.Name() + ": the model has the slice as a value, and go2lean cannot show that nothing writes it (issue #1630): " + why
+				}
+				continue
+			}
 			if _, ok := errFieldCtor(fl.Type()); !ok {
-				return "an error type with a field of type " + types.TypeString(fl.Type(), t.qualifier) + " (only integers, bool, string and error)"
+				return "an error type with a field of type " + types.TypeString(fl.Type(), t.qualifier) + " (only integers, bool, string, error and a pointer to an unexported slice type of uintptr, uint or uint64)"
 			}
 		}
 	}
@@ -715,6 +721,17 @@ func (t *translator) checkErrType(tn *types.TypeName, at ast.Node) bool {
 	}
 	if p := t.errTypeProblem(tn); p != "" {
 		t.unsupportedIn(at, p, issueErrors)
+		return false
+	}
+	if t.noErrType[tn] != nil {
+		if t.noErrSaid[at.Pos()] {
+			return false
+		}
+		if t.noErrSaid == nil {
+			t.noErrSaid = map[token.Pos]bool{}
+		}
+		t.noErrSaid[at.Pos()] = true // fmt.Errorf can look at an argument more than once
+		t.unsupportedIn(at, "a value of the error type "+tn.Name()+" here: its Error or Unwrap method makes or asserts such an error itself, directly or through what it calls, or does not translate (the model needs these methods before it can have a value of the type as an error)", issueErrors)
 		return false
 	}
 	return true
@@ -862,6 +879,9 @@ func (t *translator) errTypeInstance(tn *types.TypeName) string {
 			continue
 		}
 		ctor, _ := errFieldCtor(fl.Type())
+		if t.errSliceType(fl.Type()) != nil {
+			ctor = "words" // errTypeProblem checks it
+		}
 		v := fmt.Sprintf("f%d", len(fields))
 		fields = append(fields, "."+ctor+" x."+fn)
 		fpats = append(fpats, "."+ctor+" "+v)

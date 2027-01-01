@@ -370,6 +370,7 @@ func (t *translator) initCode() *ast.FuncDecl {
 					id := &ast.Ident{NamePos: name.Pos(), Name: name.Name}
 					if o := t.info.Defs[name]; o != nil && name.Name != "_" {
 						t.info.Uses[id] = o
+						t.info.Types[id] = types.TypeAndValue{Type: o.Type()}
 						t.initNames[id] = true
 					}
 					as.Lhs = append(as.Lhs, id)
@@ -935,6 +936,11 @@ func holdsCode(ty types.Type) (found bool) {
 
 // typesIn calls visit for ty and each type in it.
 func typesIn(ty types.Type, visit func(types.Type)) {
+	typesInFields(ty, func(types.Type, *types.Var) bool { return true }, visit)
+}
+
+// typesInFields is typesIn without the fields of a struct type for which field is false.
+func typesInFields(ty types.Type, field func(types.Type, *types.Var) bool, visit func(types.Type)) {
 	seen := map[types.Type]bool{}
 	var walk func(ty types.Type)
 	walk = func(ty types.Type) {
@@ -961,7 +967,9 @@ func typesIn(ty types.Type, visit func(types.Type)) {
 			walk(u.Elem())
 		case *types.Struct:
 			for i := 0; i < u.NumFields(); i++ {
-				walk(u.Field(i).Type())
+				if field(ty, u.Field(i)) {
+					walk(u.Field(i).Type())
+				}
 			}
 		case *types.Tuple:
 			for i := 0; i < u.Len(); i++ {

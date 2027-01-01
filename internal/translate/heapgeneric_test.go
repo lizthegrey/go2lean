@@ -28,8 +28,8 @@ func One(n int) int { l := &List[int]{}; l.Push(n); return First(l) }
 `
 	for _, c := range []struct{ name, code, lean, want string }{
 		{"instance", "func F(n int) int { return g.One(n) }", "heapnode_1' := h.imported1", ""},
-		{"method", "func F(l *g.List[int]) { l.Push(1) }", "", "a cross-package heap call of a method or generic function"},
-		{"function", "func F(l *g.List[int]) int { return g.First(l) }", "", "a cross-package heap call of a method or generic function"},
+		{"method", "func F(l *g.List[int]) { l.Push(1) }", "", "a cross-package heap call of a generic function or method"},
+		{"function", "func F(l *g.List[int]) int { return g.First(l) }", "", "a cross-package heap call of a generic function or method"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := writeFiles(t, map[string]string{

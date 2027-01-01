@@ -10,12 +10,8 @@ use.go:22:2: unsupported: a node of the //lean:heap type lib.Node of another pac
     Put the code that reads or writes the node in the package of the type, and call it with values that are not nodes.
 use.go:22:2: unsupported: a node of the //lean:heap type lib.Node of another package: the nodes are in the state of that package, and the model of this one does not see its writes (issue #1785)
     Put the code that reads or writes the node in the package of the type, and call it with values that are not nodes.
-use.go:22:7: unsupported: a cross-package heap call with a parameter or result that may carry shared memory
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/598
 use.go:28:19: unsupported: a node of the //lean:heap type lib.Node of another package: the nodes are in the state of that package, and the model of this one does not see its writes (issue #1785)
     Put the code that reads or writes the node in the package of the type, and call it with values that are not nodes.
-use.go:28:19: unsupported: a cross-package heap call with a parameter or result that may carry shared memory
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/598
 use.go:31:24: unsupported: a node of the //lean:heap type lib.Node of another package: the nodes are in the state of that package, and the model of this one does not see its writes (issue #1785)
     Put the code that reads or writes the node in the package of the type, and call it with values that are not nodes.
 use.go:31:24: unsupported: a node of the //lean:heap type lib.Node of another package: the nodes are in the state of that package, and the model of this one does not see its writes (issue #1785)
@@ -26,10 +22,6 @@ use.go:39:42: unsupported: a node of the //lean:heap type lib.Node of another pa
     Put the code that reads or writes the node in the package of the type, and call it with values that are not nodes.
 use.go:43:25: unsupported: a node of the //lean:heap type lib.Node of another package: the nodes are in the state of that package, and the model of this one does not see its writes (issue #1785)
     Put the code that reads or writes the node in the package of the type, and call it with values that are not nodes.
-use.go:43:25: unsupported: a cross-package heap call outside a sequential function body
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/598
-use.go:43:29: unsupported: mid.Make is left out of the model of package example.com/depnode/mid (mid.go:8:30: unsupported: a cross-package heap call with a parameter or result that may carry shared memory)
-    Make it translate in package mid, or use it only in the bodies of functions with //lean:trusted, whose parameters and results have types that go2lean translates
 use.go:46:1: unsupported: a node of the //lean:heap type lib.Node of another package: the nodes are in the state of that package, and the model of this one does not see its writes (issue #1785)
     Put the code that reads or writes the node in the package of the type, and call it with values that are not nodes.
 use.go:46:41: unsupported: a node of the //lean:heap type lib.Node of another package: the nodes are in the state of that package, and the model of this one does not see its writes (issue #1785)
@@ -38,8 +30,6 @@ use.go:49:1: unsupported: a node of the //lean:heap type lib.Node of another pac
     Put the code that reads or writes the node in the package of the type, and call it with values that are not nodes.
 use.go:54:22: unsupported: a node of the //lean:heap type lib.Node of another package: the nodes are in the state of that package, and the model of this one does not see its writes (issue #1785)
     Put the code that reads or writes the node in the package of the type, and call it with values that are not nodes.
-use.go:54:25: unsupported: a cross-package heap call with a parameter or result that may carry shared memory
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/598
 use.go:56:6: unsupported: a node of the //lean:heap type lib.Node of another package: the nodes are in the state of that package, and the model of this one does not see its writes (issue #1785)
     Put the code that reads or writes the node in the package of the type, and call it with values that are not nodes.
 use.go:62:45: unsupported: a node of the //lean:heap type lib.Node of another package: the nodes are in the state of that package, and the model of this one does not see its writes (issue #1785)

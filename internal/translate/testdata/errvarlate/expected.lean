@@ -26,7 +26,7 @@ def names : (Slice GoString) :=
   (Slice.ofList [GoString.ofList [97], GoString.ofList [98]] : (Slice GoString))
 
 /-- `var Plain` (no function changes it) -/
-def Plain : VE :=
+@[go_simp] def Plain : VE :=
   ({ N := 3 } : VE)
 
 /-- `func (v VE) Error() string` (input.go:9) -/

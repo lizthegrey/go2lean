@@ -158,7 +158,9 @@ type Coverage struct {
 	Differed int // calls whose result differed from Go's
 }
 
-var stdName = regexp.MustCompile(`\bStd\.[A-Za-z0-9_]+`)
+// stdName finds a model of the library. Go2Lean.osArgs is the one constant with a stand-in that the
+// translated code names itself (fixedOfModels, issue #660).
+var stdName = regexp.MustCompile(`\b(?:Std\.[A-Za-z0-9_]+|Go2Lean\.osArgs\b)`)
 
 // identRe finds a Lean name: parts with dots between them, and each can be in «».
 var identRe = regexp.MustCompile(`(?:[\p{L}_][\p{L}\p{N}_']*|«[^»]*»)(?:\.(?:[\p{L}_][\p{L}\p{N}_']*|«[^»]*»))*`)
@@ -234,7 +236,7 @@ func depBodies(body map[string]string, d depModel) {
 }
 
 // modelsReached gives, for each function of the package, the models of the
-// library (Std.xxx) that it uses, with the functions that it calls, in this
+// library (Std.xxx, and Go2Lean.osArgs) that it uses, with the functions that it calls, in this
 // package and in the ones that it imports (issue #812).
 func modelsReached(res *translate.Result, deps []depModel) map[string][]string {
 	own := funcBodies(res)
@@ -923,7 +925,7 @@ func fixedOfModels(leanDir string, models []string) []string {
 	lib := libOpaque(leanDir)
 	set := map[string]bool{}
 	for _, m := range models {
-		for _, p := range lib.reach[strings.TrimPrefix(m, "Std.")] {
+		for _, p := range lib.reach[strings.TrimPrefix(strings.TrimPrefix(m, "Std."), "Go2Lean.")] {
 			if lib.fixed[p] {
 				set[p] = true
 			}
@@ -980,7 +982,7 @@ func recursionStop(ph []string) bool {
 // one (issue #673).
 var inputPlaceholders = map[string]bool{
 	"ioError": true, "fileBytes": true, "statInfo": true, "getwdText": true, "uidAt": true, "gidAt": true,
-	"globNames": true, "lookPathText": true, "stackText": true, "callerPCs": true, "tempDirText": true,
+	"globNames": true, "lookPathText": true, "stackText": true, "callerPCs": true, "funcAtPC": true, "tempDirText": true,
 	"readerBytes": true, "readerCount": true, "readerByte": true, "readerStop": true, "readerAbort": true,
 	"flagNamesAt": true, "nowTime": true, "sinceValue": true, "untilValue": true,
 	"writerStop": true, "writerCount": true, "writerError": true,

@@ -145,6 +145,36 @@ func TestMultiPkg(t *testing.T) {
 		t.Fatalf("check ./usesent = %d:\n%s", code, out)
 	}
 
+	// A struct of another package with a field that the model leaves out (issue #1789): the
+	// other fields can be used, and a place that can see that one is an error.
+	out, code = go2lean("check", "-no-lock", "./useomits")
+	if code != 0 || !strings.Contains(out, "checked 5 contracts, 0 without a proof") || !strings.Contains(out, "note: the model leaves out the field S.Out (") {
+		t.Fatalf("check ./useomits = %d:\n%s", code, out)
+	}
+	out, code = go2lean("run-diff", "./useomits")
+	if code != 0 || !strings.Contains(out, ": 40 calls, 0 with different results") || strings.Count(out, "skipped") != 4 || strings.Count(out, "the model leaves out a field of a struct in") != 4 {
+		t.Errorf("run-diff ./useomits = %d:\n%s", code, out)
+	}
+	out, code = go2lean("refute", "./useomits.Next", "omits.S{N: 1}")
+	if code != 1 || !strings.Contains(out, "the model leaves out a field of a struct in") {
+		t.Errorf("refute ./useomits.Next = %d:\n%s", code, out)
+	}
+	out, code = go2lean("gen", "./badomits")
+	if code != 1 {
+		t.Errorf("gen ./badomits = %d:\n%s", code, out)
+	}
+	for _, line := range []string{"7", "9", "11", "13", "15", "17", "19", "21", "23", "25"} {
+		if !regexp.MustCompile(`badomits\.go:` + line + `:\d+: unsupported: .*(issue #1789|omits\.S\.Writes is left out|omits\.Kids)`).MatchString(out) {
+			t.Errorf("gen ./badomits: no error for line %s in:\n%s", line, out)
+		}
+	}
+
+	// go_verify unfolds the constant variables of another package.
+	out, code = go2lean("check", "-no-lock", "./uselimits")
+	if code != 0 || !strings.Contains(out, "checked 9 contracts, 0 without a proof") {
+		t.Fatalf("check ./uselimits = %d:\n%s", code, out)
+	}
+
 	// An error variable whose value is another sentinel has its identity (issue #784).
 	out, code = go2lean("check", "-no-lock", "./usealias")
 	if code != 0 || !strings.Contains(out, "checked 5 contracts, 0 without a proof") {

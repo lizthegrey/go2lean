@@ -254,6 +254,12 @@ type Result struct {
 	// takes as constants: no package of the module writes them, and the
 	// model assumes that no package outside it does (issue #721).
 	ExportedVars []string
+	// OmittedFields are the fields that the model of their struct leaves out: T.f (the
+	// reason).
+	OmittedFields []string
+	// HasOmitted tells if a type has such a field in it, at any depth, also one of another
+	// package.
+	HasOmitted func(types.Type) bool
 
 	// kept and why are what the model has and why it leaves out the
 	// others (see depModel).
@@ -548,6 +554,22 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 		undoEmbeds()
 		embeds = nil
 	}
+	// An assertion of an error to an interface of the package (errassert.go).
+	var asserts *errAsserts
+	if !opts.source {
+		var undo func()
+		if asserts, undo = lowerErrAsserts(pkg, info, files); undo != nil {
+			loweredInfo := newInfo()
+			loweredConf := conf
+			loweredConf.DisableUnusedImportCheck = true
+			if loweredPkg, err := checkTypes(&loweredConf, pkgPath, fset, files, loweredInfo, opts.Dir); err == nil {
+				pkg, info = loweredPkg, loweredInfo
+			} else {
+				undo()
+				asserts = nil
+			}
+		}
+	}
 	for _, f := range files {
 		dropEndBreaks(f)
 		derefArrayIndexes(f, info)
@@ -633,6 +655,7 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 		unions:  unions,
 
 		embedLow: embeds,
+		asserts:  asserts,
 
 		goVersion: opts.goVersion(),
 	}
@@ -693,6 +716,7 @@ type translator struct {
 	readFields map[*types.Var]bool    // the fields with //lean:reads, once computed (readfield.go)
 	pools      *poolInfo              // the tables from a sync.Pool (pool.go)
 	unions     *unionSwitches         // the type switches on a type parameter (unionswitch.go)
+	asserts    *errAsserts            // the functions for c, ok := err.(I) (errassert.go)
 	embedLow   *embedLowering         // the embedded structs that have a name now (embed.go)
 	stdBuild   map[string]stdBuild    // the result of stdBuilds, once computed
 	urlLimit   *string                // the result of urlLimitIn, once computed
@@ -702,6 +726,13 @@ type translator struct {
 	json       *jsonInfo              // the calls of encoding/json that the model has (json.go)
 	flagMut    *flagMutInfo           // the registrations and Parse of local flag sets that the model has (flagset.go)
 	csv        *csvInfo               // the idioms of encoding/csv (csv.go)
+	// noErrType has the error types whose ErrType instance is not written yet, while run writes
+	// the functions: Lean rejects a use of one there (issue #1679). noErrSaid has the places
+	// with that error.
+	noErrType map[*types.TypeName][]*types.Func
+	noErrSaid map[token.Pos]bool
+	// errSliceWhy is errSliceProblem for each slice type that it looked at.
+	errSliceWhy map[*types.TypeName]string
 	// sumsFor is the function that findSummaries looks at (keeps.go).
 	sumsFor *ast.FuncDecl
 	// unionNeeds has the instances of unionNeedsOf, once computed.
@@ -820,7 +851,7 @@ type translator struct {
 	sysStrings         map[string]int        // the number of each string constant
 	sysNilPtr          bool                  // the concurrent program has a map of pointers to structs, so a pointer can be nil (sysmapptr.go)
 	sysText            bool                  // the concurrent program builds text (sysunknown.go), or has a server, whose errors are unknown
-	sysBuilt           bool                  // it builds text itself
+	sysBuiltString     bool                  // the program can build an unknown string
 	errs               []*Error
 	cur                ast.Node                   // the declaration that is translated now, for internal errors
 	scope              *scope                     // which declarations must be translated
@@ -875,6 +906,9 @@ type translator struct {
 	// sentinels are the package-level variables with an errors.New value
 	// (see errors.go).
 	sentinels map[types.Object]bool
+	// omitted has the fields that the model of a struct leaves out, with the reasons, by the
+	// name of the struct (omitted_field.go).
+	omitted map[string]map[string]string
 	// aliases gives the identity of the sentinel that the value of an error variable of
 	// the package names (sentinelAlias).
 	aliases map[types.Object]string
@@ -956,6 +990,7 @@ type translator struct {
 	textBytes    map[*types.Func]bool
 	texts        *textMakers           // of sharedTexts, or nil before it ran
 	initValues   *ast.FuncDecl         // of initCode
+	nodeInst     *bool                 // nodeInstance, or nil before it ran
 	initNames    map[*ast.Ident]bool   // the names in initValues that are not in the files
 	textParams   map[*types.Var]memUse // of textParam
 	// held has the results of heldOf, and fmtMethodsOf those of fmtMethods.
@@ -2251,6 +2286,7 @@ func (t *translator) run() (*Result, error) {
 	ns := names.Namespace
 	t.findSortTypes()
 	t.scope = t.newScope()
+	t.omitted = map[string]map[string]string{}
 	t.checkImportedFlagInits()
 	t.checkNetValues()
 	t.checkNetip()
@@ -2439,6 +2475,7 @@ func (t *translator) run() (*Result, error) {
 		}
 	}
 
+	t.checkOmittedState()
 	t.anyStructs, t.anyNamed = res.Structs, namedOK
 	b.WriteString("@@ANY@@")
 	for _, is := range ifaces {
@@ -2485,6 +2522,7 @@ func (t *translator) run() (*Result, error) {
 	b.WriteString(t.leanDefsText())
 	late.checkEarly(inits, b.String()[before:], pendingErr)
 
+	t.noErrType = pendingErr
 	t.dispatched = map[string]bool{}
 	written := func(fobj *types.Func) {
 		for _, tn := range sortedTypeNames(pendingErr) {
@@ -2521,6 +2559,13 @@ func (t *translator) run() (*Result, error) {
 		if t.scope.dropped[fobj] {
 			continue
 		}
+		if a := t.asserts.of(fd); a != nil {
+			var text string
+			if t.attempt(fobj, fd, func() { text = t.errAssertDecl(a, fd) }) {
+				b.WriteString(text)
+			}
+			continue
+		}
 		var text strings.Builder
 		var made []Func
 		// A function that nothing reachable uses is left out if it does not
@@ -2551,6 +2596,9 @@ func (t *translator) run() (*Result, error) {
 		written(fobj)
 	}
 	late.checkLeft()
+	for fd := range sysOnly {
+		t.checkOmittedSys(fd)
+	}
 	for _, e := range sysEntries {
 		b.WriteString("\n")
 		b.WriteString(t.systemDecl(e, allFuncs))
@@ -2640,6 +2688,8 @@ func (t *translator) run() (*Result, error) {
 		res.Any = t.anyCases(res.Structs, namedOK)
 	}
 	res.ExportedVars = t.exportedConstVars(res.Gen)
+	res.OmittedFields = t.omittedNames()
+	res.HasOmitted = t.hasOmitted
 	return res, nil
 }
 
@@ -2677,6 +2727,22 @@ func (t *translator) madeFunc(fd *ast.FuncDecl, fn funcOut) Func {
 func (t *translator) order(funcs []*ast.FuncDecl) []*ast.FuncDecl {
 	edges := t.findCycles(funcs)
 	done := map[*ast.FuncDecl]bool{}
+	inSeq := map[*ast.FuncDecl]bool{}
+	for _, fd := range funcs {
+		inSeq[fd] = true
+	}
+	open := map[*ast.FuncDecl]bool{} // visit has begun, and they are not in out
+	var reachesOpen func(fd *ast.FuncDecl, seen map[*ast.FuncDecl]bool) bool
+	reachesOpen = func(fd *ast.FuncDecl, seen map[*ast.FuncDecl]bool) bool {
+		if open[fd] {
+			return true
+		}
+		if seen[fd] {
+			return false
+		}
+		seen[fd] = true
+		return slices.ContainsFunc(edges[fd], func(e callEdge) bool { return reachesOpen(e.to, seen) })
+	}
 	var out []*ast.FuncDecl
 	var visit func(fd *ast.FuncDecl)
 	visit = func(fd *ast.FuncDecl) {
@@ -2689,12 +2755,24 @@ func (t *translator) order(funcs []*ast.FuncDecl) []*ast.FuncDecl {
 			group = c.funcs
 		}
 		for _, g := range group {
-			done[g] = true
+			done[g], open[g] = true, true
 		}
 		for _, g := range group {
 			for _, e := range edges[g] {
 				visit(e.to)
 			}
+		}
+		// An error type that the body can make an error of needs its instance before, but a
+		// function still comes after those that it calls.
+		for _, g := range group {
+			for _, m := range t.errMethodsIn(g) {
+				if inSeq[m] && !done[m] && !reachesOpen(m, map[*ast.FuncDecl]bool{}) {
+					visit(m)
+				}
+			}
+		}
+		for _, g := range group {
+			delete(open, g)
 		}
 		out = append(out, group...)
 	}
@@ -2717,6 +2795,41 @@ func (t *translator) order(funcs []*ast.FuncDecl) []*ast.FuncDecl {
 	for _, fd := range funcs {
 		visit(fd)
 	}
+	return out
+}
+
+// errMethodsIn gives the Error and Unwrap methods of the error types of the package that an
+// expression in the body of fd has. The type of its own receiver is not one: the instance of the
+// type comes after both methods in any order.
+func (t *translator) errMethodsIn(fd *ast.FuncDecl) (out []*ast.FuncDecl) {
+	if fd.Body == nil {
+		return nil
+	}
+	seen := map[*types.TypeName]bool{}
+	if recv := t.funcObj(fd).Signature().Recv(); recv != nil && (fd.Name.Name == "Error" || fd.Name.Name == "Unwrap") {
+		if tn := t.errTypeOf(recv.Type()); tn != nil {
+			seen[tn] = true
+		}
+	}
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		e, ok := n.(ast.Expr)
+		if !ok {
+			return true
+		}
+		ty := t.typeOf(e)
+		if ty == nil {
+			return true
+		}
+		if tn := t.errTypeOf(ty); tn != nil && !seen[tn] {
+			seen[tn] = true
+			for _, m := range []string{"Error", "Unwrap"} {
+				if fd := t.methodDecl(tn, m); fd != nil {
+					out = append(out, fd)
+				}
+			}
+		}
+		return true
+	})
 	return out
 }
 
@@ -2819,8 +2932,33 @@ func (t *translator) structDecl(s *ast.TypeSpec) string {
 			t.unsupported(s, "a blank field (_ "+types.TypeString(f.Type(), t.qualifier)+") in struct "+s.Name.Name+": Go does not compare it with ==, and a positional literal sets it, so the model has no faithful field for it (name the field, or remove it)")
 			continue
 		}
-		ty := t.leanType(f.Type(), s)
-		fmt.Fprintf(&b, "  %s : %s := %s\n", leanField(f.Name()), ty, t.zero(f.Type(), s))
+		before, ty, zero := len(t.errs), "", ""
+		if other := cycleThrough(obj, f.Type()); other != nil {
+			t.unsupportedFix(s, "structs that contain each other",
+				fmt.Sprintf("the field %s of %s names %s, and the fields of %s lead back to %s: Lean defines a structure from the ones before it, so it has no order for these (issue #1810)", f.Name(), s.Name.Name, other.Name(), other.Name(), s.Name.Name),
+				"Mark the structs with //lean:heap and use pointers to them, or remove a field of the cycle.")
+		} else if other := otherInstance(obj, f.Type()); other != nil {
+			t.unsupportedFix(s, "a generic struct that contains itself with other type arguments",
+				fmt.Sprintf("the field %s of %s names %s, the struct itself with other type arguments: Lean cannot define it (issue #1816)", f.Name(), s.Name.Name, types.TypeString(other, t.qualifier)),
+				"Use the type parameters of the struct in their order, or remove the field.")
+		} else if t.omitNamed(obj, f) {
+			n := t.selfNamed(f.Type()).Obj().Name()
+			t.unsupported(s, "a field with the type "+n+", which contains itself through a slice, an array, a map or a function: Lean cannot define "+n)
+		} else {
+			ty, zero = t.leanType(f.Type(), s), t.zero(f.Type(), s)
+		}
+		if len(t.errs) > before && t.omitField(obj, f) {
+			// The model has the other fields (omitted_field.go).
+			if t.omitted[obj.Name()] == nil {
+				t.omitted[obj.Name()] = map[string]string{}
+			}
+			why := oneLine(t.errs[before])
+			t.omitted[obj.Name()][f.Name()] = why
+			t.errs = t.errs[:before]
+			fmt.Fprintf(&b, "  -- The model leaves out the field %s: %s.\n", f.Name(), why)
+			continue
+		}
+		fmt.Fprintf(&b, "  %s : %s := %s\n", leanField(f.Name()), ty, zero)
 	}
 	// Lean derives Inhabited from the `default` of the field types, which is
 	// not the zero value of a field of a fixed array type (issue #388). Such

@@ -251,3 +251,13 @@ index d20e650..2591503 100644
  	v.ForEach(func(_, value Result) bool {
  		if i > 0 {
  			out.WriteByte(',')
+@@ -3328,6 +3371,9 @@ func modGroup(json, arg string) string {
+ 			return true
+ 		}
+ 		var idx int
++		//lean:requires 0 <= idx && idx <= len(all) && len(all) <= 1<<60
++		//lean:requires len(key.Raw) <= 1<<60 && len(value.Raw) <= 1<<60
++		//lean:requires idx < len(all) ==> len(all[idx]) <= 1<<60
+ 		value.ForEach(func(_, value Result) bool {
+ 			if idx == len(all) {
+ 				all = append(all, []byte{})

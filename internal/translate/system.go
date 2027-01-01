@@ -410,8 +410,10 @@ func (t *translator) systemDecl(entry *ast.FuncDecl, funcs []*ast.FuncDecl) stri
 	if len(t.sysHTTP.servers) != 0 && docHas(entry.Doc, "//lean:terminates") {
 		t.unsupported(entry, "//lean:terminates on a system with an HTTP server (Go may still have active connections after Shutdown returns)")
 	}
-	t.sysBuilt = t.sysBuildsText(order, t.httpOnlyAddr(order))
-	t.sysText = len(t.sysHTTP.servers) > 0 || t.sysBuilt
+	skipAddr := t.httpOnlyAddr(order)
+	built := t.sysBuildsText(order, skipAddr, false)
+	t.sysText = len(t.sysHTTP.servers) > 0 || built
+	t.sysBuiltString = built && t.sysBuildsText(order, skipAddr, true)
 	if entry.Recv != nil {
 		t.unsupported(entry, "//lean:system on a method (nothing gives it a receiver: use a function that makes the value)")
 	}

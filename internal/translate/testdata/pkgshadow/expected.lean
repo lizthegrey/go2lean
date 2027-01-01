@@ -20,47 +20,47 @@ structure N where
   deriving Repr, DecidableEq, Inhabited
 
 /-- `var v` (no function changes it) -/
-def v : Int64 :=
+@[go_simp] def v : Int64 :=
   100
 
 /-- `var ret` (no function changes it) -/
-def ret : Int64 :=
+@[go_simp] def ret : Int64 :=
   7
 
 /-- `var done` (no function changes it) -/
-def done' : Int64 :=
+@[go_simp] def done' : Int64 :=
   8
 
 /-- `var i` (no function changes it) -/
-def i : Int64 :=
+@[go_simp] def i : Int64 :=
   9
 
 /-- `var ok` (no function changes it) -/
-def ok : Bool :=
+@[go_simp] def ok : Bool :=
   true
 
 /-- `var s0` (no function changes it) -/
-def s0 : Int64 :=
+@[go_simp] def s0 : Int64 :=
   40
 
 /-- `var s1` (no function changes it) -/
-def s1 : Int64 :=
+@[go_simp] def s1 : Int64 :=
   41
 
 /-- `var retv` (no function changes it) -/
-def retv : Int64 :=
+@[go_simp] def retv : Int64 :=
   6
 
 /-- `var n_1` (no function changes it) -/
-def n_1 : Int64 :=
+@[go_simp] def n_1 : Int64 :=
   42
 
 /-- `var xs_1` (no function changes it) -/
-def xs_1 : Int64 :=
+@[go_simp] def xs_1 : Int64 :=
   43
 
 /-- `var Loop_1` (no function changes it) -/
-def Loop_1 : Int64 :=
+@[go_simp] def Loop_1 : Int64 :=
   45
 
 /-- `func F(t *T) int` (input.go:15) -/

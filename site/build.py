@@ -382,7 +382,7 @@ for item, today, goal, met in items:
         # The comment can have a count next to the estimate.
         note = re.sub(r"^[\d.]+%", "", today)
         met, goal, today = "Yes" if v >= g else "No", f"{g}%", f"{v:g}%" + note
-        source = "Estimate"
+        source = "Counted" if name == "Multi-package programs" else "Estimate"  # a count since #1792
         if name == "Standard library":
             now = calls(NOW)
             if abs(now / CALLS * 100 - v) > 0.02:

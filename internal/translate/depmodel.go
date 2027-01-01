@@ -104,6 +104,8 @@ type depModel struct {
 	// path and the name, issue #776).
 	consts    map[string]bool
 	sentinels map[string]string
+	// omitted is translator.omitted of the package.
+	omitted map[string]map[string]string
 	// stringErrors are the named string types of the package that its model
 	// has as error types, with an ErrType dictionary.
 	stringErrors map[string]bool
@@ -312,6 +314,8 @@ type depFacts struct {
 	// or is nil if this is not known.
 	givesText map[string]bool
 	losesText bool // sharedTexts lost a string
+	// textMethods has the methods by name (translator.findTextMethods).
+	textMethods map[string]int
 	// lateFuncs has each function (translator.findLateFuncs), and "" for anyLate.
 	lateFuncs map[string]bool
 	// givesReader has each function (translator.givesReader).
@@ -374,9 +378,13 @@ func (t *translator) findFacts() (d *depFacts) {
 	d.heapAny, d.guardsAny = t.ownHeapAny(), t.heapAny() != ""
 	d.givesText = map[string]bool{}
 	d.losesText = t.sharedTexts().lost != nil
+	t.eachFunc(func(_ *ast.FuncDecl, fn *types.Func) {
+		d.losesText = d.losesText || fn.Exported() && t.asmWritesText(fn) // only an importer can call it
+	})
 	for fn := range t.sharedTexts().gives {
 		d.givesText[funcKey(fn)] = true
 	}
+	d.textMethods = t.findTextMethods()
 	d.jsonPure = t.jsonPurities()
 	d.anyAcquires = t.anyAcquires()
 	d.loadsWords = t.loadsWords()
@@ -579,7 +587,7 @@ func (t *translator) depModelOfPkg(p *types.Package) *depModel {
 		return m
 	}
 	m.kept, m.why, m.capTaint, m.capHidden, m.sortTaint, m.unixTaint, m.recTaint = res.kept, res.why, res.capTaint, res.capHidden, res.sortTaint, res.unixTaint, res.recTaint
-	m.anyMaps = res.anyMaps
+	m.anyMaps, m.omitted = res.anyMaps, dt.omitted
 	m.recovers, m.deferTaint, m.readTaint = res.recovers, res.deferTaint, res.readTaint
 	m.consts, m.sentinels = map[string]bool{}, map[string]string{}
 	for obj, l := range dt.pkgVarNames {

@@ -1,4 +1,4 @@
-// Package arraymove puts a full slice of a local array in a struct that then
+// Package arraymove puts a slice of a local array in a struct that then
 // owns it: nothing names the array after that.
 package arraymove
 
@@ -57,4 +57,14 @@ func Var(n int) int {
 		s = x.remain()
 	}
 	return s
+}
+
+// Part moves a part of the array, which nothing names after that.
+//
+//lean:ensures result == v
+func Part(v byte) byte {
+	var buf [4]byte
+	buf[1] = v
+	x := byteReader{b: buf[1:]}
+	return x.b[0]
 }

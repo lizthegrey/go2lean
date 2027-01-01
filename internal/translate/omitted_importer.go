@@ -66,7 +66,8 @@ type importerRead struct {
 }
 
 // importerGraph has the packages of a module by directory, or by path if that is not known: those
-// in the module, those that import unsafe, reflect or C, and the packages that import each one.
+// in the module, those that import unsafe, reflect or C or have a function in assembly, and the
+// packages that import each one.
 type importerGraph struct {
 	inModule, unsafe map[string]bool
 	importers        map[string][]string
@@ -89,9 +90,16 @@ func (t *translator) importerGraphOf(root string) *importerGraph {
 			}
 		}
 	}
+	// moduleFiles has no file without imports. A function with no body needs an assembly file,
+	// which can be empty, as for //go:linkname.
+	walkModule(root, func(path, name string) {
+		if strings.HasSuffix(name, ".s") {
+			g.unsafe[realPath(filepath.Dir(path))] = true
+		}
+	})
 	outside := t.outsideFiles(root)
 	for path, n := range outside.nodes {
-		if slices.ContainsFunc(n.imports, givesUnsafe) {
+		if n.asm || slices.ContainsFunc(n.imports, givesUnsafe) {
 			if n.dir != "" {
 				path = realPath(n.dir)
 			}
@@ -113,7 +121,7 @@ func (t *translator) importerGraphOf(root string) *importerGraph {
 func givesUnsafe(path string) bool { return path == "unsafe" || path == "reflect" || path == "C" }
 
 // importersInModule gives the directories of the packages of the module that import this one,
-// directly or not. If text is true, it leaves out those that cannot make a string with unsafe.
+// directly or not. If text is true, it leaves out those that cannot make a string with unsafe or in assembly.
 func (t *translator) importersInModule(text bool) []string {
 	if t.opts.Dir == "" || t.opts.source || t.opts.looks.off {
 		return nil
@@ -261,7 +269,7 @@ func (t *translator) importerShares(dir string) string {
 		seen[fd] = true
 		// A function that gets the node in a T or an any does not name its type.
 		n := it.sharedNode(fd, path, func(fn *types.Func) {
-			if takesAny(fn) {
+			if takesAny(fn) || fn.Origin().Signature().TypeParams() != nil || fn.Origin().Signature().RecvTypeParams() != nil {
 				todo = append(todo, it.declOf(fn.Origin()))
 			}
 		})
@@ -374,8 +382,8 @@ func (t *translator) textMethod(path string) string {
 			return funcKey(m)
 		}
 	}
-	for _, p := range t.programImports() {
-		if p.Path() == path || !t.isDep(p) && !t.otherModule(p) {
+	for _, p := range t.codeImports() {
+		if p.Path() == path {
 			continue
 		}
 		d := t.depFactsOf(p)

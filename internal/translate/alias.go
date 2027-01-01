@@ -529,11 +529,9 @@ func (f *funcCtx) consumedView(se *ast.SliceExpr) bool {
 					// Copy reads the source synchronously, and the model reads
 					// it as a value before the write, as memmove does for a
 					// source that overlaps dst. The array check above excludes
-					// a destination rooted in the same array. The elements of a
-					// slice that hold memory would have a second name in dst.
-					if s, ok := t.typeOf(se.X).Underlying().(*types.Slice); ok {
-						return !mayHold(s.Elem())
-					}
+					// a destination rooted in the same array. Elements that hold
+					// memory have a second name in dst: the pairs follow it, as
+					// for a source that is all of a slice (copyElems).
 					return true
 				}
 				return b.Name() == "len"

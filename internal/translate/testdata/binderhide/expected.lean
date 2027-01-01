@@ -13,11 +13,11 @@ structure S where
   deriving Repr, DecidableEq, Inhabited
 
 /-- `var old_h` (no function changes it) -/
-def old_h' : S :=
+@[go_simp] def old_h' : S :=
   ({ total := 100 } : S)
 
 /-- `var _h` (no function changes it) -/
-def _h' : S :=
+@[go_simp] def _h' : S :=
   ({ total := 200 } : S)
 
 /-- The package-level variables that the init functions or other functions

@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // liftSource gives the text of a file after liftLits, or "" if it lifts
@@ -153,6 +154,28 @@ func TestLiftedProgramsRun(t *testing.T) {
 	for _, m := range made.FindAllStringSubmatch(lifted, -1) {
 		rewritten[m[1]] = true
 	}
+	// A range over strings.Lines or slices.Chunk becomes a loop, with no new function.
+	isStd := regexp.MustCompile(`range (strings\.Lines|slices\.Chunk)\b`)
+	ranges := func(text string) map[string]int {
+		n := map[string]int{}
+		name := ""
+		for _, line := range strings.Split(text, "\n") {
+			if strings.HasPrefix(line, "func ") {
+				name = ""
+				if m := fn.FindStringSubmatch(line); m != nil {
+					name = m[1]
+				}
+			}
+			n[name] += len(isStd.FindAllString(line, -1))
+		}
+		return n
+	}
+	after := ranges(lifted)
+	for name, n := range ranges(string(src)) {
+		if n > 0 && after[name] == 0 {
+			rewritten[name] = true
+		}
+	}
 	var kept []string
 	var tables strings.Builder
 	for _, pkg := range []string{"p", "q"} {
@@ -166,8 +189,9 @@ func TestLiftedProgramsRun(t *testing.T) {
 		tables.WriteString("}\n")
 	}
 	// Those keep the literal: a hidden name, a literal that is stored, compared
-	// or deferred, an argument of a function that does one of these, and so on.
-	if want := "C03 C23 C44 C45 C47 C48 C51 C53 C54 C55 C56 C60 C62 C64 C68 C69 C72 C84 C85 C86 C87 C88 C89 C90 C91 C92 C93 C94 C95 C96 C97"; strings.Join(kept, " ") != want {
+	// or deferred, an argument of a function that does one of these, a range over
+	// an iterator that go2lean does not rewrite, and so on.
+	if want := "C03 C23 C44 C45 C47 C48 C51 C53 C54 C55 C56 C60 C62 C64 C68 C69 C72 C84 C85 C86 C87 C88 C89 C90 C91 C92 C93 C94 C95 C96 C97 C104 C108 C109 C110 C112 C113 C114 C115 C116 C117 C120 C126 C128"; strings.Join(kept, " ") != want {
 		t.Errorf("the programs that keep all their literals: %s, want %s", strings.Join(kept, " "), want)
 	}
 	dir := t.TempDir()
@@ -229,3 +253,59 @@ func main() {
 }
 
 `
+
+// A literal that does not lift stays, and the others lift: the rewrite ends
+// (issue #1818). The ones that stay are at the first level, in a literal, and
+// in the same function as one that lifts.
+func TestLiftEnds(t *testing.T) {
+	t.Parallel()
+	const src = `package p
+
+type L struct{ xs []int }
+
+func (l *L) Each(f func(x int)) {
+	for _, x := range l.xs {
+		f(x)
+	}
+}
+
+func Stays(l *L) int {
+	type K int
+	var k K
+	l.Each(func(x int) { k++ })
+	n := 0
+	l.Each(func(x int) { n += x })
+	return int(k) + n
+}
+
+func Lifts(l *L) int {
+	n := 0
+	l.Each(func(x int) { n++ })
+	return n
+}
+
+func Inner(l *L) int {
+	n := 0
+	l.Each(func(x int) {
+		type K int
+		var k K
+		l.Each(func(y int) { k++ })
+		l.Each(func(y int) { n += y })
+		n += int(k)
+	})
+	return n
+}
+`
+	done := make(chan string, 1)
+	go func() { done <- liftSource(t, "f.go", []byte(src)) }()
+	select {
+	case text := <-done:
+		for _, want := range []string{"func Lifts_EachWith(", "func Stays_EachWith", "l.Each(func(x int) { k++ })"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("no %s in\n%s", want, text)
+			}
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the rewrite does not end")
+	}
+}

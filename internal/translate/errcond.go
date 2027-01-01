@@ -596,6 +596,11 @@ func (t *translator) errCondExpr(tn *types.TypeName, e ast.Expr, parent ast.Node
 			if u, ok := e.(*ast.UnaryExpr); ok && u.Op == token.AND && isErrorsAsTarget(t.info, u, parent) {
 				return ""
 			}
+			// v, ok := err.(*T): the model gives the value that became an
+			// error, and the uses of v are checked. It makes no error.
+			if _, ok := e.(*ast.TypeAssertExpr); ok && checked && t.assertsTo(tv.Type) == tn {
+				return ""
+			}
 			return at(e, "an expression of type "+types.TypeString(tv.Type, t.qualifier)+" holds a value of it")
 		}
 		return ""
@@ -627,6 +632,15 @@ func (t *translator) errCondExpr(tn *types.TypeName, e ast.Expr, parent ast.Node
 	return ""
 }
 
+// assertsTo gives the type with a condition that the first value of the type of
+// an assertion v, ok := err.(T) is, or is a pointer to, or nil.
+func (t *translator) assertsTo(ty types.Type) *types.TypeName {
+	if tup, ok := ty.(*types.Tuple); ok && tup.Len() == 2 {
+		return t.errCondIn(tup.At(0).Type())
+	}
+	return nil
+}
+
 // selectorWrites tells if the statement around s, whose path from the root is
 // stack, can write the field s, or take its address: also with a slice of an
 // array, or a call of a method with a pointer receiver.
@@ -645,8 +659,12 @@ func (t *translator) selectorWrites(s *ast.SelectorExpr, stack []ast.Node) bool 
 		switch p := stack[i].(type) {
 		case *ast.SelectorExpr:
 			if sel := t.info.Selections[p]; sel != nil && sel.Kind() != types.FieldVal {
+				// Go takes the address of the field for such a method, but
+				// not if the field is a pointer itself: then the method
+				// gets a copy of the field.
 				recv := sel.Obj().(*types.Func).Signature().Recv()
-				return isPointerType(recv.Type())
+				x, ok := n.(ast.Expr)
+				return isPointerType(recv.Type()) && (!ok || !isPointerType(t.typeOf(x)))
 			}
 			n = p
 			continue

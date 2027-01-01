@@ -137,6 +137,7 @@ func (u *nodeUses) lookAt(b *bodyFlow, root ast.Node, visit func(*types.Func)) {
 				u.hookValue = u.hookValue || u.unknownFunc(b, e, ty)
 			}
 		}
+		u.copied = u.copied || t.copiesValue(b, n)
 		switch n := n.(type) {
 		case *ast.UnaryExpr:
 			if n.Op != token.AND || !t.throughNode(n.X) {

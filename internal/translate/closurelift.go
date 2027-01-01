@@ -170,7 +170,8 @@ func liftClosures(fset *token.FileSet, pkg *types.Package, info *types.Info, fil
 // parameters of each lifted function have the types that the captured
 // variables and the parameters of the literal had, and each name that the
 // rewrite copied is still the name of the same thing: a name can mean another
-// type, constant or function outside the function.
+// type, constant or function outside the function. A true, a false or a nil that the rewrite
+// wrote must be the predeclared one.
 func (res *liftResult) sameLifted(fset *token.FileSet, pkg *types.Package, info *types.Info, oldPkg *types.Package, oldInfo *types.Info) bool {
 	for name, l := range res.funcs {
 		fn, ok := pkg.Scope().Lookup(name).(*types.Func)
@@ -213,7 +214,13 @@ func (res *liftResult) sameLifted(fset *token.FileSet, pkg *types.Package, info 
 			}
 			at := oldPos(id.Pos())
 			if !at.IsValid() {
-				return true
+				// The rewrite wrote the name: a true is the one of the language, and not one that the
+				// program declares (issue #1821).
+				switch id.Name {
+				case "true", "false", "nil":
+					same = info.Uses[id] == types.Universe.Lookup(id.Name)
+				}
+				return same
 			}
 			same = sameObject(info.Defs[id], pkg, defs[at], oldPkg, oldPos) &&
 				sameObject(info.Uses[id], pkg, uses[at], oldPkg, oldPos)
@@ -1430,7 +1437,7 @@ func (l *lifter) needed(c *liftedLit) bool {
 					// A method of another package with a pointer receiver. The model
 					// of a literal that is a value can lock a mutex around it, so
 					// this alone is no reason for a copy of a function (closurearg.go).
-					if l.keepSync && fn.Pkg().Path() == "sync" {
+					if l.keepSync && fn.Pkg() != nil && fn.Pkg().Path() == "sync" { // the Error of error has no package
 						return true
 					}
 					if _, ok := fn.Type().(*types.Signature).Recv().Type().Underlying().(*types.Pointer); ok {
@@ -1502,7 +1509,8 @@ type liftText struct {
 type liftSeg struct {
 	offset int // in the new text
 	pos    token.Pos
-	copied int // the length of the part, if it is the text at pos
+	copied int  // the length of the part, if it is the text at pos
+	above  bool // the part is on the line before pos
 }
 
 func (w *liftText) copy(from, to token.Pos) {
@@ -1520,6 +1528,13 @@ func (w *liftText) write(s string, at token.Pos) {
 	}
 }
 
+// writeAbove adds text for the line before the place at, as a comment that
+// belongs to the statement there.
+func (w *liftText) writeAbove(s string, at token.Pos) {
+	w.write(s, at)
+	w.segs[len(w.segs)-1].above = true
+}
+
 // blank adds the line breaks of a part that is left out.
 func (w *liftText) blank(from, to token.Pos) {
 	w.write(strings.Repeat("\n", strings.Count(string(w.src[w.tf.Offset(from):w.tf.Offset(to)]), "\n")), from)
@@ -1532,7 +1547,24 @@ func (w *liftText) mapLines(tf *token.File) {
 			continue
 		}
 		p := w.tf.Position(s.pos)
+		if s.above {
+			p.Line, p.Column = max(p.Line-1, 1), 1
+		}
 		tf.AddLineColumnInfo(s.offset, p.Filename, p.Line, p.Column)
+		// The text can be the result of another pass, with parts of its own in the
+		// copied part: each of them starts where a position does not follow the
+		// one before it.
+		for i := 1; i < s.copied; i++ {
+			next := w.tf.Position(s.pos + token.Pos(i))
+			follows := next.Line == p.Line && next.Column == p.Column+1
+			if w.src[w.tf.Offset(s.pos)+i-1] == '\n' {
+				follows = next.Line == p.Line+1 && next.Column == 1
+			}
+			if !follows || next.Filename != p.Filename {
+				tf.AddLineColumnInfo(s.offset+i, next.Filename, next.Line, next.Column)
+			}
+			p = next
+		}
 	}
 }
 

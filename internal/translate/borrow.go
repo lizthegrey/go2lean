@@ -347,9 +347,12 @@ func (f *funcCtx) arrayPartPlace(e ast.Expr) string {
 // the local, with capacity equal to length. The array may have been filled
 // through a synchronous borrow, but no address or other view of the storage may
 // escape.
+//
+// A part of the array, pcs[:n], can move to a new local too. It has room past its
+// length, as a slice of make with a capacity has, and no other name reaches it.
 func (f *funcCtx) ownedArrayMove(se *ast.SliceExpr) bool {
 	t := f.t
-	if !isIdent(se.X) || se.Low != nil || se.High != nil || se.Slice3 {
+	if !isIdent(se.X) || se.Slice3 {
 		return false
 	}
 	if _, ok := t.typeOf(se.X).Underlying().(*types.Array); !ok || mayShare(t.typeOf(se.X)) {
@@ -358,6 +361,11 @@ func (f *funcCtx) ownedArrayMove(se *ast.SliceExpr) bool {
 	v := f.rootVar(se.X)
 	if v == nil || !f.isLocalVar(v) && !f.isParamVar(v) || !f.placeResult(se) && !f.lastUseInLit(se, v) {
 		return false
+	}
+	if se.Low != nil || se.High != nil {
+		if !f.lastUseInLit(se, v) || se.Low != nil && t.usesObj(se.Low, v) || se.High != nil && t.usesObj(se.High, v) {
+			return false
+		}
 	}
 	safe := true
 	ast.Inspect(f.fd.Body, func(n ast.Node) bool {
@@ -440,7 +448,26 @@ func (f *funcCtx) ownedArrayBorrow(se *ast.SliceExpr) bool {
 		return false
 	}
 	call := f.callOfArg(se)
-	return isBuiltinCall(f.t.info, call, "copy") || isBuiltinCall(f.t.info, call, "clear") || !f.t.callKeeps(call, se)
+	return isBuiltinCall(f.t.info, call, "copy") || isBuiltinCall(f.t.info, call, "clear") || f.t.libraryBorrow(call) || !f.t.callKeeps(call, se)
+}
+
+// libraryBorrow tells if call is a call of a library function that keeps no
+// argument (noKeep), such as runtime.Callers, and whose results hold no memory.
+func (t *translator) libraryBorrow(call *ast.CallExpr) bool {
+	fn := t.callee(call)
+	if fn == nil {
+		return false
+	}
+	if m, ok := t.stdModel(fn); !ok || !m.noKeep {
+		return false
+	}
+	res := fn.Signature().Results()
+	for i := range res.Len() {
+		if !plainValue(res.At(i).Type()) {
+			return false
+		}
+	}
+	return true
 }
 
 // isRefType: a slice, a pointer or a map, whose memory a call can write for

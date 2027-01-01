@@ -1,6 +1,9 @@
 package diff
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // TestHarnessNames runs a package that declares List, Nat and Array: the harness
 // around the model must not use them in place of the ones of Lean. It also
@@ -18,6 +21,29 @@ func TestHarnessNames(t *testing.T) {
 	}
 	if r.Calls != 10*cases {
 		t.Errorf("%d calls, want %d; skipped %v", r.Calls, 10*cases, r.Skipped)
+	}
+}
+
+// TestHarnessTypes runs a package whose types and functions have names that the harness uses
+// with a state and a heap (issue #868).
+func TestHarnessTypes(t *testing.T) {
+	t.Parallel()
+	r, err := Run("testdata/harnesstypes", Options{LeanDir: needLean(t), Cases: 10, Seed: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Failed)+len(r.Mismatches)+len(r.Unknown)+len(r.Skipped) != 0 || r.Calls != 40 {
+		t.Errorf("unexpected results: %+v", r)
+	}
+}
+
+// TestHarnessAppend checks the error for a package that hides a builtin function that the Go
+// test needs.
+func TestHarnessAppend(t *testing.T) {
+	t.Parallel()
+	_, err := Run("testdata/harnessappend", Options{LeanDir: needLean(t), Cases: 2, Seed: 1})
+	if err == nil || !strings.HasPrefix(err.Error(), "the package declares append, and the Go test") {
+		t.Errorf("error = %v", err)
 	}
 }
 

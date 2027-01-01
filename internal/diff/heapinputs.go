@@ -434,12 +434,12 @@ func leanHeapHelpers(res *translate.Result) string {
 		return ""
 	}
 	var b strings.Builder
-	seenT := "Array (String × Nat)"
+	seenT := "_root_.Array (_root_.String × _root_.Nat)"
 	b.WriteString("\nmutual\n")
 	for _, n := range types_ {
 		name := n.Obj().Name()
 		st := cellStruct(n)
-		fmt.Fprintf(&b, "partial def diffShow_%s (m : %s) (seen : %s) (p : Option (Ref %s)) : String × %s :=\n", name, res.MemName, seenT, typeName(n)+translate.HeapTag(n.Obj()), seenT)
+		fmt.Fprintf(&b, "partial def diffShow_%s' (m : %s) (seen : %s) (p : Option (Ref %s)) : _root_.String × %s :=\n", name, res.MemName, seenT, typeName(n)+translate.HeapTag(n.Obj()), seenT)
 		b.WriteString("  match p with\n  | none => (\"nil\", seen)\n  | some r =>\n")
 		fmt.Fprintf(&b, "    match seen.findIdx? (fun e => e.1 == \"%s\" && e.2 == r.addr) with\n", name)
 		fmt.Fprintf(&b, "    | some i => (\"%s#\" ++ toString i, seen)\n    | none =>\n", name)
@@ -449,9 +449,9 @@ func leanHeapHelpers(res *translate.Result) string {
 			f := st.Field(i)
 			fl := translate.LeanFieldName(f.Name())
 			if u := translate.HeapPtrElem(f.Type()); u != nil {
-				fmt.Fprintf(&b, "      let (f%d, seen) := diffShow_%s m seen x.%s\n", i, u.Obj().Name(), fl)
+				fmt.Fprintf(&b, "      let (f%d, seen) := diffShow_%s' m seen x.%s\n", i, u.Obj().Name(), fl)
 			} else if u := heapSliceElem(f.Type()); u != nil {
-				fmt.Fprintf(&b, "      let (f%dl, seen) := x.%s.data.toList.foldl (fun (acc : List String × %s) e => let r := diffShow_%s m acc.2 e; (acc.1 ++ [r.1], r.2)) ([], seen)\n", i, fl, seenT, u.Obj().Name())
+				fmt.Fprintf(&b, "      let (f%dl, seen) := x.%s.data.toList.foldl (fun (acc : _root_.List _root_.String × %s) e => let r := diffShow_%s' m acc.2 e; (acc.1 ++ [r.1], r.2)) ([], seen)\n", i, fl, seenT, u.Obj().Name())
 				fmt.Fprintf(&b, "      let f%d := \"[\" ++ \" \".intercalate f%dl ++ \"]\"\n", i, i)
 			} else {
 				fmt.Fprintf(&b, "      let (f%d, seen) := (goShow x.%s, seen)\n", i, fl)
@@ -470,7 +470,7 @@ func leanHeapHelpers(res *translate.Result) string {
 // numbered in one walk (see the print of the Go side in goCall).
 func leanHeapAct(res *translate.Result, name string, c call) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "\ndef %s : HeapM %s String := do\n", name, res.MemName)
+	fmt.Fprintf(&b, "\ndef %s : HeapM %s _root_.String := do\n", name, res.MemName)
 	b.WriteString(c.scn.leanSetup("  "))
 	fmt.Fprintf(&b, "  let go2leanR ← %s\n", leanFnCall(c.fn, c.args))
 	b.WriteString(leanHeapText(c.fn, c.args, "go2leanR", "  ", ""))
@@ -504,14 +504,14 @@ func leanHeapText(fn translate.Func, args []value, r, indent, state string) stri
 	} else {
 		fmt.Fprintf(&b, "%slet go2leanM := %s\n", indent, state)
 	}
-	b.WriteString(indent + "let seen : Array (String × Nat) := #[]\n")
+	b.WriteString(indent + "let seen : _root_.Array (_root_.String × _root_.Nat) := #[]\n")
 	var graph []string
 	for i, a := range args {
 		if !a.ptr {
 			continue
 		}
 		n := translate.HeapPtrElem(allParams(sig)[i].Type())
-		fmt.Fprintf(&b, "%slet (ga%d, seen) := diffShow_%s go2leanM seen %s\n", indent, i, n.Obj().Name(), a.leanLit)
+		fmt.Fprintf(&b, "%slet (ga%d, seen) := diffShow_%s' go2leanM seen %s\n", indent, i, n.Obj().Name(), a.leanLit)
 		graph = append(graph, fmt.Sprintf("ga%d", i))
 	}
 	n := sig.Results().Len() + len(fn.InOut)
@@ -523,7 +523,7 @@ func leanHeapText(fn translate.Func, args []value, r, indent, state string) stri
 		}
 		if i < sig.Results().Len() {
 			if u := translate.HeapPtrElem(sig.Results().At(i).Type()); u != nil {
-				fmt.Fprintf(&b, "%slet (gr%d, seen) := diffShow_%s go2leanM seen %s\n", indent, i, u.Obj().Name(), e)
+				fmt.Fprintf(&b, "%slet (gr%d, seen) := diffShow_%s' go2leanM seen %s\n", indent, i, u.Obj().Name(), e)
 				elems = append(elems, fmt.Sprintf("gr%d", i))
 				continue
 			}

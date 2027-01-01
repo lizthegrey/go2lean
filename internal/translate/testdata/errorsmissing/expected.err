@@ -10,7 +10,7 @@ input.go:37:36: unsupported: a pointer as an error that is not &T{…} (a variab
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
 input.go:39:26: unsupported: an error type with an Is method
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
-input.go:41:29: unsupported: an error type with a field of type []int (only integers, bool, string and error)
+input.go:41:29: unsupported: an error type with a field of type []int (only integers, bool, string, error and a pointer to an unexported slice type of uintptr, uint or uint64)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
 input.go:43:41: unsupported: comparison of structs with an error field (each errors.New makes a new error)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40

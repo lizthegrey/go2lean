@@ -14,9 +14,14 @@
 //
 //   - in the area: a function with a pointer, a slice or a map in its receiver,
 //     parameters or results, or a body with &x, new, make, or such a type;
-//   - passes: it is in the area and has no blocker;
-//   - stopped: it is in the area, and each of its places is one of the area
+//   - passes: it is in the area, and the model has it: it has no error, and neither has
+//     a function of the package that it calls, also through others;
+//   - stopped: it is in the area, and each error of its body, of the types, the variables
+//     and the constants that it uses, and of these functions is one of the area
 //     (areaPlace), so nothing else stops it.
+//
+// A function that is called only through an interface (Less, for sort.Sort) is missed, so
+// some functions that pass are not in the model: 2 of 738 on 1 January 2027.
 //
 // The share is passes / (passes + stopped). A function with a place of another
 // area (a library call with no model, an interface, a type of another module, a loop
@@ -54,7 +59,7 @@ import (
 // output of go2lean needs. An error with a rule is always one of the area. A call of
 // a function value that go2lean does not see is one if it can change, or gets, a
 // package-level variable: without the shared state there is no error.
-var areaPlace = regexp.MustCompile(`package-level variable|^a call of a function that writes an argument|^a type that contains itself|^return f\(\) in a function that writes|^defer of a call that writes`)
+var areaPlace = regexp.MustCompile(`package-level variable|^a call of a function that writes an argument|^a type that contains itself|^structs that contain each other|^a generic struct that contains itself|^return f\(\) in a function that writes|^defer of a call that writes`)
 
 // otherPlace are errors that name a package-level variable and are of another area: a
 // function that can wait is one for concurrency, and the variable is only the reason.
@@ -64,6 +69,12 @@ type need struct {
 	Name      string         `json:"name"`
 	Rules     map[string]int `json:"rules"`
 	Positions []string       `json:"positions"`
+}
+
+// blocked is a function with an error, or one that calls such a function.
+type blocked struct {
+	Position             string
+	Reasons, CallReasons []string
 }
 
 type report struct {
@@ -76,7 +87,8 @@ type report struct {
 	Functions    []struct {
 		Dir              string
 		Total            int
-		BlockedFunctions []struct{ Position string }
+		BlockedFunctions []blocked
+		LeftOut          []blocked
 	}
 }
 
@@ -221,15 +233,33 @@ func module(out, mod string, pass map[string]bool) counts {
 			}
 		}
 	}
+	ruled := map[string]bool{}
+	for _, u := range rep.Unsupported {
+		ruled[u.Name] = ruled[u.Name] || len(u.Rules) > 0
+	}
+	mine := func(name string) bool {
+		return ruled[name] || areaPlace.MatchString(name) && !otherPlace.MatchString(name)
+	}
 	for _, p := range rep.Functions {
-		for _, bf := range p.BlockedFunctions {
-			at(bf.Position, func(f *fn) { f.blocked = true })
+		if p.LeftOut == nil {
+			log.Fatalf("%s: no leftOut: the output is of an older go2lean", name)
+		}
+		for _, bf := range append(p.BlockedFunctions, p.LeftOut...) {
+			if len(bf.Reasons)+len(bf.CallReasons) == 0 {
+				log.Fatalf("%s: a blocked function with no reasons: the output is of an older go2lean", name)
+			}
+			// Also an error of a type that the function uses: no place of the function has it.
+			at(bf.Position, func(f *fn) {
+				f.blocked = true
+				for _, r := range append(bf.Reasons, bf.CallReasons...) {
+					f.area, f.rest = f.area || mine(r), f.rest || !mine(r)
+				}
+			})
 		}
 	}
 	for _, u := range rep.Unsupported {
-		mine := len(u.Rules) > 0 || areaPlace.MatchString(u.Name) && !otherPlace.MatchString(u.Name)
 		for _, pos := range u.Positions {
-			at(pos, func(f *fn) { f.area, f.rest = f.area || mine, f.rest || !mine })
+			at(pos, func(f *fn) { f.area, f.rest = f.area || mine(u.Name), f.rest || !mine(u.Name) })
 		}
 	}
 	for _, u := range append(rep.Models, rep.OtherModules...) {

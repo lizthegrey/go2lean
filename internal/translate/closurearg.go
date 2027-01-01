@@ -7,6 +7,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -87,10 +88,10 @@ type argExpander struct {
 }
 
 // expandLitArgs rewrites the calls with a literal as an argument that
-// liftClosures can then lift, but not those at the places in skip. It gives the
+// liftClosures can then lift, but not those with a key in skip. It gives the
 // new files as liftClosures does, and for each rewritten call the names of the
-// functions that liftClosures must make, by the place of the call.
-func expandLitArgs(fset *token.FileSet, pkg *types.Package, info *types.Info, files []*ast.File, srcs map[string][]byte, skip map[token.Pos]bool) (*liftResult, map[token.Pos][]string) {
+// functions that liftClosures must make, by the key of the call.
+func expandLitArgs(fset *token.FileSet, pkg *types.Package, info *types.Info, files []*ast.File, srcs map[string][]byte, skip map[string]bool) (*liftResult, map[string][]string) {
 	names := map[string]bool{}
 	for _, f := range files {
 		ast.Inspect(f, func(n ast.Node) bool {
@@ -102,7 +103,7 @@ func expandLitArgs(fset *token.FileSet, pkg *types.Package, info *types.Info, fi
 	}
 	system := systemReach(info, files)
 	writers := paramWriters(info, files)
-	made := map[token.Pos][]string{}
+	made := map[string][]string{}
 	res := &liftResult{files: slices.Clone(files), funcs: map[string]*liftedFunc{}, srcs: map[string][]byte{}, copied: map[*ast.File][]liftSeg{}}
 	for i, file := range files {
 		src, ok := srcs[fset.File(file.Pos()).Name()]
@@ -132,20 +133,31 @@ func expandLitArgs(fset *token.FileSet, pkg *types.Package, info *types.Info, fi
 			}
 			for _, a := range args {
 				at := x.before(a.stmt)
-				for _, c := range a.lines {
-					w.copy(pos, c.Pos())
-					pos = c.End()
+				if g := x.groupOf(a); g != nil {
+					// Without the //lean:callee lines, which can be in each place,
+					// the last line of the literal is on the line before it.
+					w.copy(pos, g.Pos())
+					pos = g.End()
+					own := slices.DeleteFunc(slices.Clone(g.List), func(c *ast.Comment) bool { return slices.Contains(a.lines, c) })
+					for i, c := range own {
+						if i == len(own)-1 {
+							w.writeAbove(c.Text, a.stmt.Pos())
+						} else {
+							w.write(c.Text+"\n", c.Pos())
+						}
+					}
 				}
 				w.copy(pos, at)
 				x.write(w, a)
 				if a.written != len(a.lines) {
-					return nil, nil // a line of the user must not get lost
+					// A line of the user must not get lost: without the copy, it is an error.
+					return nil, map[string][]string{x.key(a.call): nil}
 				}
 				w.copy(at, a.call.Pos())
 				x.writeCall(w, a)
 				pos = a.call.End()
 				for _, n := range append([]string{a.fn}, copyNames(a.copies)...) {
-					made[a.call.Pos()] = append(made[a.call.Pos()], declName(fd)+"_"+n)
+					made[x.key(a.call)] = append(made[x.key(a.call)], declName(fd)+"_"+n)
 				}
 			}
 		}
@@ -175,15 +187,20 @@ func copyNames(cs []*calleeCopy) []string {
 	return out
 }
 
+// key names a call in each new text of a file: it is the place in the Go file of
+// the user, which each text keeps (liftText.mapLines). The place in the text is
+// another one each time.
+func (x *argExpander) key(c *ast.CallExpr) string { return x.fset.Position(c.Pos()).String() }
+
 // find gives the calls of the function of l to rewrite, in the order of the
 // text. Two of them never overlap.
-func (x *argExpander) find(l *lifter, skip map[token.Pos]bool) []*litArg {
+func (x *argExpander) find(l *lifter, skip map[string]bool) []*litArg {
 	var out []*litArg
 	end := token.NoPos // of the last statement with a call
 	taken := map[string]bool{}
 	ast.Inspect(l.fd.Body, func(n ast.Node) bool {
 		c, ok := n.(*ast.CallExpr)
-		if !ok || skip[c.Pos()] || c.Ellipsis.IsValid() {
+		if !ok || skip[x.key(c)] || c.Ellipsis.IsValid() {
 			return true
 		}
 		a := x.litArg(l, c)
@@ -261,11 +278,7 @@ func (x *argExpander) litArg(l *lifter, c *ast.CallExpr) *litArg {
 		return nil
 	}
 	// The contract of the literal names variables around it too.
-	line := x.fset.Position(a.stmt.Pos()).Line
-	for _, g := range x.file.Comments {
-		if g.End() > a.stmt.Pos() || x.fset.Position(g.End()).Line != line-1 {
-			continue
-		}
+	if g := x.commentsOf(a.stmt); g != nil {
 		for _, d := range g.List {
 			if _, _, ok := calleeLine(d); ok {
 				continue
@@ -286,11 +299,7 @@ func (x *argExpander) litArg(l *lifter, c *ast.CallExpr) *litArg {
 // calleeLines finds the //lean:callee lines before the statement, and tells if
 // the copy of fd can have them.
 func (x *argExpander) calleeLines(a *litArg, fd *ast.FuncDecl) bool {
-	line := x.fset.Position(a.stmt.Pos()).Line
-	for _, g := range x.file.Comments {
-		if g.End() > a.stmt.Pos() || x.fset.Position(g.End()).Line != line-1 {
-			continue
-		}
+	if g := x.commentsOf(a.stmt); g != nil {
 		for _, c := range g.List {
 			kind, text, ok := calleeLine(c)
 			if !ok {
@@ -312,6 +321,19 @@ func (x *argExpander) calleeLines(a *litArg, fd *ast.FuncDecl) bool {
 		}
 	}
 	return true
+}
+
+// groupOf gives the comments that have the //lean:callee lines of a, or nil.
+func (x *argExpander) groupOf(a *litArg) *ast.CommentGroup {
+	if len(a.lines) == 0 {
+		return nil
+	}
+	for _, g := range x.file.Comments {
+		if slices.Contains(g.List, a.lines[0]) {
+			return g
+		}
+	}
+	return nil
 }
 
 // calleeLine gives the parts of a comment //lean:callee kind text.
@@ -559,21 +581,17 @@ func (x *argExpander) before(s ast.Stmt) token.Pos {
 	return s.Pos()
 }
 
-// commentsOf gives the comments that end on the line before s.
+// commentsOf gives the comments that end on the line before s: the last ones
+// before it in the text, because the copies of a function have the same lines.
 func (x *argExpander) commentsOf(s ast.Stmt) *ast.CommentGroup {
-	at := x.fset.Position(s.Pos())
+	line := x.fset.Position(s.Pos()).Line
+	var last *ast.CommentGroup
 	for _, g := range x.file.Comments {
-		if g.End() < s.Pos() && x.fset.Position(g.End()).Line == at.Line-1 && x.fset.Position(g.Pos()).Column == at.Column {
-			return g
+		if g.End() <= s.Pos() && x.fset.Position(g.End()).Line == line-1 {
+			last = g
 		}
 	}
-	return nil
-}
-
-// lineBefore gives the start of the line before pos.
-func (x *argExpander) lineBefore(pos token.Pos) token.Pos {
-	tf := x.fset.File(pos)
-	return tf.LineStart(max(tf.Line(pos)-1, 1))
+	return last
 }
 
 // write writes the literal and the copies.
@@ -599,7 +617,7 @@ func (x *argExpander) write(w *liftText, a *litArg) {
 			for _, c := range a.lines {
 				if kind, text, _ := calleeLine(c); kind == "requires" || kind == "ensures" {
 					// On the line before the function, as its doc comment.
-					x.line(w, a, kind, text, x.lineBefore(at))
+					x.line(w, a, kind, text, at)
 				}
 			}
 		}
@@ -615,9 +633,9 @@ func (x *argExpander) write(w *liftText, a *litArg) {
 	}
 }
 
-// line writes a line of the caller in the copy.
+// line writes a line of the caller in the copy, on the line before the place at.
 func (x *argExpander) line(w *liftText, a *litArg, kind, text string, at token.Pos) {
-	w.write("//lean:"+kind+" "+text+"\n", at)
+	w.writeAbove("//lean:"+kind+" "+text+"\n", at)
 	a.written++
 }
 
@@ -787,7 +805,7 @@ func (x *argExpander) render(w *liftText, a *litArg, k *calleeCopy, body ast.Nod
 		var lines []liftEdit
 		for _, c := range a.lines {
 			if kind, text, _ := calleeLine(c); kind == "invariant" || kind == "decreases" {
-				lines = append(lines, liftEdit{from, from, func() { x.line(w, a, kind, text, x.lineBefore(loop.Pos())) }})
+				lines = append(lines, liftEdit{from, from, func() { x.line(w, a, kind, text, loop.Pos()) }})
 			}
 		}
 		edits = append(lines, edits...)
@@ -880,48 +898,92 @@ func (x *argExpander) writeCall(w *liftText, a *litArg) {
 }
 
 // liftLits makes functions of the literals of a package that change the
-// variables around them: it makes copies of the functions that get one as an
+// variables around them: it makes a literal of the body of each range over an
+// iterator (expandIters), then copies of the functions that get a literal as an
 // argument (expandLitArgs), and then lifts the literals (liftClosures). check
 // type-checks files. It gives the package as it was if there is nothing to
 // do or a check fails.
 func liftLits(fset *token.FileSet, pkg *types.Package, info *types.Info, files []*ast.File, srcs map[string][]byte, check func([]*ast.File) (*types.Package, *types.Info, error)) (*types.Package, *types.Info, []*ast.File, map[string][]byte, map[string]*liftedFunc) {
+	// One pass for each level of loops in loops.
+	var iters []string
+	loops := false // a range has changed
 	skip := map[token.Pos]bool{}
 	for {
-		x, made := expandLitArgs(fset, pkg, info, files, srcs, skip)
-		if x == nil {
+		x, made, at := expandIters(fset, pkg, info, files, srcs, skip)
+		if x != nil {
+			if xpkg, xinfo, err := check(x.files); err == nil && x.sameLifted(fset, xpkg, xinfo, pkg, info) {
+				pkg, info, files, srcs = xpkg, xinfo, x.files, withTexts(srcs, x.srcs)
+				iters, loops, skip = append(iters, made...), true, map[token.Pos]bool{}
+				continue
+			}
+		}
+		if len(at) == 0 {
 			break
 		}
-		if xpkg, xinfo, err := check(x.files); err == nil && x.sameLifted(fset, xpkg, xinfo, pkg, info) {
-			xsrcs := map[string][]byte{}
-			for n, s := range srcs {
-				xsrcs[n] = s
+		for _, p := range at {
+			skip[p] = true
+		}
+	}
+	changed := srcs
+	pkg, info, files, lifted, funcs := liftArgs(fset, pkg, info, files, srcs, check)
+	if lifted != nil {
+		changed = lifted
+	} else if !loops {
+		changed = nil
+	}
+	return pkg, info, dropUnused(files, info, iters), changed, funcs
+}
+
+// withTexts gives the texts of srcs, with the new ones of add.
+func withTexts(srcs, add map[string][]byte) map[string][]byte {
+	out := maps.Clone(srcs)
+	maps.Copy(out, add)
+	return out
+}
+
+// liftArgs is liftLits after the ranges over an iterator.
+func liftArgs(fset *token.FileSet, pkg *types.Package, info *types.Info, files []*ast.File, srcs map[string][]byte, check func([]*ast.File) (*types.Package, *types.Info, error)) (*types.Package, *types.Info, []*ast.File, map[string][]byte, map[string]*liftedFunc) {
+	// A pass expands the calls that are not in a literal of another one, so there
+	// is one pass for each level. skip has the calls that stay. Each round that
+	// does not end the loop adds one, so its keys must be the same in each round.
+	skip := map[string]bool{}
+	for {
+		xpkg, xinfo, xfiles, xsrcs := pkg, info, files, srcs
+		made := map[string][]string{} // in all passes
+		var failed map[string][]string
+		for failed == nil {
+			x, calls := expandLitArgs(fset, xpkg, xinfo, xfiles, xsrcs, skip)
+			if len(calls) == 0 {
+				break
 			}
-			for n, s := range x.srcs {
-				xsrcs[n] = s
-			}
-			if l := liftClosures(fset, xpkg, xinfo, x.files, xsrcs); l != nil {
-				all := true
-				for at, names := range made {
-					if slices.ContainsFunc(names, func(n string) bool { return l.funcs[n] == nil }) {
-						skip[at], all = true, false
-					}
-				}
-				if !all {
-					continue
-				}
-				if lpkg, linfo, err := check(l.files); err == nil && l.sameLifted(fset, lpkg, linfo, xpkg, xinfo) {
-					return lpkg, linfo, l.files, l.srcs, l.funcs
+			failed = calls
+			if x != nil {
+				if npkg, ninfo, err := check(x.files); err == nil && x.sameLifted(fset, npkg, ninfo, xpkg, xinfo) {
+					xpkg, xinfo, xfiles, xsrcs = npkg, ninfo, x.files, withTexts(xsrcs, x.srcs)
+					maps.Copy(made, calls)
+					failed = nil
 				}
 			}
 		}
-		for at := range made {
+		if failed == nil {
+			failed = made
+			if l := liftClosures(fset, xpkg, xinfo, xfiles, xsrcs); l != nil {
+				stay := maps.Clone(made)
+				maps.DeleteFunc(stay, func(_ string, names []string) bool {
+					return !slices.ContainsFunc(names, func(n string) bool { return l.funcs[n] == nil })
+				})
+				if len(stay) > 0 {
+					failed = stay
+				} else if lpkg, linfo, err := check(l.files); err == nil && l.sameLifted(fset, lpkg, linfo, xpkg, xinfo) {
+					return lpkg, linfo, l.files, withTexts(xsrcs, l.srcs), l.funcs
+				}
+			}
+		}
+		if len(failed) == 0 {
+			return pkg, info, files, nil, nil
+		}
+		for at := range failed {
 			skip[at] = true
 		}
 	}
-	if l := liftClosures(fset, pkg, info, files, srcs); l != nil {
-		if lpkg, linfo, err := check(l.files); err == nil && l.sameLifted(fset, lpkg, linfo, pkg, info) {
-			return lpkg, linfo, l.files, l.srcs, l.funcs
-		}
-	}
-	return pkg, info, files, nil, nil
 }

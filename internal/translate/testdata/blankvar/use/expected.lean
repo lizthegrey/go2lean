@@ -18,11 +18,11 @@ structure V where
   deriving Repr, DecidableEq, Inhabited
 
 /-- `var Limit` (no function changes it) -/
-def Limit : Int64 :=
+@[go_simp] def Limit : Int64 :=
   5
 
 /-- `var Name` (no function changes it) -/
-def Name : GoString :=
+@[go_simp] def Name : GoString :=
   GoString.ofList [120]
 
 /-- `func (t *T) Add(n int)` (use.go:13) -/

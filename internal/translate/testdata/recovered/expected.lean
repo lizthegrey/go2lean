@@ -90,7 +90,7 @@ inductive noter where
   errorsSentinel "local:recovered.ErrShort" (GoString.ofList [115, 104, 111, 114, 116])
 
 /-- `var i_1` (no function changes it) -/
-def i_1 : Int64 :=
+@[go_simp] def i_1 : Int64 :=
   100
 
 /-- `func recoverBlock(e *error)` (input.go:18) -/

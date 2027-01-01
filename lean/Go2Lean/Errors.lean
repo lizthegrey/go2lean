@@ -400,6 +400,121 @@ types in `no` (the name, and if it is a pointer). -/
 @[simp, go_simp] def Err.implements (no : List (String × Bool)) (iface : String) (e : Err) : Bool :=
   if e.notIn no then false else Err.dynImplements iface e
 
+/-- The type `ty` (a pointer to it, if `p`) is in the list. -/
+def Err.inTypes : List (String × Bool) → String → Bool → Bool
+  | [], _, _ => false
+  | (n, q) :: l, ty, p => decide (n = ty ∧ q = p) || Err.inTypes l ty p
+
+@[simp, go_simp] theorem Err.inTypes_nil (ty : String) (p : Bool) : Err.inTypes [] ty p = false := rfl
+
+@[simp, go_simp] theorem Err.inTypes_cons (n : String) (q : Bool) (l : List (String × Bool)) (ty : String) (p : Bool) :
+    Err.inTypes ((n, q) :: l) ty p = (decide (n = ty ∧ q = p) || Err.inTypes l ty p) := rfl
+
+/-- The dynamic type of the error implements the interface whose methods are the
+text `iface`: the error types `yes` of the package do (the name, and if it is a
+pointer), and the types `no`, and those of `errors.New`, `fmt.Errorf` and
+`errors.Join`, do not. For another type the model does not know it. -/
+def Err.has (yes no : List (String × Bool)) (iface : String) : Err → Bool
+  | .val ty p fs es m u => Err.inTypes yes ty p ||
+      (!Err.inTypes no ty p && Err.dynImplements iface (.val ty p fs es m u))
+  | _ => false
+
+/-- `c, ok := err.(I)` for an interface `I` that an error type of the package
+implements, where `has` tells if the type of an error does: the error itself and
+true, or nil and false. -/
+def Err.assertIface (has : Err → Bool) : Option Err → Option Err × Bool
+  | some e => if has e then (some e, true) else (none, false)
+  | none => (none, false)
+
+/-- The value of type `α`, or the pointer `*α`, that an `error` is, if it is one:
+`Err.asType` of an error that can be nil. -/
+def Err.asTypeOf (α : Type) [ErrType α] (p : Bool) (err : Option Err) : Option α :=
+  err.bind (Err.asType α p)
+
+@[simp, go_simp] theorem Err.assertIface_snd (has : Err → Bool) (err : Option Err) :
+    (Err.assertIface has err).2 = err.any has := by
+  cases err with
+  | none => rfl
+  | some e => by_cases h : has e = true <;> simp [Err.assertIface, h]
+
+@[simp, go_simp] theorem Err.assertIface_eq_none (has : Err → Bool) (err : Option Err) :
+    (Err.assertIface has err).1 = none ↔ err.any has = false := by
+  cases err with
+  | none => simp [Err.assertIface]
+  | some x => by_cases h : has x = true <;> simp [Err.assertIface, h]
+
+@[simp, go_simp] theorem Err.assertIface_isNone (has : Err → Bool) (err : Option Err) :
+    (Err.assertIface has err).1.isNone = !err.any has := by
+  cases err with
+  | none => rfl
+  | some e => by_cases h : has e = true <;> simp [Err.assertIface, h]
+
+@[simp, go_simp] theorem Err.assertIface_some (has : Err → Bool) (err : Option Err) (e : Err) :
+    (Err.assertIface has err).1 = some e ↔ err = some e ∧ has e = true := by
+  cases err with
+  | none => simp [Err.assertIface]
+  | some x =>
+    by_cases h : has x = true <;> simp [Err.assertIface, h]
+    · rintro rfl; exact h
+    · rintro rfl; simpa using h
+
+@[simp, go_simp] theorem Err.asTypeOf_assertIface {α : Type} [ErrType α] (p : Bool) (has : Err → Bool)
+    (err : Option Err) : Err.asTypeOf α p (Err.assertIface has err).1 =
+      if err.any has then Err.asTypeOf α p err else none := by
+  cases err with
+  | none => rfl
+  | some e => by_cases h : has e = true <;> simp [Err.assertIface, Err.asTypeOf, h]
+
+@[simp, go_simp] theorem Err.asTypeOf_none {α : Type} [ErrType α] (p : Bool) :
+    Err.asTypeOf α p none = none := rfl
+
+@[simp, go_simp] theorem Err.asTypeOf_some {α : Type} [ErrType α] (p : Bool) (e : Err) :
+    Err.asTypeOf α p (some e) = Err.asType α p e := rfl
+
+/-- The fields of a value give it back (`ErrType.ofFields_fields`). -/
+@[go_simp] theorem ErrType.ofFields_self {α : Type} [ErrType α] (x : α) :
+    (ErrType.ofFields (ErrType.fields x) (ErrType.errs x) : Option α) = some x :=
+  ErrType.ofFields_fields x
+
+/-- The type of a value that was made an `error` (`toErr`) is known. -/
+@[simp, go_simp] theorem Err.asTypeOf_toErr {α β : Type} [ErrType α] [ErrType β] (p : Bool) (x : β) :
+    Err.asTypeOf α p (toErr x) = if ErrType.name β = ErrType.name α ∧ p = false then
+      ErrType.ofFields (ErrType.fields x) (ErrType.errs x) else none := by
+  cases p <;> simp [Err.asTypeOf, toErr, Err.asType]
+
+@[simp, go_simp] theorem Err.asTypeOf_toErrPtr {α β : Type} [ErrType α] [ErrType β] (p : Bool) (x : β) :
+    Err.asTypeOf α p (toErrPtr x) = if ErrType.name β = ErrType.name α ∧ p = true then
+      ErrType.ofFields (ErrType.fields x) (ErrType.errs x) else none := by
+  cases p <;> simp [Err.asTypeOf, toErrPtr, Err.asType]
+
+@[simp, go_simp] theorem Err.any_has_toErr {α : Type} [ErrType α] (x : α)
+    (yes no : List (String × Bool)) (iface : String) :
+    (toErr x).any (Err.has yes no iface) = (Err.inTypes yes (ErrType.name α) false ||
+      (!Err.inTypes no (ErrType.name α) false && Err.dynImplements iface (.val (ErrType.name α) false
+        (ErrType.fields x) (ErrType.errs x) (ErrType.error x) (ErrType.unwrap x)))) := rfl
+
+@[simp, go_simp] theorem Err.any_has_toErrPtr {α : Type} [ErrType α] (x : α)
+    (yes no : List (String × Bool)) (iface : String) :
+    (toErrPtr x).any (Err.has yes no iface) = (Err.inTypes yes (ErrType.name α) true ||
+      (!Err.inTypes no (ErrType.name α) true && Err.dynImplements iface (.val (ErrType.name α) true
+        (ErrType.fields x) (ErrType.errs x) (ErrType.error x) (ErrType.unwrap x)))) := rfl
+
+@[simp, go_simp] theorem Err.any_has_none (has : Err → Bool) : (none : Option Err).any has = false := rfl
+
+@[simp, go_simp] theorem Err.any_has_errorsNew (msg : GoString) (yes no : List (String × Bool)) (iface : String) :
+    (errorsNew msg).any (Err.has yes no iface) = false := rfl
+
+@[simp, go_simp] theorem Err.any_has_sentinel (id : String) (msg : GoString) (yes no : List (String × Bool))
+    (iface : String) : (errorsSentinel id msg).any (Err.has yes no iface) = false := rfl
+
+@[simp, go_simp] theorem Err.any_has_errorf (format : GoString) (args : List FmtArg) (yes no : List (String × Bool))
+    (iface : String) : (errorf format args).any (Err.has yes no iface) = false := rfl
+
+@[simp, go_simp] theorem Err.any_has_errorfW (format : GoString) (args : List FmtArg) (w : Option Err)
+    (yes no : List (String × Bool)) (iface : String) :
+    (errorfW format args w).any (Err.has yes no iface) = false := by
+  cases w <;> rfl
+
 /-- Go `errors.As(err, &target)` for a target of an error type `α` of a
 package (`ptr` false), or of the type `*α` (`ptr` true): the first error of
 that type in the walk, or `none` (Go then does not change the target). -/

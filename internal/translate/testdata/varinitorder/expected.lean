@@ -8,23 +8,23 @@ set_option linter.unusedVariables false
 namespace main
 
 /-- `var base` (no function changes it) -/
-def base : Int64 :=
+@[go_simp] def base : Int64 :=
   10
 
 /-- `var derived` (no function changes it) -/
-def derived : Int64 :=
+@[go_simp] def derived : Int64 :=
   base + (1 : Int64)
 
 /-- `var first` (no function changes it) -/
-def first : Int64 :=
+@[go_simp] def first : Int64 :=
   5
 
 /-- `var second` (no function changes it) -/
-def second : Int64 :=
+@[go_simp] def second : Int64 :=
   first + (1 : Int64)
 
 /-- `var third` (no function changes it) -/
-def third : Int64 :=
+@[go_simp] def third : Int64 :=
   second * (2 : Int64)
 
 /-- `var table` (no function changes it) -/
@@ -34,19 +34,19 @@ def table : (Slice Int64) :=
 @[go_simp] theorem table.size_eq : table.data.size = 3 := rfl
 
 /-- `var one` (no function changes it) -/
-def one : Int64 :=
+@[go_simp] def one : Int64 :=
   1
 
 /-- `var mid` (no function changes it) -/
-def mid : Int64 :=
+@[go_simp] def mid : Int64 :=
   one + (1 : Int64)
 
 /-- `var two` (no function changes it) -/
-def two : Int64 :=
+@[go_simp] def two : Int64 :=
   mid * (10 : Int64)
 
 /-- `var swapB` (no function changes it) -/
-def swapB : GoString :=
+@[go_simp] def swapB : GoString :=
   GoString.ofList [98]
 
 /-- `var swapA` (no function changes it) -/

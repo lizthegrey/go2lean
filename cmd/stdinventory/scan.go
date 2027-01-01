@@ -252,7 +252,8 @@ func restrictedCall(key string, c *ast.CallExpr, info *types.Info) bool {
 		return !reflectKnown(c, info)
 	}
 	switch key {
-	case "net/netip.Addr.IsValid", "net/netip.Addr.Unmap", "net/netip.Addr.WithZone", "net/netip.Addr.String", "net/netip.Prefix.Contains":
+	case "encoding/json.Number.Int64", "encoding/json.Number.Float64",
+		"net/netip.Addr.IsValid", "net/netip.Addr.Unmap", "net/netip.Addr.WithZone", "net/netip.Addr.String", "net/netip.Prefix.Contains":
 		sel, _ := ast.Unparen(c.Fun).(*ast.SelectorExpr)
 		s := info.Selections[sel]
 		if s == nil || s.Kind() != types.MethodVal || len(s.Index()) != 1 {

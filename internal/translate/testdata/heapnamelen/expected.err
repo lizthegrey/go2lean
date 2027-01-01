@@ -10,16 +10,16 @@ input.go:78:1: unsupported: the //lean:trusted function rangedNode copies a //le
     Copy the fields that you need, and the elements of a slice in a loop.
 input.go:94:1: unsupported: the //lean:trusted function variable can keep the memory of its parameter k in the package-level variable heapnamelen.gl []int: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
     Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
-input.go:94:1: unsupported: the //lean:trusted function variable uses code that gives a slice or a map of a //lean:heap node a second name: the model copies it
-    Copy the elements in a loop.
+input.go:94:1: unsupported: the //lean:trusted function variable copies a //lean:heap node that has a slice or a map: the copy has the memory of the node, and go2lean does not follow it
+    Copy the fields that you need, and the elements of a slice in a loop.
 input.go:110:1: unsupported: the //lean:trusted function called can keep the memory of its parameter k in the package-level variable heapnamelen.gl []int: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
     Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
 input.go:110:1: unsupported: the //lean:trusted function called uses code that gives a slice or a map of a //lean:heap node a second name: the model copies it
     Copy the elements in a loop.
 input.go:126:1: unsupported: the //lean:trusted function same can keep the memory of its parameter k in the package-level variable heapnamelen.gl []int: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
     Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
-input.go:126:1: unsupported: the //lean:trusted function same uses code that gives a slice or a map of a //lean:heap node a second name: the model copies it
-    Copy the elements in a loop.
+input.go:126:1: unsupported: the //lean:trusted function same copies a //lean:heap node that has a slice or a map: the copy has the memory of the node, and go2lean does not follow it
+    Copy the fields that you need, and the elements of a slice in a loop.
 input.go:142:1: unsupported: the //lean:trusted function elided uses code that gives a slice or a map of a //lean:heap node a second name: the model copies it
     Copy the elements in a loop.
 input.go:158:1: unsupported: the //lean:trusted function sorted uses code that gives a slice or a map of a //lean:heap node a second name: the model copies it

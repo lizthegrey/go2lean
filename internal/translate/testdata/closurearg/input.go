@@ -165,3 +165,14 @@ func Join(xs []string) string {
 	})
 	return out.String()
 }
+
+// The literal calls the Error method of error, which is in no package (#1804).
+func CountNo(xs []int, err error) int {
+	n := 0
+	Each(xs, func(x int) {
+		if err != nil && err.Error() == "no" {
+			n += x
+		}
+	})
+	return n
+}

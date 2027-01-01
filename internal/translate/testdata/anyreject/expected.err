@@ -37,7 +37,7 @@ input.go:70:36: unsupported: comparison of two interface values
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:72:38: unsupported: comparison of two interface values
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:75:11: unsupported: an assertion or a case of type interface{Timeout() bool} on an error (go2lean has the error types of the package, and pointers to them)
+input.go:75:11: unsupported: an assertion or a case of type interface{Timeout() bool} on an error (go2lean has the error types of the package, and pointers to them, and c, ok := err.(I) for an interface I that an error type of the package implements, where the function only calls methods of c)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:76:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

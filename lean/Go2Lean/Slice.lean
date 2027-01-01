@@ -36,11 +36,19 @@ instance : Inhabited (Slice α) := ⟨⟨#[], by simp⟩⟩
 
 @[simp, go_simp] theorem default_data_size : (default : Slice α).data.size = 0 := rfl
 
+/-- Prove what the length of a literal is, or a bound of it, without counting the
+elements of a `List.replicate` in it (issue #338). -/
+macro "literal_length" : tactic => `(tactic|
+  ((repeat rewrite [List.length_append])
+   (repeat rewrite [List.length_replicate])
+   decide +kernel))
+
 /-- Make a slice from a list. For tests and examples. -/
 def ofList (l : List α) (h : l.length < 2 ^ 63 := by
     first
       -- With no evaluation of the list: it can have thousands of elements.
       | (rw [List.length_replicate]; decide)
+      | (rewrite [List.length_append]; literal_length)
       | decide +kernel
       | decide
       | simp) : Slice α :=
@@ -59,6 +67,25 @@ translate it, has `n` elements. -/
     (ofList (List.replicate n a) h).data[i]! = if i < n then a else default := by
   simp only [ofList, List.toArray_replicate, Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?,
     Array.getElem?_replicate]
+  split <;> rfl
+
+/-- A literal with a long run of elements that have no value, as
+`[n]T{0: a, 9000: b}`, is the lists of its parts (issue #338). -/
+@[go_simp] theorem ofList_append_data_size (a b : List α)
+    (h : (a ++ b).length < 2 ^ 63) :
+    (ofList (a ++ b) h).data.size = a.length + b.length := by
+  simp [ofList]
+
+@[go_simp] theorem ofList_append_getElem! [Inhabited α] (a b : List α)
+    (h : (a ++ b).length < 2 ^ 63) (i : Nat) :
+    (ofList (a ++ b) h).data[i]! = if i < a.length then a[i]! else b[i - a.length]! := by
+  simp only [ofList, Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, List.getElem?_toArray,
+    List.getElem!_eq_getElem?_getD, List.getElem?_append]
+  split <;> rfl
+
+@[go_simp] theorem replicate_getElem! [Inhabited α] (n : Nat) (a : α) (i : Nat) :
+    (List.replicate n a)[i]! = if i < n then a else default := by
+  simp only [List.getElem!_eq_getElem?_getD, List.getElem?_replicate]
   split <;> rfl
 
 /-- An empty literal `[]T{}` has no elements. -/

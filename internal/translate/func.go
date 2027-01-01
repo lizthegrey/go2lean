@@ -1673,6 +1673,11 @@ func (f *funcCtx) let(obj types.Object, at ast.Node, value string, ind int) {
 	if f.mut[obj] {
 		kw = "let mut"
 	}
+	// Only a checked FuncForPC local can hold this read-only handle.
+	if f.runtimeFuncObject(obj) {
+		f.line(ind, fmt.Sprintf("let %s : Option Go2Lean.RuntimeFunc := %s", n, strip(value)))
+		return
+	}
 	// Only a checked Lookup local has this type. General *flag.Flag
 	// values would allow an untracked alias of the registered flag.
 	if f.flagLookupLocal(obj, at) {
@@ -3622,7 +3627,11 @@ func (f *funcCtx) rangeStmt(s *ast.RangeStmt, ind int) {
 		// Go 1.23 calls the function with the body as yield (issue #68).
 		// The body would be a Lean function that changes the variables
 		// around it, and a function value of the model cannot.
-		t.unsupported(s.X, "range over a function (iter.Seq, iter.Seq2): the body of the loop is a yield function that changes the variables around it, and a function value of the model cannot (PLAN.md 8.54)")
+		// expandIters (closureiter.go) rewrote the loops that it can.
+		const what = "range over a function (iter.Seq, iter.Seq2)"
+		t.unsupportedFix(s.X, what,
+			what+": the body of the loop is a yield function that changes the variables around it, and a function value of the model cannot (PLAN.md 8.54)",
+			"Range over an iterator of the same file that is not generic, only calls yield, and returns at once if yield gives false, with no defer in the loop (docs/subset.md, Range over a function), or write the loop without it.")
 		f.insideRange(s, ind)
 		return
 	default:

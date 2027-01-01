@@ -136,6 +136,9 @@ encoding/hex.EncodeToString	modelled	exact	Hex.lean:hexEncodeToString	Two lowerc
 encoding/hex.EncodedLen	modelled	exact	Hex.lean:hexEncodedLen	Signed 64-bit multiplication by two with wraparound
 encoding/hex.ErrLength	modelled	exact	Hex.lean:hexErrLength	Named odd-length sentinel with Go error text
 encoding/json.Marshal	modelled	exact	Json.lean:jsonMarshalString	Plain string and map[string]string only (JsonCollections.lean also models map ordering and nil maps); the error is nil (#475)
+encoding/json.Number	modelled	exact	Str.lean:GoString	Defined string with byte semantics, independent of JSON codecs
+encoding/json.Number.Float64	havoc	havoc	Float.lean:strconvParseFloat	Direct values, ParseFloat at 64 bits with opaque result and the same error restrictions
+encoding/json.Number.Int64	modelled	assumption	Strings.lean:strconvParseInt	Direct values, ParseInt in base 10 at 64 bits with the same NumError quoting assumptions
 encoding/json.Unmarshal	modelled	assumption	Json.lean:decodeError	Into a local string or an owned local map[string]string or []string (JsonCollections.lean); the error is observed only as nil or non-nil; no codec calls (#475)
 errors.As	modelled	exact	Errors.lean:errorsAsF	Supported error targets and wrappers without custom matching methods
 errors.Is	modelled	exact	Errors.lean:errorsIs	Supported error targets and wrappers without custom matching methods
@@ -553,6 +556,10 @@ regexp.Regexp.String	modelled	exact	Regexp.lean:regexpString	Original compiled p
 regexp.Regexp.SubexpIndex	modelled	exact	Regexp.lean:regexpSubexpIndex	First named capture index, empty or absent name gives -1
 regexp.Regexp.SubexpNames	modelled	exact	Regexp.lean:regexpSubexpNames	Capture names in order including unnamed groups and slot zero
 runtime.Callers	havoc	havoc	Host.lean:runtimeCallers	Fresh return PCs, bounded prefix write to an owned destination, count and untouched suffix preserved
+runtime.Func	havoc	havoc	Host.lean:RuntimeFunc	Read-only metadata of a FuncForPC result, no pointer identity
+runtime.Func.FileLine	havoc	havoc	Host.lean:runtimeFuncFileLine	Opaque file and line for the given PC, panic on nil
+runtime.Func.Name	havoc	havoc	Host.lean:runtimeFuncName	Opaque name, empty on nil
+runtime.FuncForPC	havoc	havoc	Host.lean:runtimeFuncForPC	Fresh optional metadata for a nil test or direct observations, no escape
 runtime.NumCPU	havoc	havoc	Host.lean:runtimeNumCPU	One opaque value for the run, not known to be positive
 runtime.Version	havoc	havoc	Host.lean:runtimeVersion	One opaque value for the run
 runtime/debug.Stack	havoc	havoc	Host.lean:debugStack	Fresh bytes for each call

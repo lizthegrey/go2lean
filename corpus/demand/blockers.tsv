@@ -27,14 +27,11 @@ github.com/gorilla/mux	Router.ServeHTTP	MVP	net/http.Request	18
 github.com/gorilla/mux	Router.ServeHTTP	MVP	net/http.Request.WithContext	2
 github.com/gorilla/mux	Router.ServeHTTP	MVP	net/http.ResponseWriter	2
 github.com/gorilla/mux	Router.ServeHTTP	MVP	net/http.ResponseWriter.WriteHeader	2
-github.com/kelseyhightower/envconfig	Process	MVP	encoding.BinaryUnmarshaler	2
+github.com/kelseyhightower/envconfig	Process	MVP	encoding.BinaryUnmarshaler	4
 github.com/kelseyhightower/envconfig	Process	MVP	encoding.BinaryUnmarshaler.UnmarshalBinary	1
-github.com/kelseyhightower/envconfig	Process	MVP	encoding.TextUnmarshaler	2
+github.com/kelseyhightower/envconfig	Process	MVP	encoding.TextUnmarshaler	4
 github.com/kelseyhightower/envconfig	Process	MVP	encoding.TextUnmarshaler.UnmarshalText	1
 github.com/kelseyhightower/envconfig	Process	MVP	reflect.StructField	1
-github.com/mitchellh/mapstructure	Decode	MVP	encoding/json.Number	3
-github.com/mitchellh/mapstructure	Decode	MVP	encoding/json.Number.Float64	1
-github.com/mitchellh/mapstructure	Decode	MVP	encoding/json.Number.Int64	1
 github.com/mitchellh/mapstructure	Decode	MVP	reflect.StructField	4
 github.com/pelletier/go-toml/v2	Unmarshal	GA	encoding.TextUnmarshaler.UnmarshalText	4
 github.com/pelletier/go-toml/v2	Unmarshal	GA	reflect.StructField	3
@@ -53,7 +50,6 @@ github.com/sirupsen/logrus	Logger.Log	MVP	runtime.CallersFrames	1
 github.com/sirupsen/logrus	Logger.Log	MVP	runtime.Frame	9
 github.com/sirupsen/logrus	Logger.Log	MVP	runtime.Frames	1
 github.com/sirupsen/logrus	Logger.Log	MVP	runtime.Frames.Next	2
-github.com/sirupsen/logrus	Logger.Log	MVP	runtime.Func.Name	1
 github.com/sirupsen/logrus	Logger.Log	MVP	sync.Pool	2
 github.com/sirupsen/logrus	Logger.Log	MVP	sync.Pool.Get	2
 github.com/sirupsen/logrus	Logger.Log	MVP	sync.Pool.Put	2
@@ -104,7 +100,6 @@ github.com/urfave/cli/v2	App.Run	GA	text/tabwriter.NewWriter	1
 github.com/urfave/cli/v2	App.Run	GA	text/tabwriter.Writer	1
 github.com/urfave/cli/v2	App.Run	GA	text/tabwriter.Writer.Flush	1
 github.com/urfave/cli/v2	App.Run	GA	text/template.FuncMap	2
-github.com/urfave/cli/v2	App.Run	GA	text/template.Must	1
 github.com/urfave/cli/v2	App.Run	GA	text/template.Template	1
 github.com/urfave/cli/v2	App.Run	GA	text/template.Template.Execute	1
 github.com/urfave/cli/v2	App.Run	GA	text/template.Template.Parse	1

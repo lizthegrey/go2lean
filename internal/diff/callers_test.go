@@ -55,3 +55,57 @@ example (a : callerPCs 7 0 = Slice.ofList [7,8]) (b : callerPCs 8 0 = Slice.ofLi
 		t.Fatalf("%v\n%s", err, out)
 	}
 }
+
+// TestRuntimeFuncForPC checks nil observations against Go and feeds one
+// actual lookup to Lean. The mapping checks the supplied PC.
+func TestRuntimeFuncForPC(t *testing.T) {
+	lean, err := filepath.Abs(needLean(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var missing *runtime.Func
+	if missing.Name() != "" {
+		t.Fatal("nonempty nil name")
+	}
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("FileLine on nil returned")
+			}
+		}()
+		missing.FileLine(0)
+	}()
+	pc, _, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("missing caller")
+	}
+	fn := runtime.FuncForPC(pc)
+	file, line := fn.FileLine(pc)
+	src := fmt.Sprintf(`import Go2Lean.Host
+open Go2Lean
+
+example : Std.runtimeFuncName none = .ok (.ofString "") := rfl
+example : Std.runtimeFuncFileLine none 0 =
+    .error (.panic "invalid memory address or nil pointer dereference") := rfl
+
+def observed : RuntimeFunc := ⟨%s, fun p => if p = %d then (%s, %d) else (default, 0)⟩
+
+example (h : funcAtPC 7 %d = some observed) :
+    (Std.runtimeFuncForPC %d).run {tick := 7} = .ok (some observed, {tick := 8}) := by
+  rw [Std.runtimeFuncForPC_run, h]
+example : Std.runtimeFuncName (some observed) = .ok %s := rfl
+example : Std.runtimeFuncFileLine (some observed) %d = .ok (%s, %d) := rfl
+`, stringValue(fn.Name()).leanLit, pc, stringValue(file).leanLit, line, pc, pc, stringValue(fn.Name()).leanLit, pc, stringValue(file).leanLit, line)
+	if out, err := runLeanFile(lean, src, false); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	rep, err := Run(filepath.Join("testdata", "runtimefunc"), Options{LeanDir: lean, Cases: 4, Seed: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An input stand-in is reported on the first read and on differences.
+	// A random PC usually has no function, just like the stand-in.
+	if rep.Calls != 8 || len(rep.Unknown) == 0 || len(rep.Mismatches) != 0 {
+		t.Fatalf("%d calls, unknown %v, mismatches %v", rep.Calls, rep.Unknown, rep.Mismatches)
+	}
+}

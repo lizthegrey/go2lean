@@ -241,6 +241,10 @@ func (p *project) genOne(pkg *goPackage, stdout io.Writer, imported bool) (*tran
 				displayPath(fn.Pos.String()), fn.Name, fn.Name)
 		}
 	}
+	for _, f := range res.OmittedFields {
+		// The model has the other fields of the struct (issue #1789).
+		fmt.Fprintf(stdout, "  note: the model leaves out the field %s. A contract about a value of the struct says nothing about this field, and go2lean refuses the code that can see it (docs/trust.md).\n", f)
+	}
 	if len(res.ExportedVars) > 0 {
 		// Another module can write an exported variable (issue #721).
 		fmt.Fprintf(stdout, "  note: this model takes the exported variables %s as constants: no package of this module writes them outside its _test.go files, and the proofs assume that no package of another module does; they do not cover a test binary (docs/trust.md).\n", strings.Join(res.ExportedVars, ", "))

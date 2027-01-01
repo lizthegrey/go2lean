@@ -12,6 +12,7 @@ import (
 // A string of the model has no memory. But unsafe.String(&b[0], len(b)) gives one that
 // changes with b, and the code can put it in a package-level variable, also through a
 // function that is translated (put(s)) or a helper that gives it back (b2s(b)). A
+// function with no body, as one in assembly, can make one too (issue #1790). A
 // //lean:trusted body has its own check (trustedtext.go).
 
 // textMakers are the functions of the package that can give such a string back, and lost is a
@@ -28,6 +29,11 @@ func (t *translator) sharedTexts() *textMakers {
 	}
 	m := &textMakers{gives: map[*types.Func]bool{}}
 	t.texts = m
+	t.eachFunc(func(fd *ast.FuncDecl, fn *types.Func) {
+		if fd.Body == nil && !docHas(fd.Doc, "//lean:trusted") && holdsText(fn.Type().(*types.Signature).Results()) {
+			m.gives[fn] = true
+		}
+	})
 	bodies := map[*ast.FuncDecl]*bodyFlow{}
 	look := func(fd *ast.FuncDecl, fn *types.Func) (changed bool) {
 		if fd == nil || fd.Body == nil || docHas(fd.Doc, "//lean:trusted") {
@@ -93,7 +99,7 @@ func (t *translator) namesLost() (at ast.Node) {
 			}
 			switch o := t.info.Uses[id].(type) {
 			case *types.Builtin:
-				if o.Name() == "recover" && slices.ContainsFunc(t.programImports(), from) {
+				if o.Name() == "recover" && slices.ContainsFunc(t.codeImports(), from) {
 					at = id
 				}
 			case *types.Var, *types.TypeName: // an interface of this package can hide a value of the type
@@ -101,9 +107,19 @@ func (t *translator) namesLost() (at ast.Node) {
 					at = id
 				}
 			case *types.Func:
-				sig := o.Type().(*types.Signature)
-				if (holdsText(sig.Results()) || slices.ContainsFunc(slices.Collect(sig.Params().Variables()), func(p *types.Var) bool { return textPlace(p.Type(), false) })) && from(o.Pkg()) {
+				name := o.Name()
+				if methodByName(o) {
+					name = ""
+				} else if !passesText(o) {
+					break
+				}
+				if from(o.Pkg()) {
 					at = id
+				} else if recv := o.Signature().Recv(); name == "" || recv != nil && types.IsInterface(recv.Type()) {
+					// It can be a method of a type that only an interface names here.
+					if t.hiddenTexts(func(d *depFacts) bool { return d.losesText && d.textMethods[name]&passesIt != 0 }) {
+						at = id
+					}
 				}
 			}
 			return at == nil
@@ -112,6 +128,57 @@ func (t *translator) namesLost() (at ast.Node) {
 	t.eachFunc(look)
 	look(t.initCode(), nil)
 	return at
+}
+
+// The flags of depFacts.textMethods.
+const (
+	givesIt  = 1 << iota // the result can share memory with a slice (textMakers.gives)
+	passesIt             // passesText
+)
+
+// findTextMethods gives the flags of the methods of the package by the name of the method, and
+// those of all of them for "". An interface can hide the type of its value, so a call through one
+// can run each method with its name, also of a type that is not exported (issue #1794).
+func (t *translator) findTextMethods() map[string]int {
+	out := map[string]int{}
+	for _, m := range t.allMethods() {
+		use := 0
+		if t.sharedTexts().gives[m] {
+			use |= givesIt
+		}
+		if passesText(m) {
+			use |= passesIt
+		}
+		out[m.Name()] |= use
+		out[""] |= use
+	}
+	return out
+}
+
+// hiddenTexts tells if is holds for the facts of a package below this one, or if go2lean cannot
+// read one.
+func (t *translator) hiddenTexts(is func(*depFacts) bool) bool {
+	return slices.ContainsFunc(t.codeImports(), func(p *types.Package) bool {
+		d := t.depFactsOf(p)
+		return d.givesText == nil || is(d)
+	})
+}
+
+// codeImports is programImports with the packages of other modules.
+func (t *translator) codeImports() []*types.Package {
+	return slices.DeleteFunc(slices.Clone(t.importsOf(t.pkg)), func(p *types.Package) bool { return !t.isDep(p) && !t.otherModule(p) })
+}
+
+// passesText tells if a call of the function can give a string back, in a result or in a place
+// behind a parameter.
+func passesText(fn *types.Func) bool {
+	sig := fn.Signature()
+	return holdsText(sig.Results()) || slices.ContainsFunc(slices.Collect(sig.Params().Variables()), func(p *types.Var) bool { return textPlace(p.Type(), false) })
+}
+
+// methodByName tells if fn is a function of package reflect that gives a method of a value or a type.
+func methodByName(fn *types.Func) bool {
+	return fn.Pkg() != nil && fn.Pkg().Path() == "reflect" && slices.Contains([]string{"Method", "MethodByName", "Methods"}, fn.Name())
 }
 
 // checkOmittedText rejects each package-level variable that changes and that can get a string
@@ -127,7 +194,7 @@ func (t *translator) checkOmittedText(decls []*ast.GenDecl) {
 				}
 				where := ""
 				if at := t.sharedTexts().lost; at != nil {
-					where = "the code at " + t.filePos(at.Pos()) + " makes such a string with unsafe, and go2lean does not see that it stays out of the variable"
+					where = "the code at " + t.filePos(at.Pos()) + " makes such a string with unsafe or in assembly, and go2lean does not see that it stays out of the variable"
 				} else if at := t.importerTexts(); at != "" {
 					where = at + " (issue #1532)"
 				} else {
@@ -145,10 +212,13 @@ func (t *translator) checkOmittedText(decls []*ast.GenDecl) {
 // givesShared tells if the function can give a string back that shares memory.
 func (t *translator) givesShared(m *textMakers, fn *types.Func) bool {
 	fn = fn.Origin()
+	if methodByName(fn) {
+		return t.hiddenTexts(func(d *depFacts) bool { return d.textMethods[""]&givesIt != 0 }) || slices.ContainsFunc(t.allMethods(), func(m2 *types.Func) bool { return m.gives[m2] })
+	}
 	if recv := fn.Type().(*types.Signature).Recv(); recv != nil && types.IsInterface(recv.Type()) {
 		return slices.ContainsFunc(t.namedMethods(fn.Name()), func(m2 *types.Func) bool {
 			return !types.IsInterface(m2.Type().(*types.Signature).Recv().Type()) && t.givesShared(m, m2)
-		})
+		}) || holdsText(fn.Type().(*types.Signature).Results()) && t.hiddenTexts(func(d *depFacts) bool { return d.textMethods[fn.Name()]&givesIt != 0 })
 	}
 	if fn.Pkg() == nil || t.isStd(fn) {
 		return fn.FullName() == "reflect.NewAt"
@@ -169,7 +239,7 @@ func (t *translator) mayShareText(m *textMakers, body *ast.BlockStmt) (found boo
 			case *types.Builtin:
 				found = found || o.Name() == "String"
 			case *types.Func:
-				found = found || t.givesShared(m, o)
+				found = found || t.givesShared(m, o) || t.asmWritesText(o)
 			}
 		}
 		if e, ok := n.(ast.Expr); ok && !found {
@@ -179,6 +249,28 @@ func (t *translator) mayShareText(m *textMakers, body *ast.BlockStmt) (found boo
 		return !found
 	})
 	return found
+}
+
+// asmWritesText tells if fn is a function of the package with no body that can write a string
+// through a parameter, or a method of an interface that can be one. A //lean:trusted function
+// with no body has one that calls the assembly (lowerAsm), and its contract does not say whose
+// memory the string has.
+func (t *translator) asmWritesText(fn *types.Func) bool {
+	fn = fn.Origin()
+	sig := fn.Type().(*types.Signature)
+	if sig.Recv() != nil && types.IsInterface(sig.Recv().Type()) {
+		return slices.ContainsFunc(t.namedMethods(fn.Name()), func(m *types.Func) bool {
+			return !types.IsInterface(m.Type().(*types.Signature).Recv().Type()) && t.asmWritesText(m)
+		})
+	}
+	if fn.Pkg() != t.pkg {
+		return false
+	}
+	fd := t.declOf(fn)
+	return fd != nil && (fd.Body == nil || t.runsAsm(fn)) && slices.ContainsFunc(allParams(sig), func(p *types.Var) bool {
+		// The conversion to an unsafe.Pointer counts itself (textHeader).
+		return textPlace(p.Type(), false) && !isUnsafePointer(p.Type())
+	})
 }
 
 // eachSharedText calls visit for each expression of the body that gives a string, or a value
@@ -211,8 +303,9 @@ func (b *bodyFlow) eachSharedText(m *textMakers, visit func(ast.Expr)) {
 				visit(n)
 			}
 		case *ast.Ident:
-			if fn, ok := t.info.Uses[n].(*types.Func); ok && !calls[n] && t.givesShared(m, fn) && m.lost == nil {
-				m.lost = n // a function value
+			fn, ok := t.info.Uses[n].(*types.Func)
+			if ok && (!calls[n] && t.givesShared(m, fn) || t.asmWritesText(fn)) && m.lost == nil {
+				m.lost = n // a function value, or a place for a string
 			}
 		}
 		return true

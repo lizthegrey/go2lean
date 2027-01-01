@@ -20,10 +20,10 @@ The tool uses `go list -deps -export` and the selected toolchain's
 
 ## Reference measurement
 
-With the pinned toolchain, 857 of 11,123 declarations have mappings.
-The table counts 77 translations, 662 hand models and 118 entries with
-unknown results. In the survey below, 5,052 of 6,133 direct call sites
-target a mapped declaration (82.37%). Of those same 6,133 calls, 1,541
+With the pinned toolchain, 864 of 11,123 declarations have mappings.
+The table counts 77 translations, 664 hand models and 123 entries with
+unknown results. In the survey below, 5,068 of 6,133 direct call sites
+target a mapped declaration (82.63%). Of those same 6,133 calls, 1,541
 target entries marked exact after excluding known restrictions (25.12%),
 including seven `html.EscapeString` calls, six `http.CanonicalHeaderKey`
 calls, 20 `reflect.StructTag.Get` calls, two `reflect.StructTag.Lookup`
@@ -84,8 +84,23 @@ slice expressions that fail the shared-memory check at stack.go:167 and
 entry.go:258. Neither enclosing function becomes translatable.
 The addresses are opaque, so the exact count stays the same.
 
-The README uses 3,936 sites (64.17%) after subtracting the restricted
-`reflect`, `flag.FlagSet.Var`, `ExitCode`, `os.Chdir`, `os.Chmod`, `debug.Stack`, `flag.PrintDefaults`, `runtime.Callers`
+Count six direct calls on `json.Number` values. BurntSushi/toml
+(encode.go:265,268), mapstructure (mapstructure.go:649,784) and
+pelletier/go-toml/v2 (marshaler.go:1469,1472) each call `Int64` and `Float64`.
+The first two modules obtain numbers through unsupported type assertions.
+The inventory counts the method calls independently of those assertions.
+Neither parser adds an exact site. The scan excludes pointer receivers,
+promoted methods and method expressions.
+
+The scan maps five `runtime.FuncForPC`, three `Name` and two `FileLine`
+calls. Count the six in pkg/errors (stack.go:24–49). Exclude both
+calls on each of two lines by hand. In logrus entry.go:245 the lookup
+reads an input in a function literal (#138). In BurntSushi/toml lex.go:1176
+the PC comes from an unsupported reflected function pointer. No result
+contributes to the exact count.
+
+The README uses 3,948 sites (64.37%) after subtracting the restricted
+`reflect`, `flag.FlagSet.Var`, `ExitCode`, `os.Chdir`, `os.Chmod`, `debug.Stack`, `flag.PrintDefaults`, `runtime.Callers`, runtime function metadata
 and `io.MultiWriter` sites and the 16 `sync.Pool` sites. Two restricted `hash.Hash.Write` calls
 stay in the bar. The scan checks selected argument shapes. The named pointer and closed
 initializer forms in #688 account for the increase from 19 to 51 counted

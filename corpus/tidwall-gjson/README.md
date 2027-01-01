@@ -14,7 +14,7 @@ One Lean theorem, `ValidBytes_iff`, says both.
 `make corpus` checks these, under the axiom check, with no `//lean:trusted` contract:
 
 - **`ValidBytes_iff`**: for each input of at most 2^20 bytes, the call returns, and it gives true exactly for the inputs that `JSON.Text` accepts.
-- The contracts of the 30 functions that go2lean translates, and of five function literals. Four of these are the arguments of `ForEach` in `modReverse`, `modKeys` and `modValues`; those three functions are not translated. They say that the function does not panic and that it ends, under the `//lean:requires` lines in `contracts.patch`. For the checker (`validpayload`, `validany`, `validobject`, `validarray` and the functions that they call), one of these lines is the length of 1 MB.
+- The contracts of the 30 functions that go2lean translates, and of six function literals. Five of these are the arguments of `ForEach` in `modReverse`, `modKeys`, `modValues` and `modGroup`; those four functions are not translated. They say that the function does not panic and that it ends, under the `//lean:requires` lines in `contracts.patch`. For the checker (`validpayload`, `validany`, `validobject`, `validarray` and the functions that they call), one of these lines is the length of 1 MB.
 
 ## The grammar
 

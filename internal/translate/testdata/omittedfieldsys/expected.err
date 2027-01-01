@@ -1,0 +1,16 @@
+input.go:16:6: unsupported: a value of type func(s *S, done chan int) in a //lean:system function (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:16:13: unsupported: a value of type *S in a //lean:system function (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:16:15: unsupported: a value of type *S in a //lean:system function (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:16:44: unsupported: a value of type *S in a //lean:system function (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:20:2: unsupported: a value of type *S in a //lean:system function (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:20:7: unsupported: a value of type *S in a //lean:system function (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:22:5: unsupported: a value of type func(s *S, done chan int) in a //lean:system function (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:22:12: unsupported: a value of type *S in a //lean:system function (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs

@@ -41,9 +41,10 @@ type outsideFiles struct {
 }
 
 // outsideNode is one of these packages. dir is "" if go2lean cannot read it, and
-// skip then says that no build has it (notInBuild).
+// skip then says that no build has it (notInBuild). asm says that it has assembly files.
 type outsideNode struct {
 	dir     string
+	asm     bool
 	imports []string
 	skip    bool
 }
@@ -107,7 +108,7 @@ func findOutside(root string, files []*ast.File, goflags string) *outsideFiles {
 	}
 	// The environment is the one of the user: the program can have cgo on, and
 	// its files are then others than those that a model has.
-	args := []string{"-e", "-deps", "-json=ImportPath,Dir,Imports,GoFiles,CgoFiles,IgnoredGoFiles,Standard,Error"}
+	args := []string{"-e", "-deps", "-json=ImportPath,Dir,Imports,GoFiles,CgoFiles,IgnoredGoFiles,SFiles,Standard,Error"}
 	modMod := slices.ContainsFunc(splitFlags(goflags), func(f string) bool { return strings.TrimLeft(f, "-") == "mod=mod" })
 	if modMod {
 		// go list would look for a module for each path and add it to go.mod.
@@ -149,7 +150,7 @@ func findOutside(root string, files []*ast.File, goflags string) *outsideFiles {
 	fset := token.NewFileSet()
 	out.fset = fset
 	for _, p := range pkgs {
-		node := &outsideNode{dir: p.Dir, imports: p.Imports}
+		node := &outsideNode{dir: p.Dir, imports: p.Imports, asm: len(p.SFiles) > 0}
 		out.nodes[p.ImportPath] = node
 		if p.Dir == "" {
 			node.skip = !modMod && p.Error != nil && notInBuild(p.Error.Err)

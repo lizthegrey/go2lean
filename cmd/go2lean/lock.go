@@ -14,6 +14,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -29,6 +30,11 @@ import (
 //		sig <signature>
 //		<kind> <text of the line>      (one for each locked //lean: line)
 //		body sha256:<hash>             (only for //lean:trusted)
+//
+// A function literal with a contract has an entry too (issue #956). Its name is F.v for the
+// literal of the variable v in F, and F.func for one with no variable. The second one with the
+// same name in F is F.v#2. F.loop is the contract before a loop, whose body is such a literal
+// in the model.
 //
 // It keeps the text of the contract lines, not only a hash, so that version 2
 // (#300) can compare the strength of two contracts with no new format.
@@ -49,6 +55,7 @@ lock 1
 var lockedKinds = map[string]bool{
 	"requires": true, "ensures": true, "always": true,
 	"may_panic": true, "on_panic": true, "may_block": true, "trusted": true, "slice": true, "reads": true, "same_pointers": true, "weak": true,
+	"callee": true, // requires and ensures of the copy of a called function (lockedLines)
 }
 
 type lockEntry struct {
@@ -57,6 +64,7 @@ type lockEntry struct {
 	body           string     // the hash of the body of a //lean:trusted function
 	pos            string     // where it is: the Go position, or the line of the lock file
 	goPkg          *goPackage // the package of a function in the code (nil in a lock)
+	lit            string     // the function around it, for a function literal in the code
 }
 
 // display is F for a function of the root package, and pkg.F otherwise.
@@ -101,20 +109,18 @@ func scanContracts(pkg *goPackage) ([]*lockEntry, error) {
 		}
 		for _, d := range f.Decls {
 			fd, ok := d.(*ast.FuncDecl)
-			if !ok || fd.Doc == nil {
+			if !ok {
+				continue
+			}
+			for _, e := range literalContracts(fset, f, fd) {
+				e.pkg, e.goPkg = rel, pkg
+				out = append(out, e)
+			}
+			if fd.Doc == nil {
 				continue
 			}
 			e := &lockEntry{pkg: rel, name: funcName(fd), pos: displayPath(fset.Position(fd.Pos()).String()), goPkg: pkg}
-			for _, c := range fd.Doc.List {
-				rest, ok := strings.CutPrefix(c.Text, "//lean:")
-				if !ok {
-					continue
-				}
-				kind, text, _ := strings.Cut(strings.Join(strings.Fields(rest), " "), " ")
-				if lockedKinds[kind] {
-					e.lines = append(e.lines, strings.TrimSpace(kind+" "+text))
-				}
-			}
+			e.lines = lockedLines(fd.Doc)
 			if len(e.lines) == 0 {
 				continue
 			}
@@ -129,6 +135,117 @@ func scanContracts(pkg *goPackage) ([]*lockEntry, error) {
 		}
 	}
 	return out, nil
+}
+
+// lockedLines gives the lines of a comment that the lock has.
+func lockedLines(g *ast.CommentGroup) (out []string) {
+	for _, c := range g.List {
+		rest, ok := strings.CutPrefix(c.Text, "//lean:")
+		if !ok {
+			continue
+		}
+		kind, text, _ := strings.Cut(strings.Join(strings.Fields(rest), " "), " ")
+		// Of the lines of a copy of a called function, those of its loop help the proof.
+		if lockedKinds[kind] && (kind != "callee" || strings.HasPrefix(text, "requires ") || strings.HasPrefix(text, "ensures ")) {
+			out = append(out, strings.TrimSpace(kind+" "+text))
+		}
+	}
+	return out
+}
+
+// literalContracts gives the contracts of the function literals in fd: the comments directly
+// before a statement. The translator rejects one that is at another place, so each one counts
+// here, also if this finds no literal for it.
+func literalContracts(fset *token.FileSet, f *ast.File, fd *ast.FuncDecl) (out []*lockEntry) {
+	if fd.Body == nil {
+		return nil
+	}
+	count := map[string]int{}
+	for _, g := range f.Comments {
+		if g.Pos() < fd.Body.Pos() || g.End() > fd.Body.End() {
+			continue
+		}
+		e := &lockEntry{lines: lockedLines(g), pos: displayPath(fset.Position(g.Pos()).String()), lit: funcName(fd)}
+		if len(e.lines) == 0 {
+			continue
+		}
+		name := "func"
+		if n := nodeAfter(fset, fd.Body, g); n != nil {
+			name, e.sig = literalIn(fset, n)
+		}
+		e.name = funcName(fd) + "." + name
+		if count[name]++; count[name] > 1 {
+			e.name += fmt.Sprintf("#%d", count[name])
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// nodeAfter gives the statement, or the variable in a var ( … ), that starts on the line after
+// the comment.
+func nodeAfter(fset *token.FileSet, body ast.Node, g *ast.CommentGroup) (at ast.Node) {
+	line := fset.Position(g.End()).Line + 1
+	ast.Inspect(body, func(n ast.Node) bool {
+		if at != nil || n == nil {
+			return false
+		}
+		_, isStmt := n.(ast.Stmt)
+		_, isSpec := n.(*ast.ValueSpec)
+		if (isStmt || isSpec) && n.Pos() > g.End() && fset.Position(n.Pos()).Line == line {
+			at = n
+			return false
+		}
+		return true
+	})
+	return at
+}
+
+// literalIn gives the name of the variable that the statement n gives a function literal, or
+// "func", and the type of the literal. It gives "loop" for a loop.
+func literalIn(fset *token.FileSet, n ast.Node) (name, sig string) {
+	name = "func"
+	for {
+		l, ok := n.(*ast.LabeledStmt)
+		if !ok {
+			break
+		}
+		n = l.Stmt
+	}
+	var typ ast.Expr // the type of the variable, if it gets the literal later
+	switch s := n.(type) {
+	case *ast.ForStmt, *ast.RangeStmt:
+		return "loop", ""
+	case *ast.AssignStmt:
+		if id, ok := s.Lhs[0].(*ast.Ident); ok && len(s.Lhs) == 1 && isFuncLit(s.Rhs[0]) {
+			name = id.Name
+		}
+	case *ast.DeclStmt:
+		if d, ok := s.Decl.(*ast.GenDecl); ok && len(d.Specs) == 1 {
+			if vs, ok := d.Specs[0].(*ast.ValueSpec); ok && len(vs.Names) == 1 {
+				name, typ = vs.Names[0].Name, vs.Type
+			}
+		}
+	case *ast.ValueSpec:
+		if len(s.Names) == 1 {
+			name, typ = s.Names[0].Name, s.Type
+		}
+	}
+	ast.Inspect(n, func(n ast.Node) bool {
+		if lit, ok := n.(*ast.FuncLit); ok && sig == "" {
+			sig = printNode(fset, lit.Type)
+		}
+		return sig == ""
+	})
+	if sig == "" && typ != nil {
+		sig = printNode(fset, typ)
+	}
+	return name, sig
+}
+
+func isFuncLit(e ast.Expr) bool {
+	_, ok := ast.Unparen(e).(*ast.FuncLit)
+	return ok
 }
 
 // printNode prints a node on one line, with the spaces normalized, so that
@@ -183,7 +300,10 @@ func formatLock(entries []*lockEntry) string {
 	var b strings.Builder
 	b.WriteString(lockHeader)
 	for _, e := range entries {
-		fmt.Fprintf(&b, "\nfunc %s %s\n\tsig %s\n", e.pkg, e.name, e.sig)
+		fmt.Fprintf(&b, "\nfunc %s %s\n", e.pkg, e.name)
+		if e.sig != "" {
+			fmt.Fprintf(&b, "\tsig %s\n", e.sig)
+		}
 		for _, l := range e.lines {
 			fmt.Fprintf(&b, "\t%s\n", l)
 		}
@@ -306,14 +426,14 @@ func lockProblems(lock, code []*lockEntry, scanned func(pkg string) bool) (fails
 		}
 		removed, added := multisetDiff(oldO, curO)
 		for _, l := range removed {
-			if l == "may_panic" || isMayBlock(l) || strings.HasPrefix(l, "weak") || strings.HasPrefix(l, "on_panic ") && !cur.has("on_panic") {
-				continue
+			if l == "may_panic" || isMayBlock(l) || strings.HasPrefix(l, "weak") || strings.HasPrefix(l, "on_panic ") && !cur.has("on_panic") || strings.HasPrefix(l, "callee requires ") {
+				continue // the contract is stronger
 			}
 			why = append(why, fmt.Sprintf("the line //lean:%s is gone or changed", l))
 		}
 		for _, l := range added {
-			if l == "may_panic" || isMayBlock(l) || strings.HasPrefix(l, "weak") || strings.HasPrefix(l, "trusted") {
-				continue // reported above
+			if l == "may_panic" || isMayBlock(l) || strings.HasPrefix(l, "weak") || strings.HasPrefix(l, "trusted") || strings.HasPrefix(l, "callee ensures ") {
+				continue // reported above, or stronger
 			}
 			why = append(why, fmt.Sprintf("the line //lean:%s is new or changed", l))
 		}
@@ -329,6 +449,8 @@ func lockProblems(lock, code []*lockEntry, scanned func(pkg string) bool) (fails
 					// contract is the old one with a weaker precondition and
 					// more promises. No proof is needed.
 					notes = append(notes, fmt.Sprintf("%s differs from the lock, and is at least as strong (%s); go2lean lock records it", who, lineDiff(oldC, curC)))
+				case cur.lit != "":
+					why = append(why, "the contract of a function literal changed ("+lineDiff(oldC, curC)+"), and go2lean does not compare the strength of two of them: it needs a new lock")
 				default:
 					pending = append(pending, &lockCmp{old: old, cur: cur})
 				}
@@ -339,6 +461,14 @@ func lockProblems(lock, code []*lockEntry, scanned func(pkg string) bool) (fails
 		}
 	}
 	for _, e := range code {
+		if e.lit != "" && !locked[e.key()] && slices.ContainsFunc(lock, func(old *lockEntry) bool {
+			return old.pkg == e.pkg && strings.HasPrefix(old.name, e.lit+".")
+		}) {
+			// The name of a literal says nothing: the old contract can be on a new literal, and
+			// this one be the locked one, made weaker.
+			fails = append(fails, fmt.Sprintf("%s: %s is a function literal with a contract that %s does not have, and it has others of %s: it can be one of them with a new name and a weaker contract, so it needs a new lock", e.pos, e.display(), lockFile, e.lit))
+			continue
+		}
 		if !locked[e.key()] {
 			notes = append(notes, fmt.Sprintf("%s: %s has a contract that %s does not have (it only adds a guarantee; go2lean lock adds it)", e.pos, e.display(), lockFile))
 		}

@@ -634,4 +634,53 @@ abbrev Join.spec : Prop :=
   ∀ (xs : (Slice GoString)),
     ⦃ True ⦄ Join xs ⦃ fun _ => True ⦄
 
+/-- `func CountNo_EachFunc(err error, n *int, x int)` (input.go:172), a function literal in CountNo -/
+def CountNo_EachFunc (err : (Option Go2Lean.Err)) (n : (Option Int64)) (x : Int64) : GoM (Option Int64) := do
+  let mut n_1 := n
+  if (← if err.isSome then (do return decide ((← Err.error err) = (GoString.ofList [110, 111]))) else pure false) then
+    let v := (← Ptr.get n_1) + x
+    n_1 ← Ptr.modify n_1 (fun s0 => pure v)
+  return n_1
+
+/-- The contract of `CountNo_EachFunc`. -/
+abbrev CountNo_EachFunc.spec : Prop :=
+  ∀ (err : (Option Go2Lean.Err)) (n : (Option Int64)) (x : Int64),
+    ⦃ n ≠ none ⦄ CountNo_EachFunc err n x ⦃ fun n' => n' ≠ none ⦄
+
+/-- `func CountNo_EachWith(err error, n *int, xs []int)` (input.go:15), a function literal in CountNo -/
+def CountNo_EachWith (err : (Option Go2Lean.Err)) (n : (Option Int64)) (xs : (Slice Int64)) : GoM (Option Int64) := do
+  let mut n_1 := n
+  let n_2 := xs.len
+  let mut i : Int64 := 0
+  while i < n_2
+    invariant done =>
+      (0 ≤ i.toInt ∧ i.toInt ≤ n_2.toInt) ∧
+        ((xs.size : Int) = n_2.toInt) ∧
+        n_1 ≠ none ∧
+        (done → ¬ i < n_2)
+    decreasing (n_2.toInt - i.toInt).toNat
+  do
+    let x : Int64 := (← xs.get i)
+    i := i + 1
+    let r ← CountNo_EachFunc err n_1 x
+    n_1 := r
+  return n_1
+
+/-- The contract of `CountNo_EachWith`. -/
+abbrev CountNo_EachWith.spec : Prop :=
+  ∀ (err : (Option Go2Lean.Err)) (n : (Option Int64)) (xs : (Slice Int64)),
+    ⦃ n ≠ none ⦄ CountNo_EachWith err n xs ⦃ fun n' => n' ≠ none ⦄
+
+/-- `func CountNo(xs []int, err error) int` (input.go:170) -/
+def CountNo (xs : (Slice Int64)) (err : (Option Go2Lean.Err)) : GoM Int64 := do
+  let mut n : Int64 := 0
+  let r ← CountNo_EachWith err (some n) xs
+  n := r.getD default
+  return n
+
+/-- The contract of `CountNo`. -/
+abbrev CountNo.spec : Prop :=
+  ∀ (xs : (Slice Int64)) (err : (Option Go2Lean.Err)),
+    ⦃ True ⦄ CountNo xs err ⦃ fun _ => True ⦄
+
 end closurearg

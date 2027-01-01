@@ -7,6 +7,7 @@ description of the machine (#1475). They continue `Os.lean`.
 |---|---|
 | `filepath.Glob(pattern)` | `Std.filepathGlob` |
 | `exec.LookPath(file)` | `Std.execLookPath` |
+| `runtime.FuncForPC(pc)`, `f.Name()`, `f.FileLine(pc)` | `Std.runtimeFuncForPC`, `runtimeFuncName`, `runtimeFuncFileLine` |
 | `runtime.Callers(skip, pc)` | `Std.runtimeCallers` |
 | `debug.Stack()` | `Std.debugStack` |
 | `os.Chmod(name, mode)`, `os.RemoveAll(path)` | `Std.osChmod`, `osRemoveAll` |
@@ -58,7 +59,48 @@ opaque cpuCount : Int64 := placeholder "cpuCount" fun _ => 1
 /-- The version of Go that built the program. -/
 opaque goVersionText : GoString := placeholder "goVersionText" fun _ => default
 
+/-- The observations of one lookup, including the mapping for arbitrary PCs.
+The handle has no address and cannot be passed back to Go. -/
+structure RuntimeFunc where
+  name : GoString
+  fileLine : UInt64 → GoString × GoInt
+
+/-- A lookup can fail. Separate lookups need not agree. -/
+opaque funcAtPC : Nat → UInt64 → Option RuntimeFunc :=
+  fun k _ => placeholderAt "funcAtPC" k fun _ => none
+
 namespace Std
+
+/-- Go `runtime.FuncForPC`. Status: havoc.
+[Go 1.24.11, runtime/symtab.go](https://github.com/golang/go/blob/go1.24.11/src/runtime/symtab.go#L754-L777) -/
+def runtimeFuncForPC (pc : UInt64) : GoIO (Option RuntimeFunc) := do
+  return funcAtPC (← World.fresh) pc
+
+theorem runtimeFuncForPC_run (pc : UInt64) (w : World) :
+    (runtimeFuncForPC pc).run w = .ok (funcAtPC w.tick pc, {tick := w.tick + 1}) := rfl
+
+@[spec] theorem runtimeFuncForPC_spec (pc : UInt64) :
+    ⦃ fun _ => True ⦄ runtimeFuncForPC pc ⦃ fun _ _ => True ⦄ := by
+  vcgen [runtimeFuncForPC, World.fresh]
+
+/-- Go `(*runtime.Func).Name` returns the empty string on nil. -/
+def runtimeFuncName (f : Option RuntimeFunc) : GoM GoString :=
+  pure ((f.map RuntimeFunc.name).getD (.ofString ""))
+
+@[spec] theorem runtimeFuncName_spec (f : Option RuntimeFunc) :
+    ⦃ True ⦄ runtimeFuncName f ⦃ fun r => r = (f.map RuntimeFunc.name).getD (.ofString "") ⦄ := by
+  vcgen [runtimeFuncName]
+
+/-- Go `(*runtime.Func).FileLine` dereferences its receiver even for an invalid PC. -/
+def runtimeFuncFileLine (f : Option RuntimeFunc) (pc : UInt64) : GoM (GoString × GoInt) :=
+  match f with
+  | some fn => pure (fn.fileLine pc)
+  | none => throw (.panic "invalid memory address or nil pointer dereference")
+
+@[spec] theorem runtimeFuncFileLine_spec (f : Option RuntimeFunc) (pc : UInt64) :
+    ⦃ f ≠ none ⦄ runtimeFuncFileLine f pc
+    ⦃ fun r => ∃ fn, f = some fn ∧ r = fn.fileLine pc ⦄ := by
+  cases f <;> vcgen [runtimeFuncFileLine] <;> simp_all
 
 /-- Go `filepath.Glob(pattern)`. Status: havoc.
 [Go 1.24.11, path/filepath/match.go:243–245](https://github.com/golang/go/blob/go1.24.11/src/path/filepath/match.go#L243-L245) -/

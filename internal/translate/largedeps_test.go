@@ -313,16 +313,23 @@ func TestFmtReachOnce(t *testing.T) {
 // #983): a walk with no set of the types that it went through takes a time that
 // is exponential in their number, and does not finish.
 func TestWideTypes(t *testing.T) {
-	var wide, deep strings.Builder
+	var wide, cycles, deep strings.Builder
 	wide.WriteString("package p\n\n")
+	cycles.WriteString("package p\n\n")
 	for i := range 20 {
 		fmt.Fprintf(&wide, "type T%d struct {\n", i)
+		fmt.Fprintf(&cycles, "type T%d struct {\n", i)
 		for j := range 20 {
-			fmt.Fprintf(&wide, "\tF%d *T%d\n", j, j)
+			if j <= i {
+				fmt.Fprintf(&wide, "\tF%d *T%d\n", j, j)
+			}
+			fmt.Fprintf(&cycles, "\tF%d *T%d\n", j, j)
 		}
 		wide.WriteString("\tN int\n}\n\n")
+		cycles.WriteString("\tN int\n}\n\n")
 	}
-	wide.WriteString("func Get(t T0) int { return t.N }\n")
+	wide.WriteString("func Get(t T19) int { return t.N }\n")
+	cycles.WriteString("func Get(t T0) int { return t.N }\n")
 	deep.WriteString("package p\n\ntype N0 struct{ n int }\n\n")
 	for i := range 60 {
 		fmt.Fprintf(&deep, "type N%d struct{ l, r *N%d }\n\n", i+1, i)
@@ -332,6 +339,10 @@ func TestWideTypes(t *testing.T) {
 		if _, err := Sources(map[string][]byte{"p.go": []byte(src)}, Options{}); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+	// The model leaves out the fields of structs that refer to each other (issue #1810).
+	if _, err := Sources(map[string][]byte{"p.go": []byte(cycles.String())}, Options{}); err != nil {
+		t.Errorf("cycles: %v", err)
 	}
 	// Types that hold each other as values.
 	pkg := types.NewPackage("p", "p")

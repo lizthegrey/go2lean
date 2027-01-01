@@ -127,3 +127,70 @@ func TestGeneratedPackageHeap(t *testing.T) {
 	}
 	run(file)
 }
+
+// TestCrossHeap runs functions that call methods of another package with a state (#1566), and
+// computes one in a proof. Each of the two packages is a Lean module.
+func TestCrossHeap(t *testing.T) {
+	t.Parallel()
+	lib, err := filepath.Abs(needLean(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mod := t.TempDir()
+	write := func(name, text string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(mod, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(mod, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.mod", "module cross\n\ngo 1.24\n")
+	for _, name := range []string{"lib/lib.go", "use/use.go"} {
+		src, err := os.ReadFile(filepath.Join("testdata", "crossheap", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(name, strings.Replace(string(src), "github.com/kitproj/go2lean/internal/diff/testdata/crossheap/lib", "cross/lib", 1))
+	}
+	dep, err := translate.Dir(filepath.Join(mod, "lib"), translate.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	use, err := translate.Dir(filepath.Join(mod, "use"), translate.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("lib/lib_gen.lean", dep.Gen)
+	write("use/use_gen.lean", use.Gen)
+	toolchain, err := os.ReadFile(filepath.Join(lib, "lean-toolchain"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("lean-toolchain", string(toolchain))
+	write("lakefile.toml", fmt.Sprintf("name = \"cross\"\n\n[[require]]\nname = \"go2lean\"\npath = %q\n\n[[lean_lib]]\nname = \"Verify\"\nsrcDir = \".\"\nroots = [%q, %q]\n", filepath.ToSlash(lib), dep.GenModule, use.GenModule))
+	build := exec.Command("lake", "build", dep.GenModule, use.GenModule)
+	build.Dir = mod
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("lake build: %v\n%s", err, out)
+	}
+	const cases = 80
+	r, err := Run(filepath.Join(mod, "use"), Options{LeanDir: mod, Cases: cases, Seed: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Calls != 4*cases || len(r.Failed)+len(r.Mismatches)+len(r.Unknown) != 0 {
+		t.Fatalf("unexpected results: %+v", r)
+	}
+	// Two lists with one node: a write through m is a write of the node of l.
+	write("check.lean", "import "+use.GenModule+`
+open Go2Lean
+example : (use.Shared 1 2 3).run' {} = .ok (2, 3, 3, 1, 1) := by rfl
+`)
+	check := exec.Command("lake", "env", "lean", "check.lean")
+	check.Dir = mod
+	if out, err := check.CombinedOutput(); err != nil {
+		t.Errorf("check.lean: %v\n%s", err, out)
+	}
+}

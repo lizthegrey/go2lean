@@ -1,7 +1,9 @@
 package translate
 
 import (
+	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -36,6 +38,38 @@ func TestCrossUses(t *testing.T) {
 			if !found {
 				t.Errorf("%s: no %q in %q", dir, w, got)
 			}
+		}
+	}
+}
+
+// CrossFuncs says for each function with such a use if the model of its package has it.
+func TestCrossFuncs(t *testing.T) {
+	mod := filepath.Join("..", "..", "cmd", "go2lean", "testdata", "multipkg")
+	for dir, want := range map[string][]string{
+		"b":            {"Client.Count false 1 1"},
+		"usegens":      {"Flip true 3 0", "Mk true 2 0"},
+		"usesreachok":  {"F true 1 0"},
+		"usesreachbad": {"G false 1 1"},
+		"gens":         nil,
+	} {
+		dir = filepath.Join(mod, dir)
+		uses, err := CrossUses(dir, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		fns, err := CrossFuncs(dir, Options{}, uses)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, f := range fns {
+			got = append(got, fmt.Sprint(f.Name, " ", f.InModel, " ", f.Uses, " ", f.Lost))
+			if f.InModel != (f.Why == "") {
+				t.Errorf("%s: %s: in the model: %v, and the reason is %q", dir, f.Name, f.InModel, f.Why)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", dir, got, want)
 		}
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -21,6 +22,9 @@ type CrossUse struct {
 	// Why says why the model of the other package does not have the declaration,
 	// or is "".
 	Why string
+	// In is the function or the method (T.M) with the use in its receiver, parameters,
+	// results or body, or "" for a use in another declaration.
+	In string
 }
 
 // CrossUses gives each use, in the package in dir, of a declaration of another
@@ -43,11 +47,23 @@ func CrossUses(dir string, opts Options) (uses []CrossUse, err error) {
 		}
 	}()
 	checks := t.compileChecks()
+	in := func(at token.Pos) string {
+		for _, f := range t.files {
+			for _, d := range f.Decls {
+				if fd, ok := d.(*ast.FuncDecl); ok && fd.Pos() <= at && at < fd.End() {
+					if fn, ok := t.info.Defs[fd.Name].(*types.Func); ok {
+						return funcKey(fn)
+					}
+				}
+			}
+		}
+		return ""
+	}
 	for id, obj := range t.usesInCode() {
 		if !t.isDep(obj.Pkg()) || slices.ContainsFunc(checks, func(s *ast.ValueSpec) bool { return s.Pos() <= id.Pos() && id.Pos() < s.End() }) {
 			continue
 		}
-		u := CrossUse{Pos: t.fset.Position(id.Pos()), Name: obj.Pkg().Name() + "." + obj.Name()}
+		u := CrossUse{Pos: t.fset.Position(id.Pos()), Name: obj.Pkg().Name() + "." + obj.Name(), In: in(id.Pos())}
 		switch obj := obj.(type) {
 		case *types.TypeName:
 			u.Kind, u.Why = "type", t.notInModel(obj, obj.Name())
@@ -77,6 +93,60 @@ func CrossUses(dir string, opts Options) (uses []CrossUse, err error) {
 		return a.Filename < b.Filename || a.Filename == b.Filename && a.Offset < b.Offset
 	})
 	return uses, nil
+}
+
+// CrossFunc is a function or a method of a package with a use of a declaration of another
+// package of the module.
+type CrossFunc struct {
+	Name string // F or T.M
+	// Uses is the number of these uses, and Lost of the ones whose declaration has no model.
+	Uses, Lost int
+	// InModel tells if the model of the package has the function, when another package
+	// imports it: so the function translates, and each function and type that it uses.
+	InModel bool
+	Why     string // why it has not
+}
+
+// CrossFuncs gives these functions of the package in dir, by name, from its uses (CrossUses). A
+// loop needs a //lean:decreases line here as everywhere, so a function without one is not in
+// the model. It is for cmd/multipkg, and the translation does not use it.
+func CrossFuncs(dir string, opts Options, uses []CrossUse) ([]CrossFunc, error) {
+	byName := map[string]*CrossFunc{}
+	for _, u := range uses {
+		if u.In == "" || u.In == "init" || u.In == "_" {
+			continue // no package can use it, and there can be more than one
+		}
+		f := byName[u.In]
+		if f == nil {
+			f = &CrossFunc{Name: u.In}
+			byName[u.In] = f
+		}
+		f.Uses++
+		if u.Why != "" {
+			f.Lost++
+		}
+	}
+	if len(byName) == 0 {
+		return nil, nil
+	}
+	opts.Imported, opts.All = true, false
+	res, err := Dir(dir, opts)
+	var out []CrossFunc
+	for _, name := range slices.Sorted(maps.Keys(byName)) {
+		f := byName[name]
+		switch {
+		case err != nil:
+			f.Why, _, _ = strings.Cut("its package does not translate: "+err.Error(), "\n")
+		case res.kept[name]:
+			f.InModel = true
+		case res.why[name] != "":
+			f.Why = res.why[name]
+		default:
+			f.Why = "it is not in the model"
+		}
+		out = append(out, *f)
+	}
+	return out, nil
 }
 
 // notInModel says why the model of its package does not have obj, a type or a

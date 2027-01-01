@@ -3156,4 +3156,17 @@ theorem modValues_ForEachFunc.correct : modValues_ForEachFunc.spec := by
   go_verify [modValues_ForEachFunc]
 go_spec modValues_ForEachFunc.correct
 
+theorem modGroup_ForEachFunc4.correct : modGroup_ForEachFunc4.spec := by
+  intro all key idx arg3 value
+  vcgen [modGroup_ForEachFunc4]
+  all_goals go_auto
+  case vc13 =>
+    -- After the append, all has a new empty element at idx.
+    go_norm
+    rename (_ ∧ ∀ k : Nat, _) => hpush
+    rw [hpush.2, ite_eq_left (by omega), Slice.ofList_data_size]
+    simp only [List.length_nil]
+    omega
+go_spec modGroup_ForEachFunc4.correct
+
 end gjson

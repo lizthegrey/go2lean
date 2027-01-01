@@ -71,7 +71,7 @@ func (sf *sysFunc) panicArg(e ast.Expr, at ast.Node) {
 	if !sf.does(e) {
 		return // only locals: Go does nothing that another goroutine can see
 	}
-	if !t.sysText && t.sysBuildsText([]*ast.FuncDecl{{Body: &ast.BlockStmt{List: []ast.Stmt{&ast.ExprStmt{X: e}}}}}, nil) {
+	if !t.sysText && t.sysBuildsText([]*ast.FuncDecl{{Body: &ast.BlockStmt{List: []ast.Stmt{&ast.ExprStmt{X: e}}}}}, nil, false) {
 		sf.errorf(e, "a string or an error that the argument of panic builds and gives to a function or an operation (give it to a variable first)")
 		return
 	}

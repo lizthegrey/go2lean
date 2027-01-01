@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/types"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/kitproj/go2lean/internal/translate"
@@ -84,9 +85,14 @@ func printsNoErrorText(fn translate.Func) bool {
 	return false
 }
 
+// testOmitted tells if the model leaves out a field of a struct in a type
+// (translate.Result.HasOmitted). Set it with testPkg.
+var testOmitted func(types.Type) bool
+
 // setTestPkg sets testPkg, testDeps and testImports for the translation res.
 func setTestPkg(res *translate.Result) {
 	testPkg = res.Package
+	testOmitted = res.HasOmitted
 	testDeps = map[string]string{}
 	testImports = nil
 	testErrTypes = map[string]bool{}
@@ -229,10 +235,25 @@ func canImport(from, path string) bool {
 	return true
 }
 
+// omittedWhy gives the reason why the test cannot call fn if the model leaves out a field of a
+// struct in its parameters or results (issue #1789), or "".
+func omittedWhy(fn translate.Func) string {
+	sig := fn.Obj.Type().(*types.Signature)
+	for _, v := range append(allParams(sig), slices.Collect(sig.Results().Variables())...) {
+		if testOmitted != nil && testOmitted(v.Type()) {
+			return "the model leaves out a field of a struct in " + types.TypeString(v.Type(), messageQualifier) + ", so it does not have the whole value"
+		}
+	}
+	return ""
+}
+
 // depTypeWhy gives the reason why the test cannot call fn: a type of another package that
 // the Lean side cannot print, or that the Go side cannot write, or "".
 func depTypeWhy(fn translate.Func) string {
 	sig := fn.Obj.Type().(*types.Signature)
+	if why := omittedWhy(fn); why != "" {
+		return why
+	}
 	name := func(t types.Type) string { return types.TypeString(t, messageQualifier) }
 	for _, p := range allParams(sig) {
 		if translate.HeapPtrElem(p.Type()) != nil {
@@ -370,7 +391,7 @@ func leanShowInstances(res *translate.Result, fns []translate.Func) string {
 			for i := 0; i < u.NumFields(); i++ {
 				visit(u.Field(i).Type())
 			}
-			if n, ok := t.(*types.Named); ok && leanPrints(n) {
+			if n, ok := t.(*types.Named); ok && leanPrints(n) && (res.HasOmitted == nil || !res.HasOmitted(n)) {
 				if own[n.Obj()] || depNamed(n) != "" || n.TypeArgs().Len() > 0 {
 					b.WriteString(leanShowInstanceAs(n, leanTypeName(n)))
 				}

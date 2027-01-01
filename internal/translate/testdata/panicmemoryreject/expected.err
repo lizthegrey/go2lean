@@ -25,7 +25,7 @@ input.go:63:57: unsupported: an element of type []byte for the type net.IP (the 
     The model has a net.IP, a net.IPMask and a net.IPNet as bytes, and only reads them: make them with net.ParseIP, net.IPv4Mask or net.ParseCIDR, and read them (issue #608)
 input.go:64:3: unsupported: a call that can panic with the memory of a package-level variable: a //lean:trusted function, or code that go2lean does not translate, can recover the value and write it, and the model has the variable as a constant (issue #1363)
     Panic with a copy, such as slices.Clone(table), or with a string or an error that holds no memory of the variable.
-input.go:68:36: unsupported: an error type with a field of type []byte (only integers, bool, string and error)
+input.go:68:36: unsupported: an error type with a field of type []byte (only integers, bool, string, error and a pointer to an unexported slice type of uintptr, uint or uint64)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
 input.go:68:45: unsupported: a slice in a struct or a slice shares its memory
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
@@ -33,21 +33,21 @@ input.go:76:3: unsupported: a call that can panic with the memory of a package-l
     Panic with a copy, such as slices.Clone(table), or with a string or an error that holds no memory of the variable.
 input.go:83:3: unsupported: a call that can panic with the memory of a package-level variable: a //lean:trusted function, or code that go2lean does not translate, can recover the value and write it, and the model has the variable as a constant (issue #1363)
     Panic with a copy, such as slices.Clone(table), or with a string or an error that holds no memory of the variable.
-input.go:89:35: unsupported: an error type with a field of type []byte (only integers, bool, string and error)
+input.go:89:35: unsupported: an error type with a field of type []byte (only integers, bool, string, error and a pointer to an unexported slice type of uintptr, uint or uint64)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
-input.go:89:35: unsupported: an error type with a field of type []byte (only integers, bool, string and error)
+input.go:89:35: unsupported: an error type with a field of type []byte (only integers, bool, string, error and a pointer to an unexported slice type of uintptr, uint or uint64)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
-input.go:89:35: unsupported: an error type with a field of type []byte (only integers, bool, string and error)
+input.go:89:35: unsupported: an error type with a field of type []byte (only integers, bool, string, error and a pointer to an unexported slice type of uintptr, uint or uint64)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
 input.go:90:2: unsupported: a call that can panic with the memory of a package-level variable: a //lean:trusted function, or code that go2lean does not translate, can recover the value and write it, and the model has the variable as a constant (issue #1363)
     Panic with a copy, such as slices.Clone(table), or with a string or an error that holds no memory of the variable.
-input.go:95:14: unsupported: an error type with a field of type []byte (only integers, bool, string and error)
+input.go:95:14: unsupported: an error type with a field of type []byte (only integers, bool, string, error and a pointer to an unexported slice type of uintptr, uint or uint64)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
 input.go:96:35: unsupported: a %w verb with an argument that is not an error
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:97:2: unsupported: a call that can panic with the memory of a package-level variable: a //lean:trusted function, or code that go2lean does not translate, can recover the value and write it, and the model has the variable as a constant (issue #1363)
     Panic with a copy, such as slices.Clone(table), or with a string or an error that holds no memory of the variable.
-input.go:102:21: unsupported: an error type with a field of type []byte (only integers, bool, string and error)
+input.go:102:21: unsupported: an error type with a field of type []byte (only integers, bool, string, error and a pointer to an unexported slice type of uintptr, uint or uint64)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
 input.go:103:2: unsupported: a call that can panic with the memory of a package-level variable: a //lean:trusted function, or code that go2lean does not translate, can recover the value and write it, and the model has the variable as a constant (issue #1363)
     Panic with a copy, such as slices.Clone(table), or with a string or an error that holds no memory of the variable.

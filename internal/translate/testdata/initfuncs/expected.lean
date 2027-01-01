@@ -12,7 +12,7 @@ def kinds : (Slice GoString) :=
   (Slice.ofList [GoString.ofList [78, 97, 109, 101, 115, 112, 97, 99, 101], GoString.ofList [83, 101, 114, 118, 105, 99, 101], GoString.ofList [68, 101, 112, 108, 111, 121, 109, 101, 110, 116]] : (Slice GoString))
 
 /-- `var limit` (no function changes it) -/
-def limit : Int64 :=
+@[go_simp] def limit : Int64 :=
   4
 
 /-- `func init()` (input.go:16) -/

@@ -1377,6 +1377,10 @@ func (f *funcCtx) compositeLit(e *ast.CompositeLit) string {
 	return f.compositeLitOf(e, f.t.info.Types[e].Type)
 }
 
+// longUnset is the number of elements with no value, one after the other in an array or a slice
+// literal, from which the model has one List.replicate for them (issue #338).
+const longUnset = 1024
+
 // compositeLitOf translates a composite literal of type ty.
 func (f *funcCtx) compositeLitOf(e *ast.CompositeLit, ty types.Type) string {
 	t := f.t
@@ -1401,6 +1405,26 @@ func (f *funcCtx) compositeLitOf(e *ast.CompositeLit, ty types.Type) string {
 			elemType = u.(*types.Slice).Elem()
 		}
 		pos := 0
+		var parts []string // the lists before elems
+		// part adds a list with its type: Lean does not know it from the slice, past a ++.
+		// The package can have a List of its own.
+		part := func(list string) {
+			parts = append(parts, fmt.Sprintf("(%s : _root_.List %s)", list, atom(t.leanType(elemType, e))))
+		}
+		unset := func(n int64) {
+			if n < longUnset {
+				for range n {
+					elems = append(elems, t.zero(elemType, e))
+				}
+				return
+			}
+			// Lean cannot read a list of some thousands of elements.
+			if len(elems) > 0 {
+				part("[" + strings.Join(elems, ", ") + "]")
+				elems = nil
+			}
+			part(fmt.Sprintf("List.replicate %d %s", n, atom(t.zero(elemType, e))))
+		}
 		for _, el := range e.Elts {
 			// A key is a constant index: [16]T{0: a, 4: b}.
 			if kv, ok := el.(*ast.KeyValueExpr); ok {
@@ -1408,10 +1432,8 @@ func (f *funcCtx) compositeLitOf(e *ast.CompositeLit, ty types.Type) string {
 				if !ok || k < int64(pos) {
 					return t.unsupported(el, "keys in a slice literal that are not in increasing order")
 				}
-				for int64(pos) < k {
-					elems = append(elems, t.zero(elemType, e))
-					pos++
-				}
+				unset(k - int64(pos))
+				pos = int(k)
 				el = kv.Value
 			}
 			if cl, ok := el.(*ast.CompositeLit); ok && cl.Type == nil {
@@ -1423,13 +1445,16 @@ func (f *funcCtx) compositeLitOf(e *ast.CompositeLit, ty types.Type) string {
 			pos++
 		}
 		if a, ok := u.(*types.Array); ok {
-			if int64(len(elems)) != a.Len() {
-				for int64(len(elems)) < a.Len() {
-					elems = append(elems, t.zero(a.Elem(), e))
-				}
-			}
+			unset(a.Len() - int64(pos))
 		}
-		return fmt.Sprintf("(Slice.ofList [%s] : %s)", strings.Join(elems, ", "), t.leanType(ty, e))
+		list := "[" + strings.Join(elems, ", ") + "]"
+		if len(parts) > 0 {
+			if len(elems) > 0 {
+				part(list)
+			}
+			list = "(" + strings.Join(parts, " ++ ") + ")"
+		}
+		return fmt.Sprintf("(Slice.ofList %s : %s)", list, t.leanType(ty, e))
 	}
 	if t.isAnyMap(ty) {
 		return f.anyMapLit(e, ty)
