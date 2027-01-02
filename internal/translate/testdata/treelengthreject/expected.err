@@ -1,0 +1,7 @@
+input.go:6:16: //lean:ensures: length needs a struct with a field that points to the same struct, and flat has none
+input.go:6:16: //lean:ensures: == needs two values of the same kind
+input.go:6:16: //lean:ensures needs a condition
+input.go:15:16: //lean:ensures: length needs a struct with a field that points to the same struct, and kids has none
+input.go:15:16: //lean:ensures: == needs two values of the same kind
+input.go:15:16: //lean:ensures needs a condition
+input.go:25:16: //lean:ensures: a call with a value of type *other[T]: the type has a field that the model leaves out, and the contract would not see it (issue #1789)

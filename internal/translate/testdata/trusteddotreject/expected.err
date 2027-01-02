@@ -1,0 +1,10 @@
+input.go:8:1: unsupported: the //lean:trusted function DotText can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+    Give a copy, or give the numbers that the caller needs.
+input.go:11:1: unsupported: the //lean:trusted function DotBytes can put the memory of its parameter s, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+    Give a copy, or give the numbers that the caller needs.
+input.go:13:40: unsupported: builtin String
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:19:1: unsupported: the //lean:trusted function DotCall can put the memory of its parameter b, with another type, in its result: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+    Give a copy, or give the numbers that the caller needs.
+input.go:22:7: unsupported: a slice, a map or a pointer that shares memory with another place, stored in a field, an element, a map, an append, a variable of the package or a channel: in Go a write through one place is seen through the other, and the model has two copies (use one name, or store a new value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

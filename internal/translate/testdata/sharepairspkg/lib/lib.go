@@ -11,3 +11,13 @@ func Two() ([]int, []int) {
 }
 
 func Own() ([]int, []int) { return make([]int, 1), make([]int, 1) }
+
+// Rows has elements that Pop moves (issue #963).
+type Rows struct{ Items [][]int }
+
+func (r *Rows) Pop() { r.Items = r.Items[1:] }
+
+func NewRows() Rows {
+	s := make([]int, 1)
+	return Rows{[][]int{{1}, s, s}}
+}

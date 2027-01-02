@@ -1,0 +1,25 @@
+# Inputs that make corpus runs through go2lean refute: it runs each call in Go
+# and in the Lean model, and the two results must be the same. The random
+# strings of run-diff seldom have the changes of case that this code looks for.
+# One call on each line: the function, then its argument as a Go literal.
+strcase.ToSnake "."
+strcase.ToSnake "testCase"
+strcase.ToSnake "TestCase"
+strcase.ToSnake "JSONData"
+strcase.ToSnake "AAAbbb"
+strcase.ToSnake "userID"
+strcase.ToSnake "ID"
+strcase.ToSnake "1A2"
+strcase.ToSnake "A1B"
+strcase.ToSnake "numbers2And55with000"
+strcase.ToSnake " Leading and trailing \t\n"
+strcase.ToSnake "a.b-c_d e"
+strcase.ToSnake "..--__  "
+strcase.ToSnake "_already_snake_"
+strcase.ToSnake "\u00a0\u2003x\u0085"
+strcase.ToSnake "ÉcoleÀParis"
+strcase.ToSnake "a\xffB\xc2"
+strcase.ToSnake "tab\tInside"
+strcase.ToScreamingSnake "testCase1a"
+strcase.ToKebab "JSONData.v2"
+strcase.ToScreamingKebab "aB-c"

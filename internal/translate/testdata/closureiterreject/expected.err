@@ -1,0 +1,27 @@
+input.go:6:1: type iter.Seq has no model in go2lean dev
+    Until it has one, use the type only in functions with //lean:trusted, whose parameters and results have types that go2lean translates.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=iter.Seq, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+iter.Seq
+input.go:18:17: unsupported: range over a function (iter.Seq, iter.Seq2): the body of the loop is a yield function that changes the variables around it, and a function value of the model cannot (PLAN.md 8.54)
+    Range over an iterator of the same package that is not generic, only calls yield, and returns at once if yield gives false, with no defer in the loop (docs/subset.md, Range over a function), or write the loop without it.
+input.go:27:5: unsupported: the package-level variable kept, which a function changes: a function value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
+input.go:30:35: unsupported: a variable of the package gets memory that has a second name, yield: in Go a write through one name is seen through the other, and the model has two copies (store a new value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:35:17: unsupported: range over a function (iter.Seq, iter.Seq2): the body of the loop is a yield function that changes the variables around it, and a function value of the model cannot (PLAN.md 8.54)
+    Range over an iterator of the same package that is not generic, only calls yield, and returns at once if yield gives false, with no defer in the loop (docs/subset.md, Range over a function), or write the loop without it.
+input.go:42:2: unsupported: defer of a call of the function value yield (call it before each return)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:48:17: unsupported: range over a function (iter.Seq, iter.Seq2): the body of the loop is a yield function that changes the variables around it, and a function value of the model cannot (PLAN.md 8.54)
+    Range over an iterator of the same package that is not generic, only calls yield, and returns at once if yield gives false, with no defer in the loop (docs/subset.md, Range over a function), or write the loop without it.
+input.go:55:1: type iter.Seq has no model in go2lean dev
+    Until it has one, use the type only in functions with //lean:trusted, whose parameters and results have types that go2lean translates.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=iter.Seq, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+iter.Seq
+input.go:57:17: unsupported: range over a function (iter.Seq, iter.Seq2): the body of the loop is a yield function that changes the variables around it, and a function value of the model cannot (PLAN.md 8.54)
+    Range over an iterator of the same package that is not generic, only calls yield, and returns at once if yield gives false, with no defer in the loop (docs/subset.md, Range over a function), or write the loop without it.
+input.go:63:1: type iter.Seq has no model in go2lean dev
+    Until it has one, use the type only in functions with //lean:trusted, whose parameters and results have types that go2lean translates.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=iter.Seq, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+iter.Seq
+input.go:76:17: unsupported: a function value that a call gives and that holds the memory of an argument: in Go the function reads the memory when it is called, and the model reads it when the function value is made
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:76:17: unsupported: range over a function (iter.Seq, iter.Seq2): the body of the loop is a yield function that changes the variables around it, and a function value of the model cannot (PLAN.md 8.54)
+    Range over an iterator of the same package that is not generic, only calls yield, and returns at once if yield gives false, with no defer in the loop (docs/subset.md, Range over a function), or write the loop without it.

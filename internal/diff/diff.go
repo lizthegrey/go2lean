@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"go/types"
 	"io"
+	"maps"
 	"math"
 	"math/rand"
 	"os"
@@ -35,6 +36,7 @@ import (
 type Options struct {
 	LeanDir string // the Lean project, with the Go2Lean library built
 	Cases   int    // inputs for each function
+	Runs    int    // runs of each concurrent program (systems.go): 0 for 200, less for none
 	Seed    int64
 	Defect  string // passed to the translator; only for tests
 	// RequireTargetGo makes Run fail, before it runs anything, if the models
@@ -52,7 +54,9 @@ type Mismatch struct {
 
 // Report is the result of a test of one package.
 type Report struct {
-	Calls   int
+	Calls int
+	// Systems are the concurrent programs (//lean:system); see systems.go.
+	Systems []SystemReport
 	Skipped []string // functions with types that the test cannot make inputs for
 	// SkipReasons say why, for the functions whose pointers to //lean:heap
 	// types the test cannot make (issue #327), by function.
@@ -72,6 +76,13 @@ type Report struct {
 	// versions differ, a difference may come from that (#469, #470).
 	Unicode   []string
 	Toolchain translate.Toolchain
+
+	// restart are the calls after which the state of the package started again,
+	// for compare. It sets unknownState, the calls that left a value in the
+	// state that the model does not know, and afterUnknown, if a later call has
+	// another result than Go's (issue #866).
+	restart, unknownState []int
+	afterUnknown          bool
 }
 
 // Run tests the package in dir.
@@ -90,6 +101,9 @@ func Run(dir string, opts Options) (*Report, error) {
 			return nil, fmt.Errorf("the models %s depend on the Unicode tables, which are Unicode %s (Go %s), and the go command is %s: run it with Go %s, or without -require-target-go to compare with this Go and read the warning",
 				strings.Join(res.Unicode, ", "), translate.TargetUnicode, translate.TargetGo, rep.Toolchain.Describe(), translate.TargetGo)
 		}
+	}
+	if rep.Systems, err = runSystems(dir, res, opts); err != nil {
+		return nil, err
 	}
 	// The Go and the Lean sources name the types relative to testPkg:
 	// make them under testPkgMu, then run them both at once without it.
@@ -122,11 +136,11 @@ func Run(dir string, opts Options) (*Report, error) {
 	// model, such as math.Erf(0.5)) is evaluated once and not at its call:
 	// its placeholders would not belong to the call (see opaque.go). The
 	// option comes before the model, so that the definitions of this
-	// package keep their stand-ins at each call too (#660). The packages
-	// that it imports are built by Lake with closed terms (#761), and a
-	// function that uses none of its parameters is still computed once
-	// (ignoresParams in opaque.go).
-	model, err := noClosedTerms(strings.TrimSuffix(strings.TrimSpace(gen), end))
+	// package keep their stand-ins at each call too (#660), and the models
+	// of the packages that it imports are in the harness for the same
+	// reason (#761). A function that uses none of its parameters is still
+	// computed once (ignoresParams in opaque.go).
+	model, deps, err := harnessModel(opts.LeanDir, strings.TrimSuffix(strings.TrimSpace(gen), end))
 	if err != nil {
 		return nil, err
 	}
@@ -134,103 +148,96 @@ func Run(dir string, opts Options) (*Report, error) {
 	lean.WriteString("\n")
 	lean.WriteString(leanStateShow)
 	lean.WriteString(leanResult)
-	lean.WriteString(leanShowInstances(res, calledFuncs(calls)))
 	if len(res.Any) > 0 {
-		lean.WriteString(leanShowAny(res.Any))
+		lean.WriteString(leanShowAny)
 	}
+	lean.WriteString(leanShowInstances(res, calledFuncs(calls)))
 	// The calls with pointers to marked types are actions of HeapM: they make
 	// the nodes, call the function and print the nodes it reaches (#327).
+	lean.WriteString(leanLits)
 	lean.WriteString(leanHeapHelpers(res))
 	for i, c := range calls {
 		if c.scn != nil {
-			lean.WriteString(leanHeapAct(res, fmt.Sprintf("diffAct%d'", i), c))
+			lean.WriteString(runLit(leanHeapAct(res, fmt.Sprintf("diffAct%d'", i), c)))
 		}
 	}
-	// A do block with hundreds of lines nests too deep for the elaborator,
-	// so main calls parts of 50 calls.
-	const partSize = 50
-	var parts []string
-	if res.State {
-		// The calls run one after the other from one state (issue #134),
-		// as in the Go process; an error starts again from {}.
-		lean.WriteString(strings.ReplaceAll(leanStateRun, "Mem", res.MemName))
-	}
-	// Each call is a definition that the compiler does not inline: in one
-	// body it would compute two equal calls once, also of a function and of a
-	// wrapper that only calls it, and the placeholders of the second would be
-	// lost (issue #797).
-	for i, c := range calls {
-		def := fmt.Sprintf("\n@[noinline] def diffCall%d' ", i)
-		switch {
-		case c.scn != nil && res.State:
-			fmt.Fprintf(&lean, "%s(mem : %s) := diffRunState' (fun (s : String) => s) diffAct%d' mem\n", def, res.MemName, i)
-		case c.scn != nil:
-			fmt.Fprintf(&lean, "%s(_ : Unit) := diffResult' (fun (s : String) => s) ((diffAct%d').run' {})\n", def, i)
-		case res.State:
-			fmt.Fprintf(&lean, "%s(mem : %s) := %s\n", def, res.MemName, leanStateCall(c.fn, c.args))
-		default:
-			fmt.Fprintf(&lean, "%s(_ : Unit) := %s\n", def, leanCall(c.fn, c.args))
-		}
-	}
-	for i := range calls {
-		if i%partSize == 0 {
-			name := fmt.Sprintf("diffPart%d'", i/partSize)
-			parts = append(parts, name)
-			if res.State {
-				fmt.Fprintf(&lean, "\ndef %s (mem0 : %s) : IO %s := do\n  let mut mem := mem0\n", name, res.MemName, res.MemName)
-			} else {
-				fmt.Fprintf(&lean, "\ndef %s : IO Unit := do\n", name)
-			}
-		}
-		fmt.Fprintf(&lean, "  IO.eprintln \"%s%d\"\n", callMarker, i)
-		if res.State {
-			fmt.Fprintf(&lean, "  let (out, mem') := diffCall%d' mem\n  mem := mem'\n  IO.println (\"RESULT %d \" ++ out)\n", i, i)
-		} else {
-			fmt.Fprintf(&lean, "  IO.println (\"RESULT %d \" ++ diffCall%d' ())\n", i, i)
-		}
-		if res.State && (i%partSize == partSize-1 || i == len(calls)-1) {
-			lean.WriteString("  return mem\n")
-		}
-	}
-	lean.WriteString("\ndef main : IO Unit := do\n")
-	if res.State {
-		fmt.Fprintf(&lean, "  let mem : %s := {}\n", res.MemName)
-	}
-	for _, p := range parts {
-		if res.State {
-			fmt.Fprintf(&lean, "  let mem ← %s mem\n", p)
-		} else {
-			fmt.Fprintf(&lean, "  %s\n", p)
-		}
-	}
-	if res.State {
-		lean.WriteString("  let _ := mem\n")
-	}
-	fmt.Fprintf(&lean, "\n%s\n\ndef main : IO Unit := %s.main\n", end, res.Namespace)
+	writeLeanCalls(&lean, res, calls)
+	fmt.Fprintf(&lean, "\n%s\n\ndef main : IO Unit := %s.diffMain'\n", end, res.Namespace)
 	if os.Getenv("GO2LEAN_DIFF_KEEP") != "" {
 		_ = os.WriteFile(os.Getenv("GO2LEAN_DIFF_KEEP"), []byte(lean.String()), 0o644)
 	}
 	unlock()
-	var goOut map[int]string
-	var goFails map[int][]string
-	var goErr error
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		goOut, goFails, goErr = runGoFails(dir, goSrc, nil)
-	}()
-	leanOut, leanStderr, leanErr := runLean(opts.LeanDir, lean.String())
-	wg.Wait()
-	if goErr != nil {
-		return nil, goErr
+	mayBlock := slices.ContainsFunc(calls, func(c call) bool { return c.fn.MayBlock })
+	// run runs both sides. The calls of restart start the state of the package
+	// again after them.
+	run := func(restart []int) error {
+		var goOut map[int]string
+		var goFails map[int][]string
+		var goErr error
+		var wg sync.WaitGroup
+		wg.Add(1)
+		src := goSrc + goRestart(restart)
+		runGo := func() {
+			defer wg.Done()
+			goOut, goFails, goErr = runGoFails(dir, src, nil)
+		}
+		if !mayBlock {
+			go runGo()
+		}
+		leanOut, leanStderr, leanErr := runLean(opts.LeanDir, leanRestart(lean.String(), restart))
+		if mayBlock {
+			// Go can loop without end where the model stops at its bound, so
+			// it does not run those calls.
+			src += goSkip(leanOut)
+			runGo()
+		}
+		wg.Wait()
+		if goErr != nil {
+			return hiddenBuiltins(res.Package, goErr)
+		}
+		if leanErr != nil {
+			return leanErr
+		}
+		phs, inputs := placeholdersByCall(leanStderr, len(calls))
+		rep.restart = restart
+		rep.compare(opts.LeanDir, res, deps, calls, goOut, leanOut, goFails, phs, inputs)
+		return nil
 	}
-	if leanErr != nil {
-		return nil, leanErr
+	if err := run(nil); err != nil {
+		return nil, err
 	}
-
-	phs, inputs := placeholdersByCall(leanStderr, len(calls))
-	rep.compare(opts.LeanDir, res, calls, goOut, leanOut, goFails, phs, inputs)
+	if rep.afterUnknown {
+		// A call stored what the model does not know in the state of the
+		// package, and the results of later calls differ for that (issue #866).
+		// Run the calls again, with a new state after each call like that, so
+		// that the later calls have a result to compare. The report keeps the
+		// calls that differed: nothing tells if the model wrote the rest of
+		// the state as Go did.
+		restart, first, failed := rep.unknownState, rep.Mismatches, rep.Failed
+		var late []Unknown
+		for _, u := range rep.Unknown {
+			if u.afterState {
+				late = append(late, u)
+			}
+		}
+		rep.Calls, rep.Mismatches, rep.Unknown, rep.Failed, rep.Coverage = 0, nil, nil, nil, nil
+		if err := run(restart); err != nil {
+			return nil, err
+		}
+		rep.Unknown = append(rep.Unknown, late...)
+		// The differences of the first run are true ones, and the calls that run
+		// again can have another state, which does not show them.
+		for _, m := range first {
+			if !slices.ContainsFunc(rep.Mismatches, func(n Mismatch) bool { return n.Call == m.Call }) {
+				rep.Mismatches = append(rep.Mismatches, m)
+			}
+		}
+		for _, m := range failed {
+			if !slices.Contains(rep.Failed, m) {
+				rep.Failed = append(rep.Failed, m)
+			}
+		}
+	}
 	return rep, nil
 }
 
@@ -256,7 +263,7 @@ func makeCalls(res *translate.Result, opts Options, only string) (calls []call, 
 	for _, c := range res.Any {
 		// Only the types that the test can make: a struct with a pointer
 		// field has no inputs, and one with no Lean name has no literal.
-		if leanPrints(c.Type) {
+		if leanPrints(c.Type) && goMakes(c.Type) {
 			anyCases = append(anyCases, c)
 		}
 	}
@@ -280,6 +287,9 @@ func makeCalls(res *translate.Result, opts Options, only string) (calls []call, 
 			}
 		}
 		sig := fn.Obj.Type().(*types.Signature)
+		if sig.TypeParams().Len() > 0 {
+			ok = false // func F[T any](n int): Go cannot infer T in F(1) (issue #1714)
+		}
 		for i := 0; i < sig.Results().Len(); i++ {
 			// A float result is printed by its bits: only as a result of its
 			// own, not inside a slice or a struct, which fmt prints in decimal.
@@ -296,8 +306,21 @@ func makeCalls(res *translate.Result, opts Options, only string) (calls []call, 
 		if !ok || fn.Trusted {
 			skipped = append(skipped, fn.Name)
 			if why := skipReason(fn); why != "" {
+				reasons[fn.Name] = "the test cannot make a heap for its pointers: " + why
+			}
+			if why := omittedWhy(fn); why != "" {
 				reasons[fn.Name] = why
 			}
+			continue
+		}
+		if printsNoErrorText(fn) {
+			skipped = append(skipped, fn.Name)
+			reasons[fn.Name] = "it gives a value of an error type that the model leaves out as an error, so the model has no text for it"
+			continue
+		}
+		if why := depTypeWhy(fn); why != "" {
+			skipped = append(skipped, fn.Name)
+			reasons[fn.Name] = why
 			continue
 		}
 		_, _, heap := heapPtrs(fn)
@@ -340,7 +363,7 @@ func goTestSource(res *translate.Result, calls []call, holds map[string][]string
 		debug = "\t\"runtime/debug\"\n"
 		maxStack = "func init() { debug.SetMaxStack(1 << 27) }\n\n"
 	}
-	fmt.Fprintf(&goTest, "package %s\n\nimport (\n\t\"bufio\"\n\t\"bytes\"\n\t\"errors\"\n\t\"fmt\"\n\t\"math\"\n\t\"os\"\n\t\"os/exec\"\n"+debug+"\t\"strconv\"\n\t\"strings\"\n\t\"testing\"\n\t\"time\"\n)\n\n", res.Package.Name())
+	fmt.Fprintf(&goTest, "package %s\n\nimport (\n\t\"bufio\"\n\t\"bytes\"\n\t\"errors\"\n\t\"fmt\"\n\t\"math\"\n\t\"os\"\n\t\"os/exec\"\n\t\"reflect\"\n"+debug+"\t\"strconv\"\n\t\"strings\"\n\t\"testing\"\n\t\"time\"\n)\n\n", res.Package.Name())
 	body := goTestBody(res, calls, holds)
 	goTest.WriteString(goDepImports(body))
 	goTest.WriteString(maxStack)
@@ -354,6 +377,7 @@ func goTestBody(res *translate.Result, calls []call, holds map[string][]string) 
 	goTest.WriteString(goHelpers)
 	goTest.WriteString(goChildHelpers)
 	goTest.WriteString(goShowHelper)
+	goTest.WriteString(goPlain(res))
 	goTest.WriteString(goHeapHelpers(res))
 	// With package-level variables that change (issue #134), a panic ends
 	// the program in the model: the next call runs in a new process, from
@@ -364,7 +388,70 @@ func goTestBody(res *translate.Result, calls []call, holds map[string][]string) 
 		fmt.Fprintf(&goTest, "\t\t// %d\n\t\tfunc() string {\n%s\t\t},\n", i, goCall(c.fn, c.args, holds[c.fn.Name], c.scn))
 	}
 	goTest.WriteString("\t})\n}\n")
+	for i, c := range calls {
+		if c.fn.MayBlock {
+			fmt.Fprintf(&goTest, "\nfunc init() { go2leanName[%d] = %q }\n", i, c.fn.Name)
+		}
+	}
 	return goTest.String()
+}
+
+// notRun is the Go result of a call that did not run (goChildHelpers), and
+// blocked is that of the model for a loop that reached its bound.
+const notRun, blocked = "not run", "blocked"
+
+// goShortHang is for GoResults, which has no model to say which calls loop
+// without end: each call runs, for a second at most, so that a mutant that
+// returns where the function does not is another function, and the reverse.
+const goShortHang = "\nfunc init() { go2leanHang, go2leanHangs = time.Second, 1<<30 }\n"
+
+// goSkip is the Go code that skips the calls that the model stopped.
+func goSkip(leanOut map[int]string) string {
+	var b strings.Builder
+	for _, i := range slices.Sorted(maps.Keys(leanOut)) {
+		if leanOut[i] == blocked {
+			fmt.Fprintf(&b, "\nfunc init() { go2leanSkip[%d] = true }\n", i)
+		}
+	}
+	return b.String()
+}
+
+// hiddenBuiltins adds the names of Go that the package declares again to the error of the Go
+// test: the test is a file of the package, and can need the one of Go (issue #868).
+func hiddenBuiltins(pkg *types.Package, err error) error {
+	var names []string
+	for _, n := range types.Universe.Names() {
+		if pkg.Scope().Lookup(n) != nil {
+			names = append(names, n)
+		}
+	}
+	if len(names) == 0 {
+		return err
+	}
+	return fmt.Errorf("the package declares %s, and the Go test, which is a file of the package, can need the one of Go: give it another name\n%w", strings.Join(names, ", "), err)
+}
+
+// goRestart is the Go code that runs the calls after each call of restart in a
+// new process, as after a panic.
+func goRestart(restart []int) string {
+	var b strings.Builder
+	for _, i := range restart {
+		fmt.Fprintf(&b, "\nfunc init() { go2leanRestart[%d] = true }\n", i)
+	}
+	return b.String()
+}
+
+// noRestart is the line of the harness that leanRestart changes.
+const noRestart = "def diffRestart' : _root_.List _root_.Nat := []\n"
+
+// leanRestart is goRestart for the Lean side: the harness src, with the state
+// of the package new after each call of restart.
+func leanRestart(src string, restart []int) string {
+	var is []string
+	for _, i := range restart {
+		is = append(is, strconv.Itoa(i))
+	}
+	return strings.Replace(src, noRestart, strings.Replace(noRestart, "[]", "["+strings.Join(is, ", ")+"]", 1), 1)
 }
 
 // GoResults runs the function fn of the package in dir in Go, on the inputs
@@ -382,6 +469,9 @@ func GoResults(dir string, res *translate.Result, fn string, opts Options, repla
 	src := ""
 	if len(calls) > 0 {
 		src = goTestSource(res, calls, nil)
+		if calls[0].fn.MayBlock {
+			src += goShortHang
+		}
 	}
 	testPkgMu.Unlock()
 	if len(calls) == 0 {
@@ -868,7 +958,7 @@ func (g *gen) anyValue() value {
 	}
 	c := g.anyCases[n]
 	v := g.value(c.Type)
-	return value{goLit: "interface{}(" + v.goLit + ")", leanLit: "(GoAny." + c.Ctor + " " + v.leanLit + ")", show: v.show}
+	return value{goLit: "interface{}(" + v.goLit + ")", leanLit: "(" + c.To() + " " + v.leanLit + ")", show: v.show}
 }
 
 // str makes a string input: often digits and letters, sometimes a rune of
@@ -983,7 +1073,7 @@ func leanType(t types.Type) string {
 		return leanStateType(k)
 	}
 	if n := translate.HeapPtrElem(t); n != nil {
-		return "(Option (Ref " + typeName(n) + "))" // the element of a slice of pointers (heapinputs.go)
+		return "(Option (Ref " + typeName(n) + translate.HeapTag(n.Obj()) + "))" // the element of a slice of pointers (heapinputs.go)
 	}
 	switch u := t.Underlying().(type) {
 	case *types.Basic:
@@ -1025,12 +1115,12 @@ func leanTypeName(t types.Type) string {
 	if st, ok := types.Unalias(t).(*types.Struct); ok && st.NumFields() == 0 {
 		return "Unit" // struct{}
 	}
-	if n, ok := types.Unalias(t).(*types.Named); ok && n.Obj().Pkg() == testPkg && n.TypeArgs().Len() == 0 {
-		return translate.LeanName(n.Obj().Name())
+	if n, ok := types.Unalias(t).(*types.Named); ok && n.Obj().Pkg() == testPkg {
+		return instanceOf(n, translate.LeanName(n.Obj().Name()))
 	}
 	if n, ok := types.Unalias(t).(*types.Named); ok {
 		if name := depNamed(n); name != "" {
-			return name
+			return instanceOf(n, name)
 		}
 	}
 	return types.TypeString(t, messageQualifier)
@@ -1100,14 +1190,33 @@ func go2leanEsc(s string) string {
 // status of the process), "fatal" or "hang" for that call, and starts a new
 // child at the next call. The Lean side prints "exit N" for GoError.exit,
 // and never "fatal" or "hang".
-const goChildHelpers = `const go2leanHang = 20 * time.Second
+//
+// A call in go2leanSkip does not run: the model stopped it at the bound of a
+// loop (//lean:may_block), and Go can loop there without end. go2leanName has
+// the function of each call that can block: after go2leanHangs calls of one
+// that hang, the others do not run either.
+const goChildHelpers = `var go2leanHang, go2leanHangs = 20 * time.Second, 2
+
+var go2leanSkip = map[int]bool{}
+var go2leanName = map[int]string{}
+
+// The next call runs in a new process (issue #866).
+var go2leanRestart = map[int]bool{}
 
 func go2leanMain(t *testing.T, calls []func() string) {
 	if s := os.Getenv("GO2LEAN_DIFF_FROM"); s != "" {
 		from, _ := strconv.Atoi(s)
 		for i := from; i < len(calls); i++ {
 			fmt.Printf("CALL %d\n", i)
-			if go2leanRun(i, calls[i]) && go2leanReset {
+			if go2leanSkip[i] {
+				fmt.Printf("RESULT %d not run\n", i)
+				if go2leanReset {
+					fmt.Println("RESTART")
+					return
+				}
+				continue
+			}
+			if go2leanRun(i, calls[i]) && go2leanReset || go2leanRestart[i] {
 				// A panic ends the program in the model: the next call
 				// runs in a new process (issue #134).
 				fmt.Println("RESTART")
@@ -1117,28 +1226,37 @@ func go2leanMain(t *testing.T, calls []func() string) {
 		fmt.Println("DONE")
 		return
 	}
+	hangs := map[string]int{}
 	for from := 0; from < len(calls); {
-		next, err := go2leanChild(from)
+		if hangs[go2leanName[from]] >= go2leanHangs {
+			fmt.Printf("RESULT %d not run\n", from)
+			from++
+			continue
+		}
+		next, hung, err := go2leanChild(from)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if hung && go2leanName[next-1] != "" {
+			hangs[go2leanName[next-1]]++
 		}
 		from = next
 	}
 }
 
 // go2leanChild runs the calls from the index from in a child process, and
-// gives the index of the next call to run.
-func go2leanChild(from int) (int, error) {
+// gives the index of the next call to run, and if the last call hung.
+func go2leanChild(from int) (int, bool, error) {
 	cmd := exec.Command(os.Args[0], "-test.run=^TestGo2LeanDiff$")
 	cmd.Env = append(os.Environ(), "GO2LEAN_DIFF_FROM="+strconv.Itoa(from))
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.StdoutPipe()
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	if err := cmd.Start(); err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	lines := make(chan string)
 	go func() {
@@ -1158,7 +1276,7 @@ func go2leanChild(from int) (int, error) {
 			if !ok {
 				werr := cmd.Wait()
 				if cur < 0 {
-					return 0, fmt.Errorf("the child process ended before a call: %v\n%s", werr, stderr.String())
+					return 0, false, fmt.Errorf("the child process ended before a call: %v\n%s", werr, stderr.String())
 				}
 				var ee *exec.ExitError
 				switch {
@@ -1169,20 +1287,20 @@ func go2leanChild(from int) (int, error) {
 				case errors.As(werr, &ee) && ee.ExitCode() >= 0:
 					fmt.Printf("RESULT %d exit %d\n", cur, ee.ExitCode())
 				default:
-					return 0, fmt.Errorf("call %d: %v\n%s", cur, werr, stderr.String())
+					return 0, false, fmt.Errorf("call %d: %v\n%s", cur, werr, stderr.String())
 				}
-				return cur + 1, nil
+				return cur + 1, false, nil
 			}
 			if line == "RESTART" {
 				for range lines {
 				}
 				_ = cmd.Wait()
-				return cur + 1, nil
+				return cur + 1, false, nil
 			}
 			if line == "DONE" {
 				for range lines {
 				}
-				return 1 << 62, cmd.Wait()
+				return 1 << 62, false, cmd.Wait()
 			}
 			if rest, ok := strings.CutPrefix(line, "CALL "); ok {
 				cur, _ = strconv.Atoi(rest)
@@ -1196,10 +1314,10 @@ func go2leanChild(from int) (int, error) {
 			}
 			_ = cmd.Wait()
 			if cur < 0 {
-				return 0, fmt.Errorf("the child process did not start a call")
+				return 0, false, fmt.Errorf("the child process did not start a call")
 			}
 			fmt.Printf("RESULT %d hang\n", cur)
-			return cur + 1, nil
+			return cur + 1, true, nil
 		}
 	}
 }
@@ -1254,6 +1372,11 @@ func goCall(fn translate.Func, args []value, holds []string, scn *heapScenario) 
 			shown[i] = "go2leanShow(" + s + ")"
 			continue
 		}
+		if showsPlain(shownTypes[i], fn.Obj.Pkg()) {
+			// Through the address: reflect.ValueOf of an any gives the value in it.
+			shown[i] = "go2leanPlain(reflect.ValueOf(&" + s + ").Elem())"
+			continue
+		}
 		if i < sig.Results().Len() {
 			// A float result is its bits: the Lean side prints the same.
 			if b, ok := sig.Results().At(i).Type().Underlying().(*types.Basic); ok && b.Info()&types.IsFloat != 0 {
@@ -1297,19 +1420,182 @@ func goCall(fn translate.Func, args []value, holds []string, scn *heapScenario) 
 	return strings.Replace(b.String(), "\t\t_ = 0\n", "", 1)
 }
 
+// showsPlain tells if goCall prints a value of type t, in a call of a function of pkg, with
+// go2leanPlain.
+func showsPlain(t types.Type, pkg *types.Package) bool {
+	return hidesString(t, pkg) || showsAny(t, map[types.Type]bool{})
+}
+
+// convertsStruct tells if goCall prints a result of type t with a conversion to the struct
+// type of t, which the Go test then has to write.
+func convertsStruct(t types.Type, pkg *types.Package) bool {
+	return !showsState(t) && !showsPlain(t, pkg) && plainStruct(t) != ""
+}
+
 // leanResult is showResult, which also gives the name of a recursive call
-// whose measure does not get smaller (see cutStop). The name of a definition
+// whose measure does not get smaller, and tells a slice expression past the
+// length of the slice from a panic (see cutStop). The name of a definition
 // of the harness ends with ', which no Go name has, so that a function of the
 // package cannot have the same name.
 var leanResult = `
-def diffResult' {α : Type} (fmt : α → String) (x : GoM α) : String :=
+def diffResult' {α : Type} (fmt : α → _root_.String) (x : GoM α) : _root_.String :=
   match x with
   | .error (.panic m) => if m.startsWith ` + strconv.Quote(translate.StopPrefix) + ` then "panic " ++ m else "panic"
+  | .error .pastLen => "panic " ++ ` + strconv.Quote(translate.StopPrefix+sliceCapacity) + `
+  | .error .otherKey => "panic " ++ ` + strconv.Quote(translate.StopPrefix+otherKey) + `
   | x => showResult fmt x
 `
 
+// leanLits has the literals that runLit writes. Slice.ofList and
+// GoString.ofList prove the length of each literal when Lean elaborates it;
+// these check it when they run. The names of Lean have _root_, here and in
+// writeLeanCalls: a Go package can have its own List, Array or Nat.
+const leanLits = `
+@[noinline] def diffSlice' {α : Type} (l : _root_.List α) : Slice α :=
+  if h : l.length < 2 ^ 63 then Slice.ofList l h else panic! "a literal is too long"
+
+@[noinline] def diffString' (l : _root_.List _root_.Nat) : GoString :=
+  if h : (l.map UInt8.ofNat).length < 2 ^ 63 then GoString.ofList (l.map UInt8.ofNat) h else panic! "a literal is too long"
+`
+
+var (
+	natLit = regexp.MustCompile(`\((\d+) : (U?Int(?:8|16|32|64))\)`)
+	negLit = regexp.MustCompile(`\((U?Int(?:8|16|32|64))\.ofInt \(-(\d+)\)\)`)
+	strLit = regexp.MustCompile(`GoString\.ofList (\[[\d, ]*\])`)
+)
+
+// runLit writes the literals of a Lean term that the harness only runs in a
+// form with the same value that Lean elaborates in much less time: no search
+// for the instance of each number, and no proof of the length of each slice
+// and string. It is for the inputs of the calls, which value.leanLit writes: a
+// literal in another form stays as it is.
+func runLit(lit string) string {
+	lit = natLit.ReplaceAllString(lit, "($2.ofNat $1)")
+	lit = negLit.ReplaceAllStringFunc(lit, func(s string) string {
+		m := negLit.FindStringSubmatch(s)
+		n, err := strconv.ParseUint(m[2], 10, 64)
+		if err != nil || n == 0 {
+			return s
+		}
+		return fmt.Sprintf("(%s.ofInt (.negSucc %d))", m[1], n-1)
+	})
+	lit = strLit.ReplaceAllString(lit, "diffString' $1")
+	return strings.ReplaceAll(lit, "(Slice.ofList [", "(diffSlice' [")
+}
+
+// writeLeanCalls writes the part of the Lean file that runs the calls and
+// prints their results: main, in the namespace of the model.
+//
+// Lean takes much longer to elaborate and compile a call than to run it, and
+// most of that is the text of the result (the instances of GoShow). So each
+// function has one definition that calls it and prints its results
+// (diffFn0'), and a call is only a closure that gives it the arguments. The
+// types of the parameters are those that the function gives them.
+//
+// A call is a closure, and the definition is not inlined, so that each call
+// is computed when the loop comes to it, after its marker: in one body the
+// compiler would compute two equal calls once, and the placeholders of the
+// second would be lost (issue #797).
+func writeLeanCalls(lean *strings.Builder, res *translate.Result, calls []call) {
+	// The type of a call, and its parameter.
+	typ, param := "Unit → _root_.String", "_"
+	if res.State {
+		// The calls run one after the other from one state (issue #134),
+		// as in the Go process; an error starts again from {}.
+		lean.WriteString(strings.ReplaceAll(leanStateRun, "Mem", res.MemName))
+		typ, param = res.MemName+" → _root_.String × "+res.MemName, "mem"
+	}
+	shows := map[string]string{} // the definition of each function
+	terms := make([]string, len(calls))
+	for i, c := range calls {
+		switch {
+		case c.scn != nil && res.State:
+			terms[i] = fmt.Sprintf("diffRunState' (fun (s : _root_.String) => s) diffAct%d' mem", i)
+			continue
+		case c.scn != nil:
+			terms[i] = fmt.Sprintf("diffResult' (fun (s : _root_.String) => s) ((diffAct%d').run' {})", i)
+			continue
+		}
+		show, ok := shows[c.fn.Name]
+		if !ok {
+			show = fmt.Sprintf("diffFn%d'", len(shows))
+			shows[c.fn.Name] = show
+			var names string
+			var params []value
+			for j := range c.args {
+				a := fmt.Sprintf("a%d'", j)
+				names += a + " "
+				params = append(params, value{leanLit: a})
+			}
+			if res.State {
+				fmt.Fprintf(lean, "\n@[noinline] def %s := fun %s(mem : %s) => %s\n", show, names, res.MemName, leanStateCall(c.fn, params))
+			} else {
+				fmt.Fprintf(lean, "\n@[noinline] def %s := fun %s(_ : Unit) => %s\n", show, names, leanCall(c.fn, params))
+			}
+		}
+		terms[i] = show
+		for _, a := range c.args {
+			terms[i] += " " + runLit(a.leanLit)
+		}
+		if res.State {
+			terms[i] += " mem"
+		} else {
+			terms[i] += " ()"
+		}
+	}
+	// A term with thousands of calls is slow to elaborate, so main runs
+	// parts of 50 calls.
+	const partSize = 50
+	var main strings.Builder
+	for i := 0; i < len(calls); i += partSize {
+		part := fmt.Sprintf("diffPart%d'", i/partSize)
+		fmt.Fprintf(lean, "\ndef %s : _root_.Array (%s) := #[\n", part, typ)
+		for j, t := range terms[i:min(i+partSize, len(terms))] {
+			if j > 0 {
+				lean.WriteString(",\n")
+			}
+			fmt.Fprintf(lean, "  fun %s => %s", param, t)
+		}
+		lean.WriteString("]\n")
+		if res.State {
+			fmt.Fprintf(&main, "  let mem ← diffRunPart' %d %s mem\n", i, part)
+		} else {
+			fmt.Fprintf(&main, "  diffRunPart' %d %s\n", i, part)
+		}
+	}
+	if res.State {
+		fmt.Fprintf(lean, "\n"+noRestart+`
+def diffRunPart' (first : _root_.Nat) (part : _root_.Array (%[1]s)) (mem0 : %[2]s) : IO %[2]s := do
+  let mut mem := mem0
+  let mut i := first
+  for c in part do
+    IO.eprintln s!"%[3]s{i}"
+    let (out, mem') := c mem
+    mem := if diffRestart'.contains i then {} else mem'
+    IO.println s!"RESULT {i} {out}"
+    i := i + 1
+  return mem
+
+def diffMain' : IO Unit := do
+  let mem : %[2]s := {}
+%[4]s  let _ := mem
+`, typ, res.MemName, callMarker, main.String())
+		return
+	}
+	fmt.Fprintf(lean, `
+def diffRunPart' (first : _root_.Nat) (part : _root_.Array (%s)) : IO Unit := do
+  let mut i := first
+  for c in part do
+    IO.eprintln s!"%s{i}"
+    IO.println s!"RESULT {i} {c ()}"
+    i := i + 1
+
+def diffMain' : IO Unit := do
+%s`, typ, callMarker, main.String())
+}
+
 func leanCall(fn translate.Func, args []value) string {
-	call := fn.Name
+	call := fn.PlainCall()
 	for _, a := range args {
 		call += " " + a.leanLit
 	}
@@ -1341,12 +1627,12 @@ func leanShow(fn translate.Func) string {
 // gives the text of the result and the next state: {} after an error, as
 // Go starts a new process after a panic (go2leanReset) or an exit.
 const leanStateRun = `
-def diffRunState' {α : Type} (fmt : α → String) (x : HeapM Mem α) (m : Mem) : String × Mem :=
+def diffRunState' {α : Type} (fmt : α → _root_.String) (x : HeapM Mem α) (m : Mem) : _root_.String × Mem :=
   match x.run m with
   | .ok (v, m') => (fmt v, m')
   | .error e => (diffResult' fmt (.error e), {})
 
-def diffRunPlain' {α : Type} (fmt : α → String) (x : GoM α) (m : Mem) : String × Mem :=
+def diffRunPlain' {α : Type} (fmt : α → _root_.String) (x : GoM α) (m : Mem) : _root_.String × Mem :=
   match x with
   | .ok v => (fmt v, m)
   | .error e => (diffResult' fmt (.error e), {})
@@ -1355,7 +1641,7 @@ def diffRunPlain' {α : Type} (fmt : α → String) (x : GoM α) (m : Mem) : Str
 // leanStateCall is leanCall in a package with a state: a function that
 // uses it runs from the state mem, the others as leanCall runs them.
 func leanStateCall(fn translate.Func, args []value) string {
-	call := fn.Name
+	call := fn.PlainCall()
 	for _, a := range args {
 		call += " " + a.leanLit
 	}
@@ -1410,24 +1696,44 @@ func callStringAs(fn translate.Func, args []value, plain bool) string {
 	return fn.Name + "(" + strings.Join(ss, ", ") + ")"
 }
 
-// noInstance is the text of a value in an any that the Lean side cannot print.
-// Go cannot give it, as go2leanEsc escapes each byte that is not ASCII. So
-// such a value always shows as a difference, never as an agreement.
-const noInstance = "«no instance»"
+// leanShowAny prints an any: its dynamic type, and the value. go2leanAny does it
+// in Go. The text of fmt would hide the type (an int and an int64 have the same
+// one), and it has the result of a String method, which the model does not run.
+const leanShowAny = `
+partial def go2leanShowAny : GoAny → _root_.String
+  | .nil => "<nil>"
+  | .err e => goShow (some e)
+  | .bool v => "bool(" ++ goShow v ++ ")"
+  | .int v => "int(" ++ goShow v ++ ")"
+  | .int8 v => "int8(" ++ goShow v ++ ")"
+  | .int16 v => "int16(" ++ goShow v ++ ")"
+  | .int32 v => "int32(" ++ goShow v ++ ")"
+  | .int64 v => "int64(" ++ goShow v ++ ")"
+  | .uint v => "uint(" ++ goShow v ++ ")"
+  | .uint8 v => "uint8(" ++ goShow v ++ ")"
+  | .uint16 v => "uint16(" ++ goShow v ++ ")"
+  | .uint32 v => "uint32(" ++ goShow v ++ ")"
+  | .uint64 v => "uint64(" ++ goShow v ++ ")"
+  | .uintptr v => "uintptr(" ++ goShow v ++ ")"
+  | .string v => "string(" ++ goShow v ++ ")"
+  | .float64 v => "float64(" ++ goShow v ++ ")"
+  | .float32 v => "float32(" ++ goShow v ++ ")"
+  | .named n fs => n ++ "{" ++ " ".intercalate (fs.map go2leanShowAny) ++ "}"
+  | .list vs => "[" ++ " ".intercalate (vs.map go2leanShowAny) ++ "]"
+  | .ptr v => "&" ++ go2leanShowAny v
 
-// leanShowAny prints an any as Go's fmt.Sprint does: the value, and <nil>.
-func leanShowAny(cases []translate.AnyCase) string {
-	var b strings.Builder
-	b.WriteString("\ninstance : GoShow GoAny := ⟨fun x => match x with\n  | .nil => \"<nil>\"\n  | .err e => goShow (some e)\n")
+instance : GoShow GoAny := ⟨go2leanShowAny⟩
+`
+
+// ownAnyPath gives the text of the package under test in the name of a type in an
+// any. It is empty if the package has no type that can be in one.
+func ownAnyPath(cases []translate.AnyCase) string {
 	for _, c := range cases {
-		if leanPrints(c.Type) {
-			fmt.Fprintf(&b, "  | .%s v => goShow v\n", c.Ctor)
-		} else {
-			fmt.Fprintf(&b, "  | .%s _ => %q\n", c.Ctor, noInstance)
+		if n, ok := c.Type.(*types.Named); ok {
+			return strings.TrimSuffix(c.ID, "."+n.Obj().Name())
 		}
 	}
-	b.WriteString("⟩\n")
-	return b.String()
+	return ""
 }
 
 // printsError tells if fmt prints a value of type t with its Error method.
@@ -1435,13 +1741,10 @@ func printsError(t types.Type) bool {
 	return types.Implements(t, types.Universe.Lookup("error").Type().Underlying().(*types.Interface))
 }
 
-func leanShowInstance(s *types.TypeName) string {
-	return leanShowInstanceAs(s, translate.LeanName(s.Name()))
-}
-
-// leanShowInstanceAs is leanShowInstance with the Lean name of the type.
-func leanShowInstanceAs(s *types.TypeName, name string) string {
-	st := s.Type().Underlying().(*types.Struct)
+// leanShowInstanceAs gives the instance that prints the struct ty, whose Lean name is name, as
+// fmt does: {v1 v2}.
+func leanShowInstanceAs(ty types.Type, name string) string {
+	st := ty.Underlying().(*types.Struct)
 	var parts []string
 	for i := 0; i < st.NumFields(); i++ {
 		parts = append(parts, "goShow x."+translate.LeanFieldName(st.Field(i).Name()))
@@ -1450,7 +1753,7 @@ func leanShowInstanceAs(s *types.TypeName, name string) string {
 	if len(parts) > 0 {
 		body = `"{" ++ " ".intercalate [` + strings.Join(parts, ", ") + `] ++ "}"`
 	}
-	if printsError(s.Type()) {
+	if printsError(ty) {
 		// fmt prints a value of an error type with its Error method.
 		body = "goShow (Err.textOf (toErr x))"
 	}
@@ -1568,7 +1871,7 @@ func (r *Report) Print(w io.Writer, dir string) {
 	sort.Strings(r.Skipped)
 	for _, s := range r.Skipped {
 		if why := r.SkipReasons[s]; why != "" {
-			fmt.Fprintf(w, "  skipped %s: the test cannot make a heap for its pointers: %s\n", s, why)
+			fmt.Fprintf(w, "  skipped %s: %s\n", s, why)
 			continue
 		}
 		fmt.Fprintf(w, "  skipped %s: the test cannot make inputs of its types or print its results\n", s)
@@ -1580,6 +1883,9 @@ func (r *Report) Print(w io.Writer, dir string) {
 		fmt.Fprintf(w, "  %s\n    Go:   %s\n    false in Go: %s\n", m.Call, m.Go, strings.TrimPrefix(m.Lean, "//diff:holds "))
 	}
 	r.printUnknown(w)
+	for _, sr := range r.Systems {
+		sr.print(w, dir)
+	}
 }
 
 // basicContainer gives the Go text of the underlying type of a named array or

@@ -76,20 +76,6 @@ func (s square) Area(n int) int { return area(s, n-1) }
 //lean:decreases n
 func area(s shape, n int) int { return s.Area(n) }
 
-//lean:heap
-type node struct {
-	next *node
-	val  int
-}
-
-//lean:decreases n
-func Heap(p *node, n int) int { return p.val + Heap(p.next, n-1) }
-
-var count int
-
-//lean:decreases n
-func State(n int) { count++; State(n - 1) }
-
 //lean:decreases n
 func Input(n int) time.Time { time.Now(); return Input(n - 1) }
 

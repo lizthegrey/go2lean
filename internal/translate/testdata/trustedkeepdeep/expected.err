@@ -38,8 +38,8 @@ input.go:104:1: unsupported: the //lean:trusted function fill can keep the memor
     Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
 input.go:107:1: unsupported: the //lean:trusted function FilledMethod can keep the memory of its parameter x in its parameter q: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
     Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
-input.go:116:1: unsupported: the //lean:trusted function Reflected can keep the memory of its parameter x in its parameter q: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
-    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+input.go:116:1: unsupported: the //lean:trusted function Reflected can put the memory of its parameter q, with another type, in its parameter q: the model does not see that a later write to one changes the other, since values of two types share no memory without unsafe
+    Give a copy, or give the numbers that the caller needs.
 input.go:125:1: unsupported: the //lean:trusted function Appended can keep the memory of its parameter x in its parameter q: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
     Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
 input.go:134:1: unsupported: the //lean:trusted function Copied can keep the memory of its parameter x in its parameter q: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)

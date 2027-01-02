@@ -75,3 +75,20 @@ func Sum(p *Node) int {
 	}
 	return s
 }
+
+// done is not the done of the model's invariants.
+//
+//lean:def (Heap.at! h p).V = 0
+func done(p *Node) bool { return p.V == 0 }
+
+// Zero has done in its invariant.
+//
+//lean:requires p != nil && p.V >= 0
+//lean:ensures done(p)
+func Zero(p *Node) {
+	//lean:invariant p.V >= 0 && (p.V == 0 ==> done(p))
+	//lean:decreases p.V
+	for p.V > 0 {
+		p.V--
+	}
+}

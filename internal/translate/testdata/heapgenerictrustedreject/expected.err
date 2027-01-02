@@ -1,0 +1,11 @@
+input.go:20:6: unsupported: a //lean:trusted function that uses the generic //lean:heap type node
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:24:46: unsupported: a call of Top, which uses a generic //lean:heap type, in a //lean:trusted function
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:32:16: //lean:ensures: the contract reads a node of a generic //lean:heap type, and the function has no type parameters or does not use the node: only the contract of a function that runs in the heap of these nodes can read one
+input.go:32:16: //lean:ensures: == needs two values of the same kind
+input.go:32:16: //lean:ensures needs a condition
+input.go:35:17: //lean:requires: the contract reads a node of a generic //lean:heap type, and the function has no type parameters or does not use the node: only the contract of a function that runs in the heap of these nodes can read one
+input.go:35:17: //lean:requires: the contract reads a node of a generic //lean:heap type, and the function has no type parameters or does not use the node: only the contract of a function that runs in the heap of these nodes can read one
+input.go:39:16: //lean:ensures: one and Def have different heaps: the nodes of a generic //lean:heap type are in the heap of the functions with its type parameters
+input.go:39:16: //lean:ensures needs a condition

@@ -14,11 +14,13 @@ input.go:28:38: unsupported: slices.Equal on elements that have a pointer, a cha
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/517
 input.go:30:52: unsupported: slices.Equal on elements that have a pointer, a channel or an interface that is not of a //lean:heap type (Go compares the addresses, the value model compares the pointed-to values)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/517
+input.go:32:38: unsupported: the type argument *int of the comparable type parameter E (it is or has an interface, a channel, or a pointer that is not to a //lean:heap type: == of the generic code compares the addresses, and the model compares the values)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:34:40: unsupported: slices.Equal on elements that have a pointer, a channel or an interface that is not of a //lean:heap type (Go compares the addresses, the value model compares the pointed-to values)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/517
-input.go:36:1: unsupported: a map of slices, maps or pointers (shared memory)
+input.go:36:1: unsupported: a map of pointers (shared memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:36:1: unsupported: a map of slices, maps or pointers (shared memory)
+input.go:36:1: unsupported: a map of pointers (shared memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:36:44: unsupported: maps.Equal on elements that have a pointer, a channel or an interface that is not of a //lean:heap type (Go compares the addresses, the value model compares the pointed-to values)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/517

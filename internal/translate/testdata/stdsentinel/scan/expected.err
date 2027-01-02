@@ -1,0 +1,4 @@
+scan.go:11:14: unsupported: a use of bufio.NewScanner in a program that can change an error variable of the standard library: the program can have a file of the module that changes io.EOF (lib/lib.go:9:15). The model takes these variables as fixed errors, and a proof about them would not hold for Go (issue #1184)
+    Do not write a variable of the standard library
+scan.go:12:12: unsupported: a use of (*bufio.Scanner).Scan in a program that can change an error variable of the standard library: the program can have a file of the module that changes io.EOF (lib/lib.go:9:15). The model takes these variables as fixed errors, and a proof about them would not hold for Go (issue #1184)
+    Do not write a variable of the standard library

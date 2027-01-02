@@ -1,0 +1,2 @@
+input.go:9:6: unsupported: embedded field inner of type inner in struct outer
+    give the field a name, for example `inner inner`, and go through it where the code uses its promoted methods or fields

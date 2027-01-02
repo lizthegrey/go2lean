@@ -5,6 +5,7 @@ import (
 	"go/token"
 	"go/types"
 	"reflect"
+	"slices"
 )
 
 // Aliases to a known place (issue #86, docs/design/shared-memory.md 3.2).
@@ -15,6 +16,7 @@ import (
 //	e := &a[i]     // e is the place a[i0], with i0 the value of i now
 //	n := l.head    // n is the place l.head (a pointer value)
 //	b := a[i:j]    // b is the place a[i0:j0]
+//	b := l.buf     // b is the place l.buf, if the function writes elements of b
 //
 // Before the checks and the translation, rewriteAliases rewrites the body:
 // each use of the alias becomes the place (p.f becomes x.f, *p becomes x,
@@ -42,9 +44,13 @@ import (
 //     step of the path that the place depends on: the root or a prefix of
 //     the path before a pointer, an index or a part (l.head = m while n
 //     lives; a = append(a, v) while b lives; s = t while p := &s.items[0]
-//     lives), and for n := l.head the place itself. A write through the
-//     path (l.head.Val = 1, a[k] = v) is not such a write. A call that
-//     writes an argument writes all of it.
+//     lives), and for n := l.head and b := l.buf the place itself. A write
+//     through the path (l.head.Val = 1, a[k] = v) is not such a write, and a
+//     write through another alias is one of its place (placeOf). A call that
+//     writes an argument writes all of it, other than the pointers and the
+//     slices that its code leaves as they are (callAssigns). A path through a //lean:heap
+//     node also changes by a write through another pointer to the node
+//     (heapname.go).
 //
 // It rewrites only the aliases that the checks reject now: &x, a copy of a
 // pointer in a function that writes through a pointer, and a part of a slice
@@ -57,7 +63,7 @@ type aliasKind int
 const (
 	aliasAddr aliasKind = iota // p := &x.f
 	aliasPtr                   // n := l.head
-	aliasPart                  // b := a[i:j]
+	aliasPart                  // b := a[i:j], or b := l.buf
 )
 
 // alias is an alias that rewriteAliases may rewrite.
@@ -331,6 +337,117 @@ func holdsInlineArray(ty types.Type) bool {
 	return false
 }
 
+// advancedParam tells whether se is the part in a = a[i:j], where a is a
+// parameter that the function only reads, of elements that hold no memory. The
+// caller keeps its own slice, so the new a is a local. Each other use of a must
+// read it at once: its length or its elements, a range, the source of a copy, or
+// an argument of a call that gives back no memory. The rules for a parameter
+// apply to those as they do without the assignment.
+func (f *funcCtx) advancedParam(se *ast.SliceExpr) bool {
+	t := f.t
+	v, _ := t.info.Uses[identOf(ast.Unparen(se.X))].(*types.Var)
+	fn := t.funcObj(f.fd)
+	if v == nil || fn == nil || se.Slice3 || docHas(f.fd.Doc, "//lean:trusted") {
+		return false
+	}
+	i := slices.Index(allParams(fn.Type().(*types.Signature)), v)
+	s, ok := v.Type().Underlying().(*types.Slice)
+	if !ok || i < 0 || slices.Contains(t.inout[fn], i) || mayShare(s.Elem()) {
+		return false
+	}
+	advances := func(e ast.Expr) bool {
+		as, ok := f.parentOf(e).(*ast.AssignStmt)
+		if !ok || as.Tok != token.ASSIGN || len(as.Lhs) != len(as.Rhs) {
+			return false
+		}
+		k := slices.IndexFunc(as.Rhs, func(r ast.Expr) bool { return ast.Unparen(r) == e })
+		return k >= 0 && t.info.Uses[identOf(ast.Unparen(as.Lhs[k]))] == v
+	}
+	// reads tells if the value e, which is a or a part of it, is read at once.
+	reads := func(e ast.Expr) bool {
+		switch p := f.parentOf(e).(type) {
+		case *ast.IndexExpr:
+			u, addr := f.parentOf(p).(*ast.UnaryExpr)
+			return ast.Unparen(p.X) == e && !(addr && u.Op == token.AND)
+		case *ast.RangeStmt:
+			return ast.Unparen(p.X) == e
+		case *ast.CallExpr:
+			switch f.parentOf(p).(type) {
+			case *ast.GoStmt, *ast.DeferStmt:
+				return false
+			}
+			if b, ok := t.info.Uses[identOf(p.Fun)].(*types.Builtin); ok {
+				return b.Name() == "len" || (b.Name() == "copy" || b.Name() == "append") && len(p.Args) == 2 && ast.Unparen(p.Args[1]) == e
+			}
+			results, ok := t.typeOf(p).(*types.Tuple)
+			if !ok {
+				results = types.NewTuple(types.NewVar(token.NoPos, nil, "", t.typeOf(p)))
+			}
+			for r := range results.Variables() {
+				if _, ok := r.Type().Underlying().(*types.Basic); !ok {
+					return false
+				}
+			}
+			return true
+		}
+		return false
+	}
+	good := advances(se)
+	ast.Inspect(f.fd.Body, func(n ast.Node) bool {
+		id, ok := n.(*ast.Ident)
+		if !ok || t.info.Uses[id] != v {
+			return true
+		}
+		if f.litOf(id) != nil {
+			good = false
+		}
+		switch p := f.parentOf(id).(type) {
+		case *ast.AssignStmt:
+			k := slices.IndexFunc(p.Lhs, func(l ast.Expr) bool { return ast.Unparen(l) == id })
+			if k < 0 || len(p.Lhs) != len(p.Rhs) {
+				good = false
+				break
+			}
+			r, ok := ast.Unparen(p.Rhs[k]).(*ast.SliceExpr)
+			good = good && ok && advances(r) && t.info.Uses[identOf(ast.Unparen(r.X))] == v
+		case *ast.SliceExpr:
+			good = good && ast.Unparen(p.X) == id && (advances(p) || reads(p))
+		default:
+			good = good && reads(id)
+		}
+		return true
+	})
+	return good
+}
+
+// trustedRange tells whether se is the X of a range in a //lean:trusted function,
+// over elements that hold no memory. The body has no model, so a write in the loop
+// is no problem, and no variable has the slice, so nothing keeps it. The other uses
+// of a slice expression stay errors there: a = a[1:] on a parameter gives the
+// contract another a than the caller has.
+func (f *funcCtx) trustedRange(se *ast.SliceExpr) bool {
+	r, ok := f.parentOf(se).(*ast.RangeStmt)
+	if !ok || ast.Unparen(r.X) != se || !docHas(f.fd.Doc, "//lean:trusted") {
+		return false
+	}
+	s, ok := f.t.typeOf(se).Underlying().(*types.Slice)
+	return ok && !mayShare(s.Elem())
+}
+
+// rangedPart tells whether se is the X of a range, for _, x := range s[i:j], over a part
+// of a slice. No variable has the part, so nothing keeps it. Go reads its elements from the
+// memory of s at each pass and the model reads them before the loop, and checkRanges
+// rejects a write of them in the body. It does not follow the elements of an array. A
+// trusted function has a rule of its own (trustedRange).
+func (f *funcCtx) rangedPart(se *ast.SliceExpr) bool {
+	r, ok := f.parentOf(se).(*ast.RangeStmt)
+	if !ok || ast.Unparen(r.X) != se || se.Slice3 || docHas(f.fd.Doc, "//lean:trusted") {
+		return false
+	}
+	_, ok = f.t.typeOf(se.X).Underlying().(*types.Slice)
+	return ok
+}
+
 // consumedView tells whether the slice expression se, in a function that
 // writes a slice, is used at once and not kept, so that its copy in the
 // model is the same as the memory that Go shares: a[i:j][k] (an element),
@@ -343,7 +460,7 @@ func holdsInlineArray(ty types.Type) bool {
 // slice expression.
 func (f *funcCtx) consumedView(se *ast.SliceExpr) bool {
 	t := f.t
-	if se.Slice3 {
+	if se.Slice3 && !docHas(f.fd.Doc, "//lean:trusted") {
 		return false
 	}
 	switch t.typeOf(se.X).Underlying().(type) {
@@ -356,10 +473,23 @@ func (f *funcCtx) consumedView(se *ast.SliceExpr) bool {
 		// come from the caller (arrays are values). A write cannot happen
 		// between the slice expression and its use, and the call that uses it
 		// writes no part of the same array (see arrayReadClash).
-		if why := f.arrayPartPlace(se.X); why != "" {
+		if why := f.arrayPartPlace(se.X); why != "" && !f.ownedView(se) {
 			return false
 		}
 		if call, ok := f.parentOf(se).(*ast.CallExpr); ok && f.arrayReadClash(call, se) {
+			return false
+		}
+	case *types.Pointer:
+		// An array behind a pointer that owns it, if the call writes no part of
+		// the array.
+		call, ok := f.parentOf(se).(*ast.CallExpr)
+		if ok && f.arrayReadClash(call, se) {
+			return false
+		}
+		if ok && f.pointerArrayArg(call, se) {
+			return true
+		}
+		if !f.ownedView(se) {
 			return false
 		}
 	default:
@@ -379,8 +509,15 @@ func (f *funcCtx) consumedView(se *ast.SliceExpr) bool {
 			// (issue #94).
 			return true
 		}
-		if ast.Unparen(p.Fun) == se || p.Ellipsis.IsValid() {
+		if ast.Unparen(p.Fun) == se {
 			return false
+		}
+		if p.Ellipsis.IsValid() {
+			// f(a[i:j]...) gives the parameter the slice itself, as f(a[i:j])
+			// does without the dots. A model of the library has rules of its own.
+			if fn := t.calledFunc(p); fn == nil || fn.Pkg() != t.pkg && !t.isDep(fn.Pkg()) {
+				return false
+			}
 		}
 		if tv, ok := t.info.Types[p.Fun]; ok && tv.IsType() {
 			return isString(tv.Type) // string(a[i:j]) copies the bytes
@@ -388,11 +525,17 @@ func (f *funcCtx) consumedView(se *ast.SliceExpr) bool {
 		if id, ok := ast.Unparen(p.Fun).(*ast.Ident); ok {
 			if b, ok := t.info.Uses[id].(*types.Builtin); ok {
 				if b.Name() == "copy" && len(p.Args) == 2 && ast.Unparen(p.Args[1]) == se {
-					_, array := t.typeOf(se.X).Underlying().(*types.Array)
 					root := f.rootVar(se.X)
-					// The array check above excludes a destination rooted
-					// in the same array. Copy reads the source synchronously.
-					return array && root != nil && !isGlobalVar(root)
+					if root == nil || isGlobalVar(root) {
+						return false
+					}
+					// Copy reads the source synchronously, and the model reads
+					// it as a value before the write, as memmove does for a
+					// source that overlaps dst. The array check above excludes
+					// a destination rooted in the same array. Elements that hold
+					// memory have a second name in dst: the pairs follow it, as
+					// for a source that is all of a slice (copyElems).
+					return true
 				}
 				return b.Name() == "len"
 			}
@@ -416,6 +559,40 @@ func (f *funcCtx) consumedView(se *ast.SliceExpr) bool {
 	return false
 }
 
+// ownedView tells if se is a part of an array behind a pointer that owns it, and
+// its use cannot keep it: an index, a conversion, a built-in function, a function
+// of the program that does not keep it, or one of a library that writes no
+// argument and gives back only values of basic types.
+func (f *funcCtx) ownedView(se *ast.SliceExpr) bool {
+	t := f.t
+	if _, ok := f.ownedArray(se); !ok {
+		return false
+	}
+	call, ok := f.parentOf(se).(*ast.CallExpr)
+	if !ok || t.info.Types[call.Fun].IsType() || t.info.Types[call.Fun].IsBuiltin() {
+		return true
+	}
+	switch f.parentOf(call).(type) {
+	case *ast.GoStmt, *ast.DeferStmt:
+		return false
+	}
+	fn := t.calledFunc(call)
+	if fn == nil {
+		return false
+	}
+	if fn.Pkg() == t.pkg || t.isDep(fn.Pkg()) {
+		return !t.callKeeps(call, se)
+	}
+	// sharedArgs knows by name which library functions give back a part of an
+	// argument. Here a result that could hold one is enough, also for a copy.
+	for r := range fn.Type().(*types.Signature).Results().Variables() {
+		if _, basic := r.Type().Underlying().(*types.Basic); !basic {
+			return false
+		}
+	}
+	return len(t.inoutArgs(call)) == 0
+}
+
 // rewriteAliases rewrites the aliases to a known place in each function of
 // the package (see above). It runs before the analyses of the package, so
 // that they see the places.
@@ -427,12 +604,73 @@ func (t *translator) rewriteAliases() {
 	for pass := 0; pass < 2; pass++ {
 		t.findInOut(funcs)
 		for _, fd := range funcs {
+			t.dropSelfSlices(fd)
 			for t.rewriteOneAlias(fd) {
 			}
 		}
 	}
 	t.inout = nil
 	t.shared = nil
+}
+
+// dropSelfSlices removes s = s[:len(s)] and s = s[:len(s):len(s)] for a parameter s
+// of a function that writes a slice (issue #1385). The statement keeps the memory, the start and the
+// length of s, and never panics. It can only make the capacity smaller, so that a later
+// append does not write behind s. The model has no capacity, and the checks take each
+// append as one that can write there or can make new memory.
+func (t *translator) dropSelfSlices(fd *ast.FuncDecl) {
+	f := t.newAliasCtx(fd)
+	self := func(st ast.Stmt) bool {
+		v, _ := t.selfSlice(st)
+		_, param := f.paramNames[v]
+		return v != nil && param
+	}
+	var lists []*[]ast.Stmt
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.BlockStmt:
+			lists = append(lists, &n.List)
+		case *ast.CaseClause:
+			lists = append(lists, &n.Body)
+		case *ast.CommClause:
+			lists = append(lists, &n.Body)
+		}
+		return true
+	})
+	for _, l := range lists {
+		if slices.ContainsFunc(*l, self) {
+			if writes, _ := f.writesSliceOrArrayMem(); !writes {
+				return
+			}
+			*l = slices.DeleteFunc(slices.Clone(*l), self)
+		}
+	}
+}
+
+// selfSlice gives the local variable s of a statement s = s[:len(s)] or
+// s = s[:len(s):len(s)], or nil. full tells if it is the second one, after which the
+// capacity of s is its length.
+func (t *translator) selfSlice(st ast.Stmt) (v *types.Var, full bool) {
+	as, ok := st.(*ast.AssignStmt)
+	if !ok || as.Tok != token.ASSIGN || len(as.Lhs) != 1 || len(as.Rhs) != 1 {
+		return nil, false
+	}
+	id, ok := ast.Unparen(as.Lhs[0]).(*ast.Ident)
+	se, ok2 := ast.Unparen(as.Rhs[0]).(*ast.SliceExpr)
+	if !ok || !ok2 || se.High == nil || !isSliceType(t.typeOf(id)) {
+		return nil, false
+	}
+	v, _ = t.info.Uses[id].(*types.Var)
+	if v == nil || isGlobalVar(v) || !t.isUseOf(se.X, v) || se.Low != nil || !t.isLenOf(se.High, se.X) || se.Max != nil && !t.isLenOf(se.Max, se.X) {
+		return nil, false
+	}
+	return v, se.Max != nil
+}
+
+// isUseOf tells if e is the variable v.
+func (t *translator) isUseOf(e ast.Expr, v types.Object) bool {
+	x, ok := ast.Unparen(e).(*ast.Ident)
+	return ok && t.info.Uses[x] == v
 }
 
 // newAliasCtx makes the context of a function for the checks of
@@ -461,17 +699,17 @@ func (t *translator) rewriteOneAlias(fd *ast.FuncDecl) bool {
 		delete(t.shared, fd)
 	}
 	f := t.newAliasCtx(fd)
-	if f.facts().gotos {
-		return false
-	}
 	var cands []*alias
 	ast.Inspect(fd.Body, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.FuncLit:
 			return false
 		case *ast.AssignStmt:
-			if n.Tok == token.DEFINE && len(n.Lhs) == 1 && len(n.Rhs) == 1 {
-				if a := f.aliasOf(n, n.Lhs[0], n.Rhs[0]); a != nil {
+			if n.Tok != token.DEFINE || len(n.Lhs) != len(n.Rhs) || len(n.Rhs) > 1 && !f.splits(n) {
+				return true
+			}
+			for i, l := range n.Lhs {
+				if a := f.aliasOf(n, l, n.Rhs[i]); a != nil {
 					cands = append(cands, a)
 				}
 			}
@@ -492,6 +730,25 @@ func (t *translator) rewriteOneAlias(fd *ast.FuncDecl) bool {
 	if len(cands) == 0 {
 		return false
 	}
+	// kept are the aliases whose place stays the same memory, if the other ones
+	// do. The first write that changes a place is not a write through an alias
+	// whose place changed before it, so the aliases that are left all stay.
+	kept := map[types.Object]*alias{}
+	for _, a := range cands {
+		kept[a.v] = a
+	}
+	rules := map[*alias]string{}
+	for n := -1; n != len(rules); {
+		n = len(rules)
+		for _, a := range cands {
+			if rules[a] == "" {
+				if rule := f.aliasRejected(a, cands, kept); rule != "" {
+					rules[a] = rule
+					delete(kept, a.v)
+				}
+			}
+		}
+	}
 	writes := f.writesPointer()
 	writesSlice, _ := f.writesSliceOrArrayMem()
 	for _, a := range cands {
@@ -503,11 +760,14 @@ func (t *translator) rewriteOneAlias(fd *ast.FuncDecl) bool {
 				continue
 			}
 		case aliasPart:
-			if !writesSlice {
+			if a.isValue() && !f.facts().written[a.v] {
+				break // readAfterCall
+			}
+			if !writesSlice || a.isValue() && !f.readAfterWrite(a) {
 				continue
 			}
 		}
-		if rule := f.aliasRejected(a, cands); rule != "" {
+		if rule := rules[a]; rule != "" {
 			if t.aliasRule == nil {
 				t.aliasRule = map[*types.Var]string{}
 			}
@@ -522,6 +782,22 @@ func (t *translator) rewriteOneAlias(fd *ast.FuncDecl) bool {
 	return false
 }
 
+// splits tells if a, b := x, y is a := x and b := y in any order: each name is new,
+// and the values have no call.
+func (f *funcCtx) splits(as *ast.AssignStmt) bool {
+	for _, l := range as.Lhs {
+		if id := identOf(l); id == nil || id.Name != "_" && f.t.info.Defs[id] == nil {
+			return false
+		}
+	}
+	for _, r := range as.Rhs {
+		if hasCall(f.t.info, r) {
+			return false
+		}
+	}
+	return true
+}
+
 // aliasOf gives the alias that the declaration def of the local id with
 // the value e makes, or nil if it is not an alias of a known place.
 func (f *funcCtx) aliasOf(def ast.Stmt, lhs ast.Expr, e ast.Expr) *alias {
@@ -531,10 +807,21 @@ func (f *funcCtx) aliasOf(def ast.Stmt, lhs ast.Expr, e ast.Expr) *alias {
 		return nil
 	}
 	v, ok := t.info.Defs[id].(*types.Var)
-	if !ok {
+	if !ok || types.IsInterface(v.Type()) && fillable(t.typeOf(e), true) {
+		return nil // var i I = &x: a method of i can put a function in x (checkTrustedGive)
+	}
+	if t.ifaceOf(types.Unalias(v.Type())) != nil {
+		// var q I = &c, for an interface I of the package: a call q.M() goes
+		// through the interface, and c.M() does not (issue #1121). So q is a value
+		// of the interface.
 		return nil
 	}
 	a := &alias{v: v, id: id, def: def, value: ast.Unparen(e)}
+	if u, ok := a.value.(*ast.UnaryExpr); types.IsInterface(v.Type()) && (!ok || u.Op != token.AND) {
+		// var i any = p.next: i holds a type, so it is not nil when p.next is
+		// nil, and the place p.next would be (issue #1436). &x is never nil.
+		return nil
+	}
 	switch x := a.value.(type) {
 	case *ast.UnaryExpr:
 		if x.Op != token.AND {
@@ -553,6 +840,13 @@ func (f *funcCtx) aliasOf(def ast.Stmt, lhs ast.Expr, e ast.Expr) *alias {
 		}
 		a.kind, a.place = aliasPart, x
 	default:
+		// b := l.buf is a second name for the elements. If the function does not
+		// write them through b, the checks of copies decide, if no call can write them
+		// through l (readAfterCall).
+		if _, ok := x.(*ast.SelectorExpr); ok && isSliceType(t.typeOf(x)) && (f.facts().written[v] || f.readAfterCall(v, def, x)) {
+			a.kind, a.place = aliasPart, x
+			break
+		}
 		if !t.isPointerExpr(x) {
 			return nil
 		}
@@ -619,7 +913,11 @@ func (f *funcCtx) aliasPath(a *alias, e ast.Expr, top bool) bool {
 // field, "*" for the value behind a pointer (also in p.f with a pointer
 // p), and "[]" for an element, an entry or a part (any two may be the same
 // memory). ok is false if e is not a place.
-func (t *translator) aliasSteps(e ast.Expr) (root types.Object, steps []string, ok bool) {
+//
+// written: e is a place that the program writes. A part a[i:j] is then no step: its
+// elements are the elements of a, so a write of a[1:][0], or of the elements of a[1:],
+// is one of a[] (issue #1687).
+func (t *translator) aliasSteps(e ast.Expr, written bool) (root types.Object, steps []string, ok bool) {
 	var rev []string
 	for {
 		switch x := ast.Unparen(e).(type) {
@@ -638,7 +936,7 @@ func (t *translator) aliasSteps(e ast.Expr) (root types.Object, steps []string, 
 				return nil, nil, false
 			}
 			rev = append(rev, "."+x.Sel.Name)
-			if t.isPointer(x.X) {
+			if t.isPointer(x.X) || t.isHeapPtrExpr(x.X) {
 				rev = append(rev, "*")
 			}
 			e = x.X
@@ -649,7 +947,9 @@ func (t *translator) aliasSteps(e ast.Expr) (root types.Object, steps []string, 
 			rev = append(rev, "[]")
 			e = x.X
 		case *ast.SliceExpr:
-			rev = append(rev, "[]")
+			if !written {
+				rev = append(rev, "[]")
+			}
 			e = x.X
 		default:
 			return nil, nil, false
@@ -657,24 +957,111 @@ func (t *translator) aliasSteps(e ast.Expr) (root types.Object, steps []string, 
 	}
 }
 
+// isValue tells if the alias is the value in its place, a pointer or a slice, and so
+// depends on the place itself.
+func (a *alias) isValue() bool {
+	_, part := a.place.(*ast.SliceExpr)
+	return a.kind == aliasPtr || a.kind == aliasPart && !part
+}
+
+// readAfterWrite tells if the variable of the place of a can be read after a write
+// through a. If not, b := s.buf is a move, which the checks of copies accept.
+func (f *funcCtx) readAfterWrite(a *alias) bool {
+	root := f.rootVar(a.place)
+	return f.isParamVar(root) || slices.ContainsFunc(f.writesOf(nil), func(w aliasWrite) bool {
+		return w.root == a.v && f.liveAfter(root, w.at)
+	})
+}
+
+// readAfterCall tells if v, the slice in the field e since the statement def, can be read
+// after a call that writes more than the fields of a struct with e in it. The checks of
+// copies reject that: the elements can be new ones, and v has the old ones in the model.
+func (f *funcCtx) readAfterCall(v *types.Var, def ast.Stmt, e ast.Expr) bool {
+	root, steps, ok := f.t.aliasSteps(e, false)
+	return ok && slices.ContainsFunc(f.writesOf(nil), func(w aliasWrite) bool {
+		return w.call != nil && w.root == root && prefixOf(w.steps, steps) && f.t.callWritesPast(f.t.calledFunc(w.call)) &&
+			f.runsAfter(v, def, w.at) && f.liveAfter(v, w.at)
+	})
+}
+
+// placeOf gives the root and the steps of the place that a write through an alias
+// changes, with the place of each alias in kept. ok is false if the root is another
+// alias of cands: then the write can be one of any place.
+func (f *funcCtx) placeOf(w aliasWrite, cands []*alias, kept map[types.Object]*alias) (root types.Object, steps []string, ok bool) {
+	root, steps = w.root, w.steps
+	for range len(cands) {
+		a := kept[root]
+		if a == nil {
+			break
+		}
+		if len(steps) == 0 {
+			return nil, nil, false // the alias itself
+		}
+		if a.kind == aliasAddr && steps[0] == "*" {
+			steps = steps[1:]
+		}
+		r, path, known := f.t.aliasSteps(a.place, true)
+		if !known {
+			return nil, nil, false
+		}
+		root, steps = r, slices.Concat(path, steps)
+	}
+	return root, steps, root != nil && !slices.ContainsFunc(cands, func(a *alias) bool { return a.v == root })
+}
+
 // dependsOn gives the prefixes of the place of a that its memory depends
-// on: the prefix before each "*" and "[]" step, and for n := l.head the
-// place itself (n is the value at it).
-func (f *funcCtx) dependsOn(a *alias) (types.Object, [][]string) {
-	root, steps, ok := f.t.aliasSteps(a.place)
+// on: the prefix before each "*" and "[]" step, and for n := l.head and b := l.buf
+// the place itself (n is the value at it).
+func (f *funcCtx) dependsOn(a *alias) (types.Object, []aliasDep) {
+	root, steps, ok := f.t.aliasSteps(a.place, false)
 	if !ok {
 		return nil, nil
 	}
-	var out [][]string
+	tys := f.stepTypes(a.place)
+	var out []aliasDep
 	for i, s := range steps {
 		if s == "*" || s == "[]" {
-			out = append(out, steps[:i])
+			out = append(out, aliasDep{steps[:i], tys[len(out)]})
 		}
 	}
-	if a.kind == aliasPtr {
-		out = append(out, steps)
+	if a.isValue() {
+		out = append(out, aliasDep{steps, f.t.typeOf(a.place)})
 	}
 	return root, out
+}
+
+// aliasDep is a place that the memory of an alias depends on, and the type of its value,
+// a pointer, a slice or a map.
+type aliasDep struct {
+	steps []string
+	ty    types.Type
+}
+
+// stepTypes gives the type of the value before each "*" and "[]" step of the place e.
+func (f *funcCtx) stepTypes(e ast.Expr) []types.Type {
+	t := f.t
+	var out []types.Type
+	for {
+		var x ast.Expr
+		step := true
+		switch n := ast.Unparen(e).(type) {
+		case *ast.SelectorExpr:
+			x, step = n.X, t.isPointer(n.X) || t.isHeapPtrExpr(n.X)
+		case *ast.StarExpr:
+			x = n.X
+		case *ast.IndexExpr:
+			x = n.X
+		case *ast.SliceExpr:
+			x = n.X
+		default:
+			slices.Reverse(out)
+			return out
+		}
+		if step {
+			out = append(out, t.typeOf(x))
+		}
+		e = x
+	}
 }
 
 // aliasWrite is a statement that can change the memory of a place: the
@@ -685,10 +1072,15 @@ type aliasWrite struct {
 	root  types.Object
 	steps []string
 	addr  bool // &place: the pointer can write the place later
+	place ast.Expr
+	calls *types.Func // not a write, but a call of this function (callWritesPath)
+	// call is the call that writes the place, for an argument arg of a function of the
+	// program. It can leave parts of the place as they are (callAssigns).
+	call *ast.CallExpr
 }
 
 // writesOf gives the writes in the body of the function, other than in the
-// statement skip.
+// node skip.
 func (f *funcCtx) writesOf(skip ast.Node) []aliasWrite {
 	t := f.t
 	var out []aliasWrite
@@ -697,7 +1089,7 @@ func (f *funcCtx) writesOf(skip ast.Node) []aliasWrite {
 		if id, ok := e.(*ast.Ident); ok && (id.Name == "_" || t.info.Defs[id] != nil) {
 			return // a new variable
 		}
-		root, steps, ok := t.aliasSteps(e)
+		root, steps, ok := t.aliasSteps(e, true)
 		if !ok {
 			// A place that the check cannot follow: it writes all.
 			root, steps = nil, nil
@@ -705,7 +1097,7 @@ func (f *funcCtx) writesOf(skip ast.Node) []aliasWrite {
 		if extra != "" {
 			steps = append(append([]string{}, steps...), extra)
 		}
-		out = append(out, aliasWrite{at: at, root: root, steps: steps})
+		out = append(out, aliasWrite{at: at, root: root, steps: steps, place: e})
 	}
 	ast.Inspect(f.fd.Body, func(n ast.Node) bool {
 		if n == nil || n == skip {
@@ -736,6 +1128,9 @@ func (f *funcCtx) writesOf(skip ast.Node) []aliasWrite {
 				}
 			}
 		case *ast.CallExpr:
+			if fn := t.calledFunc(n); fn != nil {
+				out = append(out, aliasWrite{at: at, calls: fn})
+			}
 			for _, a := range t.inoutArgs(n) {
 				a = ast.Unparen(a)
 				switch {
@@ -748,6 +1143,7 @@ func (f *funcCtx) writesOf(skip ast.Node) []aliasWrite {
 				default:
 					add(at, a, "")
 				}
+				out[len(out)-1].call = n
 			}
 			if id, ok := ast.Unparen(n.Fun).(*ast.Ident); ok && len(n.Args) > 0 {
 				if b, ok := t.info.Uses[id].(*types.Builtin); ok {
@@ -785,8 +1181,8 @@ func prefixOf(w, d []string) bool {
 // aliasRejected tells why rewriteAliases does not rewrite a: the rule of
 // shared memory that would accept it, or "" if it can rewrite it. cands are
 // the aliases of the function that are not rewritten yet: a write through
-// one of them can be a write of any place, until it is rewritten.
-func (f *funcCtx) aliasRejected(a *alias, cands []*alias) string {
+// one of them can be a write of any place, unless it is in kept.
+func (f *funcCtx) aliasRejected(a *alias, cands []*alias, kept map[types.Object]*alias) string {
 	s := f.facts()
 	// The alias is set only in its declaration.
 	if len(s.sources[a.v]) != 1 || s.odd[a.v] {
@@ -817,17 +1213,22 @@ func (f *funcCtx) aliasRejected(a *alias, cands []*alias) string {
 	if root == nil {
 		return RuleAlias
 	}
-	other := map[types.Object]bool{}
-	for _, c := range cands {
-		if c != a {
-			other[c.v] = true
+	fields := f.t.pathFields(a)
+	for _, w := range f.writesOf(a.value) {
+		wroot, wsteps, ok := w.root, w.steps, w.root != nil
+		if wroot != a.v {
+			wroot, wsteps, ok = f.placeOf(w, cands, kept)
 		}
-	}
-	for _, w := range f.writesOf(a.def) {
-		breaks := w.root == nil || other[w.root]
-		if !breaks && w.root == root {
+		// A write through another alias does not tell which field of a node it writes.
+		breaks := !ok || wroot != w.root && len(fields) > 0
+		if w.calls != nil {
+			breaks = f.t.callWritesPath(w.calls, fields, false)
+		} else if f.t.writesPath(w.place, fields, false) {
+			breaks = true
+		}
+		if !breaks && wroot == root {
 			for _, d := range deps {
-				if prefixOf(w.steps, d) {
+				if prefixOf(wsteps, d.steps) && (w.call == nil || f.t.callAssigns(f.t.calledFunc(w.call), d.ty)) {
 					breaks = true
 				}
 			}
@@ -938,6 +1339,15 @@ func (f *funcCtx) aliasUseRule(a *alias, u *ast.Ident) string {
 			(isNil(t.info, p.X) || isNil(t.info, p.Y)) {
 			return ""
 		}
+	case *ast.SliceExpr:
+		// copy(b[i:j], c) and copy(c, b[i:j]) use the part at once.
+		if a.kind == aliasPart && f.copiedAlias(p) {
+			return ""
+		}
+		// A part of l.buf is not a part of a part.
+		if a.kind == aliasPart && a.isValue() && p.X == u && !p.Slice3 {
+			return ""
+		}
 	case *ast.CallExpr:
 		if a.kind == aliasPart && f.spreadOfAppend(p, u) {
 			// append(r, b...) copies the elements of the part (issue
@@ -949,10 +1359,10 @@ func (f *funcCtx) aliasUseRule(a *alias, u *ast.Ident) string {
 		}
 		if id, ok := ast.Unparen(p.Fun).(*ast.Ident); ok {
 			if b, ok := t.info.Uses[id].(*types.Builtin); ok {
-				if b.Name() == "len" && a.kind == aliasPart {
+				if a.kind == aliasPart && (b.Name() == "len" || b.Name() == "copy" && f.copiedAlias(u)) {
 					return ""
 				}
-				return RuleAlias // append, copy, cap
+				return RuleAlias // append, cap
 			}
 		}
 		if tv, ok := t.info.Types[p.Fun]; ok && tv.IsType() {
@@ -968,6 +1378,17 @@ func (f *funcCtx) aliasUseRule(a *alias, u *ast.Ident) string {
 		return RuleHeap // a second name that lives on
 	}
 	return RuleAlias
+}
+
+// copiedAlias tells if e, a slice of elements that hold no memory, is an argument of
+// copy. If it is a part of an alias, the rewrite makes a part of a part (copiedPart).
+func (f *funcCtx) copiedAlias(e ast.Expr) bool {
+	if se, ok := e.(*ast.SliceExpr); ok && se.Slice3 {
+		return false
+	}
+	call := f.callOfArg(e)
+	s, ok := f.t.typeOf(e).Underlying().(*types.Slice)
+	return ok && call != nil && isBuiltinCall(f.t.info, call, "copy") && !mayHold(s.Elem())
 }
 
 // rewriteAlias rewrites the alias a in the body: the declaration and each
@@ -1016,8 +1437,19 @@ func (f *funcCtx) rewriteAlias(a *alias) bool {
 		t.aliasChecks[chk] = true
 		stmts = append(stmts, chk)
 	}
+	as, multi := a.def.(*ast.AssignStmt)
+	if multi = multi && len(as.Lhs) > 1; multi {
+		stmts = append(stmts, as) // with the other names
+	}
 	if !f.replaceStmt(s.parent[a.def], a.def, stmts) {
 		return false
+	}
+	if multi {
+		i := slices.Index(as.Lhs, ast.Expr(a.id))
+		as.Lhs, as.Rhs = slices.Delete(slices.Clone(as.Lhs), i, i+1), slices.Delete(slices.Clone(as.Rhs), i, i+1)
+		if !slices.ContainsFunc(as.Lhs, func(l ast.Expr) bool { return identOf(l).Name != "_" }) {
+			as.Tok = token.ASSIGN
+		}
 	}
 	if t.aliasPlace == nil {
 		t.aliasPlace = map[types.Object]string{}

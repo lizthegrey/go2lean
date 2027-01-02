@@ -1,0 +1,14 @@
+input.go:17:12: unsupported: a call of condcallsreject.Next, which writes an argument or locks a mutex of it, in an expression: the call is in a place where the model cannot make the call before the statement, as a case or a part of a larger condition
+    Give the result to a variable in a statement of its own.
+input.go:24:53: unsupported: a call of condcallsreject.Next, which writes an argument or locks a mutex of it, in an expression: the call is in the right side of && or ||, so Go does not always make the call
+    Give the result to a variable in a statement of its own.
+input.go:27:54: unsupported: a call of condcallsreject.Next, which writes an argument or locks a mutex of it, in an expression: the call is in the right side of && or ||, so Go does not always make the call
+    Give the result to a variable in a statement of its own.
+input.go:30:54: unsupported: a call of condcallsreject.Next, which writes an argument or locks a mutex of it, in an expression: the call is in the right side of && or ||, so Go does not always make the call
+    Give the result to a variable in a statement of its own.
+input.go:36:6: unsupported: a call of condcallsreject.Next, which writes an argument or locks a mutex of it, in an expression: the statement also uses u, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:36:18: unsupported: a call of condcallsreject.Next, which writes an argument or locks a mutex of it, in an expression: the statement also uses t, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:52:8: unsupported: a copy of a slice or map shares its memory
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
