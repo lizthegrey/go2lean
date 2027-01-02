@@ -2414,6 +2414,10 @@ What a proof shows is that the function does not panic (a float operation never 
   Go does not fuse on `amd64`.
 - **Library.** `math.Abs`, `Floor`, `Ceil`, `Sqrt`, `IsNaN`, `IsInf(f, sign)`, `Inf(sign)` and `NaN()` are the Lean `Float` functions.
   `strconv.FormatFloat(f, fmt, prec, bitSize)` gives `formatFloatText f fmt prec bitSize` (an `opaque` text, as for `fmt.Sprintf`) and panics if `bitSize` is not 32 or 64.
+  `strconv.AppendFloat(dst, f, fmt, prec, bitSize)` checks the bit size first and panics unless it is 32 or 64.
+  It appends the same opaque bytes to the destination under the slice sharing checks.
+  A wrapper can assign the result back to its slice parameter when it passes the append function checks and returns the extended slice.
+  If the destination length or precision exceeds 2^40, the entire outcome after the bit-size check is opaque.
   `strconv.ParseFloat(s, bitSize)` has an opaque numeric result.
   For one to twenty ASCII decimal digits at bit size 64 the error is nil.
   The value can still be rounded. For other inputs the error is opaque too.

@@ -1368,6 +1368,7 @@ var stdModels = map[string]stdModel{
 	"strconv.FormatInt":                {lean: "Std.strconvFormatInt"},
 	"strconv.FormatUint":               {lean: "Std.strconvFormatUint"},
 	"strconv.FormatBool":               {lean: "Std.strconvFormatBool"},
+	"strconv.AppendFloat":              {lean: "Std.strconvAppendFloat", appendArg: true},
 	"strconv.AppendInt":                {lean: "Std.strconvAppendInt", appendArg: true},
 	"strconv.AppendUint":               {lean: "Std.strconvAppendUint", appendArg: true},
 	"strconv.AppendBool":               {lean: "Std.strconvAppendBool", appendArg: true},
