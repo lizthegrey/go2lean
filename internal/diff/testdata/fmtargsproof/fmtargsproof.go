@@ -33,3 +33,13 @@ func BadConstant(args ...any) string {
 func BadLength(args ...any) int {
 	return len(fmt.Sprintf("a", args...))
 }
+
+//lean:ensures len(result) > 0
+func Line(args ...any) string {
+	return fmt.Sprintln(args...)
+}
+
+//lean:ensures result
+func BadSameLine(args ...any) bool {
+	return fmt.Sprintln(args...) == fmt.Sprintln(args...)
+}

@@ -30,7 +30,7 @@ go2lean refuses `MarshalText` too, for the same construct. There the order makes
 
 ## The contracts
 
-`contracts.patch` adds only comments, and no function is `//lean:trusted`. 20 of the 40 functions translate. The contracts of the others that translate say that they don't panic, under their `//lean:requires` lines.
+`contracts.patch` adds only comments, and no function is `//lean:trusted`. 21 of the 40 functions translate. The contracts of the others that translate say that they don't panic, under their `//lean:requires` lines.
 
 ## How the proof works
 

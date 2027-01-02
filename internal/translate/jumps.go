@@ -934,24 +934,6 @@ type loopFacts struct {
 	post  ast.Stmt
 }
 
-// leavesOrTarget tells if a jump leaves the loop s for another place than its
-// end, or goes from an inner loop to s.
-func (j *jumpInfo) leavesOrTarget(s ast.Stmt) bool {
-	if j.exits[s] != nil || j.regions[s] != nil {
-		return true
-	}
-	o := s
-	if c := j.orig[s]; c != nil {
-		o = c
-	}
-	for _, x := range j.exits {
-		if slices.ContainsFunc(x.to, func(t jumpTarget) bool { return t.loop == o }) {
-			return true
-		}
-	}
-	return false
-}
-
 // enterLoop records the contracts of a loop.
 func (f *funcCtx) enterLoop(s ast.Stmt, invs []string, dec string, post ast.Stmt) *loopFacts {
 	j := f.t.jumps
@@ -1123,6 +1105,10 @@ func (f *funcCtx) hasOwnBreak(body *ast.BlockStmt) bool {
 	return found
 }
 
+// endedText is ended() in an invariant. No variable of the program has the name done
+// in the model (leanReserved).
+const endedText = "(done = true)"
+
 // atTarget gives the conditions that must hold when a jump out of the loop s
 // comes to its target t.
 func (f *funcCtx) atTarget(s ast.Stmt, t jumpTarget) []string {
@@ -1149,6 +1135,15 @@ func (f *funcCtx) atTarget(s ast.Stmt, t jumpTarget) []string {
 		return nil
 	}
 	parts := slices.Clone(lf.invs)
+	// ended() is there about the loop of the target: a break ends it, and a continue
+	// does not. done would be the end of s.
+	ended := "True"
+	if t.tok == token.CONTINUE {
+		ended = "False"
+	}
+	for i := range parts {
+		parts[i] = strings.ReplaceAll(parts[i], endedText, ended)
+	}
 	if t.tok == token.CONTINUE {
 		if lf.start != "" {
 			parts = append(parts, fmt.Sprintf("(%s < %s)", lf.dec, lf.start))

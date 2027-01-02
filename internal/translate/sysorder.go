@@ -216,7 +216,14 @@ func (o *sysOrder) expr(e ast.Expr) sysEffects {
 				parts = append(parts, o.expr(sel.X)) // the value of ctx is read
 			} else {
 				recv := o.place(sel.X)
-				if _, ok := ty.Underlying().(*types.Pointer); ok {
+				if sf.t.valueRecv(sf.callee(e)) != nil {
+					// Go reads the whole value for the copy.
+					recv = o.expr(sel.X)
+					if _, _, shared := sf.tupleOf(sel.X); shared {
+						recv.read = true
+					}
+				}
+				if _, ok := ty.Underlying().(*types.Pointer); ok && sf.t.valueRecv(sf.callee(e)) == nil {
 					// Go reads the pointer, and can do so after the calls in the
 					// arguments: l.Print(f()) if f changes l.
 					// This is the type of sel.X, and not of an embedded pointer that a
@@ -239,6 +246,9 @@ func (o *sysOrder) expr(e ast.Expr) sysEffects {
 		}
 		if _, ok := sf.t.afterFunc(e); ok {
 			out.op, out.change = true, true // the function can run at once
+		}
+		if sf.isDirCall(e) != nil {
+			out.panics = true // for a nil interface
 		}
 		if sf.contextFunc(e) == "WithCancel" {
 			out.op, out.change = true, true

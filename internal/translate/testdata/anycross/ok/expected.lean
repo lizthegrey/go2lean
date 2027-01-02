@@ -11,8 +11,8 @@ namespace ok
 /-- `func Generic(n int, p dep.Pair[string, any]) (bool, string)` (ok.go:7) -/
 def Generic (n : Int64) (p : (_root_.dep.Pair GoString GoAny)) : GoM (Bool × GoString) := do
   let x : GoAny := GoAny.int n
-  let y : GoAny := (← _root_.dep.Id x)
-  return (y.isNil, (← _root_.dep.First p))
+  let y : GoAny := (← _root_.dep.Id (T := GoAny) x)
+  return (y.isNil, (← _root_.dep.First (K := GoString) (V := GoAny) p))
 
 /-- The contract of `Generic`. -/
 abbrev Generic.spec : Prop :=

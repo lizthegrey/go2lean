@@ -195,13 +195,13 @@ jobs:
         include:
           - shard: slow
             select: -run
-            packages: ./internal/diff/ ./internal/explore/ ./cmd/go2lean/ ./spike/heap/ ./internal/translate/leanmatrix/
+            packages: ./internal/diff/ ./internal/explore/ ./cmd/go2lean/ ./spike/heap/ ./spike/reflect/ ./internal/translate/leanmatrix/
           - shard: diff
             select: -skip
             packages: ./internal/diff/
           - shard: rest
             select: -skip
-            packages: ./internal/explore/ ./cmd/go2lean/ ./spike/heap/ ./internal/translate/leanmatrix/
+            packages: ./internal/explore/ ./cmd/go2lean/ ./spike/heap/ ./spike/reflect/ ./internal/translate/leanmatrix/
     steps:
       - uses: actions/checkout@v4
       - name: Install elan

@@ -1,0 +1,18 @@
+input.go:16:1: type net/http.ResponseWriter has no model in go2lean dev
+    Until it has one, use the type only in functions with //lean:trusted, whose parameters and results have types that go2lean translates.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=net%2Fhttp.ResponseWriter, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+net%2Fhttp.ResponseWriter
+input.go:16:1: type net/http.Request has no model in go2lean dev
+    Until it has one, use the type only in functions with //lean:trusted, whose parameters and results have types that go2lean translates.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=net%2Fhttp.Request, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+net%2Fhttp.Request
+input.go:25:36: unsupported: return of a call with two or more results, where a result of type Square becomes a value of type Shape
+    Assign the results to variables, and return these
+input.go:28:41: unsupported: return of a call with two or more results, where a result of type *Square becomes a value of type http.Handler
+    Assign the results to variables, and return these
+input.go:30:63: unsupported: a value of type Square as an http.Handler (the model knows only whether a handler is nil)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:32:45: unsupported: comparison of a value of type Square with one of type Shape (Go makes an interface value of one of them, and the model has no equality of two interface values)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:34:55: unsupported: comparison of a value of type http.Handler with one of type Square (Go makes an interface value of one of them, and the model has no equality of two interface values)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:36:47: unsupported: cmp.Or of values that are or have an interface (the model has no equality of two interface values)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

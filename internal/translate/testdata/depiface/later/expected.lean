@@ -53,8 +53,7 @@ opaque Later : (HeapM Mem) Unit :=
 abbrev Later.spec : Prop :=
   ∀ (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ Later
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `Later` is trusted (//lean:trusted). -/
 axiom Later.trusted : Later.spec
@@ -82,8 +81,7 @@ opaque Error : (HeapM Mem) Unit :=
 abbrev Error.spec : Prop :=
   ∀ (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ Error
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `Error` is trusted (//lean:trusted). -/
 axiom Error.trusted : Error.spec

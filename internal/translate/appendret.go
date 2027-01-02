@@ -124,7 +124,7 @@ func (t *translator) appendsToParam(fd *ast.FuncDecl, p *types.Var) bool {
 				if !isP(l) {
 					continue
 				}
-				if lits > 0 || n.Tok != token.ASSIGN || len(n.Lhs) != 1 || len(n.Rhs) != 1 || !t.appendOfParam(n.Rhs[0], p) || t.isStdAppend(ast.Unparen(n.Rhs[0]).(*ast.CallExpr)) {
+				if lits > 0 || n.Tok != token.ASSIGN || len(n.Lhs) != 1 || len(n.Rhs) != 1 || !t.appendOfParam(n.Rhs[0], p) || t.blocksAppendWrapper(ast.Unparen(n.Rhs[0]).(*ast.CallExpr)) {
 					ok = false
 				}
 				writes++
@@ -307,7 +307,18 @@ func (t *translator) isBuiltinAppend(call *ast.CallExpr) bool {
 	return ok && b.Name() == "append"
 }
 
-// isStdAppend tells if call is slices.Insert or slices.Delete.
+// AppendFloat only adds bytes after len(dst), like builtin append.
+// Keep other standard calls out of appendsToParam: some, such as
+// slices.Delete, can also move the caller's existing elements.
+func (t *translator) blocksAppendWrapper(call *ast.CallExpr) bool {
+	if !t.isStdAppend(call) {
+		return false
+	}
+	fn := t.calledFunc(call)
+	return fn.Pkg().Path() != "strconv" || fn.Name() != "AppendFloat"
+}
+
+// isStdAppend tells if the model can return a slice sharing its first argument.
 func (t *translator) isStdAppend(call *ast.CallExpr) bool {
 	callee := t.calledFunc(call)
 	if callee == nil {

@@ -9,12 +9,27 @@ namespace kidscopy
 
 /-- `type Node struct` -/
 structure Node where
-  kids'raw : Array (Option Node) := #[]
+  kids'raw : _root_.Array (Option Node) := #[]
   k : Int64 := 0
   deriving Repr, Inhabited
 
 /-- The field `kids` of `Node`. The structure has its array, as Lean permits no `Slice` of a type in the type itself. -/
 @[simp, go_simp] def Node.kids (x' : Node) : Slice (Option Node) := Slice.ofArray x'.kids'raw
+
+/-- The number of nodes from `p`, along `kids`: `length(p)` in a contract. -/
+def Node.chainLength : Option Node → Nat
+  | none => 0
+  | some x' => (x'.kids'raw.attach.map fun c' => Node.chainLength c'.1).sum + 1
+termination_by p => sizeOf p
+decreasing_by cases x'; have := _root_.Array.sizeOf_lt_of_mem c'.2; simp at this ⊢; omega
+
+@[simp, go_simp] theorem Node.chainLength_none : Node.chainLength none = 0 := by
+  rw [Node.chainLength]
+
+@[simp, go_simp] theorem Node.chainLength_some (x' : Node) :
+    Node.chainLength (some x') = (x'.kids'raw.map Node.chainLength).sum + 1 := by
+  rw [Node.chainLength]
+  simp only [_root_.Array.map_attach_eq_pmap, _root_.Array.pmap_eq_map]
 
 /-- `func Copies(a int8) (int, int)` (input.go:13) -/
 def Copies (a : Int8) : GoM (Int64 × Int64) := do

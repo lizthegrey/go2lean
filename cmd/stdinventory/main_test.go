@@ -480,3 +480,29 @@ func F(p sort.StringSlice) {
 		t.Fatalf("unexpected counts %+v", r)
 	}
 }
+
+func TestSprintlnRestricted(t *testing.T) {
+	dir := t.TempDir()
+	for name, source := range map[string]string{
+		"go.mod": "module p\n\ngo 1.24\n",
+		"p.go": `package p
+import "fmt"
+func F(args []any) {
+	_ = fmt.Sprintln(args...)
+	_ = fmt.Sprintln(nil...)
+	_ = fmt.Sprintln("x")
+	_ = fmt.Sprintln()
+}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := &row{Package: "fmt", Status: "havoc", Fidelity: "havoc"}
+	if err := calls(dir, map[string]*row{"fmt.Sprintln": r}, true); err != nil {
+		t.Fatal(err)
+	}
+	if r.Survey != 4 || r.SurveyRestricted != 3 {
+		t.Fatalf("unexpected counts %+v", r)
+	}
+}

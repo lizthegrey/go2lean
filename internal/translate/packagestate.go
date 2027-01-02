@@ -139,7 +139,7 @@ func (t *translator) packageProjections(b *strings.Builder) {
 func (t *translator) checkPackageCall(c *ast.CallExpr, fn *types.Func) bool {
 	sig := fn.Origin().Signature()
 	if sig.TypeParams().Len() > 0 || sig.RecvTypeParams().Len() > 0 {
-		t.unsupportedIn(c, "a cross-package heap call of a generic function or method", issuePackageHeap)
+		t.unsupportedIn(c, "a cross-package heap call of a generic function or method"+t.copies.reason(fn.Pkg()), issuePackageHeap)
 		return false
 	}
 	return true

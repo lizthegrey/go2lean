@@ -333,6 +333,14 @@ func (t *translator) sharedLoopVars(pos token.Pos) bool {
 	if i >= 0 && t.files[i].GoVersion != "" {
 		v = t.files[i].GoVersion
 	}
+	if i < 0 && t.sysDeps != nil {
+		// A function of another package in a concurrent program.
+		for _, f := range t.sysDeps.files {
+			if f.FileStart <= pos && pos < f.FileEnd && f.GoVersion != "" {
+				v = f.GoVersion
+			}
+		}
+	}
 	return v != "" && version.Compare(v, "go1.22") < 0
 }
 

@@ -341,7 +341,7 @@ abbrev KeepNonNegative.spec : Prop :=
 
 /-- `func FirstNegativeIndex(a []int) int` (funcs.go:252) -/
 def FirstNegativeIndex (a : (Slice Int64)) : GoM Int64 := do
-  return (← (fun (_ : Unit) => do
+  return (← ((fun (_ : Unit) => do
       let mut ret : Option Int64 := none
       let mut i : Int64 := 0
       while i < a.len
@@ -358,7 +358,7 @@ def FirstNegativeIndex (a : (Slice Int64)) : GoM Int64 := do
       match ret with
       | some retv => return retv
       | none => pure ()
-      return -1) ())
+      return -1) () : GoM Int64))
 
 /-- The contract of `FirstNegativeIndex`. -/
 abbrev FirstNegativeIndex.spec : Prop :=

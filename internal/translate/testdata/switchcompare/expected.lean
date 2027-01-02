@@ -141,7 +141,7 @@ abbrev Generic.spec : Prop :=
 
 /-- `func Use(a int, b int) bool` (input.go:96) -/
 def Use (a : Int64) (b : Int64) : GoM Bool := do
-  return (← Generic a b)
+  return (← Generic (T := Int64) a b)
 
 /-- The contract of `Use`. -/
 abbrev Use.spec : Prop :=

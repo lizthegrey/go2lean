@@ -110,6 +110,8 @@ roots = [
   "examples.recovers.recovers_proofs",
   "examples.recursion.recursion_gen",
   "examples.recursion.recursion_proofs",
+  "examples.reflectfill.reflectfill_gen",
+  "examples.reflectfill.reflectfill_proofs",
   "examples.regexps.regexps_gen",
   "examples.regexps.regexps_proofs",
   "examples.replacer.replacer_gen",

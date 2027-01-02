@@ -1,6 +1,7 @@
 package translate
 
 import (
+	"bytes"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -47,6 +48,9 @@ type stateUse struct {
 	hidden map[string]bool
 	// deps are the packages of the program whose state it can use.
 	deps map[string]*types.Package
+	// globals are the package-level variables of the program that it names, itself or in a
+	// function of its package that it calls (hiddenvars.go).
+	globals map[globalVar]bool
 	// changes are the paths of the packages whose state it can change. Unlike deps it has each
 	// one, also if this package does not import it or it has no model (registeredFor).
 	changes map[string]bool
@@ -82,7 +86,7 @@ type stateUse struct {
 
 func newStateUse() *stateUse {
 	return &stateUse{eff: newHeapEffect(), calls: map[*types.Func]bool{}, dynamic: map[string]bool{}, hidden: map[string]bool{}, changes: map[string]bool{},
-		deps: map[string]*types.Package{}, vars: map[*types.Package]bool{}, given: map[*types.Func][]*types.TypeName{}, givenDeps: map[*types.Func][]*types.Package{}}
+		deps: map[string]*types.Package{}, globals: map[globalVar]bool{}, vars: map[*types.Package]bool{}, given: map[*types.Func][]*types.TypeName{}, givenDeps: map[*types.Func][]*types.Package{}}
 }
 
 // addBody adds what the body with the use o itself does.
@@ -95,6 +99,7 @@ func (u *stateUse) addBody(o *stateUse) {
 	maps.Copy(u.dynamic, o.dynamic)
 	maps.Copy(u.hidden, o.hidden)
 	maps.Copy(u.deps, o.deps)
+	maps.Copy(u.globals, o.globals)
 	maps.Copy(u.vars, o.vars)
 	for fn, tns := range o.given {
 		u.given[fn] = append(u.given[fn], tns...)
@@ -227,7 +232,7 @@ func (t *translator) findStateUses() {
 		changed = false
 		for _, b := range bodies {
 			u := b.u
-			n := len(u.dynamic) + len(u.hidden) + len(u.deps)
+			n := len(u.dynamic) + len(u.hidden) + len(u.deps) + len(u.globals)
 			uses := u.uses
 			from := func(f *types.Func, caller *ast.FuncDecl) {
 				o := t.stateUses[f]
@@ -243,6 +248,7 @@ func (t *translator) findStateUses() {
 					maps.Copy(u.dynamic, o.dynamic)
 					maps.Copy(u.hidden, o.hidden)
 					maps.Copy(u.deps, o.deps)
+					maps.Copy(u.globals, o.globals)
 				}
 			}
 			for _, f := range u.early {
@@ -323,10 +329,11 @@ func (t *translator) findStateUses() {
 				t.addFuncs(r)
 				changed = true
 			}
-			changed = changed || u.uses != uses || len(u.dynamic)+len(u.hidden)+len(u.deps) != n
+			changed = changed || u.uses != uses || len(u.dynamic)+len(u.hidden)+len(u.deps)+len(u.globals) != n
 		}
 	}
 	t.findRegisteredWhy()
+	t.findHiddenReads()
 }
 
 // varCode gives a function with the values of the package-level variables that
@@ -456,7 +463,43 @@ func (t *translator) usesNodes(u *stateUse, p *types.Package) {
 // importsWithNodes gives the other packages of the program that have a //lean:heap type and that
 // this one imports, directly or not: a value in an interface can have a node of each.
 func (t *translator) importsWithNodes() []*types.Package {
-	return slices.DeleteFunc(slices.Clone(t.programImports()), func(p *types.Package) bool { return len(t.depModelOfPkg(p).marked) == 0 })
+	if t.nodeImports == nil {
+		out := []*types.Package{}
+		for _, p := range t.programImports() {
+			if len(t.depMarked(p)) > 0 {
+				out = append(out, p)
+			}
+		}
+		t.nodeImports = &out
+	}
+	return slices.Clone(*t.nodeImports)
+}
+
+// depMarked gives the names of the //lean:heap types of p, another package of the program. It asks
+// for the model only if p can have one: the analysis of a dependency must not translate what that
+// imports, which can take an hour and all the memory (issues #1966 and #1970).
+func (t *translator) depMarked(p *types.Package) map[string]bool {
+	if !t.opts.mayHaveNodes(p.Path()) {
+		return nil
+	}
+	return t.depModelOfPkg(p).marked
+}
+
+// mayHaveNodes tells if the source of the package has a //lean:heap line, or the source of a
+// package that it imports, directly or not: it can have a copy of the nodes of that one
+// (copynodes.go).
+func (o *Options) mayHaveNodes(path string) bool {
+	if has, ok := o.nodeText[path]; ok {
+		return has
+	}
+	o.nodeText[path] = false // a cycle that go list would reject cannot loop
+	srcs, err := o.readPackage(path)
+	has := err == nil && slices.ContainsFunc(slices.Collect(maps.Values(srcs)), func(b []byte) bool { return bytes.Contains(b, []byte("//lean:heap")) })
+	for _, q := range o.goPackages[path].Imports {
+		has = has || !isStdPath(q) && o.mayHaveNodes(q)
+	}
+	o.nodeText[path] = has
+	return has
 }
 
 // depNodesIn gives the other packages of the program whose nodes a value of type ty reaches, also
@@ -538,6 +581,7 @@ func (t *translator) bodyState(fd *ast.FuncDecl) *stateUse {
 		case *ast.Ident:
 			u.runs |= t.runsLibrary(n)
 			if v, ok := t.info.Uses[n].(*types.Var); ok && isGlobalVar(v) && (v.Pkg() == t.pkg || t.isDep(v.Pkg())) {
+				u.globals[globalVar{v.Pkg().Path(), v.Name()}] = true
 				if holdsCode(v.Type()) {
 					u.vars[v.Pkg()] = true
 					u.held = u.held || v.Pkg() == t.pkg && t.captures() || v.Pkg() != t.pkg && t.depFactsOf(v.Pkg()).captures

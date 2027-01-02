@@ -126,7 +126,7 @@ abbrev same.spec : Prop :=
 
 /-- `func firstSame[T position](t table[T], a T, b T) bool` (input.go:73) -/
 def firstSame {T : Type} [Inhabited T] [DecidableEq T] [GoInteger T] (t : (table T)) (a : T) (b : T) : GoM Bool := do
-  return (← same a b)
+  return (← same (K := T) a b)
 
 /-- The contract of `firstSame`. -/
 abbrev firstSame.spec : Prop :=
@@ -138,7 +138,7 @@ def wide (small : (Option (table UInt16))) (big : (Option (table Int32))) (n : I
   if (← if (← if (small.isNone || big.isNone) then pure true else (do return decide (((← Ptr.get small).start) ≠ 0))) then pure true else (do return decide (((← Ptr.get big).start) ≠ 0))) then
     return 0
   if n > 10 then
-    return (← walk small n)
+    return (← walk (T := UInt16) small n)
   return (← walk (T := Int32) big n)
 
 /-- The contract of `wide`. -/

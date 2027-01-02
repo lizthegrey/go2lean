@@ -109,3 +109,39 @@ func TwiceWithPost(x []struct{}) {
 		i++
 	}
 }
+
+//lean:ensures true
+func InnerPast(b []struct{}) int {
+	n := 0
+	for i := 0; i < len(b); i++ {
+		for i < len(b) {
+			i++
+		}
+		n++
+	}
+	return n
+}
+
+//lean:ensures true
+func InnerWrap(m uint8) int {
+	n := 0
+	for i := uint8(0); i < 250; i++ {
+		for i < m {
+			i += 5
+		}
+		n++
+	}
+	return n
+}
+
+//lean:ensures true
+func InnerWrapDown(m uint8) int {
+	n := 0
+	for i := m; i > 3; i -= 2 {
+		for i > 1 {
+			i -= 1
+		}
+		n++
+	}
+	return n
+}

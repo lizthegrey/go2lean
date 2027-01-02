@@ -33,7 +33,7 @@ abbrev Pure.String.spec : Prop :=
 /-- `func Run(p Pure) int` (ok.go:12) -/
 def Run (p : Pure) : GoM Int64 := do
   let _ ← _root_.a.ShowAny (Pure.anyForm.to p)
-  let _ ← _root_.a.Show p
+  let _ ← _root_.a.Show (T := Pure) p
   let _ ← _root_.a.ShowAny (GoAny.int 3)
   return (← _root_.a.Twice 2)
 

@@ -49,12 +49,35 @@ instance : Inhabited tree := ⟨{}⟩
 
 /-- `type item struct` -/
 structure item (T : Type) [Inhabited T] where
-  kids'raw : Array (item T) := #[]
+  kids'raw : _root_.Array (item T) := #[]
   v : T := default
   deriving Inhabited
 
 /-- The field `kids` of `item`. The structure has its array, as Lean permits no `Slice` of a type in the type itself. -/
 @[simp, go_simp] def item.kids {T : Type} [Inhabited T] (x' : item T) : Slice (item T) := Slice.ofArray x'.kids'raw
+
+/-- The number of nodes from `p`, along `kids`: `length(p)` in a contract. -/
+def item.chainLength {T : Type} [Inhabited T] : Option (item T) → Nat
+  | none => 0
+  | some x' => (x'.kids'raw.attach.map fun c' => item.chainLength (some c'.1)).sum + 1
+termination_by p => sizeOf p
+decreasing_by cases x'; have := _root_.Array.sizeOf_lt_of_mem c'.2; simp at this ⊢; omega
+
+@[simp, go_simp] theorem item.chainLength_none {T : Type} [Inhabited T] : item.chainLength (none : Option (item T)) = 0 := by
+  rw [item.chainLength]
+
+@[simp, go_simp] theorem item.chainLength_some {T : Type} [Inhabited T] (x' : item T) :
+    item.chainLength (some x') = (x'.kids'raw.map (item.chainLength ∘ some)).sum + 1 := by
+  rw [item.chainLength]
+  simp only [_root_.Array.map_attach_eq_pmap, _root_.Array.pmap_eq_map]
+  rfl
+
+/-- A node in a slice has no more nodes than all the nodes of the slice. -/
+theorem item.chainLength_elem {T : Type} [Inhabited T] (a' : _root_.Array (item T)) (i' : _root_.Nat) (h' : i' < (Go2Lean.Slice.ofArray a').data.size) :
+    ((Go2Lean.Slice.ofArray a').data[i']!.kids'raw.map (item.chainLength ∘ some)).sum + 1 ≤ (a'.map (item.chainLength ∘ some)).sum := by
+  rw [← item.chainLength_some]
+  exact Go2Lean.Slice.ofArray_le_sum_some a' item.chainLength i' h'
+grind_pattern item.chainLength_elem => (Go2Lean.Slice.ofArray a').data[i']!, (a'.map (item.chainLength ∘ some)).sum
 
 /-- `type list[T any] []item[T]` -/
 abbrev list (T : Type) [Inhabited T] := (Slice (item T))

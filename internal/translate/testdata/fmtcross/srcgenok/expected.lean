@@ -67,7 +67,7 @@ abbrev BadS.String.spec : Prop :=
 
 /-- `func RunOkGFirst() int` (srcgenok.go:23) -/
 def RunOkGFirst : (HeapM Mem) Int64 := do
-  let _ := (← _root_.depgenok.FOkGFirst (Slice.ofList [({ X := 1 } : BadS)] : (Slice BadS)))
+  let _ := (← _root_.depgenok.FOkGFirst (T := BadS) (Slice.ofList [({ X := 1 } : BadS)] : (Slice BadS)))
   return (← get).N
 
 /-- The contract of `RunOkGFirst`. -/
@@ -80,7 +80,7 @@ abbrev RunOkGFirst.spec : Prop :=
 
 /-- `func RunOkGCount() int` (srcgenok.go:32) -/
 def RunOkGCount : (HeapM Mem) Int64 := do
-  let _ := (← _root_.depgenok.FOkGCount (Slice.ofList [({ X := 1 } : BadS)] : (Slice BadS)) ({ X := 1 } : BadS))
+  let _ := (← _root_.depgenok.FOkGCount (T := BadS) (Slice.ofList [({ X := 1 } : BadS)] : (Slice BadS)) ({ X := 1 } : BadS))
   return (← get).N
 
 /-- The contract of `RunOkGCount`. -/

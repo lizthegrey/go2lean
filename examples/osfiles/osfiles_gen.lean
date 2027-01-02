@@ -430,9 +430,10 @@ abbrev Nonzero.spec : Prop :=
   ∀ (l : Go2Lean.Logger) (n : Int64),
     ⦃ fun _ => True ⦄ Nonzero l n ⦃ fun result _ => (result.toInt = n.toInt) ∧ (n.toInt > 0); fun _ => True ⦄
 
-/-- `func (c *Cache) Warm()` (osfiles.go:325) -/
-def Cache.Warm (c : (Option Cache)) : GoM (Option Cache) := do
+/-- `func (c *Cache) Warm()` (osfiles.go:326) -/
+def Cache.Warm (c : (Option Cache)) : GoIO (Option Cache) := do
   let mut c_1 := c
+  c_1 ← Std.acquireSharedPtr c_1
   let r ← Std.onceDo ((← Ptr.get c_1).once) (fun (_ : Unit) => do
       pure ()
       pure ())
@@ -442,20 +443,24 @@ def Cache.Warm (c : (Option Cache)) : GoM (Option Cache) := do
 /-- The contract of `Warm`. -/
 abbrev Cache.Warm.spec : Prop :=
   ∀ (c : (Option Cache)),
-    ⦃ c ≠ none ⦄ Cache.Warm c ⦃ fun c' => (c' ≠ none) ∧ (((c'.getD default).n.toInt) = ((c.getD default).n.toInt)) ⦄
+    ⦃ fun _ => c ≠ none ⦄ Cache.Warm c ⦃ fun c' _ => c' ≠ none ⦄
 
-/-- `func (c *Cache) WarmTwice()` (osfiles.go:333) -/
-def Cache.WarmTwice (c : (Option Cache)) : GoM (Option Cache) := do
-  let mut c_1 := c
-  let r ← Cache.Warm c_1
-  c_1 := r
-  let r_1 ← Cache.Warm c_1
-  c_1 := r_1
-  return c_1
+/-- `func WarmLocal(n int) int` (osfiles.go:333) -/
+def WarmLocal (n : Int64) : GoM Int64 := do
+  let mut c : Cache := ({ n := n } : Cache)
+  let r ← Std.onceDo c.once (fun (_ : Unit) => do
+      pure ()
+      pure ())
+  c := { c with once := r }
+  let r_1 ← Std.onceDo c.once (fun (_ : Unit) => do
+      pure ()
+      pure ())
+  c := { c with once := r_1 }
+  return c.n
 
-/-- The contract of `WarmTwice`. -/
-abbrev Cache.WarmTwice.spec : Prop :=
-  ∀ (c : (Option Cache)),
-    ⦃ c ≠ none ⦄ Cache.WarmTwice c ⦃ fun c' => ((c'.getD default).n.toInt) = ((c.getD default).n.toInt) ⦄
+/-- The contract of `WarmLocal`. -/
+abbrev WarmLocal.spec : Prop :=
+  ∀ (n : Int64),
+    ⦃ True ⦄ WarmLocal n ⦃ fun result => result.toInt = n.toInt ⦄
 
 end examples.osfiles

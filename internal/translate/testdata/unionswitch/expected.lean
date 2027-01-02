@@ -197,7 +197,7 @@ abbrev table.both.spec : Prop :=
 /-- `func Small(t *table[uint16], src []byte, si int) int` (input.go:119) -/
 def Small (t : (Option (table UInt16))) (src : (Slice UInt8)) (si : Int64) : GoM (Int64 × (Option (table UInt16))) := do
   let mut t_1 := t
-  let r ← compress t_1 src si
+  let r ← compress (T := UInt16) t_1 src si
   t_1 := r.2
   return (r.1, t_1)
 

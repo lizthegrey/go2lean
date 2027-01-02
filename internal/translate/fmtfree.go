@@ -70,10 +70,11 @@ func (t *translator) freeFormat() func() {
 	}
 }
 
-// printsAnyText tells if c is fmt.Sprintf(format, args...), whose text the model
+// printsAnyText recognizes the two slice prints whose text the model
 // does not know.
 func (t *translator) printsAnyText(c *ast.CallExpr) bool {
-	return c.Ellipsis.IsValid() && len(c.Args) == 2 && isPkgFunc(t.info, c, "fmt", "Sprintf")
+	return c.Ellipsis.IsValid() && (len(c.Args) == 2 && isPkgFunc(t.info, c, "fmt", "Sprintf") ||
+		len(c.Args) == 1 && isPkgFunc(t.info, c, "fmt", "Sprintln"))
 }
 
 // isFmtState tells if ty is fmt.State.

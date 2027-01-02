@@ -211,6 +211,9 @@ func (f *funcCtx) reflectCall(c *ast.CallExpr) (string, bool) {
 	if fn == nil || fn.Pkg() == nil || fn.Pkg() == t.pkg || fn.Pkg().Path() != "reflect" {
 		return "", false
 	}
+	if t.tree() {
+		return f.treeCall(c), true
+	}
 	sig := fn.Type().(*types.Signature)
 	if sig.Recv() == nil {
 		switch fn.Name() {

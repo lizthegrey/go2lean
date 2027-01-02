@@ -34,7 +34,9 @@ func Id(x any) any { return x }
 func Show(x any) string { return fmt.Sprint(x) }
 
 //lean:trusted
-func Shower() func(any) string { return Show }
+func Shower() func(any) string { return put }
+
+func put(x any) string { fmt.Println(x); return "" }
 
 func Size(x any) int { return 1 }
 

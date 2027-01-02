@@ -6,7 +6,7 @@ input.go:58:14: unsupported: an argument of the type value of a function of fmt 
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:59:14: unsupported: an argument of the type format of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:60:14: unsupported: a value of the type failure, which can be an error or a context, in a concurrent program that has values of the type error or context.Context (the errors of the model are nil, context.Canceled and context.DeadlineExceeded)
+input.go:60:14: unsupported: a value of the type failure, which can be an error, a context or an fs.FileInfo, in a concurrent program that has values of the type error, context.Context or fs.FileInfo (the errors of the model are nil, context.Canceled and context.DeadlineExceeded)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:60:14: unsupported: an argument of the type failure of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

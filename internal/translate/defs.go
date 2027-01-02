@@ -352,9 +352,9 @@ func (c *specCtx) defCall(e *ast.CallExpr, d *leanDef) specVal {
 		}
 		call += " " + h
 		if d.usesOld() {
-			// The heap at the call too: only in a postcondition.
-			if !c.ensures || c.old {
-				return c.errorf("%s names h0, the heap at the call: only a //lean:ensures can call it, not in old(…)", d.obj.Name())
+			// The heap at the call too: only in a postcondition, or in the invariant of a loop.
+			if !c.ensures && c.d.kind != "invariant" || c.old {
+				return c.errorf("%s names h0, the heap at the call: only a //lean:ensures or a //lean:invariant can call it, not in old(…)", d.obj.Name())
 			}
 			saved := c.old
 			c.old = true
@@ -393,7 +393,7 @@ func (c *specCtx) defCall(e *ast.CallExpr, d *leanDef) specVal {
 			}
 			if isAny(in[i]) {
 				t.usesAny = true
-				call += " GoAny.nil"
+				call += " " + t.anyNil()
 				continue
 			}
 			if isMap(in[i]) || isSliceType(in[i]) {

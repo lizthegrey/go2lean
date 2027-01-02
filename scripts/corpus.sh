@@ -46,6 +46,46 @@ comment_only() {
 	' "$1"
 }
 
+# translated_in counts the functions of a Go file that the model has. Each one has its
+# file and line in the model. The model can also have functions that are not in the file:
+# copies of functions of another package, whose file can have the same name, and functions
+# that go2lean makes of a function literal or for a nil callback. So the type of the
+# receiver and the name must be those of the func line of the file (issue #1987). A method
+# with its receiver over more than one line, or with parentheses in it, does not count.
+# LC_ALL=C is for gawk, which refuses a range of bytes in UTF-8.
+translated_in() {
+	LC_ALL=C awk -v file="$(basename "$1")" '
+		# key gives "Type.Name" for the text after "func ".
+		function key(s, recv) {
+			recv = ""
+			if (s ~ /^\(/) {
+				recv = substr(s, 2, index(s, ")") - 2)
+				s = substr(s, index(s, ")") + 2)
+				sub(/\[.*/, "", recv)
+				sub(/.*[ *]/, "", recv)
+			}
+			sub(/[^_[:alnum:]\200-\377].*/, "", s)
+			return recv "." s
+		}
+		FNR == NR { if (/^func /) at[FNR] = key(substr($0, 6)); next }
+		/^\/-- `func / {
+			place = $0
+			if (!match(place, /` \([^()]*:[0-9]+\)/)) next
+			place = substr(place, RSTART + 3, RLENGTH - 4)
+			line = place
+			sub(/.*:/, "", line)
+			name = key(substr($0, 11))
+			if (place != file ":" line || !(line in at)) next
+			# The model does not say the receiver of a //lean:trusted method.
+			if (at[line] == name || name ~ /^\./ && substr(at[line], index(at[line], ".")) == name) {
+				n++
+				delete at[line] # the model has a generic function once for each type
+			}
+		}
+		END { print n + 0 }
+	' "$1" "$2"
+}
+
 # One module, in its own process, so that set -e stops it at the first error.
 if [ "${1:-}" = "--one" ]; then
 	dir=${2%/}
@@ -181,12 +221,11 @@ if [ "${1:-}" = "--one" ]; then
 
 	# The translate share (item 3 of issue #255): the functions and methods
 	# that gen translates, of all those in the Go files of the package.
-	# The model can also have copies of functions of another package, from its files.
 	translated=0
 	total=0
 	for f in $(go list -f '{{join .GoFiles " "}}' "$sub"); do
 		total=$((total + $(grep -c '^func ' "$sub/$f" || true)))
-		translated=$((translated + $(grep -c '^/-- `func .* ('"$f"':[0-9]*)' "${pkg}_gen.lean" || true)))
+		translated=$((translated + $(translated_in "$sub/$f" "${pkg}_gen.lean")))
 	done
 	echo "   translated: $translated of $total functions"
 

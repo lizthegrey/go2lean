@@ -311,7 +311,7 @@ def Uses : GoM Int64 := do
   let r ← order s (some (fun (a : Int64) (b : Int64) => do
       return decide (a < b)))
   s := r
-  let mut n : Int64 := ((((((((← GoFunc.call0 (← own)) + (← GoFunc.call1 (← memory) 1)) + (← GoFunc.call0 (← method))) + (← GoFunc.call0 (← literal))) + (← GoFunc.call0 (← value))) + (← GoFunc.call0 (← named))) + (← GoFunc.call0 (← same (some (fun (_ : Unit) => one))))) + (← GoFunc.call0 (← GoFunc.call0 (← later (some (fun (_ : Unit) => one)))))) + (← inside (some (fun (_ : Unit) => one)))
+  let mut n : Int64 := ((((((((← GoFunc.call0 (← own)) + (← GoFunc.call1 (← memory) 1)) + (← GoFunc.call0 (← method))) + (← GoFunc.call0 (← literal))) + (← GoFunc.call0 (← value))) + (← GoFunc.call0 (← named))) + (← GoFunc.call0 (← same (T := Int64) (some (fun (_ : Unit) => one))))) + (← GoFunc.call0 (← GoFunc.call0 (← later (some (fun (_ : Unit) => one)))))) + (← inside (some (fun (_ : Unit) => one)))
   if (← if (← GoFunc.call1 (← «match») (GoString.ofList [97])) then (do return (← GoFunc.call1 (← «matches») (GoString.ofList [97]))) else pure false) then
     n := n + 1
   let _ := (← values s)

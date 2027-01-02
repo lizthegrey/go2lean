@@ -39,21 +39,21 @@ type pairFlow struct {
 	body *ast.BlockStmt
 	// ghosts are the parameters as they were at the call, by index, and
 	// ghostOf gives the index of each.
-	params  []*types.Var
-	ghosts  []*types.Var
-	ghostOf map[*types.Var]int
-	inout   map[*types.Var]bool // the parameters that the caller gets back
-	results []*types.Var        // the values of a return
-	named   []*types.Var        // the named results, or nil
-	loops   []*pairLoop
-	labels  map[string]shareState // the states of the gotos to each label
-	gotos   bool                  // labels changed
-	nloop   map[ast.Stmt]int
-	overs   map[ast.Stmt]*types.Var // the value of X of each range statement
-	noName  map[*types.Var]int      // the loop of each value of overs whose X is not a place
-	sumIDs  *shareIDs
-	pass    map[*types.Var]int // the index of the running loop that each loop variable gives
-	addr    map[*types.Var]bool
+	params   []*types.Var
+	ghosts   []*types.Var
+	ghostOf  map[*types.Var]int
+	inout    map[*types.Var]bool // the parameters that the caller gets back
+	results  []*types.Var        // the values of a return
+	named    []*types.Var        // the named results, or nil
+	loops    []*pairLoop
+	labels   map[string]shareState // the states of the gotos to each label
+	gotos    bool                  // labels changed
+	nloop    map[ast.Stmt]int
+	overs    map[ast.Stmt]*types.Var // the value of X of each range statement
+	overLoop map[*types.Var]overLoop // the loop of each value of overs
+	sumIDs   *shareIDs
+	pass     map[*types.Var]int // the index of the running loop that each loop variable gives
+	addr     map[*types.Var]bool
 	// kept has a variable for each parameter that the caller gets back and that the
 	// body sets to nil: the value from before that, which the model keeps for the
 	// caller (keepParam). It is a name for the memory of the parameter that lives to
@@ -68,6 +68,16 @@ type pairFlow struct {
 	used  map[*types.Func]bool
 	// shiftCopies has the copies of the body that only move elements (shift.go).
 	shiftCopies map[*ast.CallExpr]bool
+}
+
+// overLoop is the loop of a value of overs.
+type overLoop struct {
+	n int // the number of the loop
+	// live is the slice variable of the loop, if X is one. The model reads it at each pass
+	// (funcCtx.rangeStmt), so a write through it is seen, as in Go.
+	live *types.Var
+	// place tells that X is a place, and not the result of a call.
+	place bool
 }
 
 // pairLoop is a statement that break or continue leaves.
@@ -93,7 +103,7 @@ func isMove(r sharePair) bool {
 }
 
 func (t *translator) newPairFlow(body *ast.BlockStmt, sig *types.Signature, ft *ast.FuncType, inout []int) *pairFlow {
-	fl := &pairFlow{t: t, ids: newShareIDs(), sumIDs: newShareIDs(), overs: map[ast.Stmt]*types.Var{}, noName: map[*types.Var]int{}, body: body, ghostOf: map[*types.Var]int{}, inout: map[*types.Var]bool{},
+	fl := &pairFlow{t: t, ids: newShareIDs(), sumIDs: newShareIDs(), overs: map[ast.Stmt]*types.Var{}, overLoop: map[*types.Var]overLoop{}, body: body, ghostOf: map[*types.Var]int{}, inout: map[*types.Var]bool{},
 		labels: map[string]shareState{}, nloop: map[ast.Stmt]int{}, pass: map[*types.Var]int{}, addr: map[*types.Var]bool{}, kept: map[*types.Var]*types.Var{}, keptOf: map[*types.Var]*types.Var{},
 		sum: newShareState(), used: map[*types.Func]bool{}}
 	fl.params = allParams(sig)
@@ -786,7 +796,7 @@ func (fl *pairFlow) call(c *ast.CallExpr) shareVal {
 	if !isTuple {
 		out = out.part(sumRes + "0")
 	}
-	return out
+	return out.unique()
 }
 
 // isProgramFunc tells whether fn is a function that go2lean translates, or a
@@ -1752,9 +1762,14 @@ func (fl *pairFlow) rangeStmt(st *ast.RangeStmt, s shareState, label string) sha
 	if _, ok := fl.nloop[st]; !ok {
 		fl.nloop[st] = len(fl.nloop) + 1
 	}
-	if _, ok := fl.place(st.X); !ok {
-		fl.noName[over] = fl.nloop[st]
+	lp := overLoop{n: fl.nloop[st]}
+	_, lp.place = fl.place(st.X)
+	if _, slice := ty.Underlying().(*types.Slice); slice {
+		if id, ok := ast.Unparen(st.X).(*ast.Ident); ok {
+			lp.live = fl.obj(id)
+		}
 	}
+	fl.overLoop[over] = lp
 	this := "@" + strconv.Itoa(fl.nloop[st])
 	key, val := shareVal{}, shareVal{}
 	leaf := func(steps ...string) shareVal {
@@ -1978,15 +1993,27 @@ func (fl *pairFlow) calls(n ast.Node, s shareState) shareState {
 	return s
 }
 
+// shareMove says that a call can move the memory at from to the place to.
+type shareMove struct {
+	to, from sharePlace
+	exact    bool
+}
+
+type moveKey struct {
+	to, from sharePlaceKey
+	exact    bool
+}
+
+func (m shareMove) key() moveKey { return moveKey{m.to.key(), m.from.key(), m.exact} }
+
 // moves adds to s the pairs of two parts of one argument after the call c, which
 // writes the argument and can move the parts: func (t *T) pop() { t.xs = t.xs[1:] }
 // (issue #963). The old pairs stay.
 func (fl *pairFlow) moves(c *ast.CallExpr, s shareState) {
-	type move struct {
-		to, from sharePlace
-		exact    bool
-	}
-	var ms []move
+	var ms []shareMove
+	// Many leaves of an argument are of one place. Each move is here once: after gives the places of
+	// a part as a set.
+	have := map[moveKey]bool{}
 	var sum shareState
 	known := false
 	if fn := fl.t.callee(c); fn != nil {
@@ -2010,7 +2037,11 @@ func (fl *pairFlow) moves(c *ast.CallExpr, s shareState) {
 				}
 				for _, to := range args[k].part(r.a.path[1:]...).leaves {
 					for _, from := range args[k].part(r.b.path[1:]...).leaves {
-						ms = append(ms, move{to.src, from.src, r.exact && to.exact && from.exact && len(to.dst) == 0 && len(from.dst) == 0})
+						m := shareMove{to.src, from.src, r.exact && to.exact && from.exact && len(to.dst) == 0 && len(from.dst) == 0}
+						if key := m.key(); !have[key] {
+							have[key] = true
+							ms = append(ms, m)
+						}
 					}
 				}
 			}
@@ -2019,7 +2050,7 @@ func (fl *pairFlow) moves(c *ast.CallExpr, s shareState) {
 	if !known {
 		for _, a := range fl.t.inoutArgs(c) {
 			if p, ok := fl.writePlace(a); ok && fl.holds(fl.typeAt(p)) {
-				ms = append(ms, move{p, p, false})
+				ms = append(ms, shareMove{p, p, false})
 			}
 		}
 	}
@@ -2102,7 +2133,15 @@ func (fl *pairFlow) stores(c *ast.CallExpr, s shareState) shareState {
 			l.exact, l.text = l.exact && r.exact, ""
 			l.dstLong, l.srcLong = l.dstLong || r.aLong, l.srcLong || r.bLong
 		}
+		from = from.unique()
+		// Many leaves of an argument are of one place. Two are enough: they can be two elements
+		// whose index is not known, and each of them gets the value (see unique).
+		have := map[sharePlaceKey]int{}
 		for _, l := range to.leaves {
+			key := l.src.key()
+			if have[key]++; have[key] > 2 {
+				continue
+			}
 			// A place in an interface has no type here, and it can hold memory (#1708).
 			if ty := fl.typeAt(l.src); ty != nil && !fl.holds(ty) {
 				continue // Push of a Stack[int]

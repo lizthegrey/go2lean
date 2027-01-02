@@ -594,13 +594,15 @@ func (t *translator) deepWrites(fn *types.Func, i int) bool {
 	if t.isDep(fn.Pkg()) {
 		t.depInOut(fn) // analyses the package
 		out, ok := t.opts.depDeep[fn.Pkg().Path()][funcKey(fn)]
-		return !ok || out[i]
+		return !ok || out[i] || out[-1]
 	}
 	if t.deepOut == nil {
 		t.findDeepOut()
 	}
+	// out[-1] is a write that the check cannot follow. findDeepOut asks for it while it still looks
+	// for the writes of the callers of fn (issue #2017).
 	out, ok := t.deepOut[fn.Origin()]
-	return !ok || out[i]
+	return !ok || out[i] || out[-1]
 }
 
 // funcKey names a function or a method in its package: T.M for a method.

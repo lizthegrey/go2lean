@@ -310,3 +310,16 @@ func After() int {
 	n := P{a: y}.after()
 	return x[0]*10 + n
 }
+
+func floatSuffix(dst []byte) []byte {
+	dst = strconv.AppendFloat(dst, 1, 'g', -1, 64)
+	return dst
+}
+
+// The caller sees '1' through the longer slice.
+func FloatAlias() byte {
+	buf := []byte{42}
+	short := buf[:0]
+	short = floatSuffix(short)
+	return buf[0]
+}

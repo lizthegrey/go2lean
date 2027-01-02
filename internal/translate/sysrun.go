@@ -2,6 +2,7 @@ package translate
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 	"slices"
 	"sort"
@@ -55,11 +56,14 @@ func (t *translator) systemRun(entry *ast.FuncDecl, sf *sysFunc, order []*ast.Fu
 	run := SystemRun{Name: entry.Name.Name, Lean: leanName(entry.Name.Name)}
 	files := map[string]bool{}
 	for _, fd := range order {
+		if t.fromDep(fd) {
+			continue // the test has delays only in the files of the package
+		}
 		if name := t.fset.PositionFor(fd.Body.Pos(), false).Filename; !files[name] {
 			files[name] = true
 			run.Files = append(run.Files, name)
 		}
-		from, to := t.fset.PositionFor(fd.Body.Lbrace, false), t.fset.PositionFor(fd.Body.Rbrace, false)
+		from, to := t.sourcePlace(fd.Body.Lbrace), t.sourcePlace(fd.Body.Rbrace)
 		run.Bodies = append(run.Bodies, SystemBody{File: from.Filename, From: from.Offset, To: to.Offset})
 	}
 	// A deferred call runs after the point where Go reads the variables: the
@@ -115,12 +119,26 @@ func (t *translator) systemRun(entry *ast.FuncDecl, sf *sysFunc, order []*ast.Fu
 		return true
 	})
 	for _, r := range returns {
-		p := t.fset.PositionFor(r.Pos(), false)
+		p := t.sourcePlace(r.Pos())
 		add(r, p.Offset, p.Filename)
 	}
-	p := t.fset.PositionFor(entry.Body.Rbrace, false)
+	p := t.sourcePlace(entry.Body.Rbrace)
 	add(&ast.Ident{NamePos: entry.Body.Rbrace}, p.Offset, p.Filename)
 	return run
+}
+
+// sourcePlace gives the position of pos in the file on the disk. The file of pos can
+// be a new text of it, in which a function literal is a function (closurelift.go): its
+// offsets are others, and its lines and columns are those of the file on the disk.
+func (t *translator) sourcePlace(pos token.Pos) token.Position {
+	p := t.fset.PositionFor(pos, false)
+	f := t.diskFiles[p.Filename]
+	if f == nil || f == t.fset.File(pos) {
+		return p
+	}
+	p = t.fset.Position(pos)
+	p.Offset = f.Offset(f.LineStart(p.Line)) + p.Column - 1
+	return p
 }
 
 // sysPrints says that the values of the type have no channel and no pointer

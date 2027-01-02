@@ -24,7 +24,7 @@ abbrev P.String.spec : Prop :=
 
 /-- `func Run()` (ptrargok.go:11) -/
 def Run : GoM Unit := do
-  let _ ← _root_.depptr.Show ({ X := 1 } : P)
+  let _ ← _root_.depptr.Show (T := P) ({ X := 1 } : P)
   pure ()
 
 /-- The contract of `Run`. -/

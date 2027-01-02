@@ -58,7 +58,7 @@ abbrev SortAll.spec : Prop :=
 /-- `func SortWords(words []string)` (collections.go:50) -/
 def SortWords (words : (Slice GoString)) : GoM (Slice GoString) := do
   let mut words_1 := words
-  let r ← SortAll words_1
+  let r ← SortAll (T := GoString) words_1
   words_1 := r
   return words_1
 
@@ -80,7 +80,7 @@ abbrev Max.spec : Prop :=
 
 /-- `func MaxName(a string, b string) string` (collections.go:69) -/
 def MaxName (a : GoString) (b : GoString) : GoM GoString := do
-  return (← Max a b)
+  return (← Max (T := GoString) a b)
 
 /-- The contract of `MaxName`. -/
 abbrev MaxName.spec : Prop :=
