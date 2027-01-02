@@ -87,19 +87,30 @@ structure Other (K V : Type) [Inhabited K] [Inhabited V] where
 /-- The field `kids` of `Other`. The structure has its array, as Lean permits no `Slice` of a type in the type itself. -/
 @[simp, go_simp] def Other.kids {K V : Type} [Inhabited K] [Inhabited V] (x' : Other K V) : Slice (Other K V) := Slice.ofArray x'.kids'raw
 
-/-- The number of nodes in the chain from `p`, along `next`: `length(p)` in a contract. -/
+/-- The number of nodes from `p`, along `next` and `kids`: `length(p)` in a contract. -/
 def Other.chainLength {K V : Type} [Inhabited K] [Inhabited V] : Option (Other K V) → Nat
   | none => 0
-  | some x' => Other.chainLength x'.next + 1
+  | some x' => Other.chainLength x'.next + (x'.kids'raw.attach.map fun c' => Other.chainLength (some c'.1)).sum + 1
 termination_by p => sizeOf p
-decreasing_by cases x'; simp; omega
+decreasing_by
+  · cases x'; simp; omega
+  · cases x'; have := _root_.Array.sizeOf_lt_of_mem c'.2; simp at this ⊢; omega
 
 @[simp, go_simp] theorem Other.chainLength_none {K V : Type} [Inhabited K] [Inhabited V] : Other.chainLength (none : Option (Other K V)) = 0 := by
   rw [Other.chainLength]
 
 @[simp, go_simp] theorem Other.chainLength_some {K V : Type} [Inhabited K] [Inhabited V] (x' : Other K V) :
-    Other.chainLength (some x') = Other.chainLength x'.next + 1 := by
+    Other.chainLength (some x') = Other.chainLength x'.next + (x'.kids'raw.map (Other.chainLength ∘ some)).sum + 1 := by
   rw [Other.chainLength]
+  simp only [_root_.Array.map_attach_eq_pmap, _root_.Array.pmap_eq_map]
+  rfl
+
+/-- A node in a slice has no more nodes than all the nodes of the slice. -/
+theorem Other.chainLength_elem {K V : Type} [Inhabited K] [Inhabited V] (a' : _root_.Array (Other K V)) (i' : _root_.Nat) (h' : i' < (Go2Lean.Slice.ofArray a').data.size) :
+    Other.chainLength (Go2Lean.Slice.ofArray a').data[i']!.next + ((Go2Lean.Slice.ofArray a').data[i']!.kids'raw.map (Other.chainLength ∘ some)).sum + 1 ≤ (a'.map (Other.chainLength ∘ some)).sum := by
+  rw [← Other.chainLength_some]
+  exact Go2Lean.Slice.ofArray_le_sum_some a' Other.chainLength i' h'
+grind_pattern Other.chainLength_elem => (Go2Lean.Slice.ofArray a').data[i']!, (a'.map (Other.chainLength ∘ some)).sum
 
 /-- `type Swapped struct` -/
 structure Swapped (K V : Type) [Inhabited K] [Inhabited V] where

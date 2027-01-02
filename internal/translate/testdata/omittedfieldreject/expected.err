@@ -98,6 +98,8 @@ input.go:57:48: unsupported: a value of type S as an any: the type is or has in 
     Give the any a type without it, or a basic type.
 input.go:57:48: unsupported: a value of type S as an interface (issue #1789)
     The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:58:37: unsupported: return of a call with two or more results, where a result of type S becomes a value of type any
+    Assign the results to variables, and return these
 input.go:58:44: unsupported: a value of type S as an interface (issue #1789)
     The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
 input.go:59:43: unsupported: an argument of panic of type S (issue #1789)

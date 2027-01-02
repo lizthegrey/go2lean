@@ -17,7 +17,7 @@ import (
 // TestCopyNodes checks the copy of the nodes of another package (issue #1850). Run with
 // -update to write the expected files.
 func TestCopyNodes(t *testing.T) {
-	for _, pkg := range []string{"q", "p", "r", "two", "both"} {
+	for _, pkg := range []string{"q", "p", "r", "two", "both", "top"} {
 		t.Run(pkg, func(t *testing.T) {
 			dir := filepath.Join("testdata", "copynodes", pkg)
 			var gen string
@@ -152,7 +152,7 @@ func TestCopyNodesTrusted(t *testing.T) {
 	const f = "//lean:requires n != nil\n//lean:may_panic\n//lean:ensures result == 0\nfunc F(n *lib.Node) int { x := n.V; T(); return n.V - x }\n"
 	const cache = "package mid\n\nimport \"m/lib\"\n\ntype Cache struct{ n *lib.Node }\n\n//lean:may_panic\nfunc New(v int) *Cache { return &Cache{lib.New(v)} }\n\n//lean:requires c != nil\n//lean:may_panic\nfunc (c *Cache) Get() int { return c.n.V }\n\nfunc (c *Cache) Node() *lib.Node { return c.n }\n"
 	const g = "//lean:requires c != nil\n//lean:may_panic\n//lean:ensures result == 0\nfunc G(c *mid.Cache) int { x := c.Get(); T(%s); return c.Get() - x }\n"
-	const variable, uses = "package-level variable", "uses these nodes too"
+	const variable = "package-level variable"
 	for name, test := range map[string]struct {
 		files map[string]string
 		want  string
@@ -182,7 +182,7 @@ func TestCopyNodesTrusted(t *testing.T) {
 			"other": "package other\n\nvar Hook func()\n\nfunc Touch() {\n\tif Hook != nil {\n\t\tHook()\n\t}\n}\n",
 			"use":   "package use\n\nimport (\n\t\"m/lib\"\n\t\"m/other\"\n)\n\n" + call + f}, variable + " Hook of m/other"},
 		"a write of a field (#1876)": {map[string]string{"mid": cache,
-			"use": "package use\n\nimport \"m/mid\"\n\n//lean:trusted\n//lean:ensures true\nfunc T(c *mid.Cache) { c.Node().V++ }\n\n" + strings.Replace(g, "%s", "c", 1)}, uses},
+			"use": "package use\n\nimport \"m/mid\"\n\n//lean:trusted\n//lean:ensures true\nfunc T(c *mid.Cache) { c.Node().V++ }\n\n" + strings.Replace(g, "%s", "c", 1)}, "each have a copy of the //lean:heap nodes of m/lib"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

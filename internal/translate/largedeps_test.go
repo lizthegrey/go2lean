@@ -70,6 +70,39 @@ func TestDepWork(t *testing.T) {
 	}
 }
 
+// TestInterfaceArgWork checks that a value in an interface, which can have a //lean:heap node of
+// each import, needs no model of an import that has no such type: the analysis of a dependency
+// translates no package (TestDepWork), and a large one can take all the memory (issue #1966).
+func TestInterfaceArgWork(t *testing.T) {
+	dir := writeFiles(t, map[string]string{
+		"go.mod": "module m\n\ngo 1.24\n",
+		"p.go":   "package p\n\nimport (\n\t\"m/n\"\n\t\"m/q\"\n\t\"m/r\"\n)\n\nvar _, _ = q.N, n.N\n\n//lean:trusted\nfunc F(x any) int { return r.Show(x) }\n",
+		"n/n.go": "package n\n\nconst N = 1\n\n//lean:heap\ntype Node struct{ V int }\n",
+		"q/q.go": "package q\n\nconst N = 1\n\ntype T struct{ V int }\n",
+		"r/r.go": "package r\n\nfunc Show(x any) int { return 1 }\n",
+	})
+	opts := Options{Dir: dir, PkgPath: "m", ModulePath: "m", Session: NewSession()}
+	if err := loadPackages(&opts); err != nil {
+		t.Fatal(err)
+	}
+	srcs, err := opts.readPackage("m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := check(srcs, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr.findParamUses()
+	tr.eachFunc(func(fd *ast.FuncDecl, _ *types.Func) { tr.bodyState(fd) })
+	if tr.opts.depModels["m/q"] != nil {
+		t.Error("the analysis of a body translated package q, which has no //lean:heap type")
+	}
+	if got := tr.importsWithNodes(); len(got) != 1 || got[0].Path() != "m/n" {
+		t.Errorf("importsWithNodes() = %v, want package n", got)
+	}
+}
+
 // TestShareSumsOrder checks that the summary of a function does not depend on
 // what is needed first, also if functions call each other.
 func TestShareSumsOrder(t *testing.T) {

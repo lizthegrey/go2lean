@@ -85,7 +85,7 @@ abbrev PerIteration.spec : Prop :=
 
 /-- `func Immediate(a []int) int` (input.go:53) -/
 def Immediate (a : (Slice Int64)) : GoM Int64 := do
-  return (← (fun (_ : Unit) => do
+  return (← ((fun (_ : Unit) => do
       let mut ret : Option Int64 := none
       let mut i : Int64 := 0
       while i < a.len
@@ -100,7 +100,7 @@ def Immediate (a : (Slice Int64)) : GoM Int64 := do
       match ret with
       | some retv => return retv
       | none => pure ()
-      return -1) ())
+      return -1) () : GoM Int64))
 
 /-- The contract of `Immediate`. -/
 abbrev Immediate.spec : Prop :=

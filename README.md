@@ -170,7 +170,7 @@ For the Standard library bar: in 25 popular modules, 3,953 of 6,133 calls to the
 
 For the Multi-package programs bar: 13 of the same 25 modules have functions that use another package of their own module. There are 783, and 132 of them translate (16.8%, counted on 1 January 2027). 82 of the 132 are in one module, `gods`, and 45 are in `tablewriter`, where most are short functions that set a field. Another 173 don't translate, although everything that they name from the other package has a model. The modules have no `//lean:` lines, so a function with a loop that needs one counts as not translated. The count doesn't cover `refute` and `run-diff` across packages. Until 1 January 2027 this bar was an estimate of 45%, which no count of functions supports. The first count was 81 functions (10.3%), and nearly all of the others came when a struct with a field that has no model stopped being left out as a whole. The target is still 80%.
 
-For the Pointers and shared state bar: 1,026 of the 4,578 functions with a pointer, a slice or a map are in the model (22.4%, in the same 25 modules, counted on 2 January 2027 with #1900). **This area is not done.** It still stops 2,717 of the 4,578, and for 2,603 of those something else is missing too.
+For the Pointers and shared state bar: 1,041 of the 4,578 functions with a pointer, a slice or a map are in the model (22.7%, in the same 25 modules, counted on 2 January 2027 with #1914). **This area is not done.** It still stops 2,697 of the 4,578, and for 2,583 of those something else is missing too.
 
 - **What counts:** a function is in the model if go2lean has no error for it, its types, its variables and the functions that it calls. The count misses a function that is called only through an interface, and is a little too high for that.
 - **The target for GA is 2,000 functions, 44%.** We chose that number, and nothing measures it. It is about twice the count of today, and this area can't reach it alone. At 44%, more than half of these functions still have no model, so GA does not mean that go2lean handles any code with pointers.
@@ -239,7 +239,7 @@ Supported:
 
 - a deferred function that calls `recover` ([the rules](docs/subset.md#recover))
 
-- recursion with `//lean:decreases`, also into both children of a tree (`length(t)`), on `//lean:heap` nodes and with package variables that change
+- recursion with `//lean:decreases`, also into both children of a tree or into a slice of them (`length(t)`), on `//lean:heap` nodes and with package variables that change
 
 - a function with no body (assembly) that is `//lean:trusted`, or that `//lean:trusted` functions call, also with a struct that holds slices (`//lean:same_pointers`, [the rules](docs/contracts.md))
 
@@ -278,10 +278,6 @@ Still to do:
   - another package gives a float or an interface to a generic function whose type parameter is `comparable` or `cmp.Ordered` ([an assumption](docs/trust.md))
 
   - a `//lean:trusted` function that waits in the standard library, or through the data of another module, while another goroutine changes memory that its caller reads ([an assumption](docs/trust.md))
-
-  - a `//lean:trusted` function that gives the library a pointer to a struct with a `//lean:heap` node in it ([#1895](https://github.com/kitproj/go2lean/issues/1895))
-
-  - a `//lean:trusted` function with no result that can panic and that reads an input: in the model it panics at each call, or at none ([#1898](https://github.com/kitproj/go2lean/issues/1898))
 
   - another package gives a function a value of its own type for an interface that the package of the function declares ([an assumption](docs/trust.md))
 
@@ -327,6 +323,8 @@ Supported:
 
 - method values
 
+- a call with `nil` for a callback that the callee replaces by a method value with a pointer receiver (`if f != nil { f = c.drop }`) ([the rules](docs/subset.md))
+
 - a function of another package of the program as a value (`treemap.NewWith(utils.IntComparator)`), if it is not variadic and not generic ([the rules](docs/subset.md))
 
 - a call of a function parameter or field in a function that uses the heap or a package variable that changes, with an unknown result ([the rules](docs/subset.md))
@@ -342,6 +340,8 @@ Supported:
 Still to do:
 
 - a literal that changes a variable around it and is stored, returned or deferred, or passed to a function that is generic, in another package, or does more than call it ([the rules](docs/subset.md))
+
+- a method value of a method with a pointer receiver (`f = c.drop`), other than for the calls with `nil` above ([the rules](docs/subset.md))
 
 - what a function parameter or field gives in a function that uses the heap or a package variable that changes: after a call, its result and all of the state are unknown, so a proof cannot say that a search with a `less` function finds a key ([the rules](docs/subset.md)). A call that gives or gets memory, and a call in a function with no state (`slices.IndexFunc(xs, f)`), are errors
 
@@ -439,6 +439,8 @@ Supported:
 
 - values: strings, structs, arrays, slices and maps, with one owner each
 
+- a local slice compared with `nil` when the program shows whether an empty value is nil
+
 - maps of pointers to structs, with the identity and the nil of each pointer
 
 - `range` over a slice in a shared map field (`d.Parents[k]` or `d.Children[node.Name]`) when the map and its entries stay in place, with an element read on each value iteration
@@ -460,6 +462,8 @@ Supported:
 - timers of `time.AfterFunc` with a function literal, and `Stop` and `Reset` as statements: a timer that is set can fire at any time ([the rules](docs/subset.md#concurrency))
 
 - a `*log.Logger` from `log.New` for `os.Stdout`, `os.Stderr` or `io.Discard`, with `Print`, `Printf` and `Println` ([the rules](docs/subset.md#concurrency))
+
+- calls of the functions and the methods of the other packages of the module in a concurrent program ([the rules](docs/subset.md#concurrency))
 
 - a [local HTTP server with a read-only address and handlers that respond, only read shared memory (also with `json.Marshal`) and take a stream of events](docs/subset.md#concurrency)
 
@@ -486,6 +490,8 @@ Still to do:
   - a map with string keys in a program that builds strings for other uses
 
   - a read of shared memory in a statement with a call, a receive or an atomic operation
+
+  - a function of another package that uses a package-level variable, and a function of another module ([#928](https://github.com/kitproj/go2lean/issues/928))
 
 - more states (a few thousand today)
 
@@ -649,7 +655,7 @@ Supported:
 
 - a call of a function or a method that uses the variables or the `//lean:heap` nodes of its own package, such as `s.l.Add(v)` for a list of another package ([the rules](docs/subset.md))
 
-- the `//lean:heap` nodes of another package of the module, if their code uses nothing else of that package: the importer gets a copy of them ([the rules](docs/subset.md#the-nodes-of-another-package))
+- the `//lean:heap` nodes of another package of the module, if their code uses nothing else of that package: the importer gets a copy of them, also through a package in the middle that has them in its structs, as in golang-lru ([the rules](docs/subset.md#the-nodes-of-another-package))
 
 - a use of a type or a function that the other package leaves out of its model is an error with the reason
 
@@ -678,12 +684,6 @@ Still to do:
 - a package-level variable that holds a function of the package (an error)
 
 - third-party modules, with models shared by their owners ([#78](https://github.com/kitproj/go2lean/issues/78))
-
-- known cases where a proof can be false:
-
-  - a `//lean:trusted` function that writes a `//lean:heap` node of another package ([#1876](https://github.com/kitproj/go2lean/issues/1876))
-
-  - a `//lean:trusted` function that reads a variable of another package that no model has: the model gives one value for the whole run ([#1897](https://github.com/kitproj/go2lean/issues/1897))
 
 ### Tooling
 

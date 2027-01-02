@@ -12,12 +12,11 @@ func size() func([]byte) int { return give.Size }
 //lean:trusted
 func count() func([]byte) int {
 	x := []byte{1}
-	give.Tab[0](x)
 	h := give.New()
 	h.F(x)
-	n := give.New().Len() + give.St.Len() + give.St.N + len(give.Tab) + give.As[int](1)
+	n := give.New().Len() + give.As[int](1)
 	give.Set(&n, any(n+1))
-	n += give.Mk().Len() + give.Twice(give.St.N)
+	n += give.Twice(n)
 	return func(b []byte) int { return n + len(b) }
 }
 

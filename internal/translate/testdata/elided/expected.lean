@@ -17,19 +17,22 @@ structure T where
 /-- The field `kids` of `T`. The structure has its array, as Lean permits no `Slice` of a type in the type itself. -/
 @[simp, go_simp] def T.kids (x' : T) : Slice (Option T) := Slice.ofArray x'.kids'raw
 
-/-- The number of nodes in the chain from `p`, along `next`: `length(p)` in a contract. -/
+/-- The number of nodes from `p`, along `next` and `kids`: `length(p)` in a contract. -/
 def T.chainLength : Option T → Nat
   | none => 0
-  | some x' => T.chainLength x'.next + 1
+  | some x' => T.chainLength x'.next + (x'.kids'raw.attach.map fun c' => T.chainLength c'.1).sum + 1
 termination_by p => sizeOf p
-decreasing_by cases x'; simp; omega
+decreasing_by
+  · cases x'; simp; omega
+  · cases x'; have := _root_.Array.sizeOf_lt_of_mem c'.2; simp at this ⊢; omega
 
 @[simp, go_simp] theorem T.chainLength_none : T.chainLength none = 0 := by
   rw [T.chainLength]
 
 @[simp, go_simp] theorem T.chainLength_some (x' : T) :
-    T.chainLength (some x') = T.chainLength x'.next + 1 := by
+    T.chainLength (some x') = T.chainLength x'.next + (x'.kids'raw.map T.chainLength).sum + 1 := by
   rw [T.chainLength]
+  simp only [_root_.Array.map_attach_eq_pmap, _root_.Array.pmap_eq_map]
 
 /-- `type H struct` (`//lean:heap`: its values are in the heap) -/
 structure H where

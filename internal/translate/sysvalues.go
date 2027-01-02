@@ -547,6 +547,34 @@ func (sf *sysFunc) isLen(e ast.Expr) bool {
 	return ok && b.Name() == "len"
 }
 
+// sliceNilEq handles a local slice whose possible empty values have
+// the same nil status (slicenil.go). The model stores only the elements.
+// A comparison reads a shared cell even when its answer is constant.
+func (sf *sysFunc) sliceNilEq(x, y ast.Expr) (string, bool) {
+	t := sf.t
+	if t.info.Types[x].IsNil() {
+		x, y = y, x
+	}
+	if !t.info.Types[y].IsNil() || !isSliceType(t.info.TypeOf(x)) {
+		return "", false
+	}
+	id, ok := ast.Unparen(x).(*ast.Ident)
+	if !ok {
+		return "", false
+	}
+	if _, local := sf.locals[t.info.Uses[id]]; !local {
+		return "", false
+	}
+	if t.nilExprHas(id, nilIfEmpty) {
+		return "(.eq (.len " + sf.expr(id) + ") (.lit 0))", true
+	}
+	if t.nilExprHas(id, notNil) {
+		sf.expr(id)
+		return "(.lit 0)", true
+	}
+	return "", false
+}
+
 // operands checks the types of a binary operator: the model has the
 // arithmetic and the order of integers only, and no comparison of a slice.
 func (sf *sysFunc) operands(e *ast.BinaryExpr, info *types.Info) bool {

@@ -76,10 +76,7 @@ type fixup struct {
 // systemFuncs finds the functions of the systems: the //lean:system
 // functions and the functions that they start with go, transitively.
 func (t *translator) systemFuncs(funcs []*ast.FuncDecl) (entries []*ast.FuncDecl, members map[*ast.FuncDecl]bool) {
-	byObj := map[types.Object]*ast.FuncDecl{}
-	for _, fd := range funcs {
-		byObj[t.info.Defs[fd.Name]] = fd
-	}
+	byObj := t.sysFuncs(funcs)
 	members = map[*ast.FuncDecl]bool{}
 	var visit func(fd *ast.FuncDecl)
 	visit = func(fd *ast.FuncDecl) {
@@ -118,10 +115,7 @@ func (t *translator) systemFuncs(funcs []*ast.FuncDecl) (entries []*ast.FuncDecl
 // contract is about the sequential model (issue #1279). So has a member that
 // sequential code with a contract calls.
 func (t *translator) sysOnly(funcs, entries []*ast.FuncDecl, members map[*ast.FuncDecl]bool) map[*ast.FuncDecl]bool {
-	byObj := map[types.Object]*ast.FuncDecl{}
-	for _, fd := range funcs {
-		byObj[t.info.Defs[fd.Name]] = fd
-	}
+	byObj := t.sysFuncs(funcs)
 	only := maps.Clone(members)
 	seen := map[*ast.FuncDecl]bool{}
 	var both func(fd *ast.FuncDecl)
@@ -135,7 +129,7 @@ func (t *translator) sysOnly(funcs, entries []*ast.FuncDecl, members map[*ast.Fu
 			both(callee)
 		}
 	}
-	for _, fd := range funcs {
+	for _, fd := range byObj {
 		if t.hasContract(fd) {
 			both(fd)
 		}
@@ -176,9 +170,10 @@ func (t *translator) hasContract(fd *ast.FuncDecl) bool {
 // if the callee has a contract, or calls a function that has one, it must not
 // write memory that it can reach in two ways.
 func (t *translator) checkSysOverlap(funcs []*ast.FuncDecl, only map[*ast.FuncDecl]bool) {
-	byObj := map[types.Object]*ast.FuncDecl{}
-	for _, fd := range funcs {
-		byObj[t.info.Defs[fd.Name]] = fd
+	byObj := t.sysFuncs(funcs)
+	if t.sysDeps != nil {
+		// The calls in the functions of the other packages too.
+		funcs = append(slices.Clone(funcs), t.sysDeps.decls...)
 	}
 	for _, fd := range funcs {
 		if !only[fd] || fd.Body == nil {
@@ -392,10 +387,7 @@ func (t *translator) sysRecursion(order []*ast.FuncDecl, byObj map[types.Object]
 
 // systemDecl translates the system that starts at entry.
 func (t *translator) systemDecl(entry *ast.FuncDecl, funcs []*ast.FuncDecl) string {
-	byObj := map[types.Object]*ast.FuncDecl{}
-	for _, fd := range funcs {
-		byObj[t.info.Defs[fd.Name]] = fd
-	}
+	byObj := t.sysFuncs(funcs)
 	// The functions, in the order that they are found; entry is 0.
 	var order []*ast.FuncDecl
 	index := map[*ast.FuncDecl]int{}
@@ -417,8 +409,9 @@ func (t *translator) systemDecl(entry *ast.FuncDecl, funcs []*ast.FuncDecl) stri
 	t.sysAnalyze(order)
 	t.ctxTypes(order)
 	t.checkStartup(entry)
-	t.sysHTTP = t.httpServers(order)
-	t.httpStreamMaps(order)
+	own := slices.DeleteFunc(slices.Clone(order), t.fromDep)
+	t.sysHTTP = t.httpServers(own)
+	t.httpStreamMaps(own)
 	for _, fd := range t.httpReads(t.sysHTTP.all) {
 		index[fd] = len(order)
 		order = append(order, fd)
@@ -444,7 +437,10 @@ func (t *translator) systemDecl(entry *ast.FuncDecl, funcs []*ast.FuncDecl) stri
 	var fns []*sysFunc
 	errs := len(t.errs)
 	for _, fd := range order {
-		if docHas(fd.Doc, mayBlockDirective) {
+		dep := t.fromDep(fd)
+		if dep {
+			t.sysDepVars(fd)
+		} else if docHas(fd.Doc, mayBlockDirective) {
 			t.errorf(fd.Pos(), "%s is not permitted on %s, a function of a //lean:system program: its proofs are about each run of the program, also one that does not end", mayBlockDirective, fd.Name.Name)
 		}
 		sf := &sysFunc{fd: fd, lit: t.sysLitOf[fd], fid: index[fd], index: index, locals: map[types.Object]int{}, params: map[types.Object]bool{}, t: t, labelAt: map[int]int{}}
@@ -596,7 +592,7 @@ func (sf *sysFunc) stateExpr(e ast.Expr, info *types.Info, d directive) string {
 	// local gives the variable of the main goroutine for a name.
 	local := func(id *ast.Ident) (int, bool) {
 		v, ok := info.Uses[id].(*types.Var)
-		if !ok || v.Pkg() != t.pkg || v.Parent() == t.pkg.Scope() || v.IsField() {
+		if !ok || !sysLocalVar(v) {
 			return 0, false
 		}
 		if _, known := sf.locals[v]; !known && sf.kind(v.Type()) == "chan" {
@@ -810,9 +806,8 @@ func (sf *sysFunc) tmp() int {
 }
 
 func (sf *sysFunc) emit(n ast.Node, instr string) int {
-	p := sf.t.fset.Position(n.Pos())
 	sf.code = append(sf.code, instr)
-	sf.pos = append(sf.pos, fmt.Sprintf("%s:%d", filepath.Base(p.Filename), p.Line))
+	sf.pos = append(sf.pos, sf.t.sysPos(n.Pos()))
 	sf.at = append(sf.at, n.Pos())
 	return len(sf.code) - 1
 }
@@ -2224,7 +2219,11 @@ func (sf *sysFunc) expr(e ast.Expr) string {
 		}
 	case *ast.BinaryExpr:
 		if e.Op == token.EQL || e.Op == token.NEQ {
-			if eq, ok := sf.ptrEq(e.X, e.Y); ok {
+			eq, ok := sf.ptrEq(e.X, e.Y)
+			if !ok {
+				eq, ok = sf.sliceNilEq(e.X, e.Y)
+			}
+			if ok {
 				if e.Op == token.NEQ {
 					return "(.not " + eq + ")"
 				}

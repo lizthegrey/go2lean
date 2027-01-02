@@ -244,10 +244,23 @@ func (t *translator) stateRoot(l ast.Expr) types.Object {
 	return t.stateIdent(id)
 }
 
-// hasState tells if the package has a state Mem: a //lean:heap type or a
-// package-level variable that changes.
+// hasState tells if the package has a state Mem: a //lean:heap type, a
+// package-level variable that changes, or a trusted function that runs in it.
 func (t *translator) hasState() bool {
-	return len(t.heapStores) > 0 || len(t.genericStores) > 0 || len(t.stateFields()) > 0 || len(t.packageViews) > 0
+	return len(t.heapStores) > 0 || len(t.genericStores) > 0 || len(t.stateFields()) > 0 || len(t.packageViews) > 0 || t.trustedInState()
+}
+
+// trustedInState tells if the model has a trusted function that runs in HeapM Mem. It can
+// do so in a package that sees no state: it calls a function of another package whose state
+// is not in the model (issue #1891). Mem then has the world only, which says what go2lean
+// does not see (findInputs).
+func (t *translator) trustedInState() bool {
+	for fn, h := range t.heapFuncs {
+		if h && !t.genericHeap[fn] && !t.scope.dropped[fn] && t.trustedFunc(fn) {
+			return true
+		}
+	}
+	return false
 }
 
 // stateFields gives the variables that are fields of Mem, in the order of

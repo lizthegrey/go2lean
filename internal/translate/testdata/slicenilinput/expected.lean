@@ -273,8 +273,8 @@ abbrev AfterLit.spec : Prop :=
 
 /-- `func CalledInPlace() bool` (input.go:97) -/
 def CalledInPlace : GoIO Bool := do
-  return (← Std.sliceIsNil (← (fun (_ : Unit) => do
-      return (Slice.ofList [] : (Slice Int64))) ()))
+  return (← Std.sliceIsNil (← ((fun (_ : Unit) => do
+      return (Slice.ofList [] : (Slice Int64))) () : GoM (Slice Int64))))
 
 /-- The contract of `CalledInPlace`. -/
 abbrev CalledInPlace.spec : Prop :=

@@ -10,7 +10,7 @@ Nobody reads the code by hand in this project. Your report is what the maintaine
 Two roles:
 
 - The **reviewer** follows sections 1 to 8 and hands back a report.
-- The **orchestrator** started the reviewer. It posts the comments and files follow-up issues, and it lands a contributor's PR (sections 9 to 11). For an agent's PR, it is a session of the review [lane](../../../AGENTS.md#lanes), and the lane that owns the PR merges it.
+- The **orchestrator** started the reviewer. It posts the comments and files follow-up issues, and it lands a contributor's PR (sections 9 to 11). For a contributor's PR, it is the lane whose scope the PR is in, or else the `docs` lane. For an agent's PR, it is the session of the [lane](../../../AGENTS.md#lanes) that owns the PR, and the reviewer is a new sub-agent that it starts. The orchestrator never reviews its own PR itself.
 
 Use this file and `.github/CODEOWNERS` from `main`, not from the PR.
 
@@ -159,7 +159,7 @@ Check the PR against [AGENTS.md](../../../AGENTS.md):
 Start with the verdict. Leave out praise and a summary of the code.
 
 1. **Verdict**, and one sentence of why:
-   - `Merge`: nothing is left to do.
+   - `Merge`: nothing is left to do. For a PR that changes what go2lean accepts or writes, or what a proof trusts, this needs programs that you ran, beside Go and beside `main`. Say how many, and what each side gave. If you only read the diff, you can't give `Merge` for such a PR.
    - `Merge after small changes`: only minor items are left, such as a missing test, a nit, a message or a doc row. A contributor's PR can land now, and they become a follow-up issue. An agent's PR lands only on `Merge`, so its lane makes the changes first, and the new head needs a review of what changed.
    - `Changes needed`: a major problem. A false acceptance, a proof that can be false, a good program that is newly rejected without a reason, a broken build or test, or anything unsafe is always major.
 2. **Head**: the full SHA that you reviewed, CI on it, and `mergeable_state`.
@@ -186,17 +186,17 @@ Other agents work on this machine at the same time. Keep scratch in your own uni
 
 ## 9. The orchestrator: comment on every PR
 
-The orchestrator does not fix the PR, and does not ask the maintainer before it comments, requests changes, files a follow-up issue or merges a contributor's PR. Review open PRs in order, oldest first, unless the maintainer names one. An agent's PR is ready for a review when it has the label `needs-review`. Never review a PR that your own session wrote.
+The orchestrator does not fix a contributor's PR, and does not ask the maintainer before it comments, requests changes, files a follow-up issue or merges a contributor's PR. Review open PRs in order, oldest first, unless the maintainer names one. Never review a PR that your own session wrote: start a sub-agent for it, and give it the PR number, the head SHA and this skill, and none of your conclusions. Don't fork your own session for it: a fork knows them.
 
 Read the reviewer's text and check that the head hasn't moved. Then act on the verdict:
 
 | Verdict | A contributor's PR | An agent's PR |
 |---|---|---|
-| `Merge` | Post the comment, then merge (section 10). | Post the comment. Its lane merges (section 10). |
-| `Merge after small changes` | File the follow-up issue (section 11), post a comment that links it, then merge. | Post the comment. Its lane makes the changes and asks for a review of the new head. |
-| `Changes needed` | Request changes. Don't merge. | Post the comment. |
+| `Merge` | Post the comment, then merge (section 10). | Post the comment text, then merge (section 10). |
+| `Merge after small changes` | File the follow-up issue (section 11), post a comment that links it, then merge. | Post the comment text. Make the changes, and get a review of the new head. |
+| `Changes needed` | Request changes. Don't merge. | Post the comment text. Don't merge. |
 
-On an agent's PR, the comment names the verdict and the head SHA. Then replace the label `needs-review` with `reviewed`.
+On an agent's PR, the comment names the verdict and the head SHA. Post the comment text of the report (item 9 of section 8) unchanged, also when you don't agree with it. Never start a second reviewer to get another verdict for the same head. For a new head, give the reviewer the links to the earlier reports: it says for each finding if it is fixed.
 
 ```sh
 gh api repos/kitproj/go2lean/issues/<n>/comments -F body=@comment.md

@@ -60,7 +60,7 @@ abbrev id.spec : Prop :=
 
 /-- `func twice[T any](x T) T` (input.go:14) -/
 def twice {T : Type} [Inhabited T] (x : T) : GoM T := do
-  return (← id x)
+  return (← id (T := T) x)
 
 /-- The contract of `twice`. -/
 abbrev twice.spec : Prop :=
@@ -105,7 +105,7 @@ abbrev box.get'.spec : Prop :=
 
 /-- `func show(e error) string` (input.go:26) -/
 def «show» (e : (Option Go2Lean.Err)) : GoM GoString := do
-  return (← Err.error (← id e))
+  return (← Err.error (← id (T := (Option Go2Lean.Err)) e))
 
 /-- The contract of `show`. -/
 abbrev «show».spec : Prop :=
@@ -115,7 +115,7 @@ abbrev «show».spec : Prop :=
 /-- `func Id(e error) string` (input.go:28) -/
 def Id (e : (Option Go2Lean.Err)) : (HeapM Mem) GoString := do
   modify fun mem => { mem with count := 1 }
-  return (← Heap.outside Mem.unknown (do return (← Err.error (← id e))))
+  return (← Heap.outside Mem.unknown (do return (← Err.error (← id (T := (Option Go2Lean.Err)) e))))
 
 /-- The contract of `Id`. -/
 abbrev Id.spec : Prop :=
@@ -126,7 +126,7 @@ abbrev Id.spec : Prop :=
 /-- `func Twice(e error) string` (input.go:30) -/
 def Twice (e : (Option Go2Lean.Err)) : (HeapM Mem) GoString := do
   modify fun mem => { mem with count := 1 }
-  return (← Heap.outside Mem.unknown (do return (← Err.error (← twice e))))
+  return (← Heap.outside Mem.unknown (do return (← Err.error (← twice (T := (Option Go2Lean.Err)) e))))
 
 /-- The contract of `Twice`. -/
 abbrev Twice.spec : Prop :=
@@ -137,7 +137,7 @@ abbrev Twice.spec : Prop :=
 /-- `func First(e error) string` (input.go:32) -/
 def First (e : (Option Go2Lean.Err)) : (HeapM Mem) GoString := do
   modify fun mem => { mem with count := 1 }
-  return (← Heap.outside Mem.unknown (do return (← Err.error (← first (Slice.ofList [e] : (Slice (Option Go2Lean.Err)))))))
+  return (← Heap.outside Mem.unknown (do return (← Err.error (← first (T := (Option Go2Lean.Err)) (Slice.ofList [e] : (Slice (Option Go2Lean.Err)))))))
 
 /-- The contract of `First`. -/
 abbrev First.spec : Prop :=
@@ -148,7 +148,7 @@ abbrev First.spec : Prop :=
 /-- `func Get(m map[string]error) string` (input.go:34) -/
 def Get (m : (GoMap GoString (Option Go2Lean.Err))) : (HeapM Mem) GoString := do
   modify fun mem => { mem with count := 1 }
-  return (← Heap.outside Mem.unknown (do return (← Err.error (← get' m (GoString.ofList [97])))))
+  return (← Heap.outside Mem.unknown (do return (← Err.error (← get' (K := GoString) (V := (Option Go2Lean.Err)) m (GoString.ofList [97])))))
 
 /-- The contract of `Get`. -/
 abbrev Get.spec : Prop :=
@@ -159,7 +159,7 @@ abbrev Get.spec : Prop :=
 /-- `func Make(e error) string` (input.go:36) -/
 def Make (e : (Option Go2Lean.Err)) : (HeapM Mem) GoString := do
   modify fun mem => { mem with count := 1 }
-  let b : (box (Option Go2Lean.Err)) := (← mk e)
+  let b : (box (Option Go2Lean.Err)) := (← mk (T := (Option Go2Lean.Err)) e)
   return (← Heap.outside Mem.unknown (do return (← Err.error b.v)))
 
 /-- The contract of `Make`. -/
@@ -194,7 +194,7 @@ abbrev Show.spec : Prop :=
 /-- `func OkInt(n int) int` (input.go:42) -/
 def OkInt (n : Int64) : (HeapM Mem) Int64 := do
   modify fun mem => { mem with count := 1 }
-  return (← id n)
+  return (← id (T := Int64) n)
 
 /-- The contract of `OkInt`. -/
 abbrev OkInt.spec : Prop :=
@@ -206,7 +206,7 @@ abbrev OkInt.spec : Prop :=
 /-- `func OkNew() string` (input.go:44) -/
 def OkNew : (HeapM Mem) GoString := do
   modify fun mem => { mem with count := 1 }
-  return (← Err.error (← id (errorsNew (GoString.ofList [97]))))
+  return (← Err.error (← id (T := (Option Go2Lean.Err)) (errorsNew (GoString.ofList [97]))))
 
 /-- The contract of `OkNew`. -/
 abbrev OkNew.spec : Prop :=

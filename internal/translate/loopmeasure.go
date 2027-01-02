@@ -254,6 +254,11 @@ func (t *translator) simpleBound(e ast.Expr, reads map[types.Object]bool) bool {
 // address, a method with a pointer receiver, or a pointer that a call gets. A write of an element
 // (x[k] = v) does not change len(x).
 func (t *translator) changesIn(body ast.Node, vars map[types.Object]bool) bool {
+	return t.changesBut(body, vars, func(ast.Stmt) bool { return false })
+}
+
+// changesBut is changesIn without the statements that skip tells of.
+func (t *translator) changesBut(body ast.Node, vars map[types.Object]bool, skip func(ast.Stmt) bool) bool {
 	changes := false
 	// root tells if e is one of vars, or a field of it.
 	root := func(e ast.Expr) bool {
@@ -278,6 +283,9 @@ func (t *translator) changesIn(body ast.Node, vars map[types.Object]bool) bool {
 		return ok
 	}
 	ast.Inspect(body, func(n ast.Node) bool {
+		if s, ok := n.(ast.Stmt); ok && skip(s) {
+			return false
+		}
 		switch n := n.(type) {
 		case *ast.AssignStmt:
 			for _, l := range n.Lhs {

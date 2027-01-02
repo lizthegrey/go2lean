@@ -155,6 +155,9 @@ func Refute(dir, name string, args []string, leanDir string, cells ...string) (*
 		return nil, fmt.Errorf("package %s has no function %s that go2lean translates (a method is T.M); it has: %s",
 			res.Package.Name(), name, strings.Join(names, ", "))
 	}
+	if fn.NilCopy != "" {
+		return nil, fmt.Errorf("%s is %s for calls with a nil callback, which Go cannot call by a name: refute the contract of a function that calls it", name, fn.NilCopy)
+	}
 	if fn.Lifted != "" {
 		return nil, fmt.Errorf("%s is a function literal in %s, which Go cannot call by a name: refute the contract of %s", name, fn.Lifted, fn.Lifted)
 	}

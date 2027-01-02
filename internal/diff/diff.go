@@ -279,6 +279,12 @@ func makeCalls(res *translate.Result, opts Options, only string) (calls []call, 
 			reasons[fn.Name] = "it is a function literal in " + fn.Lifted
 			continue
 		}
+		if fn.NilCopy != "" {
+			// The same for the copy of a function for calls with nil (nilcallback.go).
+			skipped = append(skipped, fn.Name)
+			reasons[fn.Name] = "it is " + fn.NilCopy + " for calls with a nil callback"
+			continue
+		}
 		params := allParams(fn.Obj.Type().(*types.Signature))
 		ok := true
 		for _, p := range params {

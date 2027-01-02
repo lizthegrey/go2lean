@@ -58,7 +58,7 @@ func (t *translator) sysTarget(c *ast.CallExpr, byObj map[types.Object]*ast.Func
 		}
 	case *ast.SelectorExpr:
 		if f, ok := t.info.Uses[fn.Sel].(*types.Func); ok {
-			if fd, ok := byObj[f]; ok && fd.Recv != nil {
+			if fd, ok := byObj[f]; ok { // a method, or a function of another package
 				return fd
 			}
 		}
@@ -77,7 +77,7 @@ func (t *translator) sysCaptures(lit *ast.FuncLit) []types.Object {
 			return true
 		}
 		v, ok := t.info.Uses[id].(*types.Var)
-		if !ok || v.IsField() || v.Pkg() != t.pkg || v.Parent() == t.pkg.Scope() || seen[v] {
+		if !ok || !sysLocalVar(v) || seen[v] {
 			return true
 		}
 		if lit.Pos() <= v.Pos() && v.Pos() < lit.End() {
@@ -434,7 +434,7 @@ func (sf *sysFunc) obj(id *ast.Ident) types.Object {
 		// A //lean:always condition: a variable of the function gets its
 		// locals here, before the function is translated.
 		o := sf.invInfo.Uses[id]
-		if v, ok := o.(*types.Var); ok && !v.IsField() && v.Pkg() == sf.t.pkg && v.Parent() != sf.t.pkg.Scope() {
+		if v, ok := o.(*types.Var); ok && sysLocalVar(v) {
 			sf.local(v)
 		}
 		return o

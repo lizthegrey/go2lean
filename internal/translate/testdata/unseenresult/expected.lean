@@ -231,8 +231,8 @@ abbrev text.spec : Prop :=
 
 /-- `func hasTwo[T any](p *item[T], v T, w T, eq func(a T, b T) bool) bool` (input.go:117) -/
 def hasTwo {T : Type} [Inhabited T] (p : (Option (Ref (item T)))) (v : T) (w : T) (eq : (Option (T → T → GoM Bool))) : (HeapM (MemOf T)) Bool := do
-  let ok : Bool := (← has p v eq)
-  return (← has p w eq) || ok
+  let ok : Bool := (← has (T := T) p v eq)
+  return (← has (T := T) p w eq) || ok
 
 /-- The contract of `hasTwo`. -/
 abbrev hasTwo.spec : Prop :=
@@ -243,10 +243,10 @@ abbrev hasTwo.spec : Prop :=
 /-- `func UseGeneric(p *item[int], eq func(a int, b int) bool, err error) (bool, int, int)` (input.go:105) -/
 def UseGeneric (p : (Option (Ref (item Int64)))) (eq : (Option (Int64 → Int64 → GoM Bool))) (err : (Option Go2Lean.Err)) : (HeapM Mem) (Bool × Int64 × Int64) := do
   modify fun mem => { mem with calls := 1 }
-  let ok : Bool := (← Heap.outside Mem.unknown (do return (← Heap.liftPackage _root_.unseenresult.Mem.instance1' (hasTwo p 3 4 eq))))
+  let ok : Bool := (← Heap.outside Mem.unknown (do return (← Heap.liftPackage _root_.unseenresult.Mem.instance1' (hasTwo (T := Int64) p 3 4 eq))))
   let c : Int64 := (← get).calls
   modify fun mem_1 => { mem_1 with calls := 2 }
-  let n : Int64 := (← Heap.outside Mem.unknown (do return (← text p err)))
+  let n : Int64 := (← Heap.outside Mem.unknown (do return (← text (T := Int64) p err)))
   return (ok, c, (n + ((← get).calls)))
 
 /-- The contract of `UseGeneric`. -/

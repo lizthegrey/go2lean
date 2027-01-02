@@ -12,7 +12,7 @@ import (
 // functions that give away a function of another package (issue #1393).
 // Run with -update to write the expected files.
 func TestUnseenCodeDep(t *testing.T) {
-	for _, pkg := range []string{"use", "ok", "state", "mem", "memok", "given", "givenok", "filled"} {
+	for _, pkg := range []string{"use", "ok", "state", "mem", "memok", "given", "givenok", "giventab", "filled"} {
 		t.Run(pkg, func(t *testing.T) {
 			dir := filepath.Join("testdata", "unseencodedep", pkg)
 			var gen string

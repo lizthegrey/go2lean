@@ -458,7 +458,7 @@ func (t *translator) findHeap(funcs []*ast.FuncDecl) {
 	}
 	t.findInputs(funcs, t.unseenInputs(funcs))
 	for _, fd := range funcs {
-		if u := t.trustedState(fd); u != nil && u.uses {
+		if u := t.trustedState(fd); u != nil && (u.uses || t.trustedAcquiresNodes(t.funcObj(fd))) {
 			t.openState(t.funcObj(fd), u)
 			t.heapFuncs[t.funcObj(fd)] = true // also by a call that the loop below misses
 		}
@@ -485,6 +485,7 @@ func (t *translator) findHeap(funcs []*ast.FuncDecl) {
 					found = true
 				}
 				if c, ok := n.(*ast.CallExpr); ok {
+					found = found || t.acquiresNodes(c)
 					if callee := t.calledFunc(c); callee != nil && t.usesHeap(callee) {
 						found = true
 					}

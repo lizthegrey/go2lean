@@ -113,7 +113,7 @@ func VarStep(m, k int) int {
 func Twice(m int) int {
 	n := 0
 	for i := 0; i < 10; i += 2 {
-		i--
+		i -= 2
 	}
 	return n
 }

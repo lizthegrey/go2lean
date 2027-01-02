@@ -444,6 +444,9 @@ func (t *translator) funcDecl(fd *ast.FuncDecl) funcOut {
 	if l := t.lifted[fd.Name.Name]; l != nil && sig.Recv() == nil {
 		from = ", a function literal in " + l.outer
 	}
+	if of := t.nilCopies[fd.Name.Name]; of != "" && sig.Recv() == nil {
+		from = ", " + of + " for calls with a nil callback"
+	}
 	fmt.Fprintf(&b, "/-- `func %s%s%s` (%s:%d)%s -/\n", recv, fd.Name.Name,
 		strings.TrimPrefix(types.TypeString(sig, t.qualifier), "func"), filepath.Base(pos.Filename), pos.Line, from)
 	fmt.Fprintf(&b, "def %s", name)
@@ -2973,6 +2976,9 @@ func (f *funcCtx) returnStmt(s *ast.ReturnStmt, ind int) {
 	if len(s.Results) == 1 {
 		f.hoistAs(s.Results[0], ind)
 		f.hoistScan(s.Results[0], ind)
+	}
+	if f.returnsAsInterface(s) {
+		return
 	}
 	// return g(p, …) where g writes p: the call and its write-back first,
 	// then the return of its results.

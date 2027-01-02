@@ -191,10 +191,10 @@ abbrev put.spec : Prop :=
 
 /-- `func f(p *node[int], q *node[int64], o *owner[int], c *cell[int])` (input.go:41) -/
 def f (p : (Option (Ref (node Int64)))) (q : (Option (Ref (node Int64)))) (o : (Option (Ref (owner Int64)))) (c : (Option (Ref (cell Int64)))) : (HeapM Mem) Unit := do
-  let _ ← Heap.liftPackage _root_.heapconvertgenericok.Mem.instance1' (set' p 1)
-  let _ ← Heap.liftPackage _root_.heapconvertgenericok.Mem.instance2' (set' q 2)
-  let _ ← Heap.liftPackage _root_.heapconvertgenericok.Mem.instance1' (own o p)
-  let _ ← Heap.liftPackage _root_.heapconvertgenericok.Mem.instance1' (put c p)
+  let _ ← Heap.liftPackage _root_.heapconvertgenericok.Mem.instance1' (set' (T := Int64) p 1)
+  let _ ← Heap.liftPackage _root_.heapconvertgenericok.Mem.instance2' (set' (T := Int64) q 2)
+  let _ ← Heap.liftPackage _root_.heapconvertgenericok.Mem.instance1' (own (T := Int64) o p)
+  let _ ← Heap.liftPackage _root_.heapconvertgenericok.Mem.instance1' (put (T := Int64) c p)
   pure ()
 
 /-- The contract of `f`. -/
@@ -258,9 +258,9 @@ abbrev text.spec : Prop :=
 /-- `func g(p *held[int], q *fixed, o *other[int]) int` (input.go:96) -/
 def g (p : (Option (Ref (held Int64)))) (q : (Option (Ref fixed))) (o : (Option (Ref (other Int64)))) : (HeapM Mem) Int64 := do
   if q.isSome then
-    let v := (← Heap.liftPackage _root_.heapconvertgenericok.Mem.instance1' (text o)).len
+    let v := (← Heap.liftPackage _root_.heapconvertgenericok.Mem.instance1' (text (T := Int64) o)).len
     Heap.modify q (fun s0 => pure { s0 with s := v })
-  return (← Heap.liftPackage _root_.heapconvertgenericok.Mem.instance1' (length p))
+  return (← Heap.liftPackage _root_.heapconvertgenericok.Mem.instance1' (length (T := Int64) p))
 
 /-- The contract of `g`. -/
 abbrev g.spec : Prop :=

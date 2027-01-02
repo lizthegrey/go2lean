@@ -292,6 +292,11 @@ func (f *funcCtx) loopContracts(s ast.Node, pos token.Pos, optionalDec bool) (in
 			t.errs = t.errs[:before]
 		}
 	}
+	if fs, ok := s.(*ast.ForStmt); ok {
+		if m, ok := t.innerMoves[fs]; ok {
+			invs = append(invs, f.innerInvariant(m, pos)...)
+		}
+	}
 	_, label := s.(*ast.LabeledStmt)
 	// A function literal has a context of its own, with no directive.
 	if dec == "" && !optionalDec && (label || !f.mayBlock) {
@@ -1313,7 +1318,7 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 		if !ok {
 			return c.errorf("length needs a pointer to a struct type")
 		}
-		if len(selfPointers(named)) == 0 {
+		if !hasLength(named) {
 			return c.errorf("length needs a struct with a field that points to the same struct, and %s has none", named.Obj().Name())
 		}
 		x := c.expr(e.Args[0])

@@ -907,9 +907,9 @@ func (t *translator) noFrame(fn *types.Func) bool {
 }
 
 // openState adds to u, the use of the state by the trusted function fn, that it can write
-// all of it, if it can run code that go2lean does not see.
+// all of it, if it can run code that go2lean does not see, or can lock a struct with a node.
 func (t *translator) openState(fn *types.Func, u *stateUse) {
-	if r, o := t.codeRuns[fn], t.outsideUses[fn]; (r == nil || r.runs.known()) && (o == nil || !o.runsArg) {
+	if r, o := t.codeRuns[fn], t.outsideUses[fn]; (r == nil || r.runs.known()) && (o == nil || !o.runsArg) && !t.trustedAcquiresNodes(fn) {
 		return
 	}
 	for _, tn := range t.markedTypes() {

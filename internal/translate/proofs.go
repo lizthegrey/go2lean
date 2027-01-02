@@ -60,15 +60,16 @@ func funcParamHyps(fn Func) string {
 	names := fn.Params[len(fn.Params)-len(ps):]
 	var b strings.Builder
 	for i, p := range ps {
-		funcHyps(&b, p.Type(), names[i], strings.Trim(names[i], "«»"), 3)
+		fn.funcHyps(&b, p.Type(), names[i], strings.Trim(names[i], "«»"), 3)
 	}
 	return b.String()
 }
 
 // funcHyps writes the hypothesis of funcParamHyps for the value term of
 // type ty, named name in the hypothesis: for a function, and for each field
-// of a function type of a struct (issue #91), to depth levels of fields.
-func funcHyps(b *strings.Builder, ty types.Type, term, name string, depth int) {
+// of a function type of a struct (issue #91), to depth levels of fields. A field that the
+// model leaves out has none (issue #1886).
+func (fn Func) funcHyps(b *strings.Builder, ty types.Type, term, name string, depth int) {
 	switch u := ty.Underlying().(type) {
 	case *types.Signature:
 		n := u.Params().Len()
@@ -92,10 +93,10 @@ func funcHyps(b *strings.Builder, ty types.Type, term, name string, depth int) {
 		}
 		for i := 0; i < u.NumFields(); i++ {
 			f := u.Field(i)
-			if f.Embedded() || !holdsFunc(f.Type()) {
+			if f.Embedded() || !holdsFunc(f.Type()) || fn.omits != nil && fn.omits(ty, f.Name()) {
 				continue
 			}
-			funcHyps(b, f.Type(), term+"."+leanField(f.Name()), name+"_"+f.Name(), depth-1)
+			fn.funcHyps(b, f.Type(), term+"."+leanField(f.Name()), name+"_"+f.Name(), depth-1)
 		}
 	}
 }

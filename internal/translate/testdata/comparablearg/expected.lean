@@ -29,7 +29,7 @@ abbrev Eq.spec : Prop :=
 
 /-- `func Through[T comparable](a T, b T) bool` (input.go:9) -/
 def Through {T : Type} [Inhabited T] [DecidableEq T] (a : T) (b : T) : GoM Bool := do
-  return (← Eq a b)
+  return (← Eq (T := T) a b)
 
 /-- The contract of `Through`. -/
 abbrev Through.spec : Prop :=
@@ -56,7 +56,7 @@ abbrev First.spec : Prop :=
 
 /-- `func Values() bool` (input.go:20) -/
 def Values : GoM Bool := do
-  return (← if (← if (← Eq 1 2) then (do return (← Through (GoString.ofList [97]) (GoString.ofList [98]))) else pure false) then (do return (← Eq ({ N := 1 } : S) ({ N := 2 } : S))) else pure false)
+  return (← if (← if (← Eq (T := Int64) 1 2) then (do return (← Through (T := GoString) (GoString.ofList [97]) (GoString.ofList [98]))) else pure false) then (do return (← Eq (T := S) ({ N := 1 } : S) ({ N := 2 } : S))) else pure false)
 
 /-- The contract of `Values`. -/
 abbrev Values.spec : Prop :=
@@ -64,7 +64,7 @@ abbrev Values.spec : Prop :=
 
 /-- `func Any(p *S) bool` (input.go:23) -/
 def Any (p : (Option S)) : GoM Bool := do
-  return (← if (← Pair.Has ({ v := p, k := 1 } : (Pair (Option S) Int64)) 1) then (do return (← First p p).isSome) else pure false)
+  return (← if (← Pair.Has ({ v := p, k := 1 } : (Pair (Option S) Int64)) 1) then (do return (← First (T := (Option S)) p p).isSome) else pure false)
 
 /-- The contract of `Any`. -/
 abbrev Any.spec : Prop :=

@@ -206,6 +206,27 @@ func address(k int) int {
 	return n
 }
 
+func callee(k int) int {
+	n := 0
+	//lean:decreases 3 - i
+	for i := 0; i < least(k); i++ {
+		n++
+	}
+	return n
+}
+
+// least reads a variable that changes.
+func least(k int) int { return min(k, limit) }
+
+func sum(s []int) int {
+	n := 0
+	//lean:decreases 3 + s[0] - i
+	for i := 0; i < 3+s[0]; i++ {
+		n++
+	}
+	return n
+}
+
 type list []int
 
 func (l *list) add() { *l = append(*l, 1) }
@@ -221,6 +242,12 @@ func named() int {
 
 //lean:on_panic true
 func Global(s []int) int { return s[0] + global() }
+
+//lean:on_panic true
+func Callee(s []int) int { return s[0] + callee(2) }
+
+//lean:on_panic true
+func Sum(s []int) int { return s[0] + sum([]int{1}) }
 
 //lean:on_panic true
 func Element(s []int) int { return s[0] + element(s) }

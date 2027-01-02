@@ -114,6 +114,11 @@ type depModel struct {
 	// path and the name, issue #776).
 	consts    map[string]bool
 	sentinels map[string]string
+	// unwritten are the package-level variables that no code can write, also if the
+	// package has no model, and fields gives the field of Mem of each one that is in the
+	// state (hiddenvars.go).
+	unwritten map[string]bool
+	fields    map[string]string
 	// omitted is translator.omitted of the package.
 	omitted map[string]map[string]string
 	// stringErrors are the named string types of the package that its model
@@ -605,6 +610,8 @@ func (t *translator) depModelOfPkg(p *types.Package) *depModel {
 		m.varWhy[name] = "another package of the module can write it (" + w.what + " at " + w.pos.String() + ", issue #721)"
 	}
 	m.err = err
+	m.unwritten = dt.unwrittenVars()
+	defer dt.findOwnHidden(m)
 	m.forFmt(dt)
 	if err != nil {
 		return m
@@ -631,7 +638,7 @@ func (t *translator) depModelOfPkg(p *types.Package) *depModel {
 			m.stringErrors[tn.Name()] = true
 		}
 	}
-	m.mem, m.slots = res.MemName, dt.packageSlots
+	m.mem, m.slots, m.fields = res.MemName, dt.packageSlots, dt.fieldNames()
 	return m
 }
 

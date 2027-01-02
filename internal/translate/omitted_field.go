@@ -222,6 +222,12 @@ func guardsType(ty types.Type, seen map[types.Type]bool) bool {
 	return false
 }
 
+// omitsField tells if the model of the struct type ty leaves out its field.
+func (t *translator) omitsField(ty types.Type, field string) bool {
+	n, ok := types.Unalias(ty).(*types.Named)
+	return ok && t.omittedFields(n)[field] != ""
+}
+
 // omittedFields gives the omitted fields of the struct type n with the reasons, by name: of a
 // type of this package, or of another package of the program.
 func (t *translator) omittedFields(n *types.Named) map[string]string {

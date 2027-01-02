@@ -55,6 +55,9 @@ func (t *translator) systemRun(entry *ast.FuncDecl, sf *sysFunc, order []*ast.Fu
 	run := SystemRun{Name: entry.Name.Name, Lean: leanName(entry.Name.Name)}
 	files := map[string]bool{}
 	for _, fd := range order {
+		if t.fromDep(fd) {
+			continue // the test has delays only in the files of the package
+		}
 		if name := t.fset.PositionFor(fd.Body.Pos(), false).Filename; !files[name] {
 			files[name] = true
 			run.Files = append(run.Files, name)

@@ -1,6 +1,7 @@
 package translate
 
 import (
+	_ "embed"
 	"go/ast"
 	"go/constant"
 	"go/parser"
@@ -18,28 +19,29 @@ import (
 // go2lean has a model for in GoM, and the code of the program, which stateUses
 // follows.
 
-// sameStd are the packages of the standard library whose functions and
-// variables give the same result for the same arguments, but not the ones
-// after them.
-var sameStd = map[string][]string{
-	"bufio": nil, "bytes": nil, "cmp": nil, "compress/bzip2": nil, "compress/flate": nil, "compress/gzip": nil, "compress/lzw": nil,
-	"compress/zlib": nil, "container/heap": nil, "container/list": nil, "container/ring": nil,
-	"context":    {"Cause", "AfterFunc", "Context.Err", "Context.Done", "Context.Deadline"},
-	"crypto/aes": nil, "crypto/cipher": nil, "crypto/des": nil, "crypto/ed25519": {"GenerateKey"}, "crypto/hmac": nil,
-	"crypto/md5": nil, "crypto/rc4": nil, "crypto/sha1": nil, "crypto/sha256": nil, "crypto/sha512": nil, "crypto/subtle": nil, "embed": nil,
-	"encoding": nil, "encoding/ascii85": nil, "encoding/asn1": nil, "encoding/base32": nil, "encoding/base64": nil, "encoding/binary": nil,
-	"encoding/csv": nil, "encoding/hex": nil, "encoding/json": nil, "encoding/pem": nil, "encoding/xml": nil, "errors": nil, "fmt": nil,
-	"go/ast": nil, "go/constant": nil, "go/format": nil, "go/scanner": nil, "go/token": nil, "hash": nil, "hash/adler32": nil,
-	"hash/crc32": nil, "hash/crc64": nil, "hash/fnv": nil, "html": nil, "html/template": {"ParseFiles", "ParseGlob", "ParseFS", "Template.ParseFiles", "Template.ParseGlob", "Template.ParseFS"},
-	"io": {"Reader.Read", "ReaderAt.ReadAt", "ByteReader.ReadByte", "RuneReader.ReadRune", "Pipe"}, "iter": {"Pull", "Pull2"},
-	"maps": {"All", "Keys", "Values"}, "math": nil, "math/big": {"Int.Rand"}, "math/bits": nil, "math/cmplx": nil,
-	"net/netip": nil, "net/textproto": nil, "net/url": nil, "path": nil,
-	"reflect": {"Select", "Value.MapKeys", "Value.MapRange", "Value.Seq", "Value.Seq2", "Value.Pointer", "Value.UnsafePointer", "Value.UnsafeAddr", "Value.InterfaceData", "Value.Equal", "Value.Recv", "Value.TryRecv", "Value.TrySend"},
-	"regexp":  nil, "regexp/syntax": nil, "slices": nil, "sort": nil, "strconv": nil, "strings": nil,
-	"sync": {"Pool.Get", "Pool.Put", "Mutex.TryLock", "RWMutex.TryLock", "RWMutex.TryRLock", "WaitGroup.Go",
-		"Map.Load", "Map.LoadOrStore", "Map.LoadAndDelete", "Map.Swap", "Map.CompareAndSwap", "Map.CompareAndDelete", "Map.Range"},
-	"text/scanner": nil, "text/tabwriter": nil, "text/template": {"ParseFiles", "ParseGlob", "ParseFS", "Template.ParseFiles", "Template.ParseGlob", "Template.ParseFS"},
-	"text/template/parse": nil, "unicode": nil, "unicode/utf16": nil, "unicode/utf8": nil,
+// sameStd are the packages of the standard library whose functions somebody has looked at. For
+// each function it tells if it gives the same result for the same arguments. The variables of
+// these packages do not change. One that is not in samestd.txt is an input: a new version of Go
+// can add a function that reads one (issue #1938).
+var sameStd = parseSameStd(sameStdText)
+
+//go:embed samestd.txt
+var sameStdText string
+
+func parseSameStd(text string) map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	for line := range strings.Lines(text) {
+		path, names, ok := strings.Cut(line, ":")
+		if !ok || strings.HasPrefix(line, "#") {
+			continue
+		}
+		out[path] = map[string]bool{}
+		for _, name := range strings.Fields(names) {
+			name, varies := strings.CutPrefix(name, "-")
+			out[path][name] = !varies
+		}
+	}
+	return out
 }
 
 // sameStdFuncs are functions like the ones of sameStd in other packages. The
@@ -822,8 +824,8 @@ func (t *translator) isSameStd(fn *types.Func) bool {
 	if t.otherModule(fn.Pkg()) {
 		return false
 	}
-	if not, ok := sameStd[path]; ok {
-		return !slices.Contains(not, key)
+	if same, ok := sameStd[path]; ok {
+		return same[key]
 	}
 	if path == "time" && fn.Type().(*types.Signature).Recv() != nil {
 		recv, _, _ := strings.Cut(key, ".")
@@ -1395,8 +1397,9 @@ func (t *translator) showsCap(fn *types.Func) (shows bool) {
 }
 
 // unseenInputs gives the trusted functions that read an input that findInputs
-// does not see. A function that gives nothing back and does not change the
-// state is not one: there is no value to equate.
+// does not see. A function that gives nothing back, does not change the
+// state and cannot panic is not one: there is nothing to equate. A caller that
+// recovers can see a panic (issue #1898).
 func (t *translator) unseenInputs(funcs []*ast.FuncDecl) map[*types.Func]bool {
 	out := map[*types.Func]bool{}
 	for _, fd := range funcs {
@@ -1405,7 +1408,7 @@ func (t *translator) unseenInputs(funcs []*ast.FuncDecl) map[*types.Func]bool {
 			continue
 		}
 		fn := t.funcObj(fd)
-		if fn.Type().(*types.Signature).Results().Len() == 0 && len(t.inout[fn]) == 0 && !u.writes() {
+		if fn.Type().(*types.Signature).Results().Len() == 0 && len(t.inout[fn]) == 0 && !u.writes() && !docHas(fd.Doc, "//lean:may_panic") && !docHas(fd.Doc, "//lean:on_panic") {
 			continue
 		}
 		input := u.input
