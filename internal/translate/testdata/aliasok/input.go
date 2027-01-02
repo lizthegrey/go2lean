@@ -166,3 +166,23 @@ func (h *Buf) Chain() int {
 	*q = 3
 	return h.firstPart.x + h.firstPart.y
 }
+
+// step writes through h.firstPart and h.out, and leaves both as they are.
+func (h *Buf) step(i int) {
+	h.firstPart.x = i
+	h.out[i]++
+	h.n++
+}
+
+// OverCall: p and b are the places h.firstPart and h.out after the call too, also in a
+// function with a goto (issue #1969).
+func (h *Buf) OverCall(i int) int {
+	p, b := h.firstPart, h.out
+	h.step(i)
+	if p.x > 3 {
+		goto end
+	}
+	p.y = 1
+end:
+	return p.x + int(b[i]) + h.n
+}

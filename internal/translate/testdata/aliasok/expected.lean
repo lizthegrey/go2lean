@@ -316,4 +316,38 @@ abbrev Buf.Chain.spec : Prop :=
   ∀ (h : (Option Buf)),
     ⦃ True ⦄ Buf.Chain h ⦃ fun _ => True ⦄
 
+/-- `func (h *Buf) step(i int)` (input.go:171) -/
+def Buf.step (h : (Option Buf)) (i : Int64) : GoM (Option Buf) := do
+  let mut h_1 := h
+  h_1 ← Ptr.modify h_1 (fun s0 => (do return { s0 with firstPart := (← Ptr.modify s0.firstPart (fun s2 => pure { s2 with x := i })) }))
+  let v := (← ((← Ptr.get h_1).out).get i) + 1
+  h_1 ← Ptr.modify h_1 (fun s0 => (do return { s0 with out := (← s0.out.set i v) }))
+  let v_1 := ((← Ptr.get h_1).n) + 1
+  h_1 ← Ptr.modify h_1 (fun s0 => pure { s0 with n := v_1 })
+  return h_1
+
+/-- The contract of `step`. -/
+abbrev Buf.step.spec : Prop :=
+  ∀ (h : (Option Buf)) (i : Int64),
+    ⦃ True ⦄ Buf.step h i ⦃ fun _ => True ⦄
+
+/-- `func (h *Buf) OverCall(i int) int` (input.go:179) -/
+def Buf.OverCall (h : (Option Buf)) (i : Int64) : GoM (Int64 × (Option Buf)) := do
+  let mut h_1 := h
+  let _ := (← Ptr.get h_1).firstPart
+  let _ := (← Ptr.get h_1).out
+  let r ← Buf.step h_1 i
+  h_1 := r
+  let mut skip : Int64 := 0
+  if ((← Ptr.get ((← Ptr.get h_1).firstPart)).x) > 3 then
+    skip := 1
+  if skip = 0 then
+    h_1 ← Ptr.modify h_1 (fun s0 => (do return { s0 with firstPart := (← Ptr.modify s0.firstPart (fun s2 => pure { s2 with y := 1 })) }))
+  return (((((← Ptr.get ((← Ptr.get h_1).firstPart)).x) + (conv (← ((← Ptr.get h_1).out).get i) : Int64)) + ((← Ptr.get h_1).n)), h_1)
+
+/-- The contract of `OverCall`. -/
+abbrev Buf.OverCall.spec : Prop :=
+  ∀ (h : (Option Buf)) (i : Int64),
+    ⦃ True ⦄ Buf.OverCall h i ⦃ fun _ => True ⦄
+
 end aliasok

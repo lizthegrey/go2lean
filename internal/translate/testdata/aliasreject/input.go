@@ -112,3 +112,25 @@ type Box2 struct {
 	out []int
 	n   *N
 }
+
+// renew writes through both fields, and then gives each a new value (issue #1969).
+func (s *Box2) renew() {
+	s.n.Val = 1
+	s.out[0] = 2
+	s.n = &N{}
+	s.more()
+}
+
+func (s *Box2) more() { s.out = []int{5} }
+
+func (s *Box2) PtrOverCall() int {
+	n := s.n
+	s.renew()
+	return n.Val
+}
+
+func (s *Box2) SliceOverCall() int {
+	b := s.out
+	s.renew()
+	return b[0]
+}

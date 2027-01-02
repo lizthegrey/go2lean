@@ -47,7 +47,8 @@ import (
 //     lives), and for n := l.head and b := l.buf the place itself. A write
 //     through the path (l.head.Val = 1, a[k] = v) is not such a write, and a
 //     write through another alias is one of its place (placeOf). A call that
-//     writes an argument writes all of it. A path through a //lean:heap
+//     writes an argument writes all of it, other than the pointers and the
+//     slices that its code leaves as they are (callAssigns). A path through a //lean:heap
 //     node also changes by a write through another pointer to the node
 //     (heapname.go).
 //
@@ -698,9 +699,6 @@ func (t *translator) rewriteOneAlias(fd *ast.FuncDecl) bool {
 		delete(t.shared, fd)
 	}
 	f := t.newAliasCtx(fd)
-	if f.facts().gotos {
-		return false
-	}
 	var cands []*alias
 	ast.Inspect(fd.Body, func(n ast.Node) bool {
 		switch n := n.(type) {
@@ -762,6 +760,9 @@ func (t *translator) rewriteOneAlias(fd *ast.FuncDecl) bool {
 				continue
 			}
 		case aliasPart:
+			if a.isValue() && !f.facts().written[a.v] {
+				break // readAfterCall
+			}
 			if !writesSlice || a.isValue() && !f.readAfterWrite(a) {
 				continue
 			}
@@ -840,8 +841,9 @@ func (f *funcCtx) aliasOf(def ast.Stmt, lhs ast.Expr, e ast.Expr) *alias {
 		a.kind, a.place = aliasPart, x
 	default:
 		// b := l.buf is a second name for the elements. If the function does not
-		// write them through b, the checks of copies decide.
-		if _, ok := x.(*ast.SelectorExpr); ok && isSliceType(t.typeOf(x)) && f.facts().written[v] {
+		// write them through b, the checks of copies decide, if no call can write them
+		// through l (readAfterCall).
+		if _, ok := x.(*ast.SelectorExpr); ok && isSliceType(t.typeOf(x)) && (f.facts().written[v] || f.readAfterCall(v, def, x)) {
 			a.kind, a.place = aliasPart, x
 			break
 		}
@@ -971,6 +973,17 @@ func (f *funcCtx) readAfterWrite(a *alias) bool {
 	})
 }
 
+// readAfterCall tells if v, the slice in the field e since the statement def, can be read
+// after a call that writes more than the fields of a struct with e in it. The checks of
+// copies reject that: the elements can be new ones, and v has the old ones in the model.
+func (f *funcCtx) readAfterCall(v *types.Var, def ast.Stmt, e ast.Expr) bool {
+	root, steps, ok := f.t.aliasSteps(e, false)
+	return ok && slices.ContainsFunc(f.writesOf(nil), func(w aliasWrite) bool {
+		return w.call != nil && w.root == root && prefixOf(w.steps, steps) && f.t.callWritesPast(f.t.calledFunc(w.call)) &&
+			f.runsAfter(v, def, w.at) && f.liveAfter(v, w.at)
+	})
+}
+
 // placeOf gives the root and the steps of the place that a write through an alias
 // changes, with the place of each alias in kept. ok is false if the root is another
 // alias of cands: then the write can be one of any place.
@@ -999,21 +1012,56 @@ func (f *funcCtx) placeOf(w aliasWrite, cands []*alias, kept map[types.Object]*a
 // dependsOn gives the prefixes of the place of a that its memory depends
 // on: the prefix before each "*" and "[]" step, and for n := l.head and b := l.buf
 // the place itself (n is the value at it).
-func (f *funcCtx) dependsOn(a *alias) (types.Object, [][]string) {
+func (f *funcCtx) dependsOn(a *alias) (types.Object, []aliasDep) {
 	root, steps, ok := f.t.aliasSteps(a.place, false)
 	if !ok {
 		return nil, nil
 	}
-	var out [][]string
+	tys := f.stepTypes(a.place)
+	var out []aliasDep
 	for i, s := range steps {
 		if s == "*" || s == "[]" {
-			out = append(out, steps[:i])
+			out = append(out, aliasDep{steps[:i], tys[len(out)]})
 		}
 	}
 	if a.isValue() {
-		out = append(out, steps)
+		out = append(out, aliasDep{steps, f.t.typeOf(a.place)})
 	}
 	return root, out
+}
+
+// aliasDep is a place that the memory of an alias depends on, and the type of its value,
+// a pointer, a slice or a map.
+type aliasDep struct {
+	steps []string
+	ty    types.Type
+}
+
+// stepTypes gives the type of the value before each "*" and "[]" step of the place e.
+func (f *funcCtx) stepTypes(e ast.Expr) []types.Type {
+	t := f.t
+	var out []types.Type
+	for {
+		var x ast.Expr
+		step := true
+		switch n := ast.Unparen(e).(type) {
+		case *ast.SelectorExpr:
+			x, step = n.X, t.isPointer(n.X) || t.isHeapPtrExpr(n.X)
+		case *ast.StarExpr:
+			x = n.X
+		case *ast.IndexExpr:
+			x = n.X
+		case *ast.SliceExpr:
+			x = n.X
+		default:
+			slices.Reverse(out)
+			return out
+		}
+		if step {
+			out = append(out, t.typeOf(x))
+		}
+		e = x
+	}
 }
 
 // aliasWrite is a statement that can change the memory of a place: the
@@ -1026,6 +1074,9 @@ type aliasWrite struct {
 	addr  bool // &place: the pointer can write the place later
 	place ast.Expr
 	calls *types.Func // not a write, but a call of this function (callWritesPath)
+	// call is the call that writes the place, for an argument arg of a function of the
+	// program. It can leave parts of the place as they are (callAssigns).
+	call *ast.CallExpr
 }
 
 // writesOf gives the writes in the body of the function, other than in the
@@ -1092,6 +1143,7 @@ func (f *funcCtx) writesOf(skip ast.Node) []aliasWrite {
 				default:
 					add(at, a, "")
 				}
+				out[len(out)-1].call = n
 			}
 			if id, ok := ast.Unparen(n.Fun).(*ast.Ident); ok && len(n.Args) > 0 {
 				if b, ok := t.info.Uses[id].(*types.Builtin); ok {
@@ -1176,7 +1228,7 @@ func (f *funcCtx) aliasRejected(a *alias, cands []*alias, kept map[types.Object]
 		}
 		if !breaks && wroot == root {
 			for _, d := range deps {
-				if prefixOf(wsteps, d) {
+				if prefixOf(wsteps, d.steps) && (w.call == nil || f.t.callAssigns(f.t.calledFunc(w.call), d.ty)) {
 					breaks = true
 				}
 			}

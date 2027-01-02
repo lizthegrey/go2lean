@@ -259,6 +259,28 @@ func digest(t *T) int {
 	return n
 }
 
+// setDeep leaves t.pt and t.sl as they are, and each of the next three gives one of them
+// a new value.
+func setDeep(t *T, v int) {
+	t.pt.x = v
+	t.sl[1] = v
+}
+
+func newPt(t *T) {
+	t.sl[0] = 4
+	t.pt = &N{x: 5}
+}
+
+func newSl(t *T) {
+	t.pt.x = 4
+	t.sl = mk()
+}
+
+func growSl(t *T) {
+	t.pt.x = 3
+	t.sl = append(t.sl, 6)
+}
+
 func at1(s []int) int {
 	if len(s) < 2 {
 		return 0
@@ -545,6 +567,11 @@ var placeSources = []placeSource{
 		rW: func(v string) string { return "t.sl[1] = " + v }, rR: "t.n.x + 3*t.sl[1]",
 		call: func(v string) string { return "fill(b, " + v + ")" },
 		mids: map[string]string{"root": "t = u", "index": "t.sl = mk()", "place": "*p = N{x: 5}"}},
+	{name: "overcall", def: "n, b := t.pt, t.sl",
+		aW: func(v string) string { return "n.x = b[1] + " + v }, aR: "n.x + 3*b[1]",
+		rW: func(v string) string { return "setDeep(t, " + v + ")" }, rR: "t.pt.x + 3*t.sl[1]",
+		call: func(v string) string { return "setN(n, " + v + ")\n\tb[1]++" },
+		mids: map[string]string{"root": "newPt(t)", "index": "newSl(t)", "grow": "growSl(t)", "place": "setDeep(t, 6)"}},
 	{name: "partparam", params: ", a []int", arg: "mk()", dig: "at(a) + 10*at1(a)", pre: "\ti := 1\n", def: "b := a[i:]",
 		aW: func(v string) string { return "b[0] = " + v }, aR: "b[0] + 10*len(b)",
 		rW: func(v string) string { return "a[1] = " + v }, rR: "a[1]",
