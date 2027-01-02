@@ -81,6 +81,8 @@ func (device) Close() {}
 func Wrap(d device) reader { return d }
 func Widen(c closer) reader { return c }
 func Nil() reader { return nil }
+type source interface{ Read() int }
+func Convert(r reader) source { return source(r) }
 `
 	out, err := Sources(map[string][]byte{"input.go": []byte(src)}, Options{})
 	if err != nil {
@@ -90,6 +92,7 @@ func Nil() reader { return nil }
 		"return reader.device d",
 		"match c with | .nil => reader.nil | .device v => reader.device v",
 		"return reader.nil",
+		"match r with | .nil => source.nil | .device v => source.device v",
 	} {
 		if !strings.Contains(out.Gen, want) {
 			t.Errorf("missing %q in:\n%s", want, out.Gen)

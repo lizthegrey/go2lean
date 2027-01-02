@@ -7,25 +7,20 @@ import (
 	"io"
 )
 
-// The slice t is kept across a write of the array.
-func Kept(r io.Reader) byte {
-	var a [4]byte
-	t := a[:]
-	io.ReadFull(r, a[:])
-	return t[0]
-}
-
 // One call writes a part and reads another part of the same array.
 func Clash(r io.Reader) {
 	var a [8]byte
 	hex.Encode(a[:4], a[4:6])
 }
 
-// An array behind a pointer: another name can reach it.
-func Ptr(r io.Reader, a *[4]byte) string {
+// H has a pointer to an array.
+type H struct{ a *[4]byte }
+
+// An array behind a pointer in a field: another name can reach it.
+func Ptr(r io.Reader, h *H) string {
 	var b [4]byte
 	io.ReadFull(r, b[:])
-	return string(a[:])
+	return string(h.a[:])
 }
 
 // The slice is the result.

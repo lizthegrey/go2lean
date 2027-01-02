@@ -26,7 +26,8 @@ import (
 //
 // (also strings.SplitAfterSeq, FieldsSeq and FieldsFuncSeq). The rewrite is
 // made on the syntax tree before any analysis, so that each check of a range
-// loop sees the loop of Go that is equal to it.
+// loop sees the loop of Go that is equal to it. strings.Lines and slices.Chunk are
+// in stdloop.go.
 
 // seqRange says how a call of an iterator becomes the range expression.
 type seqRange struct {

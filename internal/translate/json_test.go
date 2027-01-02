@@ -132,7 +132,7 @@ func (Text) MarshalText() ([]byte, error) { return helper(), nil }
 func (Text) MarshalText() ([]byte, error)
 ` + entry, "selected MarshalText method has no translated body"},
 		{"unsupported body", `type Text string
-func (Text) MarshalText() ([]byte, error) { goto done; done: return nil, nil }
+func (Text) MarshalText() ([]byte, error) { switch { case true: fallthrough; default: }; return nil, nil }
 ` + entry, "MarshalText did not translate"},
 		{"reslice in helper", `type Text string
 func helper() []byte { b := make([]byte, 1, 2); return b[:2] }
@@ -174,7 +174,7 @@ func TestJSONMarshalTextDroppedCallback(t *testing.T) {
 	const code = `package p
 import "encoding/json"
 type Text string
-func (Text) MarshalText() ([]byte, error) { goto done; done: return nil, nil }
+func (Text) MarshalText() ([]byte, error) { switch { case true: fallthrough; default: }; return nil, nil }
 func Encode(v Text) { json.Marshal(v) }`
 	res, err := Sources(map[string][]byte{"input.go": []byte(code)}, Options{Imported: true})
 	if err != nil {
@@ -186,5 +186,31 @@ func Encode(v Text) { json.Marshal(v) }`
 	}
 	if strings.Contains(res.Gen, "def Encode") || strings.Contains(res.Gen, "Std.jsonMarshalText") {
 		t.Fatal("generated a call to a dropped callback")
+	}
+}
+
+func TestJSONNumber(t *testing.T) {
+	const header = "package p\nimport \"encoding/json\"\n"
+	res, err := Sources(map[string][]byte{"input.go": []byte(header + `
+func I(n json.Number) (int64, error) { return n.Int64() }
+func F(s string) (float64, error) { return json.Number(s).Float64() }`)}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Std.strconvParseInt n 10 64", "Std.strconvParseFloat s 64"} {
+		if !strings.Contains(res.Gen, want) {
+			t.Errorf("missing %s in %s", want, res.Gen)
+		}
+	}
+	for _, code := range []string{
+		"func f(n *json.Number) { n.Int64() }",
+		"type T struct{ json.Number }; func f(t T) { t.Float64() }",
+		"func f(n json.Number) { json.Number.Int64(n) }",
+		"func f(n json.Number) { json.Marshal(n) }",
+		"func f(b []byte) { var n json.Number; json.Unmarshal(b, &n) }",
+	} {
+		if _, err := Sources(map[string][]byte{"input.go": []byte(header + code)}, Options{}); err == nil {
+			t.Errorf("accepted %s", code)
+		}
 	}
 }

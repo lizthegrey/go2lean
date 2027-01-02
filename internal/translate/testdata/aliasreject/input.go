@@ -91,3 +91,103 @@ func RangePart(a []int) int {
 	}
 	return s
 }
+
+// FieldSet: the field gets another slice while the name lives (issue #1943).
+func FieldSet(s *Box2) int {
+	b := s.out
+	b[0] = 1
+	s.out = []int{5}
+	return b[0]
+}
+
+// Through: a write through one name changes the path of the other.
+func Through(s *Box2) int {
+	p, q := &s.n, &s.n.Val
+	*q = 1
+	*p = &N{}
+	return *q
+}
+
+type Box2 struct {
+	out []int
+	n   *N
+}
+
+// renew writes through both fields, and then gives each a new value (issue #1969).
+func (s *Box2) renew() {
+	s.n.Val = 1
+	s.out[0] = 2
+	s.n = &N{}
+	s.more()
+}
+
+func (s *Box2) more() { s.out = []int{5} }
+
+func (s *Box2) PtrOverCall() int {
+	n := s.n
+	s.renew()
+	return n.Val
+}
+
+func (s *Box2) SliceOverCall() int {
+	b := s.out
+	s.renew()
+	return b[0]
+}
+
+type Tab struct {
+	p, q *Parts
+	out  []int
+}
+
+type Parts struct{ hash [16]int }
+
+// ArrayMoved: t.p is another array after hi was made (issue #1975).
+func (t *Tab) ArrayMoved() int {
+	hi := t.p.hash[8:]
+	t.p = t.q
+	hi[0] = 1
+	return t.p.hash[8]
+}
+
+// ArrayKept: t.out is a second name for the elements.
+func (t *Tab) ArrayKept() int {
+	lo := t.p.hash[:8]
+	t.out = lo
+	lo[0] = 1
+	return t.out[0]
+}
+
+func (t *Tab) keep(b []int) {
+	b[0] = 1
+	t.out = b
+}
+
+func (t *Tab) ArrayKeptByCall() { t.keep(t.p.hash[:8]) }
+
+func (t *Tab) both(b []int) int {
+	t.p.hash[0] = 1
+	return b[0]
+}
+
+// ArrayTwice: the call writes the array through its receiver, and reads b.
+func (t *Tab) ArrayTwice() int { return t.both(t.p.hash[:8]) }
+
+// ArrayAppend writes t.p.hash[8] in Go.
+func (t *Tab) ArrayAppend() int {
+	lo := t.p.hash[:8]
+	lo[0] = 1
+	lo = append(lo, 2)
+	return t.p.hash[8]
+}
+
+type Opt struct{ parts []N }
+
+// ElemMoved: o is an element of the old slice (issue #1984).
+func (h *Opt) ElemMoved() int {
+	b := h.parts[1:]
+	o := &b[0]
+	h.parts = append(h.parts, N{})
+	o.Val = 1
+	return h.parts[1].Val
+}

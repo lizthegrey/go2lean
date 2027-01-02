@@ -1,0 +1,36 @@
+# Inputs that make corpus runs through go2lean refute: it runs each call in Go
+# and in the Lean model, and the two results must be the same. The lengths are
+# at the edges of the stripes of 32 bytes, the lanes of 8 and of 4, and the last
+# bytes. The last lines have bytes above 127, and all zeros and ones. One call
+# on each line: the function, then its argument as a Go literal.
+xxhash.Sum64 []byte("")
+xxhash.Sum64 []byte("C")
+xxhash.Sum64 []byte("Cal")
+xxhash.Sum64 []byte("Call")
+xxhash.Sum64 []byte("Call ")
+xxhash.Sum64 []byte("Call me")
+xxhash.Sum64 []byte("Call me ")
+xxhash.Sum64 []byte("Call me Ish")
+xxhash.Sum64 []byte("Call me Ishm")
+xxhash.Sum64 []byte("Call me Ishmael")
+xxhash.Sum64 []byte("Call me Ishmael.")
+xxhash.Sum64 []byte("Call me Ishmael. Some years ago")
+xxhash.Sum64 []byte("Call me Ishmael. Some years ago-")
+xxhash.Sum64 []byte("Call me Ishmael. Some years ago--")
+xxhash.Sum64 []byte("Call me Ishmael. Some years ago--nev")
+xxhash.Sum64 []byte("Call me Ishmael. Some years ago--never ")
+xxhash.Sum64 []byte("Call me Ishmael. Some years ago--never m")
+xxhash.Sum64 []byte("Call me Ishmael. Some years ago--never mind")
+xxhash.Sum64 []byte("Call me Ishmael. Some years ago--never mind ")
+xxhash.Sum64 []byte("Call me Ishmael. Some years ago--never mind how")
+xxhash.Sum64 []byte("Call me Ishmael. Some years ago--never mind how long precisely-")
+xxhash.Sum64 []byte("Call me Ishmael. Some years ago--never mind how long precisely-h")
+xxhash.Sum64 []byte("Call me Ishmael. Some years ago--never mind how long precisely-ha")
+xxhash.Sum64 []byte("Call me Ishmael. Some years ago--never mind how long precisely-having little or no money in my ")
+xxhash.Sum64 []byte("Call me Ishmael. Some years ago--never mind how long precisely-having little or no money in my p")
+xxhash.Sum64 []byte("Call me Ishmael. Some years ago--never mind how long precisely-having little or no money in my purse")
+xxhash.Sum64 []byte{0, 0, 0, 0, 0, 0, 0, 0}
+xxhash.Sum64 []byte{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+xxhash.Sum64 []byte{255, 255, 255, 255}
+xxhash.Sum64 []byte{255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255}
+xxhash.Sum64 []byte{128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128}

@@ -37,13 +37,24 @@ func declares(n ast.Node, v *types.Var) bool {
 	return n.Pos() <= v.Pos() && v.Pos() < n.End()
 }
 
+// declaredEachPass tells whether each pass of the loop l has a variable v of
+// its own. A variable of the Init of a for statement is not one: each pass
+// starts with the value of the pass before, so it can name the same memory
+// (issue #1203).
+func declaredEachPass(l ast.Node, v *types.Var) bool {
+	if s, ok := l.(*ast.ForStmt); ok && s.Init != nil && declares(s.Init, v) {
+		return false
+	}
+	return declares(l, v)
+}
+
 // loopsAround gives the loops around at that do not declare v, and the
 // function literals around at that do not declare v: each runs at again.
 func (f *funcCtx) loopsAround(v *types.Var, at ast.Node) []ast.Node {
 	s := f.facts()
 	var out []ast.Node
 	for _, l := range s.loops {
-		if in(l, at) && !declares(l, v) {
+		if in(l, at) && !declaredEachPass(l, v) {
 			out = append(out, l)
 		}
 	}

@@ -1,2 +1,2 @@
-input.go:5:57: unsupported: string(x) for an integer x that is not a rune (use string(rune(x)))
+input.go:5:55: unsupported: string(x) for an integer x that is not a rune (use string(rune(x)))
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

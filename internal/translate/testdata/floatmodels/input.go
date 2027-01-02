@@ -52,3 +52,17 @@ func Zero() Vec {
 	v.Y = -v.X / 3
 	return v
 }
+
+//lean:ensures true
+func Append(x float64, bits int) []byte {
+	dst := []byte{42}
+	dst = strconv.AppendFloat(dst, x, 'f', -1, bits)
+	return dst
+}
+
+//lean:ensures true
+func AppendSuffix(dst []byte, x float64) []byte {
+	dst = strconv.AppendFloat(dst, x, 'g', -1, 64)
+	dst = append(dst, '!')
+	return dst
+}

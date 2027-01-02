@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 )
 
 // Borrows (issue #85, docs/design/shared-memory.md 3.3): a call that writes
@@ -30,7 +31,7 @@ type borrow struct {
 	addr bool
 	// part is the argument place[lo:hi], or nil.
 	part *ast.SliceExpr
-	// wholeCopy borrows an entire array behind an owned pointer for copy.
+	// wholeCopy borrows an entire array behind an owned pointer for copy or clear.
 	// If indirect, Go's implicit dereference is part of the place.
 	wholeCopy, indirect bool
 	// reads are the variables that the indexes and bounds of the place read.
@@ -45,6 +46,9 @@ func (f *funcCtx) borrowOf(call *ast.CallExpr, a ast.Expr) (borrow, string, bool
 	t := f.t
 	var b borrow
 	e := ast.Unparen(a)
+	if place := t.slicedNode(e); t.nodeContainer(place) && isBuiltinCall(t.info, call, "copy") {
+		return f.nodeCopy(call, e, place)
+	}
 	switch x := e.(type) {
 	case *ast.UnaryExpr:
 		if x.Op != token.AND {
@@ -68,11 +72,14 @@ func (f *funcCtx) borrowOf(call *ast.CallExpr, a ast.Expr) (borrow, string, bool
 			// caller. The array must be a variable or a field of one that is
 			// held by value: a pointer, or an element of a slice or an
 			// array, can have other names.
-			if why := f.arrayPartPlace(x.X); why != "" {
+			if why := f.arrayPartPlace(x.X); why != "" && !f.arrayPartArg(call, x) {
 				return b, why, false
 			}
 		case *types.Pointer:
-			return b, "a part of an array behind a pointer (another name can reach the array)", false
+			if !f.pointerArrayArg(call, x) {
+				return b, "a part of an array behind a pointer (another name can reach the array)", false
+			}
+			b.indirect = true
 		default:
 			return b, "a part of a string", false
 		}
@@ -134,6 +141,16 @@ func (f *funcCtx) borrowOf(call *ast.CallExpr, a ast.Expr) (borrow, string, bool
 			}
 			shared = true
 			p = ast.Unparen(x.X)
+		case *ast.SliceExpr:
+			// A part of a part, as an alias b := a[i:j] gives in copy(b[k:], c).
+			if !f.copiedPart(x) {
+				return b, "a place that is not in a variable", false
+			}
+			if !f.addReads(&b, x.Low) || !f.addReads(&b, x.High) {
+				return b, "a bound with a call", false
+			}
+			shared = true
+			p = ast.Unparen(x.X)
 		case *ast.StarExpr:
 			shared = true
 			p = ast.Unparen(x.X)
@@ -143,30 +160,88 @@ func (f *funcCtx) borrowOf(call *ast.CallExpr, a ast.Expr) (borrow, string, bool
 	}
 }
 
-// ownedPointerArrayCopy recognizes copy(p[:], src) and a full slice of an
-// array field of *p. The copy has the length of the array it updates, so
-// the whole result can go back to the place. Its source cannot rebind the
-// pointer between the read and the write-back.
+// nodeCopy gives the borrow for copy(p.s[i:j], src), where p.s is a slice of a node. copy keeps
+// no slice, and no call can change the node between the read and the write-back: the operands
+// have no call. src can be a part of the same slice, since the model reads it before the write,
+// as copy does for parts that overlap.
+func (f *funcCtx) nodeCopy(call *ast.CallExpr, e, place ast.Expr) (borrow, string, bool) {
+	b := borrow{place: place}
+	if f.litOf(call) != nil {
+		return b, "a slice of a //lean:heap node in a function literal", false
+	}
+	for _, a := range call.Args {
+		if hasCall(f.t.info, a) {
+			return b, "a slice of a //lean:heap node, in a copy with a call in an operand", false
+		}
+	}
+	if se, ok := e.(*ast.SliceExpr); ok {
+		b.part = se
+		for _, i := range []ast.Expr{se.Low, se.High} {
+			if i != nil && !f.addReads(&b, i) {
+				return b, "a bound with a call", false
+			}
+		}
+	}
+	return b, "", true
+}
+
+// copiedPart tells if se is the slice x in an argument x[i:j] of copy, where x is a
+// part of a slice and its elements hold no memory. copy uses the part of the part at
+// once, and keeps no slice.
+func (f *funcCtx) copiedPart(se *ast.SliceExpr) bool {
+	outer, ok := f.parentOf(se).(*ast.SliceExpr)
+	if !ok || ast.Unparen(outer.X) != se || outer.Slice3 || se.Slice3 {
+		return false
+	}
+	call := f.callOfArg(outer)
+	s, ok := f.t.typeOf(se.X).Underlying().(*types.Slice)
+	return ok && call != nil && isBuiltinCall(f.t.info, call, "copy") && !mayHold(s.Elem())
+}
+
+// ownedPointerArrayCopy recognizes copy(p[i:j], src), clear(p[i:j]) and a slice
+// of an array field of *p, where p owns the array. The elements go back to the
+// place after the call. The source of a copy and the bounds have no call, so
+// nothing can rebind the pointer between the read and the write-back.
 func (f *funcCtx) ownedPointerArrayCopy(call *ast.CallExpr, se *ast.SliceExpr) (borrow, bool) {
 	t := f.t
-	if !isBuiltinCall(t.info, call, "copy") || len(call.Args) != 2 || ast.Unparen(call.Args[0]) != se ||
-		se.Low != nil || se.High != nil || se.Slice3 || hasCall(t.info, call.Args[1]) || f.litOf(se) != nil {
+	isCopy := isBuiltinCall(t.info, call, "copy") && len(call.Args) == 2
+	if !isCopy && !isBuiltinCall(t.info, call, "clear") || ast.Unparen(call.Args[0]) != se ||
+		se.Slice3 || isCopy && hasCall(t.info, call.Args[1]) {
 		return borrow{}, false
 	}
 	switch f.parentOf(call).(type) {
 	case *ast.GoStmt, *ast.DeferStmt:
 		return borrow{}, false
 	}
-	placeType := t.typeOf(se.X)
-	_, indirect := placeType.Underlying().(*types.Pointer)
-	if indirect {
-		if !isIdent(se.X) {
+	indirect, ok := f.ownedArray(se)
+	if !ok {
+		return borrow{}, false
+	}
+	b := borrow{place: se.X, part: se, wholeCopy: se.Low == nil && se.High == nil, indirect: indirect}
+	for _, i := range []ast.Expr{se.Low, se.High} {
+		if i != nil && !f.addReads(&b, i) {
 			return borrow{}, false
 		}
-		placeType = placeType.Underlying().(*types.Pointer).Elem()
 	}
-	if _, ok := placeType.Underlying().(*types.Array); !ok || mayShare(placeType) {
-		return borrow{}, false
+	return b, true
+}
+
+// ownedArray tells if se is a slice of an array behind a pointer that owns it:
+// p[i:j], or p.a[i:j] of an array field. indirect: se.X is the pointer.
+func (f *funcCtx) ownedArray(se *ast.SliceExpr) (indirect, ok bool) {
+	t := f.t
+	if f.litOf(se) != nil {
+		return false, false
+	}
+	placeType := t.typeOf(se.X)
+	if ptr, isPtr := placeType.Underlying().(*types.Pointer); isPtr {
+		if !isIdent(se.X) {
+			return false, false
+		}
+		indirect, placeType = true, ptr.Elem()
+	}
+	if _, isArray := placeType.Underlying().(*types.Array); !isArray || mayShare(placeType) {
+		return false, false
 	}
 	root := se.X
 	for {
@@ -174,25 +249,72 @@ func (f *funcCtx) ownedPointerArrayCopy(call *ast.CallExpr, se *ast.SliceExpr) (
 		case *ast.SelectorExpr:
 			sel := t.info.Selections[x]
 			if sel == nil || sel.Kind() != types.FieldVal || len(sel.Index()) != 1 {
-				return borrow{}, false
+				return false, false
 			}
 			if _, ptr := t.typeOf(x.X).Underlying().(*types.Pointer); ptr && !isIdent(x.X) {
-				return borrow{}, false
+				return false, false
 			}
 			root = x.X
 		case *ast.StarExpr:
 			if !isIdent(x.X) {
-				return borrow{}, false
+				return false, false
 			}
 			root = x.X
 		case *ast.Ident:
-			v, ok := t.info.Uses[x].(*types.Var)
-			if !ok || isGlobalVar(v) || !f.ownedArrayPointer(v) {
-				return borrow{}, false
-			}
-			return borrow{place: se.X, part: se, wholeCopy: true, indirect: indirect}, true
+			v, isVar := t.info.Uses[x].(*types.Var)
+			return indirect, isVar && !isGlobalVar(v) && f.ownedArrayPointer(v)
 		default:
-			return borrow{}, false
+			return false, false
+		}
+	}
+}
+
+// pointerArrayArg tells if se is all of an array behind a pointer that owns it,
+// p[:], and an argument of a call that does not keep it: the call has the only
+// other name of the array, and only while it runs.
+func (f *funcCtx) pointerArrayArg(call *ast.CallExpr, se *ast.SliceExpr) bool {
+	if se.Low != nil || se.High != nil || se.Slice3 || !isIdent(se.X) || f.litOf(se) != nil {
+		return false
+	}
+	switch f.parentOf(call).(type) {
+	case *ast.GoStmt, *ast.DeferStmt:
+		return false
+	}
+	v := f.rootVar(se.X)
+	return v != nil && f.ownedArrayPointer(v) && f.t.calledFunc(call) != nil && !f.t.callKeeps(call, se)
+}
+
+// arrayPartArg tells if se is a part of an array in a struct behind pointers, h.c.hash[8:],
+// and an argument of a function of the package that does not keep it. The call is then the
+// same as writes of the elements h.c.hash[i], which the checks follow: no other slice of
+// the array exists here, and checkOverlap follows the other arguments of the call.
+func (f *funcCtx) arrayPartArg(call *ast.CallExpr, se *ast.SliceExpr) bool {
+	t := f.t
+	if se.Slice3 || !isArrayType(t.typeOf(se.X)) || mayShare(t.typeOf(se.X)) || t.throughHeap(se.X) || f.litOf(se) != nil {
+		return false
+	}
+	switch f.parentOf(call).(type) {
+	case *ast.GoStmt, *ast.DeferStmt:
+		return false
+	}
+	fn := t.calledFunc(call)
+	if fn == nil || t.declOf(fn) == nil || t.declOf(fn).Body == nil || docHas(t.declOf(fn).Doc, "//lean:trusted") || t.callKeeps(call, se) {
+		return false
+	}
+	for e := ast.Unparen(se.X); ; {
+		switch x := e.(type) {
+		case *ast.SelectorExpr:
+			if sel := t.info.Selections[x]; sel == nil || sel.Kind() != types.FieldVal || len(sel.Index()) != 1 {
+				return false
+			}
+			e = ast.Unparen(x.X)
+		case *ast.StarExpr:
+			e = ast.Unparen(x.X)
+		case *ast.Ident:
+			v, ok := t.info.Uses[x].(*types.Var)
+			return ok && !isGlobalVar(v)
+		default:
+			return false
 		}
 	}
 }
@@ -214,7 +336,7 @@ func (f *funcCtx) ownedArrayPointer(v *types.Var) bool {
 	for _, src := range f.facts().sources[v] {
 		switch x := ast.Unparen(src).(type) {
 		case *ast.CallExpr:
-			if isBuiltinCall(f.t.info, x, "new") {
+			if isNewOfType(f.t.info, x) || f.t.isPoolCall(x) {
 				continue
 			}
 		case *ast.UnaryExpr:
@@ -254,21 +376,31 @@ func (f *funcCtx) arrayPartPlace(e ast.Expr) string {
 	}
 }
 
-// ownedArrayReturn accepts a full slice of a local array or a value
-// parameter. The backing storage transfers to the result, with capacity
-// equal to length. The array may have been filled through a synchronous
-// borrow, but no address or other view of the storage may escape.
-func (f *funcCtx) ownedArrayReturn(se *ast.SliceExpr) bool {
+// ownedArrayMove accepts a full slice of a local array or a value
+// parameter that the function returns, or puts in a struct literal for a new
+// local and never names again. The backing storage transfers to the result or
+// the local, with capacity equal to length. The array may have been filled
+// through a synchronous borrow, but no address or other view of the storage may
+// escape.
+//
+// A part of the array, pcs[:n], can move to a new local too. It has room past its
+// length, as a slice of make with a capacity has, and no other name reaches it.
+func (f *funcCtx) ownedArrayMove(se *ast.SliceExpr) bool {
 	t := f.t
-	if !isIdent(se.X) || se.Low != nil || se.High != nil || se.Slice3 {
+	if !isIdent(se.X) || se.Slice3 {
 		return false
 	}
 	if _, ok := t.typeOf(se.X).Underlying().(*types.Array); !ok || mayShare(t.typeOf(se.X)) {
 		return false
 	}
 	v := f.rootVar(se.X)
-	if v == nil || !f.isLocalVar(v) && !f.isParamVar(v) || !f.placeResult(se) {
+	if v == nil || !f.isLocalVar(v) && !f.isParamVar(v) || !f.placeResult(se) && !f.lastUseInLit(se, v) {
 		return false
+	}
+	if se.Low != nil || se.High != nil {
+		if !f.lastUseInLit(se, v) || se.Low != nil && t.usesObj(se.Low, v) || se.High != nil && t.usesObj(se.High, v) {
+			return false
+		}
 	}
 	safe := true
 	ast.Inspect(f.fd.Body, func(n ast.Node) bool {
@@ -297,6 +429,53 @@ func (f *funcCtx) ownedArrayReturn(se *ast.SliceExpr) bool {
 	return safe
 }
 
+// lastUseInLit tells if se, a slice of the array v, is an element of a struct
+// literal that is the value of a new local, and nothing names v in the statement
+// or after it. A write of the array counts too: the slice sees it.
+func (f *funcCtx) lastUseInLit(se *ast.SliceExpr, v *types.Var) bool {
+	t := f.t
+	var e ast.Expr = se
+	for {
+		switch p := f.parentOf(e).(type) {
+		case *ast.ParenExpr:
+			e = p
+			continue
+		case *ast.KeyValueExpr:
+			e = p
+			continue
+		case *ast.CompositeLit:
+			if _, ok := t.typeOf(p).Underlying().(*types.Struct); !ok {
+				return false
+			}
+			e = p
+			continue
+		case *ast.AssignStmt:
+			if p.Tok != token.DEFINE || len(p.Lhs) != len(p.Rhs) || t.info.Defs[identOf(p.Lhs[slices.Index(p.Rhs, e)])] == nil {
+				return false
+			}
+			return !f.namedFrom(v, p, se)
+		case *ast.ValueSpec:
+			return !f.namedFrom(v, p, se)
+		}
+		return false
+	}
+}
+
+// namedFrom tells if v can be named in the statement at, other than in se, or
+// after it.
+func (f *funcCtx) namedFrom(v *types.Var, at ast.Node, se ast.Expr) bool {
+	s := f.facts()
+	if s.gotos || len(f.loopsAround(v, at)) > 0 {
+		return true
+	}
+	for _, id := range s.uses[v] {
+		if id.Pos() >= at.Pos() && !in(se, id) {
+			return true
+		}
+	}
+	return false
+}
+
 // ownedArrayBorrow allows the whole array as a write-back argument of a
 // synchronous call that has no way to keep it.
 func (f *funcCtx) ownedArrayBorrow(se *ast.SliceExpr) bool {
@@ -304,7 +483,26 @@ func (f *funcCtx) ownedArrayBorrow(se *ast.SliceExpr) bool {
 		return false
 	}
 	call := f.callOfArg(se)
-	return isBuiltinCall(f.t.info, call, "copy") || !f.t.callKeeps(call, se)
+	return isBuiltinCall(f.t.info, call, "copy") || isBuiltinCall(f.t.info, call, "clear") || f.t.libraryBorrow(call) || !f.t.callKeeps(call, se)
+}
+
+// libraryBorrow tells if call is a call of a library function that keeps no
+// argument (noKeep), such as runtime.Callers, and whose results hold no memory.
+func (t *translator) libraryBorrow(call *ast.CallExpr) bool {
+	fn := t.callee(call)
+	if fn == nil {
+		return false
+	}
+	if m, ok := t.stdModel(fn); !ok || !m.noKeep {
+		return false
+	}
+	res := fn.Signature().Results()
+	for i := range res.Len() {
+		if !plainValue(res.At(i).Type()) {
+			return false
+		}
+	}
+	return true
 }
 
 // isRefType: a slice, a pointer or a map, whose memory a call can write for
@@ -323,6 +521,9 @@ func isRefType(ty types.Type) bool {
 // addReads adds the variables that the index e reads to b. It is false if
 // e has a call: the write back evaluates the index again.
 func (f *funcCtx) addReads(b *borrow, e ast.Expr) bool {
+	if e == nil {
+		return true
+	}
 	if hasCall(f.t.info, e) {
 		return false
 	}
@@ -483,16 +684,36 @@ func (f *funcCtx) writeBack(b borrow, r string, ind int) {
 		}
 	case b.part != nil:
 		x := atom(f.value(b.place))
-		lo, hi := "0", x+".len"
-		if b.part.Low != nil {
-			lo = atom(f.intIndex(b.part.Low))
+		if b.indirect {
+			x = f.deref(x)
+			b.place = &ast.StarExpr{Star: b.place.Pos(), X: b.place}
 		}
-		if b.part.High != nil {
-			hi = atom(f.intIndex(b.part.High))
+		outer, isPart := ast.Unparen(b.place).(*ast.SliceExpr)
+		if isPart {
+			// A part of a part (copiedPart): the inner part goes back first.
+			part := f.tmp("part")
+			f.line(ind, fmt.Sprintf("let %s := %s", part, strip(x)))
+			x = part
 		}
-		v = fmt.Sprintf("(← %s.splice %s %s %s)", x, lo, hi, atom(r))
+		v = f.splice(b.part, x, r)
+		if isPart {
+			b.place = outer.X
+			v = f.splice(outer, atom(f.value(outer.X)), v)
+		}
 	}
 	f.assign(b.place, v, ind)
+}
+
+// splice gives the slice x with the elements r in the part se of it.
+func (f *funcCtx) splice(se *ast.SliceExpr, x, r string) string {
+	lo, hi := "0", x+".len"
+	if se.Low != nil {
+		lo = atom(f.intIndex(se.Low))
+	}
+	if se.High != nil {
+		hi = atom(f.intIndex(se.High))
+	}
+	return fmt.Sprintf("(← %s.splice %s %s %s)", x, lo, hi, atom(r))
 }
 
 // placeSteps gives the root variable of a place and its steps, for the
@@ -534,11 +755,95 @@ func (f *funcCtx) placeSteps(e ast.Expr) (*types.Var, []string) {
 	}
 }
 
-// overlap tells whether the places a and b can be the same memory: they
+// sharedPlaces gives the places of the function whose memory the value of e
+// can share: e itself, if it is a place, or the places in a call whose result
+// shares the memory of its arguments (id(a), bytes.TrimSpace(a)), in a literal,
+// in a conversion and in a part or an element of one (issue #1545).
+func (f *funcCtx) sharedPlaces(e ast.Expr) []ast.Expr {
+	t := f.t
+	e = ast.Unparen(e)
+	if root, _ := f.placeSteps(e); root != nil {
+		return []ast.Expr{e}
+	}
+	if at := t.typeOf(e); at != nil && !mayShare(at) {
+		return nil
+	}
+	var out []ast.Expr
+	add := func(x ast.Expr) { out = append(out, f.sharedPlaces(x)...) }
+	switch x := e.(type) {
+	case *ast.SliceExpr:
+		add(x.X)
+	case *ast.IndexExpr:
+		add(x.X)
+	case *ast.SelectorExpr:
+		add(x.X)
+	case *ast.StarExpr:
+		add(x.X)
+	case *ast.UnaryExpr:
+		add(x.X)
+	case *ast.TypeAssertExpr:
+		add(x.X)
+	case *ast.CompositeLit:
+		for _, el := range x.Elts {
+			if kv, ok := el.(*ast.KeyValueExpr); ok {
+				if _, isMap := t.typeOf(x).Underlying().(*types.Map); isMap {
+					add(kv.Key)
+				}
+				el = kv.Value
+			}
+			add(el)
+		}
+	case *ast.CallExpr:
+		if tv, ok := t.info.Types[x.Fun]; ok && tv.IsType() {
+			for _, a := range x.Args {
+				add(a)
+			}
+			break
+		}
+		if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok {
+			if b, ok := t.info.Uses[id].(*types.Builtin); ok {
+				if b.Name() == "append" && len(x.Args) > 0 {
+					// The result has the memory of the first argument, and
+					// copies the elements, which can hold memory.
+					add(x.Args[0])
+					if st, ok := t.typeOf(x).Underlying().(*types.Slice); !ok || mayHold(st.Elem()) {
+						for _, a := range x.Args[1:] {
+							add(a)
+						}
+					}
+				}
+				break // the others give new memory or a number
+			}
+		}
+		args, set := t.sharedArgs(x, 0)
+		for j, a := range args {
+			if set[j] {
+				add(a)
+			}
+		}
+	}
+	return out
+}
+
+// overlap tells whether the values a and b can be the same memory: a place
+// that one shares and a place that the other shares overlap.
+func (f *funcCtx) overlap(a, b ast.Expr) bool {
+	pb := f.sharedPlaces(b)
+	for _, x := range f.sharedPlaces(a) {
+		for _, y := range pb {
+			if f.overlapPlaces(x, y) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// overlapPlaces tells whether the places a and b can be the same memory: they
 // have the same root, and the steps of one are a prefix of the steps of the
 // other. Two parts or elements of one slice overlap: the translator does not
 // try to show that two parts are disjoint.
-func (f *funcCtx) overlap(a, b ast.Expr) bool {
+func (f *funcCtx) overlapPlaces(a, b ast.Expr) bool {
 	ra, sa := f.placeSteps(a)
 	rb, sb := f.placeSteps(b)
 	if ra == nil || ra != rb {

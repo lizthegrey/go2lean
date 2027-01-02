@@ -19,6 +19,15 @@ instance : Inhabited Rec := ⟨{}⟩
 /-- `type Pair [2]byte` -/
 abbrev Pair := (Slice UInt8)
 
+/-- `type Table struct` -/
+structure Table where
+  InUse : (Slice UInt32) := Slice.ofList (List.replicate 2048 0)
+  Small : (Slice Int64) := Slice.ofList (List.replicate 4 0)
+  deriving Repr, DecidableEq
+
+/-- The zero value of `Table`: its fields have the zero values of Go, which `default` of a fixed array does not give (issue #388). -/
+instance : Inhabited Table := ⟨{}⟩
+
 /-- `func Zero() bool` (input.go:9) -/
 def Zero : GoM Bool := do
   let b : (Slice (Slice UInt8)) := (← (@Slice.make (Slice UInt8) ⟨Slice.ofList (List.replicate 2 0)⟩ 1 : GoM (Slice (Slice UInt8))))
@@ -54,5 +63,17 @@ def Zeros (n : Int64) (m : (GoMap Int64 (Slice UInt8))) (r : (GoMap GoString Rec
 abbrev Zeros.spec : Prop :=
   ∀ (n : Int64) (m : (GoMap Int64 (Slice UInt8))) (r : (GoMap GoString Rec)),
     ⦃ True ⦄ Zeros n m r ⦃ fun _ => True ⦄
+
+/-- `func (t *Table) Reset()` (input.go:52) -/
+def Table.Reset (t : (Option Table)) : GoM (Option Table) := do
+  let mut t_1 := t
+  t_1 ← Ptr.modify t_1 (fun s0 => pure { s0 with InUse := (Slice.ofList (List.replicate 2048 0) : (Slice UInt32)) })
+  t_1 ← Ptr.modify t_1 (fun s0 => pure { s0 with Small := (Slice.ofList [0, 0, 0, 1] : (Slice Int64)) })
+  return t_1
+
+/-- The contract of `Reset`. -/
+abbrev Table.Reset.spec : Prop :=
+  ∀ (t : (Option Table)),
+    ⦃ t ≠ none ⦄ Table.Reset t ⦃ fun t' => ((((t'.getD default).InUse).size : Int) = 2048) ∧ ((((t'.getD default).Small).size : Int) = 4) ⦄
 
 end arrays338

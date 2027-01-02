@@ -48,7 +48,7 @@ func Pointers(s []int) {
 //lean:trusted
 func Helper(s []int) { helper(s)[0] = 2 }
 
-func helper(s []int) []int { return s[:1] }
+func helper(s []int) []int { return s[:1:len(s)] }
 
 //lean:trusted
 func Defer(s []int) { defer copy(s, []int{2}) }
@@ -75,7 +75,7 @@ func Range(s []int) {
 func Named(s []int) { named(s)[0] = 2 }
 
 //lean:trusted
-func named(s []int) (r []int) { r = s[:1]; return }
+func named(s []int) (r []int) { r = s[:1:len(s)]; return }
 
 type fill struct{ X int }
 

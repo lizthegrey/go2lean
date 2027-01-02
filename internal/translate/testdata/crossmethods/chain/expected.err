@@ -1,0 +1,2 @@
+chain.go:9:24: unsupported: an argument of enc.Err of another package has the type error, and that code can call the method Bad.MarshalJSON (it uses a variable that changes, or the heap), for example through a function of the library such as json.Marshal. The model of the call does not run the method, so an effect of it is lost (issue #1667)
+    Pass a value of a type that has no such method, or make the call in a function of this package with //lean:trusted.

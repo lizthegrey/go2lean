@@ -1,0 +1,44 @@
+input.go:14:32: unsupported: a slice or a map of a //lean:heap node used other than by an index, len, delete, a range, a comparison with nil or an append to itself (a copy would share the memory of the node)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:14:32: unsupported: a slice or a map that is not new, written to a //lean:heap node (it would share memory with the node)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:14:32: unsupported: a slice that shares memory with an argument, stored in a struct, a slice or a map
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:17:45: unsupported: a slice or a map of a //lean:heap node used other than by an index, len, delete, a range, a comparison with nil or an append to itself (a copy would share the memory of the node)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:17:45: unsupported: a slice in a struct or a slice shares its memory
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:17:45: unsupported: a slice or a map that is not new, in a //lean:heap node (it would share memory with the node)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:21:2: unsupported: a slice or a map of a //lean:heap node used other than by an index, len, delete, a range, a comparison with nil or an append to itself (a copy would share the memory of the node)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:23:9: unsupported: a slice or a map of a //lean:heap node used other than by an index, len, delete, a range, a comparison with nil or an append to itself (a copy would share the memory of the node)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:29:27: unsupported: append to a different slice: the two slices can share memory
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:29:33: unsupported: a slice or a map that is not new, written to a //lean:heap node (it would share memory with the node)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:29:40: unsupported: a slice or a map of a //lean:heap node used other than by an index, len, delete, a range, a comparison with nil or an append to itself (a copy would share the memory of the node)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:32:41: unsupported: append other than a = append(a, …)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:32:48: unsupported: a slice or a map of a //lean:heap node used other than by an index, len, delete, a range, a comparison with nil or an append to itself (a copy would share the memory of the node)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:37:27: unsupported: a slice or a map of a //lean:heap node used other than by an index, len, delete, a range, a comparison with nil or an append to itself (a copy would share the memory of the node)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:37:27: unsupported: a slice or a map that is not new, written to a //lean:heap node (it would share memory with the node)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:47:37: unsupported: a read of n.S in a statement that calls next, which writes the field S of a node: Go does not say which is first
+    Read the field in a statement of its own.
+input.go:47:37: unsupported: a slice or pointer argument that the function writes must be a variable, a field, an element or a part of a slice (it is a slice of a //lean:heap node, in a copy with a call in an operand)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:52:37: unsupported: a slice or pointer argument that the function writes must be a variable, a field, an element or a part of a slice (it is a slice of a //lean:heap node, in a copy with a call in an operand)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:58:1: unsupported: the //lean:trusted function Longer uses code that gives a slice or a map of a //lean:heap node a second name: the model copies it
+    Copy the elements in a loop.
+input.go:68:27: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:76:3: unsupported: a write in the body of a range loop over n.S, in the call of copy, that can change what the loop reads: in Go the loop reads the elements from the node at each pass, and the model reads them from a copy before the loop (issue #1754)
+    Write after the loop, or use a loop over the indexes that reads the element itself (for i := range p.s { x := p.s[i] … }).
+input.go:76:8: unsupported: a write in the body of a range loop to the memory of its elements: in Go the loop reads the elements from that memory at each pass, and the model reads them from a copy before the loop (write after the loop, or range over the indexes)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

@@ -16,14 +16,6 @@ func Two(r io.Reader) byte {
 	return t[0]
 }
 
-// The slice outlives the call.
-func Later(r io.Reader) byte {
-	var a [4]byte
-	t := a[:]
-	io.ReadFull(r, a[:])
-	return t[0]
-}
-
 // A pointer to an array: another name can reach it.
 func Ptr(r io.Reader, a *[4]byte) {
 	io.ReadFull(r, a[:])

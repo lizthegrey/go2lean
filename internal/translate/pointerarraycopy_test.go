@@ -7,13 +7,14 @@ import (
 
 func TestPointerArrayCopyGuards(t *testing.T) {
 	tests := []struct {
-		name, src, diagnostic string
+		name, src  string
+		diagnostic string // "": s := a[:] is a name for a part of the local array
 	}{
-		{"pointer part", `
-			func Copy(p *[2]byte, b []byte) { copy(p[1:], b) }
+		{"part with a capacity", `
+			func Copy(p *[2]byte, b []byte) { copy(p[0:1:1], b) }
 		`, "behind a pointer"},
-		{"field part", `
-			type Record struct { A [2]byte }
+		{"part of a pointer field", `
+			type Record struct { A *[2]byte }
 			func Copy(p *Record, b []byte) { copy(p.A[:1], b) }
 		`, "behind a pointer"},
 		{"package pointer", `
@@ -42,7 +43,7 @@ func TestPointerArrayCopyGuards(t *testing.T) {
 				a.Copy([]byte{8})
 				return s[0]
 			}
-		`, "the copy and the slice share memory"},
+		`, ""},
 		{"pointer array view", `
 			type ID [2]byte
 			func (id *ID) Copy(src []byte) int { return copy(id[:], src) }
@@ -60,7 +61,7 @@ func TestPointerArrayCopyGuards(t *testing.T) {
 				r.Copy([]byte{8})
 				return s[0]
 			}
-		`, "the copy and the slice share memory"},
+		`, ""},
 		{"transitive write", `
 			type ID [2]byte
 			func Copy(id *ID, src []byte) { copy(id[:], src) }
@@ -98,12 +99,15 @@ func TestPointerArrayCopyGuards(t *testing.T) {
 				a[0] = 8
 				return s[0]
 			}
-		`, "the copy and the slice share memory"},
+		`, ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := Sources(map[string][]byte{"input.go": []byte("package p\n" + tc.src)}, Options{})
-			if err == nil || !strings.Contains(err.Error(), tc.diagnostic) {
+			if tc.diagnostic == "" && err == nil {
+				return
+			}
+			if err == nil || tc.diagnostic == "" || !strings.Contains(err.Error(), tc.diagnostic) {
 				t.Fatalf("want %q, got %v", tc.diagnostic, err)
 			}
 		})

@@ -42,6 +42,34 @@ func FromCall() int {
 	return i*100 + s[0]*10 + s[1]
 }
 
+func SetIndex(w []int) (int, bool) {
+	w[0] = 2
+	return 5, true
+}
+
+// AfterCall writes z[2]: Go makes the call before it reads w[0].
+func AfterCall() int {
+	w := []int{0}
+	z := []int{0, 0, 0}
+	z[w[0]], _ = SetIndex(w)
+	return z[0]*10 + z[2]
+}
+
+func Zero() int { return 0 }
+
+func SetOne(w []int) int {
+	w[0] = 2
+	return 5
+}
+
+// MixedIndex writes z[2]: Go calls Zero, then SetOne, and then reads w[0].
+func MixedIndex() int {
+	w := []int{0}
+	z := []int{0, 0, 0}
+	z[Zero()+w[0]] = SetOne(w)
+	return z[0]*10 + z[2]
+}
+
 // A map swap has no GoMap.swap (#343).
 func MapSwap() int {
 	m := map[int]int{0: 1, 1: 2}
@@ -64,4 +92,13 @@ func ElemField(a []S, i int) {
 
 func Ptr(p, q *int) {
 	*p, *q = *q, *p
+}
+
+// The size of the elements is not known, which matters only for a call that writes k.
+func Generic[T any](m map[int]T, k int, x T) { m[k+1] = x }
+
+// Header has the first number of a tuple before a conversion, where Lean would
+// take a number with no type for a Nat.
+func Header(dst []uint8, n int) {
+	dst[0], dst[1] = 21<<3|4, uint8(n+3)<<3|4
 }

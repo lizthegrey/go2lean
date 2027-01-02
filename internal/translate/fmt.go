@@ -24,13 +24,28 @@ import (
 // The arguments of the %w verbs of fmt.Errorf are the errors that the error
 // wraps (errorfW, errorfWs in lean/Go2Lean/Strings.lean).
 
-// fmtCall translates fmt.Errorf, fmt.Sprintf or fmt.Sprint, or gives ok
+// fmtCall translates fmt.Errorf, fmt.Sprintf, fmt.Sprint or fmt.Sprintln, or gives ok
 // false if c is not a call of one of them.
 func (f *funcCtx) fmtCall(c *ast.CallExpr) (string, bool) {
 	t := f.t
-	for _, name := range []string{"Errorf", "Sprintf", "Sprint"} {
+	for _, name := range []string{"Errorf", "Sprintf", "Sprint", "Sprintln"} {
 		if !isPkgFunc(t.info, c, "fmt", name) {
 			continue
+		}
+		if t.printsAnyText(c) {
+			// A slice can hold pointers, whose memory can change between two
+			// calls, so the text is not a function of the arguments.
+			f.needIO(c)
+			if name == "Sprintln" {
+				if isNil(t.info, c.Args[0]) {
+					return t.unsupported(c, "fmt.Sprintln with an untyped nil slice"), true
+				}
+				return "(← Std.fmtSprintlnArgs " + atom(f.value(c.Args[0])) + ")", true
+			}
+			return "(← Std.fmtSprintfArgs " + atom(f.value(c.Args[0])) + " " + atom(f.value(c.Args[1])) + ")", true
+		}
+		if name == "Sprintln" {
+			return t.unsupported(c, "fmt.Sprintln without args..."), true
 		}
 		if c.Ellipsis.IsValid() {
 			return t.unsupported(c, "fmt."+name+" with args..."), true
@@ -71,7 +86,7 @@ func (f *funcCtx) fmtCall(c *ast.CallExpr) (string, bool) {
 		if wraps {
 			for i, v := range verbs {
 				at := types.Default(t.info.Types[c.Args[1+i]].Type)
-				if v.verb == 'w' && (isError(at) || t.errTypeOf(at) != nil) && strings.Contains(f.valueAs(c.Args[1+i], errT), "←") {
+				if v.verb == 'w' && (isError(at) || t.isErrType(at)) && strings.Contains(f.valueAs(c.Args[1+i], errT), "←") {
 					bind = &fmtBind{names: make([]string, len(c.Args)-1)}
 				}
 			}
@@ -147,8 +162,8 @@ func (f *funcCtx) fmtArgs(c *ast.CallExpr, name string, args []ast.Expr, verbs [
 		at := types.Default(t.info.Types[a].Type)
 		if decimal != nil {
 			at = decimal
-		} else if !isError(at) && t.errTypeOf(at) != nil {
-			// A value of an error type of the package: fmt prints the text
+		} else if !isError(at) && t.isErrType(at) {
+			// A value of an error type of the program: fmt prints the text
 			// of its Error method, as for an error.
 			at = types.Universe.Lookup("error").Type()
 		}
@@ -174,9 +189,9 @@ func (f *funcCtx) fmtArgs(c *ast.CallExpr, name string, args []ast.Expr, verbs [
 		if verbs != nil && i < len(verbs) && verbs[i].verb == 'w' {
 			return t.unsupported(a, "a %w verb with an argument that is not an error"), false
 		}
-		if sl, ok := types.Unalias(at).(*types.Slice); ok && hasFormat && verbs != nil && len(verbs) == len(args) && verbs[i].verb == 'q' && verbs[i].flags == "" {
+		if sl, ok := types.Unalias(at).(*types.Slice); ok && hasFormat && verbs != nil && len(verbs) == len(args) && (verbs[i].verb == 'q' || verbs[i].verb == 's') && verbs[i].flags == "" {
 			// %q of an unnamed []byte prints the quoted text of the bytes,
-			// as %q of the string of them. A named slice type can have a
+			// as %q of the string of them, and %s prints the bytes. A named slice type can have a
 			// String or Format method, so it is not accepted.
 			if e, ok := types.Unalias(sl.Elem()).(*types.Basic); ok && e.Kind() == types.Byte {
 				out = append(out, "fmtArg \"string\" (GoString.ofSlice "+atom(bind.name(i, a, f.value(a), f))+")")

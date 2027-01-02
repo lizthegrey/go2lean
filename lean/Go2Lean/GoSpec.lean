@@ -44,15 +44,34 @@ def heapCallSpec? (n : Name) (lvls : List Level) (ty : Expr) : MetaM (Option (Ex
       return some (v, t)
     catch _ => return none
 
+/-- The form of the contract of a function with `//lean:on_panic C` at a call:
+`GoM.triple_onPanic` of it, or `GoIO.triple_onPanic`. The caller goes on with the result, or with the
+panic and `C`. It gives the value and the type of the theorem, or none if the
+contract does not have an error postcondition of `//lean:on_panic`. -/
+def onPanicCallSpec? (n : Name) (lvls : List Level) (ty : Expr) : MetaM (Option (Expr × Expr)) :=
+  forallTelescope ty fun xs body => do
+    let args := body.getAppArgs
+    unless body.isAppOf `Std.WP.Triple && args.size > 0 &&
+      args.back!.isAppOfArity `Go2Lean.GoError.onPanic 1 do return none
+    let h := mkAppN (mkConst n lvls) xs
+    let v ← try mkAppM `Go2Lean.GoM.triple_onPanic #[h]
+      catch _ => mkAppM `Go2Lean.GoIO.triple_onPanic #[h]
+    let v ← mkLambdaFVars xs (← instantiateMVars v)
+    let t ← Core.betaReduce (← instantiateMVars (← inferType v))
+    return some (v, t)
+
 /-- Register a proved contract as a `vcgen` spec. For a function in `HeapM`
-(issue #90), the spec is `F.correct.call`, the form at a call
-(`heapCallSpec?`). -/
+(issue #90), and for one with `//lean:on_panic`, the spec is `F.correct.call`,
+the form at a call (`heapCallSpec?`, `onPanicCallSpec?`). -/
 elab "go_spec " id:ident : command => do
   let n ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
   let ci ← getConstInfo n
   let ty ← liftTermElabM <| whnfR ci.type
   let lvls := ci.levelParams.map mkLevelParam
-  if let some (v, t) ← liftTermElabM <| heapCallSpec? n lvls ty then
+  let call ← liftTermElabM do
+    if let some s ← heapCallSpec? n lvls ty then return some s
+    onPanicCallSpec? n lvls ty
+  if let some (v, t) := call then
     let cn := n ++ `call
     liftCoreM <| addDecl <| .thmDecl {
       name := cn

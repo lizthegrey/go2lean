@@ -54,4 +54,12 @@ instance : GoInteger UInt64 := ⟨fun x => x.toNat, UInt64.ofInt⟩
 def conv {α β : Type} [GoInteger α] [GoInteger β] (x : α) : β :=
   GoInteger.ofGoInt (GoInteger.toGoInt x)
 
+/-- `int(x)` for a type parameter `α`, whose range a proof does not know: the
+value of `x`, if it is in the range of `int`. -/
+theorem toInt_conv {α : Type} [GoInteger α] (x : α)
+    (h : -2 ^ 63 ≤ GoInteger.toGoInt x ∧ GoInteger.toGoInt x < 2 ^ 63) :
+    (conv x : Int64).toInt = GoInteger.toGoInt x := by
+  simp only [conv, GoInteger.ofGoInt, Int64.toInt_ofInt, Int64.size]
+  exact Int.bmod_eq_of_le (by omega) (by omega)
+
 end Go2Lean

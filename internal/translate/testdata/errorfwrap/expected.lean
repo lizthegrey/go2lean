@@ -20,7 +20,7 @@ variables that a function changes, with their values after the init
 functions. -/
 structure Mem where
   world : World := {}
-  trace : (Slice Int64) := (GoM.valueD initVars default)
+  trace : (Slice Int64) := (GoM.valueD initVars (GoM.initFailed "errorfwrap"))
   deriving Inhabited
 
 instance : HasWorld Mem := ⟨Mem.world, fun h w => { h with world := w }, fun _ _ => rfl⟩

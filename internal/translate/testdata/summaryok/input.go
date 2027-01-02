@@ -149,3 +149,16 @@ func CopyToCall() int {
 	b.items[0] = 7
 	return n + b.items[0]
 }
+
+// SetN gives its receiver back.
+func (b *Box) SetN(n int) *Box {
+	b.n = n
+	return b
+}
+
+// IgnoredResult calls SetN on a field and uses only the field after it.
+func (w *Wrap) IgnoredResult() int {
+	w.b.SetN(1)
+	w.b.SetN(2)
+	return w.b.n
+}

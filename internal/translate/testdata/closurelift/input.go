@@ -184,3 +184,30 @@ func Loop(a []int) int {
 	count()
 	return n + i
 }
+
+// WithGoto: a goto cannot pass over the declaration of put, so each call is after it
+// (issue #1976).
+func WithGoto(b []int, a int) int {
+	n, i := 0, 0
+	put := func(v int) bool {
+		if n >= len(b) {
+			return false
+		}
+		b[n] = v
+		n++
+		return true
+	}
+	//lean:decreases a - i
+again:
+	if !put(i) {
+		goto full
+	}
+	if i < a {
+		i++
+		goto again
+	}
+	return n
+	//lean:decreases 0
+full:
+	return -n
+}

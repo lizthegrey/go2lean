@@ -1,0 +1,2 @@
+input.go:5:6: unsupported: the interface D: code that is left out of the model makes a value of it from a L, at input.go:25:35, and the model has a case only for the struct types of the package that implement it with value receivers (issue #1768)
+    Give the interface only such structs, or make the code translate, or use a struct with function fields.

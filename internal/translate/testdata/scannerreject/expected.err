@@ -32,7 +32,6 @@ input.go:95:10: unsupported: Bytes other than as string(sc.Bytes()), len(sc.Byte
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:103:2: unsupported: assignment to this expression
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:110:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
 input.go:110:6: unsupported: Scan other than as the condition of an if or a for, a statement, the value of an assignment or a returned value (it changes the Scanner, and the model does that before the statement)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:117:6: unsupported: the zero value of bufio.Scanner (it has no reader, and Scan panics: use bufio.NewScanner)

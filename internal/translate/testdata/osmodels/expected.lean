@@ -27,6 +27,7 @@ abbrev Server.setup.spec : Prop :=
 /-- `func (s *Server) Start()` (input.go:20) -/
 def Server.Start (s : (Option Server)) : GoIO (Option Server) := do
   let mut s_1 := s
+  s_1 ← Std.acquireSharedPtr s_1
   let r ← Std.onceDo ((← Ptr.get s_1).once) (fun (_ : Unit) => do
       pure ()
       pure ())

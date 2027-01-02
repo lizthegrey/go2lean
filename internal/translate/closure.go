@@ -41,6 +41,9 @@ type elemSub struct {
 // funcLit translates a function literal to a Lean function.
 func (f *funcCtx) funcLit(lit *ast.FuncLit, sub *elemSub) val {
 	t := f.t
+	if f.fd == nil && !t.varLitOK(lit) {
+		return val{s: "sorry"}
+	}
 	sig, ok := t.info.Types[lit].Type.(*types.Signature)
 	if !ok {
 		return val{s: t.unsupported(lit, "this function literal")}
@@ -62,10 +65,12 @@ func (f *funcCtx) funcLit(lit *ast.FuncLit, sub *elemSub) val {
 		sig:        sig,
 		names:      f.names,
 		usedNames:  f.usedNames,
+		pkgNames:   f.pkgNames,
 		mut:        f.mut,
 		paramNames: map[types.Object]string{},
 		elemSub:    sub,
 		recOwn:     f.recOwn,
+		heapNow:    f.heapNow,
 	}
 	var binders []string
 	if sub != nil {
@@ -350,7 +355,7 @@ func (f *funcCtx) checkClosure(lit *ast.FuncLit, sub *elemSub) {
 	// value to the literal, and the model does not.
 	var writes []writeSite
 	if f.fd != nil { // nil: a literal in the initial value of a package variable
-		writes = t.writesIn(f.fd.Body)
+		writes = t.writesDuring(lit, f.search, t.writesIn(f.fd.Body))
 	}
 	for v, at := range captured {
 		if w := lateWrite(v, lit, writes); w != nil {
@@ -382,6 +387,9 @@ func (f *funcCtx) checkClosure(lit *ast.FuncLit, sub *elemSub) {
 	})
 	if len(t.errs) == before {
 		t.checkResultStorage(lit, sig, t.returnsShared(lit.Body, lit.Type, sig))
+	}
+	if sub == nil { // the elements that sort.Slice gives have no name
+		t.checkLitPanic(lit, func(v *types.Var) bool { return captured[v] != nil || isParamOf(sig, v) })
 	}
 }
 
@@ -426,6 +434,8 @@ func (f *funcCtx) methodValue(e *ast.SelectorExpr, sel *types.Selection) string 
 	switch {
 	case fn.Pkg() != t.pkg:
 		return t.unsupported(e, "a method of another package as a value")
+	case f.fd == nil:
+		return f.varFunc(e, "the method "+fn.Name())
 	case types.IsInterface(recv):
 		return t.unsupported(e, "a method of an interface as a value")
 	case len(sel.Index()) > 1:
@@ -443,7 +453,7 @@ func (f *funcCtx) methodValue(e *ast.SelectorExpr, sel *types.Selection) string 
 		return t.unsupported(e, "the method "+fn.Name()+" as a value: it writes its slice or pointer parameter, and a function value cannot write its arguments in the model")
 	}
 	if t.inputs[fn] {
-		return t.unsupported(e, "the method "+fn.Name()+" as a value: it reads an input (the clock, a file or a reader), and a function value cannot read one in the model (issue #138)")
+		return t.unsupported(e, "the method "+fn.Name()+" as a value: it reads an input (the clock, a file, a reader, the order of a map, or s == nil for a slice s that can be empty), and a function value cannot read one in the model (issue #138)")
 	}
 	if _, ok := t.appendRet[fn]; ok {
 		return t.unsupported(e, "the method "+fn.Name()+" as a value: its result can share memory with its slice argument")
@@ -456,6 +466,9 @@ func (f *funcCtx) methodValue(e *ast.SelectorExpr, sel *types.Selection) string 
 			}
 			f.checkLoopVar(v, e)
 		}
+	}
+	if t.panicsWithArg(fn) {
+		return t.valuePanic(e, "the method "+fn.Name()+" as a value: it can panic with the memory of its receiver or of an argument")
 	}
 	x := f.value(e.X)
 	if _, isPtr := t.info.Types[e.X].Type.Underlying().(*types.Pointer); isPtr {
@@ -564,21 +577,22 @@ func (t *translator) funcValueSig(c *ast.CallExpr) *types.Signature {
 
 // funcValueCall translates a call of a function value.
 func (f *funcCtx) funcValueCall(c *ast.CallExpr, sig *types.Signature) string {
-	t := f.t
-	if len(c.Args) == 1 {
-		if tup, ok := t.info.Types[c.Args[0]].Type.(*types.Tuple); ok && tup.Len() > 1 {
-			return t.unsupported(c, "f(g()) with a multi-value g")
-		}
-	}
 	n := sig.Params().Len()
 	if _, isLit := ast.Unparen(c.Fun).(*ast.FuncLit); isLit || n > 4 {
 		// A literal is the function itself; a function of more than 4
 		// parameters has no GoFunc.call.
 		s := atom(f.funcRaw(c.Fun))
 		if n == 0 {
-			return s + " ()"
+			s += " ()"
+		} else {
+			s += f.callArgs(c, sig, nil)
 		}
-		return s + f.callArgs(c, sig, nil)
+		if isLit && sig.Results().Len() > 0 {
+			// The literal does not name its result type: func() int { return 1 }() would be in Nat
+			// (issue #1957).
+			s = "(" + s + " : GoM " + atom(f.t.leanType(sig.Results(), c)) + ")"
+		}
+		return s
 	}
 	// A call of nil panics (GoFunc.callN).
 	s := "GoFunc.call" + strconv.Itoa(n) + " " + atom(f.value(c.Fun))
@@ -604,6 +618,9 @@ func (f *funcCtx) funcRaw(e ast.Expr) string {
 		if sel, ok := t.info.Selections[x]; ok && sel.Kind() == types.MethodVal {
 			return f.methodValue(x, sel)
 		}
+		if name, ok := t.unicodeFunc(x); ok {
+			return name
+		}
 	}
 	return "(GoFunc.get " + atom(f.value(e)) + ")"
 }
@@ -615,15 +632,22 @@ func (f *funcCtx) funcRef(id *ast.Ident, fn *types.Func) string {
 	switch {
 	case fn.Pkg() != t.pkg || sig.Recv() != nil:
 		return t.unsupported(id, "a method or a function of another package as a value")
+	case f.fd == nil:
+		return f.varFunc(id, "the function "+fn.Name())
+	case t.recovers(fn) && !t.trustedFunc(fn):
+		return t.unsupported(id, "the function "+fn.Name()+" as a value: it calls recover, and the model does not know which calls of a function value a defer makes")
 	case sig.TypeParams().Len() > 0:
 		return t.unsupported(id, "a generic function as a value")
 	case len(t.inout[fn]) > 0:
 		return t.unsupported(id, "the function "+fn.Name()+" as a value: it writes its slice or pointer parameter, and a function value cannot write its arguments in the model")
 	case t.inputs[fn]:
-		return t.unsupported(id, "the function "+fn.Name()+" as a value: it reads an input (the clock, a file or a reader), and a function value cannot read one in the model (issue #138)")
+		return t.unsupported(id, "the function "+fn.Name()+" as a value: it reads an input (the clock, a file, a reader, the order of a map, or s == nil for a slice s that can be empty), and a function value cannot read one in the model (issue #138)")
 	}
 	if _, ok := t.appendRet[fn]; ok {
 		return t.unsupported(id, "the function "+fn.Name()+" as a value: its result can share memory with its slice argument")
+	}
+	if t.panicsWithArg(fn) {
+		return t.valuePanic(id, "the function "+fn.Name()+" as a value: it can panic with the memory of an argument")
 	}
 	if unnamedRecv(fn) {
 		return t.unsupported(id, "methods of types that have no name as values")
@@ -633,4 +657,63 @@ func (f *funcCtx) funcRef(id *ast.Ident, fn *types.Func) string {
 		return "(fun (_ : Unit) => " + name + ")"
 	}
 	return name
+}
+
+// varLitOK reports a use of the heap in the function literal lit, in the value of a
+// package-level variable: the literal does not run in the heap (issue #1132).
+// checkHeapUses does it for the literals of a function.
+func (t *translator) varLitOK(lit *ast.FuncLit) (ok bool) {
+	ok = true
+	ast.Inspect(lit.Body, func(n ast.Node) bool {
+		if ok && t.heapDirect(n) {
+			t.heapNeeds(n, "a read or a write of the heap in a function literal")
+			ok = false
+		}
+		return ok
+	})
+	return ok
+}
+
+// varFunc is the error of a function or a method of the package, what, in the
+// value of a package-level variable (issues #781, #917 and #1377). The model has
+// the variables before the functions. Another order is not enough: the function
+// can use the state of the package, and the checks of trusted code do not follow
+// a call of the variable.
+func (f *funcCtx) varFunc(e ast.Expr, what string) string {
+	return f.t.unsupported(e, what+" in the value of a package-level variable: the model has these variables before the functions (call the function by its name, or use a function literal that calls no function of the package)")
+}
+
+// unicodeFunc gives the model of a function of the package unicode that is
+// used as a value, as in strings.TrimRightFunc(s, unicode.IsSpace). They take
+// one rune, give a bool or a rune, write nothing and do not panic, so the
+// value is the function.
+func (t *translator) unicodeFunc(e *ast.SelectorExpr) (string, bool) {
+	fn, ok := t.info.Uses[e.Sel].(*types.Func)
+	if !ok || fn.Pkg() == nil || fn.Pkg().Path() != "unicode" {
+		return "", false
+	}
+	sig := fn.Type().(*types.Signature)
+	if sig.Recv() != nil || sig.Params().Len() != 1 || sig.Results().Len() != 1 {
+		return "", false
+	}
+	m, ok := t.stdModel(fn)
+	if !ok || m.lib == "" || len(m.inout) > 0 || m.appendRet {
+		return "", false
+	}
+	t.useLib(m.lib)
+	return m.lean, true
+}
+
+// smallInteger tells if ty is an integer type of at most 16 bits: each value
+// of it is a value of a rune.
+func smallInteger(ty types.Type) bool {
+	b, ok := ty.Underlying().(*types.Basic)
+	if !ok {
+		return false
+	}
+	switch b.Kind() {
+	case types.Int8, types.Uint8, types.Int16, types.Uint16:
+		return true
+	}
+	return false
 }

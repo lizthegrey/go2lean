@@ -1,0 +1,4 @@
+input.go:11:5: unsupported: the package-level variable kept, which can share memory with other code: MarshalJSON at input.go:9:44 gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)
+    Give the variable a copy: slices.Clone(x) or maps.Clone(x).
+input.go:18:1: unsupported: the //lean:trusted function field uses code that gives a slice or a map of a //lean:heap node a second name: the model copies it
+    Copy the elements in a loop.

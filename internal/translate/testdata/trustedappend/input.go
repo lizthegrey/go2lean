@@ -52,3 +52,6 @@ type stack struct{ s []int }
 
 //lean:trusted
 func (s *stack) Push(x int) { s.s = append(s.s, x) }
+
+//lean:trusted
+func Float(s []byte) { _ = strconv.AppendFloat(s, 1, 'g', -1, 64) }

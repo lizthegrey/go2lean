@@ -103,9 +103,10 @@ func Result(t *Box) int {
 	return x[0]
 }
 
-// Reset writes the array of b.items.
+// Reset writes the array of b.items, and gives b.items a new value.
 func (b *Box) Reset() {
 	b.items[0] = 0
+	b.items = nil
 }
 
 // Call: a call that writes through t.
