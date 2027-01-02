@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 )
 
 // Tables from a sync.Pool.
@@ -40,6 +41,14 @@ import (
 // rewritePools then replaces each Get by a call of poolGet, a function that only
 // go2lean has, and each Put by an empty statement. It runs before the analyses
 // of the package, so that they see a call that gives new memory.
+//
+// A Put synchronizes before the Get that gives its table, so a Get is an acquire
+// (acquire.go): what another goroutine wrote before the Put can be visible after
+// it, with no data race (issue #1924). The program above is the exception
+// (hidesGet). A Get may take any pool for an empty one, and after the clear the
+// function cannot see which of the two it was. So for each run where only that Get
+// orders a write of another goroutine before a read here, there is the run where
+// the Get gives nothing and all else is the same, and that run has a data race.
 
 // poolInfo is what rewritePools finds.
 type poolInfo struct {
@@ -50,6 +59,9 @@ type poolInfo struct {
 	why map[*types.Var]string
 	// table has the type of the table of each call of poolGet and poolTable.
 	table map[*ast.CallExpr]types.Type
+	// acquires has the pool, as the Get names it, of each call of poolGet and
+	// poolTable that is an acquire.
+	acquires map[*ast.CallExpr]ast.Expr
 }
 
 // poolCheck is a call that gets the memory of a table of pool in its argument arg.
@@ -329,6 +341,64 @@ func (b *poolBody) afterGet(as *ast.AssignStmt, v *types.Var) (none span) {
 		return span{next.End(), b.fd.End()}
 	}
 	return none
+}
+
+// hidesGet tells if the function cannot see if the Get in the statement as gave a
+// table, nor what was in it. The statement is t, ok := pool.Get().(*T), with
+// if !ok { t = new(T) } or t = &T{} just after it, or t := g(&pool) for a getter g.
+// Then comes clear(t[:]), and nothing else uses ok.
+func (b *poolBody) hidesGet(as *ast.AssignStmt) bool {
+	info := b.t.info
+	var list []ast.Stmt
+	switch p := b.parent[as].(type) {
+	case *ast.BlockStmt:
+		list = p.List
+	case *ast.CaseClause:
+		list = p.Body
+	}
+	next := slices.Index(list, ast.Stmt(as)) + 1
+	id, ok := as.Lhs[0].(*ast.Ident)
+	if next == 0 || !ok || as.Tok != token.DEFINE {
+		return false
+	}
+	v, _ := info.ObjectOf(id).(*types.Var)
+	if len(as.Lhs) == 2 {
+		id, ok := as.Lhs[1].(*ast.Ident)
+		if !ok || b.afterGet(as, v).to == token.NoPos {
+			return false
+		}
+		// An element of &T{…} runs only if the pool gave nothing, and it can have an effect or panic.
+		set := list[next].(*ast.IfStmt).Body.List[0].(*ast.AssignStmt)
+		if addr, ok := ast.Unparen(set.Rhs[0]).(*ast.UnaryExpr); ok && len(ast.Unparen(addr.X).(*ast.CompositeLit).Elts) > 0 {
+			return false
+		}
+		if id.Name != "_" {
+			both := span{as.Pos(), list[next].End()}
+			for _, u := range b.uses(info.ObjectOf(id)) {
+				if !both.has(u) {
+					return false
+				}
+			}
+		}
+		next++
+	}
+	if v == nil || next >= len(list) {
+		return false
+	}
+	s, ok := list[next].(*ast.ExprStmt)
+	if !ok {
+		return false
+	}
+	c, ok := ast.Unparen(s.X).(*ast.CallExpr)
+	if !ok || !isBuiltinCall(info, c, "clear") {
+		return false
+	}
+	all, ok := ast.Unparen(c.Args[0]).(*ast.SliceExpr)
+	if !ok || all.Low != nil || all.High != nil || all.Max != nil {
+		return false
+	}
+	t, ok := ast.Unparen(all.X).(*ast.Ident)
+	return ok && info.Uses[t] == v
 }
 
 // use gives the reason if the use id of the table v can give its memory another
@@ -649,7 +719,7 @@ func (t *translator) getterCall(e ast.Expr) *types.Var {
 
 // findPools reads every use of each pool of the package.
 func (t *translator) findPools() {
-	p := &poolInfo{of: map[*ast.CallExpr]*types.Var{}, why: map[*types.Var]string{}, table: map[*ast.CallExpr]types.Type{}}
+	p := &poolInfo{of: map[*ast.CallExpr]*types.Var{}, why: map[*types.Var]string{}, table: map[*ast.CallExpr]types.Type{}, acquires: map[*ast.CallExpr]ast.Expr{}}
 	t.pools = p
 	var checks []poolCheck
 	any := false
@@ -822,6 +892,18 @@ func (t *translator) rewritePools() {
 				}
 			}
 		}
+		var b *poolBody
+		// set puts the call of name in the place of the Get of pool in as.
+		set := func(as *ast.AssignStmt, name string, pool ast.Expr, v *types.Var, res ...types.Type) {
+			if b == nil {
+				b = t.newPoolBody(fd)
+			}
+			hidden := b.hidesGet(as)
+			as.Rhs[0] = t.poolCall(name, as.Rhs[0], v, res...)
+			if !hidden {
+				p.acquires[as.Rhs[0].(*ast.CallExpr)] = pool
+			}
+		}
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.BlockStmt:
@@ -837,10 +919,11 @@ func (t *translator) rewritePools() {
 				if recv, _ := t.poolGetOf(n.Rhs[0]); recv != nil && len(n.Lhs) == 2 {
 					ptr := t.typeOf(ast.Unparen(n.Rhs[0]).(*ast.TypeAssertExpr).Type)
 					if v := t.poolOf(recv); v != nil && p.why[v] == "" && isTable(ptr) {
-						n.Rhs[0] = t.poolCall("poolGet", n.Rhs[0], v, ptr, types.Typ[types.Bool])
+						set(n, "poolGet", recv, v, ptr, types.Typ[types.Bool])
 					}
 				} else if v := t.getterCall(n.Rhs[0]); v != nil && len(n.Lhs) == 1 && p.why[v] == "" && isTable(t.typeOf(n.Rhs[0])) {
-					n.Rhs[0] = t.poolCall("poolTable", n.Rhs[0], v, t.typeOf(n.Rhs[0]))
+					arg := ast.Unparen(n.Rhs[0]).(*ast.CallExpr).Args[0]
+					set(n, "poolTable", ast.Unparen(arg).(*ast.UnaryExpr).X, v, t.typeOf(n.Rhs[0]))
 				}
 			}
 			return true

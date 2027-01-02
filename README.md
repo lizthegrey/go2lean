@@ -121,7 +121,7 @@ Lean checks each proof, and go2lean rejects `sorry`, Lean's way to skip one. But
 
 ## Where the project is going
 
-- **MVP: useful on popular Go libraries.** That means 20 projects: 19 popular libraries with proved headline theorems, and [Kit](https://github.com/kitproj/kit), which isn't done. The libraries below are in the 19, and we have 11 of 20: `golang-lru` does not count yet, as its proof is only for the package `simplelru`. If a theorem about Kit's concurrency is too large for Lean to check, a complete search with `go2lean explore` counts for Kit instead. We will say next to the claim what we searched, and that it isn't a Lean theorem. Kit's HTTP server has [such a search](corpus/kit/README.md) now, for one small driver; Kit isn't done.
+- **MVP: useful on popular Go libraries.** That means 20 projects: 19 popular libraries with proved headline theorems, and [Kit](https://github.com/kitproj/kit), which isn't done. The libraries below are in the 19, and we have 11 of 20: `golang-lru` doesn't count yet, as its proof is only for the package `simplelru` and not for the cache that people use, which has a lock. If a theorem about Kit's concurrency is too large for Lean to check, a complete search with `go2lean explore` counts for Kit instead. We will say next to the claim what we searched, and that it isn't a Lean theorem. Kit's HTTP server has [such a search](corpus/kit/README.md) now, for one small driver; Kit isn't done.
 - **GA: the rest.** Nine more libraries, no known case where a proof can be false, and each area of the [progress table](#what-it-supports-and-what-is-left) at its target.
 
 Neither has a date. [Issue #255](https://github.com/kitproj/go2lean/issues/255) has both bars and the numbers of today, and the [progress page](https://kitproj.github.io/go2lean/progress.html) has an estimate for each night.
@@ -156,7 +156,7 @@ The bars show how far we are from the GA bar. They are rough estimates of how mu
 | [Core language](#core-language) | `█████████░` 90% | 90% |
 | [Errors](#errors) | `█████████░` 90% | 90% |
 | [Functions as values](#functions-as-values) | `████████░░` 80% | 85% |
-| [Pointers and shared state](#pointers-and-shared-state) | `██░░░░░░░░` 22% | 80% |
+| [Pointers and shared state](#pointers-and-shared-state) | `██░░░░░░░░` 22% | 44% |
 | [Concurrency](#concurrency) | `████████░░` 85% | 85% |
 | [Standard library](#standard-library) | `██████░░░░` [64.45%](cmd/stdinventory/USAGE.md) | 80% |
 | [Multi-package programs](#multi-package-programs) | `█░░░░░░░░░` 16% | 80% |
@@ -170,12 +170,12 @@ For the Standard library bar: in 25 popular modules, 3,953 of 6,133 calls to the
 
 For the Multi-package programs bar: 13 of the same 25 modules have functions that use another package of their own module. There are 783, and 132 of them translate (16.8%, counted on 1 January 2027). 82 of the 132 are in one module, `gods`, and 45 are in `tablewriter`, where most are short functions that set a field. Another 173 don't translate, although everything that they name from the other package has a model. The modules have no `//lean:` lines, so a function with a loop that needs one counts as not translated. The count doesn't cover `refute` and `run-diff` across packages. Until 1 January 2027 this bar was an estimate of 45%, which no count of functions supports. The first count was 81 functions (10.3%), and nearly all of the others came when a struct with a field that has no model stopped being left out as a whole. The target is still 80%.
 
-For the Pointers and shared state bar: 1,014 of the 4,578 functions with a pointer, a slice or a map are in the model (22.1%, in the same 25 modules, counted on 1 January 2027 with #1884). **This area is not done.** It still stops 2,717 of the 4,578, and for 2,603 of those something else is missing too.
+For the Pointers and shared state bar: 1,026 of the 4,578 functions with a pointer, a slice or a map are in the model (22.4%, in the same 25 modules, counted on 2 January 2027 with #1900). **This area is not done.** It still stops 2,717 of the 4,578, and for 2,603 of those something else is missing too.
 
 - **What counts:** a function is in the model if go2lean has no error for it, its types, its variables and the functions that it calls. The count misses a function that is called only through an interface, and is a little too high for that.
-- **The next step is 2,000 functions.** We chose that number, and nothing measures it. It is about twice the count of today, and this area can't reach it alone.
+- **The target for GA is 2,000 functions, 44%.** We chose that number, and nothing measures it. It is about twice the count of today, and this area can't reach it alone. At 44%, more than half of these functions still have no model, so GA does not mean that go2lean handles any code with pointers.
 - **Nothing may get lost.** At commit a6b0ce7 the count was 486, and we keep each of these functions, unless we refuse one on purpose to fix a wrong translation. That happened to one of them, `LruList.Back` of `golang-lru` ([#1810](https://github.com/kitproj/go2lean/issues/1810)).
-- **What changed on 1 January 2027:** the bar was an estimate of 60%, and the goal was 80% of the functions that only this area can stop. That share reached 90% with most of the work still to do, because a function leaves it when something else stops it too. So the bar is now the count, and the share is no goal any more. go2lean translates no less than before. Whether 80% stays the target for GA, now that it is a part of all 4,578 functions, [is still open](https://github.com/kitproj/go2lean/issues/1602).
+- **What changed on 1 and 2 January 2027:** the bar was an estimate of 60%, and the goal was 80% of the functions that only this area can stop. That share reached 90% with most of the work still to do, because a function leaves it when something else stops it too. So the bar is now the count, and the share is no goal any more. The target went from 80% to 44% for the same reason: the two numbers don't count the same thing, and 80% of the old share was already reached. go2lean translates no less than before.
 
 Nothing measures the other bars.
 
@@ -225,7 +225,7 @@ Supported:
 
 - `if`/`switch`/`for`/`range`
 
-- a loop that counts (`for i := 0; i < len(x); i++`), also with another constant step or toward another variable (`i, j = i+1, j-1`), or that divides (`v /= 10`), needs no `//lean:decreases` ([the rules](docs/subset.md#loops))
+- a loop that counts (`for i := 0; i < len(x); i++`), also with another constant step or toward another variable (`i, j = i+1, j-1`), that divides (`v /= 10`), or that scans (`for len(b) > 0 && b[0] == ' ' { b = b[1:] }`), needs no `//lean:decreases` ([the rules](docs/subset.md#loops))
 
 - labels and `goto` ([the rules](docs/subset.md#labels-and-goto))
 
@@ -277,9 +277,11 @@ Still to do:
 
   - another package gives a float or an interface to a generic function whose type parameter is `comparable` or `cmp.Ordered` ([an assumption](docs/trust.md))
 
-  - a `//lean:trusted` function that waits in another module, while another goroutine changes memory that its caller reads (for a wait in the library this is [an assumption](docs/trust.md)) ([#1183](https://github.com/kitproj/go2lean/issues/1183))
+  - a `//lean:trusted` function that waits in the standard library, or through the data of another module, while another goroutine changes memory that its caller reads ([an assumption](docs/trust.md))
 
   - a `//lean:trusted` function that gives the library a pointer to a struct with a `//lean:heap` node in it ([#1895](https://github.com/kitproj/go2lean/issues/1895))
+
+  - a `//lean:trusted` function with no result that can panic and that reads an input: in the model it panics at each call, or at none ([#1898](https://github.com/kitproj/go2lean/issues/1898))
 
   - another package gives a function a value of its own type for an interface that the package of the function declares ([an assumption](docs/trust.md))
 
@@ -311,7 +313,7 @@ Still to do:
 
 - known cases where a proof can be false:
 
-  - an error so deep that printing it overflows the stack of Go ([#789](https://github.com/kitproj/go2lean/issues/789))
+  - an error so deep that a print of it, or `errors.Is`, overflows the stack of Go ([an assumption](docs/trust.md))
 
 ### Functions as values
 
@@ -357,6 +359,8 @@ Supported:
 
 - pointers with one owner (lists, trees), also with any number of children (`kids []*T`, `kids []T`, `kids *[]*T`)
 
+- literals of pointers with the type left out (`[]*T{{k: 1}, {k: 2}}`)
+
 - a second name for a pointer in a function that writes, if no write reaches memory whose other name is read later ([the rules](docs/subset.md#pointers)), a function that stores a parameter in another one (`c.in = in`)
 
 - a function that writes a pointer parameter and gives it back in a new struct (`v := new(T); v.f = p; *v.f = x; return v`)
@@ -384,6 +388,8 @@ Supported:
 - maps of slices and maps of maps
 
 - heap for `//lean:heap` types with frames and `old()`, and a default proof for small functions whose nodes can be one node
+
+- a default proof for the elements of a slice literal and of a table (`days[m-1]`, for `var days = [...]int{31, 28, …}`) with up to 64 elements
 
 - two or more calls that write in one assignment or `return` (`x, y := g.Add(a), g.Add(b)`, [the rules](docs/subset.md))
 
@@ -441,7 +447,7 @@ Supported:
 
 - strings and errors that the program builds (`fmt.Sprintf`, `fmt.Errorf`, `s + t`), as unknown ones
 
-- string keys in maps when only errors or the answers to string predicates are unknown
+- string keys in maps when only errors or the answers to string predicates are unknown, including a string built directly for `fmt.Errorf` or `errors.New`
 
 - deadlock freedom, no data race, termination and `//lean:always` invariants (with `forall`) over all interleavings
 
@@ -477,7 +483,7 @@ Still to do:
 
   - the result of a receive from a buffered channel that two goroutines receive from, in a program that also shares memory other than atomics, or has an `Add` and a `Wait` in two goroutines (use a channel with no buffer)
 
-  - a map with string keys in a program that builds strings
+  - a map with string keys in a program that builds strings for other uses
 
   - a read of shared memory in a statement with a call, a receive or an atomic operation
 
@@ -571,7 +577,7 @@ Supported:
 
 - `net/netip` address and prefix values (`ParseAddr`, `MustParsePrefix`, `Addr.IsValid`, `Unmap`, `WithZone`, `String`, and `Prefix.Contains`)
 
-- `html.EscapeString`, `http.CanonicalHeaderKey`
+- `html.EscapeString`, `http.CanonicalHeaderKey`, and an `http.Handler` that code keeps and never calls
 
 - `strings` and `bytes` rune searches (`IndexRune`, `IndexAny`, `LastIndexAny`)
 
@@ -676,8 +682,6 @@ Still to do:
 - known cases where a proof can be false:
 
   - a `//lean:trusted` function that writes a `//lean:heap` node of another package ([#1876](https://github.com/kitproj/go2lean/issues/1876))
-
-  - a `//lean:trusted` function that runs the `Error` method of an error in a variable of another package, when that method writes a node ([#1885](https://github.com/kitproj/go2lean/issues/1885))
 
   - a `//lean:trusted` function that reads a variable of another package that no model has: the model gives one value for the whole run ([#1897](https://github.com/kitproj/go2lean/issues/1897))
 

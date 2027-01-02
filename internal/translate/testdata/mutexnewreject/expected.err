@@ -23,10 +23,6 @@ input.go:174:2: an Unlock of p.s.mu, which this function unlocked or never locke
 input.go:180:2: an Unlock of p.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
 input.go:186:2: an Unlock of p.s.mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
 input.go:191:2: an Unlock of xs[0].mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
-input.go:196:13: unsupported: composite literals of *S
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:196:21: unsupported: composite literals of *S
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:197:2: an Unlock of xs[1].mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
 input.go:203:2: an Unlock of xs[1].mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)
 input.go:210:2: an Unlock of xs[0].mu, which this function unlocked or never locked (in Go a fatal error ends the program: unlock of unlocked mutex; the model of a mutex has no state)

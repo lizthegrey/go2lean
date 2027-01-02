@@ -106,4 +106,127 @@ abbrev Nested.spec : Prop :=
   ∀ (a : (Slice Int64)) (n : Int64),
     ⦃ (0 ≤ n.toInt) ∧ (n.toInt < 100) ⦄ Nested a n ⦃ fun result => result.toInt = n.toInt ⦄
 
+/-- `func Search(a []int, x int) int` (input.go:88) -/
+def Search (a : (Slice Int64)) (x : Int64) : GoM Int64 := do
+  let mut i : Int64 := 0
+  let mut skip : Int64 := 0
+  let mut jump : Int64 := 0
+  while true
+    invariant done =>
+      (jump = 0 → (((0 ≤ i.toInt) ∧ (i.toInt ≤ (a.size : Int))) ∧ (∀ (k : Int), ((0 ≤ k) ∧ (k < i.toInt)) → (((a.at! k.toNat).toInt) ≠ x.toInt)) ∧ ((done = true) → ((i.toInt < (a.size : Int)) ∧ (((a.at! i.toInt.toNat).toInt) = x.toInt))))) ∧
+        (¬ done → jump = 0) ∧
+        (jump = 0 ∨ jump = 1) ∧
+        (jump = 1 → ((i.toInt = (a.size : Int)) ∧ (∀ (k : Int), ((0 ≤ k) ∧ (k < (a.size : Int))) → (((a.at! k.toNat).toInt) ≠ x.toInt))))
+    decreasing ((a.size : Int) - i.toInt).toNat
+  do
+    if i ≥ a.len then
+      jump := 1
+      break
+    if (← a.get i) = x then
+      break
+    i := i + 1
+  if jump = 1 then
+    skip := 1
+  if skip = 0 then
+    return i
+  return -1
+
+/-- The contract of `Search`. -/
+abbrev Search.spec : Prop :=
+  ∀ (a : (Slice Int64)) (x : Int64),
+    ⦃ True ⦄ Search a x ⦃ fun result => ((result.toInt = (-1)) ∨ (((0 ≤ result.toInt) ∧ (result.toInt < (a.size : Int))) ∧ (((a.at! result.toInt.toNat).toInt) = x.toInt))) ∧ ((result.toInt = (-1)) → (∀ (k : Int), ((0 ≤ k) ∧ (k < (a.size : Int))) → (((a.at! k.toNat).toInt) ≠ x.toInt))) ⦄
+
+/-- `func Row(a []int, b []int) int` (input.go:115) -/
+def Row (a : (Slice Int64)) (b : (Slice Int64)) : GoM Int64 := do
+  let mut ret : Option Int64 := none
+  let mut i : Int64 := 0
+  while i < a.len
+    invariant done =>
+      (ret = none → ((0 ≤ i.toInt) ∧ (i.toInt ≤ (a.size : Int)))) ∧
+        (¬ done → ret = none) ∧
+        (match ret with | none => True | some result => ((0 ≤ result.toInt) ∧ (result.toInt ≤ (a.size : Int))) ∧ ((result.toInt < (a.size : Int)) → (∀ (k : Int), ((0 ≤ k) ∧ (k < (b.size : Int))) → (((b.at! k.toNat).toInt) ≠ ((a.at! result.toInt.toNat).toInt))))) ∧
+        (done → ret = none → ¬ (i < a.len))
+    decreasing ((a.size : Int) - i.toInt).toNat
+  do
+    let start := ((a.size : Int) - i.toInt).toNat
+    let mut j : Int64 := 0
+    let mut jump : Int64 := 0
+    while j < b.len
+      invariant done =>
+        (jump = 0 → (((0 ≤ j.toInt) ∧ (j.toInt ≤ (b.size : Int))) ∧ (∀ (k : Int), ((0 ≤ k) ∧ (k < j.toInt)) → (((b.at! k.toNat).toInt) ≠ ((a.at! i.toInt.toNat).toInt))) ∧ ((done = true) → (j.toInt = (b.size : Int))))) ∧
+          (¬ done → jump = 0) ∧
+          (jump = 0 ∨ jump = 1) ∧
+          (done → jump = 0 → ¬ (j < b.len)) ∧
+          (jump = 1 → (((0 ≤ i.toInt) ∧ (i.toInt ≤ (a.size : Int))) ∧ (((a.size : Int) - i.toInt).toNat < start))) ∧
+          (match ret with | none => True | some result => ((0 ≤ result.toInt) ∧ (result.toInt ≤ (a.size : Int))) ∧ ((result.toInt < (a.size : Int)) → (∀ (k : Int), ((0 ≤ k) ∧ (k < (b.size : Int))) → (((b.at! k.toNat).toInt) ≠ ((a.at! result.toInt.toNat).toInt)))))
+      decreasing ((b.size : Int) - j.toInt).toNat
+    do
+      if (← b.get j) = (← a.get i) then
+        i := i + 1
+        jump := 1
+        break
+      j := j + 1
+    if jump = 1 then
+      continue
+    ret := some i
+    break
+  match ret with
+  | some retv => return retv
+  | none => pure ()
+  return i
+
+/-- The contract of `Row`. -/
+abbrev Row.spec : Prop :=
+  ∀ (a : (Slice Int64)) (b : (Slice Int64)),
+    ⦃ True ⦄ Row a b ⦃ fun result => ((0 ≤ result.toInt) ∧ (result.toInt ≤ (a.size : Int))) ∧ ((result.toInt < (a.size : Int)) → (∀ (k : Int), ((0 ≤ k) ∧ (k < (b.size : Int))) → (((b.at! k.toNat).toInt) ≠ ((a.at! result.toInt.toNat).toInt)))) ⦄
+
+/-- `func Pair(a []int, b []int) int` (input.go:143) -/
+def Pair (a : (Slice Int64)) (b : (Slice Int64)) : GoM Int64 := do
+  let mut i : Int64 := 0
+  while i < a.len
+    invariant done =>
+      ((0 ≤ i.toInt) ∧ (i.toInt ≤ (a.size : Int))) ∧
+        ((¬ (done = true)) → (∀ (k : Int), ((0 ≤ k) ∧ (k < i.toInt)) → (((a.at! k.toNat).toInt) ≠ 0))) ∧
+        ((done = true) → ((i.toInt = (a.size : Int)) ∨ (((a.at! i.toInt.toNat).toInt) = 0)))
+    decreasing ((a.size : Int) - i.toInt).toNat
+  do
+    let start := ((a.size : Int) - i.toInt).toNat
+    let mut jump : Int64 := 0
+    let n := b.len
+    let mut i_1 : Int64 := 0
+    while i_1 < n
+      invariant done =>
+        (0 ≤ i_1.toInt ∧ i_1.toInt ≤ n.toInt) ∧
+          ((b.size : Int) = n.toInt) ∧
+          (jump = 0 → (((0 ≤ i.toInt) ∧ (i.toInt < (a.size : Int))) ∧ (∀ (k : Int), ((0 ≤ k) ∧ (k < i.toInt)) → (((a.at! k.toNat).toInt) ≠ 0)))) ∧
+          (¬ done → jump = 0) ∧
+          (jump = 0 ∨ jump = 1 ∨ jump = 2) ∧
+          (done → jump = 0 → ¬ (i_1 < n)) ∧
+          (jump = 1 → (((0 ≤ i.toInt) ∧ (i.toInt ≤ (a.size : Int))) ∧ ((¬ True) → (∀ (k : Int), ((0 ≤ k) ∧ (k < i.toInt)) → (((a.at! k.toNat).toInt) ≠ 0))) ∧ (True → ((i.toInt = (a.size : Int)) ∨ (((a.at! i.toInt.toNat).toInt) = 0))))) ∧
+          (jump = 2 → (((0 ≤ i.toInt) ∧ (i.toInt ≤ (a.size : Int))) ∧ ((¬ False) → (∀ (k : Int), ((0 ≤ k) ∧ (k < i.toInt)) → (((a.at! k.toNat).toInt) ≠ 0))) ∧ (False → ((i.toInt = (a.size : Int)) ∨ (((a.at! i.toInt.toNat).toInt) = 0))) ∧ (((a.size : Int) - i.toInt).toNat < start)))
+      decreasing (n.toInt - i_1.toInt).toNat
+    do
+      let y : Int64 := (← b.get i_1)
+      i_1 := i_1 + 1
+      if (← a.get i) = 0 then
+        jump := 1
+        break
+      if y = (← a.get i) then
+        i := i + 1
+        jump := 2
+        break
+    if jump = 1 then
+      break
+    if jump = 2 then
+      continue
+    if (← a.get i) = 0 then
+      break
+    i := i + 1
+  return i
+
+/-- The contract of `Pair`. -/
+abbrev Pair.spec : Prop :=
+  ∀ (a : (Slice Int64)) (b : (Slice Int64)),
+    ⦃ True ⦄ Pair a b ⦃ fun result => ((0 ≤ result.toInt) ∧ (result.toInt ≤ (a.size : Int))) ∧ ((result.toInt < (a.size : Int)) → (((a.at! result.toInt.toNat).toInt) = 0)) ⦄
+
 end loopended

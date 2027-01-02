@@ -62,6 +62,9 @@ func badProofs(t *testing.T, dir string, n int) {
 	}
 	if got := slices.Sorted(maps.Keys(failed)); !slices.Equal(got, want) {
 		t.Errorf("the proofs of %v fail, want %v\n%s", got, want, out)
+	} // A timeout hides the message of go_verify and the condition.
+	if strings.Contains(out, "maximum number of heartbeats") {
+		t.Errorf("a proof ends with a timeout:\n%s", out)
 	}
 }
 

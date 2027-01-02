@@ -60,3 +60,27 @@ func ChildRace() {
 	}
 	<-done
 }
+
+//lean:system
+func CycleOK() {
+	children := map[string][]string{"a": {"b", "a"}}
+	cycle := []string{"a", "b", "a"}
+	if len(cycle) > 0 {
+		err := fmt.Errorf("dependency cycle detected: %s", strings.Join(cycle, " -> "))
+		if err == nil {
+			panic(1)
+		}
+	}
+	if children["a"][1] != "a" {
+		panic(2)
+	}
+}
+
+//lean:system
+func ErrorRace() {
+	d := &graph{Children: map[string][]string{"a": {"b", "c"}}}
+	done := make(chan int)
+	go func() { d.Children["a"][1] = "x"; done <- 1 }()
+	_ = fmt.Errorf("child %s", strings.ToUpper(d.Children["a"][1]))
+	<-done
+}

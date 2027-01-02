@@ -389,6 +389,9 @@ net.ParseCIDR	modelled	assumption	NetCIDR.lean:netParseCIDR	Exact bytes and nil 
 net.ParseIP	modelled	exact	NetIP.lean:netParseIP	IPv4 and IPv6 syntax of Go 1.24, nil for invalid text, 16 bytes otherwise (#608)
 net/http.CanonicalHeaderKey	modelled	exact	HttpHeader.lean:httpCanonicalHeaderKey	ASCII token canonicalization, preserving every byte if any is invalid; closed constant arguments in private immutable package initializers
 net/http.ErrServerClosed	modelled	exact	Errors.lean:httpErrServerClosed	Sentinel identity and message; errors.Is and == work as for any sentinel
+net/http.Handler	modelled	assumption	HttpHandler.lean:HttpHandler	Nil or a value that the model knows nothing about; ServeHTTP, comparison of two handlers, assertions and conversions are rejected
+net/http.NotFoundHandler	havoc	havoc	HttpHandler.lean:httpNotFoundHandler	Not nil, with no other fact
+net/http.RedirectHandler	havoc	havoc	HttpHandler.lean:httpRedirectHandler	Not nil, with no other fact
 net/netip.Addr	modelled	exact	NetipValues.lean:Addr	Immutable invalid, IPv4 and IPv6 values, preserving mapped addresses and IPv6 zone bytes
 net/netip.Addr.IsValid	modelled	exact	NetipValues.lean:netipAddrIsValid	True for initialized IPv4 or IPv6 values including unspecified addresses
 net/netip.Addr.String	modelled	exact	NetipValues.lean:netipAddrString	Go address text including mapped IPv6 prefixes and raw zone bytes, for representable strings

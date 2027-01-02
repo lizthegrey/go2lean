@@ -4,3 +4,13 @@ input.go:17:2: unsupported: a map with strings as keys, in a program that builds
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:24:2: unsupported: a map with strings as keys, in a program that builds a string or an error (fmt.Sprintf, s + t): the model does not know the text in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:36:2: unsupported: a map with strings as keys, in a program that builds a string or an error (fmt.Sprintf, s + t): the model does not know the text in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:42:2: unsupported: a map with strings as keys, in a program that builds a string or an error (fmt.Sprintf, s + t): the model does not know the text in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:49:2: unsupported: a map with strings as keys, in a program that builds a string or an error (fmt.Sprintf, s + t): the model does not know the text in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:64:11: unsupported: a copy of a slice or a map, or of a value with one in it (use slices.Clone or maps.Clone: the model has no two names for the same elements) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:75:50: unsupported: a deferred text call with a slice or map, also inside an array or struct (compute the text before the defer) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

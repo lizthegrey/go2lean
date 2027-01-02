@@ -1,6 +1,11 @@
 package translate
 
 import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"go/types"
 	"os"
 	"path/filepath"
 	"strings"
@@ -196,6 +201,30 @@ func TestCopyNodesTrusted(t *testing.T) {
 	}
 }
 
+// An error that a caller gives can write a copied node in its method, so a trusted function that
+// runs it does not keep the nodes (#1885).
+func TestCopyNodesOutsideError(t *testing.T) {
+	t.Parallel()
+	const lib = "package lib\n\n//lean:heap\ntype Node struct {\n\tV    int\n\tNext *Node\n}\n\nfunc New(v int) *Node { return &Node{V: v} }\n"
+	const other = "package other\n\nvar saved error\n\nfunc Keep(e error) { saved = e }\n\nfunc Touch() {\n\tif saved != nil {\n\t\t_ = %s\n\t}\n}\n"
+	const use = "package use\n\nimport (\n\t\"m/lib\"\n\t\"m/other\"\n)\n\n//lean:trusted\n//lean:ensures true\nfunc T() { other.Touch() }\n\n//lean:requires n != nil\n//lean:may_panic\nfunc F(n *lib.Node) int { T(); return n.V }\n"
+	for _, test := range []struct {
+		expr  string
+		keeps bool
+	}{{"saved.Error()", false}, {"saved == nil", true}} {
+		dir := writeFiles(t, map[string]string{"go.mod": "module m\n\ngo 1.24\n", "lib/lib.go": lib, "other/other.go": fmt.Sprintf(other, test.expr), "use/use.go": use})
+		res, err := Dir(filepath.Join(dir, "use"), Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, spec, _ := strings.Cut(res.Gen, "abbrev T.spec ")
+		spec, _, ok := strings.Cut(spec, "axiom T.trusted")
+		if keeps := strings.Contains(spec, "h.heaplib_Node = h0.heaplib_Node"); !ok || keeps != test.keeps {
+			t.Errorf("%s: the contract of T keeps the nodes = %v, want %v:\n%s", test.expr, keeps, test.keeps, spec)
+		}
+	}
+}
+
 // A copy has a longer name than the type, and the scopes of the parameters and of the variables
 // stay (#1892). Else a name in a contract means the declaration around them.
 func TestCopyNodesContractNames(t *testing.T) {
@@ -290,6 +319,60 @@ func Local(n *list.Node, k int) *list.Node {
 		inv, _, _ := strings.Cut(loop, "decreasing")
 		if !strings.Contains(inv, "p_1") || strings.Contains(strings.ReplaceAll(inv, "p_1", ""), " p ") {
 			t.Errorf("the invariant in %s has another variable: %s", name, inv)
+		}
+	}
+}
+
+// TestNodeCopiesOtherName moves the end of a signature as a copy without keepEnds does, and
+// checks that otherName sees that a name of a contract has another declaration.
+func TestNodeCopiesOtherName(t *testing.T) {
+	t.Parallel()
+	const src = `package p
+
+const size, other = 6, 7
+
+type N int
+
+type A_name_that_is_longer_than_the_body_of_the_function = N
+
+func F(size int) N { return 0 }
+`
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "p.go", src, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func() *types.Package {
+		p, err := new(types.Config).Check("p", fset, []*ast.File{f}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	before, same := check(), check()
+	fd := f.Decls[len(f.Decls)-1].(*ast.FuncDecl)
+	fd.Type.Results.List[0].Type.(*ast.Ident).Name = "A_name_that_is_longer_than_the_body_of_the_function"
+	moved := check()
+
+	copies := &nodeCopies{before: []*types.Package{before}}
+	for _, c := range []struct {
+		name, expr, want string
+		copies           *nodeCopies
+		pkg              *types.Package
+	}{
+		{"moved", "size > 0", "size", copies, moved},
+		{"moved, in a selector", "size.Field > 0", "size", copies, moved},
+		{"moved, a field of that name", "other.size > 0", "", copies, moved},
+		{"moved, another name", "other > 0 && true", "", copies, moved},
+		{"not moved", "size > 0 && other > 0 && true", "", copies, same},
+		{"no copy", "size > 0", "", nil, moved},
+	} {
+		e, err := parser.ParseExpr(c.expr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := c.copies.otherName(c.pkg, e, fd.Body.Rbrace); got != c.want {
+			t.Errorf("%s: otherName(%s) = %q, want %q", c.name, c.expr, got, c.want)
 		}
 	}
 }

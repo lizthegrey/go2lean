@@ -64,6 +64,8 @@ roots = [
   "examples.funcs.funcs_proofs",
   "examples.graph.graph_gen",
   "examples.graph.graph_proofs",
+  "examples.handlers.handlers_gen",
+  "examples.handlers.handlers_proofs",
   "examples.httpget.httpget_gen",
   "examples.httpget.httpget_proofs",
   "examples.iosync.iosync_gen",

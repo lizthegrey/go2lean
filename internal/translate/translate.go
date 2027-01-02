@@ -1032,6 +1032,9 @@ type translator struct {
 	acquiring    map[*types.Func]bool             // of acquires
 	waiting      map[bool]map[*types.Func]string  // of canWaitIf
 	acquireGiven map[*types.Func]acquireFrom      // of acquiresGiven
+	waitGiven    map[*types.Func]acquireFrom      // of waitsGiven
+	waitStored   *bool                            // of storesWait
+	otherWaits   map[ast.Node]*types.Func         // of waitsElsewhere
 	syncGiven    map[*types.Func]acquireFrom      // of givesSync
 	wordLoads    uint8                            // of loadsWords: 0 is not known, 1 yes, 2 no
 	zeroVars     map[types.Object]bool            // the variables of valueSources that start with their zero value
@@ -1246,6 +1249,8 @@ var stdModels = map[string]stdModel{
 	"math/big.Int.String":              {lean: "Std.bigIntString"},
 	"html.EscapeString":                {lean: "Std.htmlEscapeString"},
 	"net/http.CanonicalHeaderKey":      {lean: "Std.httpCanonicalHeaderKey"},
+	"net/http.NotFoundHandler":         {lean: "Std.httpNotFoundHandler"},
+	"net/http.RedirectHandler":         {lean: "Std.httpRedirectHandler"},
 	"strings.Split":                    {lean: "Std.stringsSplit", contract: "Strings.splitSlice"},
 	"strings.SplitN":                   {lean: "Std.stringsSplitN"},
 	"strings.HasPrefix":                {lean: "Std.stringsHasPrefix", contract: "Strings.hasPrefix"},
@@ -2329,6 +2334,7 @@ func (t *translator) record(e *Error) string {
 }
 
 func (t *translator) run() (*Result, error) {
+	t.writeElided()
 	t.dropCompileChecks()
 	names := t.names()
 	ns := names.Namespace
@@ -2667,6 +2673,7 @@ func (t *translator) run() (*Result, error) {
 	fmt.Fprintf(&b, "\nend %s\n", ns)
 
 	t.checkUnusedDirectives()
+	t.checkLostLines()
 	t.genText = b.String()
 
 	if len(t.errs) > 0 {
@@ -3044,11 +3051,11 @@ func (t *translator) structDecl(s *ast.TypeSpec) string {
 		// holds one cannot. A comparison of two is an error (expr.go).
 	} else if len(selfPtr) > 0 || heapNamed(obj.Type()) != nil && heapPointsTo(obj.Type(), obj) || containsRecursive(obj.Type(), map[types.Type]bool{}) || containsMap(obj.Type(), map[types.Type]bool{}) ||
 		containsError(obj.Type(), map[types.Type]bool{}) || holdsAny(obj.Type()) || containsFloat(obj.Type(), map[types.Type]bool{}) ||
-		containsBigInt(obj.Type(), map[types.Type]bool{}) {
+		containsBigInt(obj.Type(), map[types.Type]bool{}) || containsHTTPHandler(obj.Type()) {
 		// GoMap has no DecidableEq, and Go cannot compare such a struct
 		// either. Err has none: two errors of errors.New with the same text
 		// are not equal in Go. GoAny has none for the same reason. BigInt has none: the pointers of two big.Int
-		// with the same value are not equal in Go.
+		// with the same value are not equal in Go. An http.Handler has none (issue #1906).
 		derives = append(derives, "Repr")
 	} else {
 		derives = append(derives, "Repr", "DecidableEq")

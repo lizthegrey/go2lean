@@ -98,9 +98,13 @@ func (f *funcCtx) contracts() (requires, ensures []string) {
 		if r.Name() == "" {
 			f.resultNames = append(f.resultNames, f.declare(nil, name, i))
 		}
-		if scope.Lookup(name) != nil {
+		if o := scope.Lookup(name); o != nil {
 			// A parameter or a named result has this name; contracts cannot name
-			// the result.
+			// the result. One with no position is ours, from the instance before
+			// this one (monoInstances): its type is the one in the signature.
+			if !o.Pos().IsValid() {
+				resObjs[o] = f.resultNames[i]
+			}
 			continue
 		}
 		v := types.NewVar(token.NoPos, t.pkg, name, r.Type())
@@ -1349,17 +1353,16 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 		}
 		return specVal{s: "(" + c.f.panicking + " = true)", kind: kProp}
 	case "lean_ended":
-		// The binder of the invariant (invariantHead). An invariant that a jump
-		// uses is also a part of the invariant of another loop, whose binder it
-		// would name there.
-		loop, ok := c.f.curLoop.(ast.Stmt)
-		_, label := loop.(*ast.LabeledStmt)
-		if !ok || c.d.kind != "invariant" {
+		// done is the binder of the invariant (invariantHead). If a jump leaves the loop,
+		// the invariant holds only until the jump (jumpInvariants), so done is there an
+		// end of the loop's own. If a jump of an inner loop goes to this one, atTarget
+		// repeats the invariant in the inner loop, and gives ended() its value there.
+		if _, ok := c.f.curLoop.(ast.Stmt); !ok || c.d.kind != "invariant" {
 			c.errorf("ended() is permitted only in an invariant of a loop")
-		} else if label || c.f.t.jumps.leavesOrTarget(loop) {
-			c.errorf("ended() is not permitted in a loop that a goto, or a break or continue of an outer loop, leaves or goes to")
+		} else if _, label := c.f.curLoop.(*ast.LabeledStmt); label {
+			c.errorf("ended() is not permitted at a label that a goto jumps back to")
 		}
-		return specVal{s: "(done = true)", kind: kProp}
+		return specVal{s: endedText, kind: kProp}
 	case "lean_iterations":
 		if c.f.rangeCounter == "" {
 			return c.errorf("iterations() is permitted only in an invariant of a range loop")

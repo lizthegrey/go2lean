@@ -50,6 +50,9 @@ func (f *funcCtx) valueAs(e ast.Expr, to types.Type) string {
 		return f.nilOf(to, e)
 	}
 	from := f.t.info.Types[e].Type
+	if isHTTPHandler(to) && !isHTTPHandler(from) {
+		return f.t.unsupported(e, "a value of type "+types.TypeString(from, f.t.qualifier)+" as an http.Handler (the model knows only whether a handler is nil)")
+	}
 	if isError(to) && !isNil(f.t.info, e) && !isError(from) {
 		return f.toError(e, from)
 	}
@@ -98,6 +101,9 @@ func (f *funcCtx) nilOf(ty types.Type, e ast.Expr) string {
 	case *types.Interface:
 		if isError(ty) {
 			return "(none : Option Go2Lean.Err)"
+		}
+		if isHTTPHandler(ty) {
+			return "(none : " + httpHandlerType + ")"
 		}
 		if isAny(ty) {
 			t.usesAny = true
@@ -253,7 +259,7 @@ func (f *funcCtx) expr(e ast.Expr) val {
 			x := atom(f.value(se.X))
 			if f.pure {
 				lo, _ := f.partBounds(se, x)
-				return val{s: fmt.Sprintf("(%s.at! (%s.toInt + %s.toInt).toNat)", x, lo, atom(f.index(e.Index)))}
+				return val{s: fmt.Sprintf("(%s.at! (%s.toInt + %s.toInt).toNat)", x, typedInt64(lo), typedInt64(atom(f.index(e.Index))))}
 			}
 			return f.withSliceBase(x, func(base string) string {
 				return fmt.Sprintf("%s.get (← %s)", base, f.partIdx(se, base, e.Index))
@@ -277,7 +283,7 @@ func (f *funcCtx) expr(e ast.Expr) val {
 		i := atom(f.index(e.Index))
 		if f.pure {
 			// For an invariant: the loop ends only after the index was in range.
-			return val{s: fmt.Sprintf("(%s.at! %s.toInt.toNat)", a, i)}
+			return val{s: fmt.Sprintf("(%s.at! %s.toInt.toNat)", a, typedInt64(i))}
 		}
 		return val{s: fmt.Sprintf("(← %s.get %s)", a, i)}
 	case *ast.SliceExpr:
@@ -568,12 +574,15 @@ func (f *funcCtx) binary(e *ast.BinaryExpr) val {
 			return val{s: "(" + atom(f.value(e.X)) + op + atom(f.value(e.Y)) + ")", prop: true}
 		}
 		_, isFuncX := xt.Underlying().(*types.Signature)
-		if _, isPtr := xt.Underlying().(*types.Pointer); isPtr || isNil(t.info, e.X) || isError(xt) || isFuncX {
+		if _, isPtr := xt.Underlying().(*types.Pointer); isPtr || isNil(t.info, e.X) || isError(xt) || isFuncX || isHTTPHandler(xt) {
 			// Only a comparison with nil: the model has no pointer identity.
 			other := e.X
 			if isNil(t.info, e.X) {
 				other = e.Y
 			} else if !isNil(t.info, e.Y) {
+				if isHTTPHandler(xt) {
+					return val{s: t.unsupported(e, "comparison of two values of http.Handler (the model knows only whether a handler is nil)")}
+				}
 				return val{s: t.unsupportedShared(e, "comparison of two pointers (the model has no pointer identity)", RuleHeap)}
 			}
 			fn := ".isNone"
@@ -614,6 +623,9 @@ func (f *funcCtx) binary(e *ast.BinaryExpr) val {
 			}
 			if holdsAny(xt) {
 				return val{s: t.unsupported(e, "comparison of "+types.TypeString(xt, t.qualifier)+", which has an any in it (Go compares the dynamic types and then the values, by their addresses for a pointer or an error, and the model has no addresses)")}
+			}
+			if containsHTTPHandler(xt) {
+				return val{s: t.unsupported(e, "comparison of "+types.TypeString(xt, t.qualifier)+", which has an http.Handler in it (the model knows only whether a handler is nil)")}
 			}
 			if containsError(xt, map[types.Type]bool{}) {
 				return val{s: t.unsupportedIn(e, "comparison of structs with an error field (each errors.New makes a new error)", issueErrors)}
@@ -1762,6 +1774,14 @@ func containsTime(ty types.Type, seen map[types.Type]bool) bool {
 		}
 	}
 	return false
+}
+
+// typedInt64 gives s, the text of an Int64, with its type if it is a number: 0.toInt is no Lean.
+func typedInt64(s string) string {
+	if s != "" && strings.Trim(s, "0123456789") == "" {
+		return "(" + s + " : Int64)"
+	}
+	return s
 }
 
 // index translates the index e of a slice element to a GoInt.

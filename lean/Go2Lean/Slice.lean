@@ -71,6 +71,29 @@ theorem ofList_data_size (l : List α) (h : l.length < 2 ^ 63) :
     (ofList l h).data.size = l.length := by
   simp [ofList]
 
+/-- Element `i` of a slice literal, in the form that `cons_getElem!` reads. Not a `simp` lemma,
+as `ofList_data_size`: `go_literal` uses it. -/
+theorem ofList_getElem! [Inhabited α] (l : List α) (h : l.length < 2 ^ 63) (i : Nat) :
+    (ofList l h).data[i]! = l[i - 0]! := by
+  simp [ofList]
+
+/-- `ofList_getElem!` for an index that `simp` knows to be in range. -/
+theorem ofList_getElem (l : List α) (h : l.length < 2 ^ 63) (i : Nat)
+    (hi : i < (ofList l h).data.size) :
+    (ofList l h).data[i] = l[i]'(by simpa [ofList] using hi) := by
+  simp [ofList]
+
+/-- Element `i - k` of a list with a first element. With `k` the conditions for a literal are
+`i ≤ 0`, `i ≤ 1`, …, and not a subtraction for each element before it. -/
+theorem cons_getElem! [Inhabited α] (a : α) (l : List α) (i k : Nat) :
+    (a :: l)[i - k]! = if i ≤ k then a else l[i - (k + 1)]! := by
+  by_cases h : i ≤ k
+  · have : i - k = 0 := by omega
+    simp [h, this]
+  · obtain ⟨m, hm⟩ : ∃ m, i - k = m + 1 := ⟨i - k - 1, by omega⟩
+    have : i - (k + 1) = m := by omega
+    simp [h, hm, this]
+
 /-- A literal of `n` equal elements, as `[n]T{}` and `make([]T, n)` of constants
 translate it, has `n` elements. -/
 @[simp, go_simp] theorem ofList_replicate_data_size (n : Nat) (a : α)

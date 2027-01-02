@@ -128,6 +128,82 @@ slice that a literal makes. -/
 macro "go_heap_cases" : tactic => `(tactic|
   (go_norm <;> simp_all [Go2Lean.Slice.ofList_data_size] <;> grind))
 
+open Lean Elab Tactic Meta in
+/-- `go_has_literal n` fails if no slice literal is in the goal and the hypotheses, or if one of
+them has more than `n` elements: the other goals do not pay for `go_literal`. -/
+elab "go_has_literal " n:num : tactic => withMainContext do
+  let mut types := #[← instantiateMVars (← getMainTarget)]
+  for d in ← getLCtx do
+    unless d.isImplementationDetail do
+      types := types.push (← instantiateMVars d.type)
+  let mut longest : Option Nat := none
+  for t in types do
+    let lits := t.foldConsts #[] fun c acc => if c == ``Go2Lean.Slice.ofList then acc.push c else acc
+    if lits.isEmpty then continue
+    let len ← IO.mkRef 0
+    Meta.forEachExpr' t fun e => do
+      if e.isAppOfArity ``List.cons 3 then
+        let mut k := 0
+        let mut l := e
+        while l.isAppOfArity ``List.cons 3 do
+          k := k + 1
+          l := l.appArg!
+        len.modify (max k)
+      return true
+    longest := some (max (longest.getD 0) (← len.get))
+  match longest with
+  | none => throwError "no slice literal in the goal"
+  | some k => if k > n.getNat then throwError "a slice literal with more than {n.getNat} elements"
+
+open Lean Elab Tactic Meta in
+/-- `go_tables` replaces each slice or array in the goal that is a variable of the package with
+its definition, as a table is (`var days = [...]int{31, 28, …}`). -/
+elab "go_tables" : tactic => withMainContext do
+  let t ← instantiateMVars (← getMainTarget)
+  let names := t.foldConsts #[] fun c acc => if acc.contains c then acc else acc.push c
+  for c in names do
+    let some (.defnInfo d) := (← getEnv).find? c | continue
+    if d.type.isAppOfArity ``Go2Lean.Slice 1 then
+      evalTactic (← `(tactic| simp only [$(mkIdent c):ident]))
+
+/-- `go_literal` proves a condition about the elements of a slice that a literal makes
+(`[]T{a, b}[1]`). First it reads the element in the goal only: `grind` has one case for each
+element of a table with an index that is a variable. Then, for a short literal, it reads the
+elements in the hypotheses too, as a write of an element is there. It reads a literal before
+`simp_all`, which has another form for an element with a constant index. The last step has that form: the literal can be in a node that the heap gives. -/
+macro "go_literal" : tactic => `(tactic| (
+  go_tables
+  go_has_literal 64
+  first
+  | (simp only [Go2Lean.Slice.ofList_data_size, Go2Lean.Slice.ofList_getElem!,
+      Go2Lean.Slice.cons_getElem!, Int.reduceToNat, Nat.reduceAdd, Nat.reduceLeDiff,
+      Nat.le_refl, Nat.zero_le, reduceIte]
+     first | rfl | grind)
+  | (go_has_literal 8
+     go_norm <;>
+      (simp only [Go2Lean.Slice.ofList_data_size, Go2Lean.Slice.ofList_getElem!,
+      Go2Lean.Slice.cons_getElem!, Int.reduceToNat, Nat.reduceAdd, Nat.reduceLeDiff,
+      Nat.le_refl, Nat.zero_le, reduceIte] at *) <;>
+      first | omega | (simp_all <;> done) | grind | (simp_all <;> grind))
+  | (go_norm <;> simp_all [Go2Lean.Slice.ofList_data_size, Go2Lean.Slice.ofList_getElem] <;> done)))
+
+open Lean Elab Tactic in
+/-- `go_limit n tac` runs `tac` with a limit of `n` thousand heartbeats of its own, and fails if
+`tac` fails or reaches it. Without this, a step that reaches the limit of the proof ends the
+proof: the steps after it do not run, and the message of `go_verify` is lost. A condition about
+two elements of a literal with variable indexes can need much more than 40. -/
+elab "go_limit " n:num tac:tactic : tactic => do
+  let s ← saveState
+  let start ← IO.getNumHeartbeats
+  tryCatchRuntimeEx
+    (withTheReader Core.Context
+      (fun c => { c with maxHeartbeats := n.getNat * 1000 * 1000, initHeartbeats := start })
+      (evalTactic tac))
+    fun _ => do
+      s.restore
+      IO.setNumHeartbeats start
+      throwError "go_limit: no proof"
+
 /-- `go_vcs` tries the automatic steps of `go_verify` on each verification
 condition, and fails with a message on the first one that it cannot
 prove. -/
@@ -148,6 +224,7 @@ macro "go_vcs" : tactic => `(tactic| (
     | go_nodeep grind
     | go_nodeep go_after_ret
     | go_nodeep go_heap_cases
+    | go_limit 40 go_nodeep go_literal
     | go_nodeep bv_decide
     | ((first | go_nodeep go_norm | skip) <;> fail "go_verify could not prove this condition. \
         Write its proof by hand in the proof file, or correct the contract or the code.")))

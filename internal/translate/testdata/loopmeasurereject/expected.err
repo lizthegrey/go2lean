@@ -26,10 +26,8 @@ input.go:142:2: a for loop needs a //lean:decreases comment, so that the proof s
 input.go:150:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
 input.go:161:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
 input.go:171:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
-input.go:178:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
-input.go:186:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
-input.go:194:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
-input.go:200:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
-input.go:208:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
-input.go:221:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
-input.go:229:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:179:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:185:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:193:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:206:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:214:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates

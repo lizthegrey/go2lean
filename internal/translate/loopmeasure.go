@@ -15,6 +15,8 @@ import (
 // proves it, as one that the user writes, so a wrong one gives a proof that fails, and not a false
 // proof: i += 2 can wrap in Go, and then the loop may not end.
 //
+// If the body has more than one step, or none on some path, scanMeasure looks at each path.
+//
 // It gives "" in a declaration that no contract uses, if the package has contracts: such a
 // declaration is left out if it does not translate. With a measure it would translate, and a
 // package that passes check would then need an invariant for a loop that nobody asked about.
@@ -23,7 +25,7 @@ import (
 // change i or something that e reads, or if e is not simple.
 func (t *translator) defaultMeasure(n ast.Node) string {
 	fs, ok := n.(*ast.ForStmt)
-	if !ok || fs.Cond == nil || t.cur != nil && t.scope.skippable(t.objOf(t.cur)) {
+	if !ok || t.cur != nil && t.scope.skippable(t.objOf(t.cur)) {
 		return ""
 	}
 	steps, rest := t.loopStep(fs)
@@ -33,7 +35,7 @@ func (t *translator) defaultMeasure(n ast.Node) string {
 			return text
 		}
 	}
-	return ""
+	return t.scanMeasure(fs)
 }
 
 // A varStep is a change of an integer variable by a positive constant k: op is + for v++, v += k

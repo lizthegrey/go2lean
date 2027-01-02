@@ -175,6 +175,7 @@ type bodyFlow struct {
 	uses       map[*types.Var][]*ast.Ident
 	syncCopies uint8               // of copiesSync: 0 is not known, 1 no, 2 yes
 	ownCalls   map[*types.Var]bool // see fromOwnCalls
+	otherCode  bool                // the body is of another module (otherwait.go)
 	// results are the named results, which a return with no value gives.
 	results map[*types.Var]bool
 	// litResults are those of the function literals.

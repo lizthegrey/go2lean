@@ -314,6 +314,10 @@ func heapReach(ty types.Type, seen map[types.Type]bool) []*types.TypeName {
 	}
 	var out []*types.TypeName
 	switch u := ty.Underlying().(type) {
+	case *types.Pointer:
+		out = heapReach(u.Elem(), seen) // a pointer to a type that is not marked
+	case *types.Chan:
+		out = heapReach(u.Elem(), seen)
 	case *types.Slice:
 		out = heapReach(u.Elem(), seen)
 	case *types.Array:

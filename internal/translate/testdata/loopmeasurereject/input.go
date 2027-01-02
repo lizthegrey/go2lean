@@ -165,21 +165,6 @@ func Sometimes(x []int) {
 	}
 }
 
-// Two steps can go past the largest int.
-func Twice(x []int) {
-	i := 0
-	for i < len(x) {
-		i++
-		i++
-	}
-}
-
-func TwiceWithPost(x []int) {
-	for i := 0; i < len(x); i++ {
-		i++
-	}
-}
-
 // The step has a variable of its own.
 func Inner(n int) {
 	i := 0

@@ -255,7 +255,7 @@ func (t *translator) defaultIsZero(ty types.Type) bool {
 	if _, ok := ty.(*types.TypeParam); ok {
 		return true
 	}
-	if t.ifaceOf(ty) != nil || isAny(ty) || isError(ty) {
+	if t.ifaceOf(ty) != nil || isAny(ty) || isError(ty) || isHTTPHandler(ty) {
 		return true
 	}
 	if holdsBytesReader(ty) {
@@ -353,7 +353,7 @@ func (t *translator) zero(ty types.Type, at ast.Node) string {
 		t.usesAny = true
 		return "GoAny.nil"
 	}
-	if isError(ty) || reflectNamed(ty) == "Type" {
+	if isError(ty) || reflectNamed(ty) == "Type" || isHTTPHandler(ty) {
 		return "none"
 	}
 	if isNetipValue(ty) {

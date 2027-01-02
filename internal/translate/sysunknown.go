@@ -53,16 +53,18 @@ func (t *translator) sysTextFunc(c *ast.CallExpr) string {
 }
 
 // sysBuildsText says that a function of the program builds a text, or asks for
-// a boolean about one. The calls and
-// the sums of skip do not count, but those inside them do.
-// With stringsOnly, look for a string result, even inside an error or
-// predicate. Include panic arguments in that scan: when sysText is true,
-// panicArg can pass a built string to a function that uses it as a key.
+// a boolean about one. The calls and sums of skip do not count, but those
+// inside them do.
+// With stringsOnly, look for a string result, except one given
+// directly to fmt.Errorf or errors.New. Include panic arguments in that scan:
+// when sysText is true, panicArg can pass a built string to a function that
+// uses it as a key.
 func (t *translator) sysBuildsText(order []*ast.FuncDecl, skip map[ast.Expr]bool, stringsOnly bool) bool {
 	found := false
+	errorArg := map[ast.Expr]bool{}
 	for _, fd := range order {
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
-			if e, ok := n.(ast.Expr); ok && skip[e] {
+			if e, ok := n.(ast.Expr); ok && (skip[e] || errorArg[e]) {
 				return true
 			}
 			switch n := n.(type) {
@@ -72,7 +74,16 @@ func (t *translator) sysBuildsText(order []*ast.FuncDecl, skip map[ast.Expr]bool
 						return false // the model does not compute the argument (callStmt)
 					}
 				}
-				if k := t.sysTextFunc(n); k != "" && k != "print" && (!stringsOnly || sysIsString(t.info.TypeOf(n))) {
+				k := t.sysTextFunc(n)
+				if stringsOnly && k == "text" && sysError(t.info.TypeOf(n)) {
+					// Only the error escapes. Still visit each operand: in
+					// fmt.Errorf("%s", strings.ToUpper(m[f()])), f can
+					// build a key. textCall still evaluates all arguments.
+					for _, a := range n.Args {
+						errorArg[ast.Unparen(a)] = true
+					}
+				}
+				if k != "" && k != "print" && (!stringsOnly || sysIsString(t.info.TypeOf(n))) {
 					found = true
 				}
 			case *ast.BinaryExpr:

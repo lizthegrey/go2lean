@@ -56,8 +56,10 @@ type stateUse struct {
 	// given are the marked types that the body gives to a function of
 	// another package of the program.
 	given map[*types.Func][]*types.TypeName
-	input bool // it reads an input (trustedinput.go)
-	late  bool // it can run code after it returns (trustedlate.go)
+	// givenDeps are the packages whose nodes it gives to such a function.
+	givenDeps map[*types.Func][]*types.Package
+	input     bool // it reads an input (trustedinput.go)
+	late      bool // it can run code after it returns (trustedlate.go)
 	// lateResult: that code can write memory that the function gives back.
 	lateResult bool
 	// waited: it has a goroutine that writes, and waits for it unless it
@@ -80,7 +82,7 @@ type stateUse struct {
 
 func newStateUse() *stateUse {
 	return &stateUse{eff: newHeapEffect(), calls: map[*types.Func]bool{}, dynamic: map[string]bool{}, hidden: map[string]bool{}, changes: map[string]bool{},
-		deps: map[string]*types.Package{}, vars: map[*types.Package]bool{}, given: map[*types.Func][]*types.TypeName{}}
+		deps: map[string]*types.Package{}, vars: map[*types.Package]bool{}, given: map[*types.Func][]*types.TypeName{}, givenDeps: map[*types.Func][]*types.Package{}}
 }
 
 // addBody adds what the body with the use o itself does.
@@ -96,6 +98,9 @@ func (u *stateUse) addBody(o *stateUse) {
 	maps.Copy(u.vars, o.vars)
 	for fn, tns := range o.given {
 		u.given[fn] = append(u.given[fn], tns...)
+	}
+	for fn, ps := range o.givenDeps {
+		u.givenDeps[fn] = append(u.givenDeps[fn], ps...)
 	}
 }
 
@@ -149,6 +154,9 @@ func (t *translator) addDep(u *stateUse, p *types.Package, o *stateUse) bool {
 		u.dynamic[anyMethod] = true
 	}
 	maps.Copy(u.hidden, o.hidden)
+	if o.uses {
+		maps.Copy(u.deps, o.deps) // it can use the nodes of a third package
+	}
 	t.usesDep(u, p, o)
 	return u.addFlags(o)
 }
@@ -266,6 +274,11 @@ func (t *translator) findStateUses() {
 					if callsUnseen(o.dynamic) {
 						changed = u.eff.write(tn, "*") || changed
 						u.eff.allocs[tn] = true
+					}
+				}
+				for _, p := range u.givenDeps[f] {
+					if len(o.dynamic) > 0 {
+						t.usesNodes(u, p)
 					}
 				}
 			}
@@ -432,6 +445,59 @@ func (t *translator) usesDep(u *stateUse, p *types.Package, o *stateUse) {
 	}
 }
 
+// usesNodes records in u that the code can read and write the nodes of the package p of the
+// program itself, and not by a call of a function of p (issue #1876).
+func (t *translator) usesNodes(u *stateUse, p *types.Package) {
+	if m := t.depModelOfPkg(p); m.err == nil && len(m.slots) > 0 {
+		u.uses, u.deps[p.Path()], u.changes[p.Path()] = true, p, true
+	}
+}
+
+// importsWithNodes gives the other packages of the program that have a //lean:heap type and that
+// this one imports, directly or not: a value in an interface can have a node of each.
+func (t *translator) importsWithNodes() []*types.Package {
+	return slices.DeleteFunc(slices.Clone(t.programImports()), func(p *types.Package) bool { return len(t.depModelOfPkg(p).marked) == 0 })
+}
+
+// depNodesIn gives the other packages of the program whose nodes a value of type ty reaches, also
+// through the fields that only its own package can use: reflect, and a print, can use them too.
+func (t *translator) depNodesIn(ty types.Type) (out []*types.Package) {
+	seen := map[types.Type]bool{}
+	var walk func(ty types.Type)
+	walk = func(ty types.Type) {
+		if ty == nil || seen[ty] {
+			return
+		}
+		seen[ty] = true
+		if n := t.nodeType(ty); n != nil && n.Obj().Pkg() != t.pkg {
+			out = append(out, n.Obj().Pkg())
+		}
+		switch u := ty.Underlying().(type) {
+		case *types.Pointer:
+			walk(u.Elem())
+		case *types.Slice:
+			walk(u.Elem())
+		case *types.Array:
+			walk(u.Elem())
+		case *types.Chan:
+			walk(u.Elem())
+		case *types.Map:
+			walk(u.Key())
+			walk(u.Elem())
+		case *types.Struct:
+			for f := range u.Fields() {
+				walk(f.Type())
+			}
+		case *types.Tuple:
+			for v := range u.Variables() {
+				walk(v.Type())
+			}
+		}
+	}
+	walk(ty)
+	return out
+}
+
 // bodyState gives what the body of fd itself does.
 func (t *translator) bodyState(fd *ast.FuncDecl) *stateUse {
 	u := newStateUse()
@@ -455,6 +521,11 @@ func (t *translator) bodyState(fd *ast.FuncDecl) *stateUse {
 		}
 		u.input = u.input || b.readsUnseen(n) || b.readsOther(n)
 		u.uses = u.uses || t.heapDirect(n)
+		if e, ok := n.(ast.Expr); ok {
+			if n := t.depNode(t.info.TypeOf(e)); n != nil { // a promoted field has its path (embed.go)
+				t.usesNodes(u, n.Obj().Pkg())
+			}
+		}
 		for _, tn := range t.otherNodePlaces(n) {
 			u.uses = true
 			u.eff.write(tn, "*")
@@ -548,9 +619,17 @@ func (t *translator) argsState(u *stateUse, c *ast.CallExpr) {
 		if hidden {
 			stores = t.markedTypes()
 		}
+		nodes := t.depNodesIn(ty)
+		if hidden {
+			nodes = t.importsWithNodes()
+		}
 		if fn != nil && t.isDep(fn.Pkg()) {
 			u.given[fn.Origin()] = append(u.given[fn.Origin()], stores...)
+			u.givenDeps[fn.Origin()] = append(u.givenDeps[fn.Origin()], nodes...)
 			continue
+		}
+		for _, p := range nodes {
+			t.usesNodes(u, p)
 		}
 		known := fn != nil && t.onlyReads(fn, c) && !t.writesArg(fn, c, a)
 		if len(stores) > 0 {

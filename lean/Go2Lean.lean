@@ -18,6 +18,7 @@ import Go2Lean.Bufio
 import Go2Lean.Scanner
 import Go2Lean.Net
 import Go2Lean.HttpHeader
+import Go2Lean.HttpHandler
 import Go2Lean.NetIP
 import Go2Lean.NetIPText
 import Go2Lean.NetCIDR

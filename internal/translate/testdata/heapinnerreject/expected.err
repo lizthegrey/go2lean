@@ -40,8 +40,6 @@ input.go:70:6: unsupported: the field root of the //lean:heap type L6: a //lean:
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
 input.go:70:6: unsupported: a value of the //lean:heap type N (use a pointer *N)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
-input.go:76:32: unsupported: composite literals of *L6
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:79:6: unsupported: the field root of the //lean:heap type L7: a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (line 85: a literal of L7 that sets root)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
 input.go:79:6: unsupported: a value of the //lean:heap type N (use a pointer *N)

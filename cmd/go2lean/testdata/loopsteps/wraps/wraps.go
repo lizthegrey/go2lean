@@ -66,3 +66,46 @@ func WrapDownN(v, w uint) int {
 	}
 	return n
 }
+
+//lean:ensures true
+func WrapPaths(m int) int {
+	n := 0
+	for i := 0; i < m; {
+		if n > 3 {
+			i += 2
+		} else {
+			i++
+		}
+		n++
+	}
+	return n
+}
+
+// CutNothing does not end for k = -1, as b[k+1:] is b.
+//
+//lean:may_panic
+//lean:ensures true
+func CutNothing(b []byte, k int) int {
+	n := 0
+	for len(b) > 0 {
+		b = b[k+1:]
+		n++
+	}
+	return n
+}
+
+//lean:ensures true
+func Twice(x []struct{}) {
+	i := 0
+	for i < len(x) {
+		i++
+		i++
+	}
+}
+
+//lean:ensures true
+func TwiceWithPost(x []struct{}) {
+	for i := 0; i < len(x); i++ {
+		i++
+	}
+}
