@@ -40,8 +40,8 @@ func sysValSeen(ty types.Type, seen map[types.Type]bool) bool {
 			return false
 		}
 	}
-	if sysContext(ty) || sysCancel(ty) || sysError(ty) || sysLogger(ty) || sysTimer(ty) {
-		return true // see sysctx.go, syslogger.go and sysafterfunc.go
+	if sysContext(ty) || sysCancel(ty) || sysError(ty) || sysLogger(ty) || sysTimer(ty) || sysFileInfo(ty) {
+		return true // see sysctx.go, syslogger.go, sysafterfunc.go and sysstat.go
 	}
 	switch u := ty.Underlying().(type) {
 	case *types.Basic:
@@ -584,6 +584,10 @@ func (sf *sysFunc) operands(e *ast.BinaryExpr, info *types.Info) bool {
 			sf.errorf(e, sameDoneMsg)
 			return false
 		}
+		if (fileInfoInside(xt) || fileInfoInside(yt)) && !info.Types[e.X].IsNil() && !info.Types[e.Y].IsNil() {
+			sf.errorf(e, fileInfoMsg)
+			return false
+		}
 		for _, ty := range []types.Type{xt, yt} {
 			if name := sf.lockValue(ty); name != "" {
 				// Go compares the state of the two, and reads it. The model has
@@ -637,8 +641,8 @@ func blankInside(ty types.Type) bool {
 
 // rangeList translates for i, v := range x for a slice or an array x. Go
 // computes x once, and reads each element when its iteration starts. For a
-// local we can repeat x if the loop cannot change it. For a shared map
-// entry we keep the original length and read each element from the cell.
+// local we can repeat x if the loop cannot change it. For a shared field
+// or map entry we keep the original length and read each element from the cell.
 func (sf *sysFunc) rangeList(s *ast.RangeStmt, index map[*ast.FuncDecl]int) {
 	t := sf.t
 	if s.Tok == token.ASSIGN {
@@ -652,6 +656,8 @@ func (sf *sysFunc) rangeList(s *ast.RangeStmt, index map[*ast.FuncDecl]int) {
 		tmp := sf.tmp()
 		sf.assignTo(tmp, s.X, s)
 		x = fmt.Sprintf("(.var %d)", tmp)
+	} else if first, next := sf.sharedFieldRange(s); next != nil {
+		x, read = first, next
 	} else if first, next := sf.sharedEntryRange(s); next != nil {
 		x, read = first, next
 	} else {

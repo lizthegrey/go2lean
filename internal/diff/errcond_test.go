@@ -21,8 +21,8 @@ func TestErrCondProof(t *testing.T) {
 }
 
 // badProofs checks the package testdata/dir: the proof of each of its n functions
-// Bad… fails, and no other.
-func badProofs(t *testing.T, dir string, n int) {
+// Bad… fails, and no other. deps are the packages of testdata that it imports.
+func badProofs(t *testing.T, dir string, n int, deps ...string) {
 	t.Helper()
 	lean, err := filepath.Abs(needLean(t))
 	if err != nil {
@@ -43,7 +43,19 @@ func badProofs(t *testing.T, dir string, n int) {
 	}
 	slices.Sort(want)
 	proofs := strings.Replace(translate.ProofFile(res, ""), "import "+res.GenModule+"\n", "", 1)
-	src := res.Gen + "\nset_option experimental.vcgen true\n" + proofs
+	gens := ""
+	for _, d := range deps {
+		dep, err := translate.Dir(filepath.Join("testdata", d), translate.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		gens += dep.Gen + "\n"
+	}
+	src := gens + res.Gen + "\nset_option experimental.vcgen true\n" + proofs
+	if len(deps) > 0 {
+		// One file has all the models, and Lean permits an import only at its start.
+		src = "import Go2Lean\n" + regexp.MustCompile(`(?m)^import .*\n`).ReplaceAllString(src, "")
+	}
 	out, err := runLeanFile(lean, src, false)
 	if err == nil {
 		t.Fatal("each proof builds")

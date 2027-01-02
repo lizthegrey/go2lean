@@ -9,7 +9,7 @@ namespace kidslice
 
 /-- `type Node struct` -/
 structure Node where
-  kids'raw : Array (Option Node) := #[]
+  kids'raw : _root_.Array (Option Node) := #[]
   k : Int64 := 0
   deriving Repr, Inhabited
 
@@ -34,7 +34,7 @@ decreasing_by cases x'; have := _root_.Array.sizeOf_lt_of_mem c'.2; simp at this
 /-- `type Val struct` -/
 structure Val where
   name : GoString := default
-  sub'raw : Array Val := #[]
+  sub'raw : _root_.Array Val := #[]
   deriving Repr, Inhabited
 
 /-- The field `sub` of `Val`. The structure has its array, as Lean permits no `Slice` of a type in the type itself. -/
@@ -67,7 +67,7 @@ grind_pattern Val.chainLength_elem => (Go2Lean.Slice.ofArray a').data[i']!, (a'.
 structure G (K V : Type) [Inhabited K] [DecidableEq K] [Inhabited V] where
   keys : (Slice K) := default
   vals : (Slice V) := default
-  kids'raw : Option (Array (Option (G K V))) := none
+  kids'raw : Option (_root_.Array (Option (G K V))) := none
   deriving Inhabited
 
 /-- The field `kids` of `G`. The structure has its array, as Lean permits no `Slice` of a type in the type itself. -/
@@ -90,7 +90,7 @@ decreasing_by cases x'; have := Go2Lean.Slice.sizeOf_lt_of_mem_getD c'.2; simp a
 
 /-- `type edge struct` -/
 structure edge where
-  kids'raw : Array edge := #[]
+  kids'raw : _root_.Array edge := #[]
   n : Int64 := 0
   deriving Repr, Inhabited
 
@@ -131,7 +131,7 @@ structure Tree where
 
 /-- `type odd struct` -/
 structure odd where
-  mk'raw : Array odd := #[]
+  mk'raw : _root_.Array odd := #[]
   n : Int64 := 0
   deriving Repr, Inhabited
 
@@ -163,7 +163,7 @@ grind_pattern odd.chainLength_elem => (Go2Lean.Slice.ofArray a').data[i']!, (a'.
 
 /-- `type item struct` -/
 structure item where
-  subs'raw : Array item := #[]
+  subs'raw : _root_.Array item := #[]
   n : Int64 := 0
   deriving Repr, Inhabited
 
@@ -198,7 +198,7 @@ abbrev items := (Slice item)
 
 /-- `type Flip struct` -/
 structure Flip (K V : Type) [Inhabited K] [Inhabited V] where
-  kids'raw : Array (Flip K V) := #[]
+  kids'raw : _root_.Array (Flip K V) := #[]
   -- The model leaves out the field other: the field other of Flip names Flip[V, K], the struct itself with other type arguments: Lean cannot define it (issue #1816).
   k : K := default
   deriving Inhabited
@@ -243,7 +243,7 @@ structure Through where
 
 /-- `type Small struct` -/
 structure Small (x : Type) [Inhabited x] where
-  kids'raw : Array (Small x) := #[]
+  kids'raw : _root_.Array (Small x) := #[]
   v : x := default
   deriving Inhabited
 

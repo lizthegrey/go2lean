@@ -293,11 +293,11 @@ func lockProof(cmp *lockCmp, curRes, oldRes *translate.Result, hasProofs bool) (
 		return " := by\n  first\n    | exact " + proof + "\n    | (intros; omega)\n    | (intros; simp_all; done)\n    | (intros; grind)\n"
 	}
 	binders := strings.TrimSpace(cf.Binders)
-	if binders != "" {
-		binders += " "
+	reqStmt := fmt.Sprintf("(%s) → (%s)", of.Pre, cf.Pre)
+	if binders != "" { // ∀ needs a variable (issue #2033)
+		reqStmt = "∀ " + binders + ",\n    " + reqStmt
 	}
-	reqStmt := fmt.Sprintf("∀ %s,\n    (%s) → (%s)", strings.TrimSpace(binders), of.Pre, cf.Pre)
-	ensStmt := fmt.Sprintf("∀ %s(%s : %s),\n    (%s) → (%s) %s → (%s) %s", binders, res, cf.ResultType, of.Pre, cf.Post, res, of.Post, res)
+	ensStmt := fmt.Sprintf("∀ %s,\n    (%s) → (%s) %s → (%s) %s", strings.TrimSpace(fmt.Sprintf("%s (%s : %s)", binders, res, cf.ResultType)), of.Pre, cf.Post, res, of.Post, res)
 	stmts = []lockStatement{
 		{fn + ".lock_requires", reqStmt, "theorem " + fn + ".lock_requires_check : " + reqStmt + tactic(fn+".lock_requires")},
 		{fn + ".lock_ensures", ensStmt, "theorem " + fn + ".lock_ensures_check : " + ensStmt + tactic(fn+".lock_ensures")},

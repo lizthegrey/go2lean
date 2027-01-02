@@ -2,7 +2,7 @@ input.go:11:11: unsupported: an assertion or a case of type *Pair on an any (go2
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:12:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:16:11: unsupported: an assertion or a case of type []int on an any (go2lean has basic types, the error types of the package, structs, named types that are not functions and have no Error method, and interfaces)
+input.go:16:11: unsupported: an assertion or a case of type []error on an any (go2lean has basic types, the error types of the package, structs, named types that are not functions and have no Error method, and interfaces)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:17:9: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
@@ -21,15 +21,15 @@ input.go:46:35: unsupported: return of a pointer that is not new shares memory w
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:46:35: unsupported: a value of type *Pair as an any (go2lean has basic types, errors, structs, and named types that are not functions and have no Error method)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:48:37: unsupported: return of a slice or map parameter shares memory with the caller
+input.go:48:39: unsupported: return of a slice or map parameter shares memory with the caller
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:48:37: unsupported: a value of type []int as an any (go2lean has basic types, errors, structs, and named types that are not functions and have no Error method)
+input.go:48:39: unsupported: a value of type []error as an any (go2lean has basic types, errors, structs, and named types that are not functions and have no Error method)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:50:44: unsupported: return of a slice or map parameter shares memory with the caller
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:50:44: unsupported: a value of type map[string]int as an any (go2lean has basic types, errors, structs, and named types that are not functions and have no Error method)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:54:2: unsupported: an assertion or a case of type []int on an any (go2lean has basic types, the error types of the package, structs, named types that are not functions and have no Error method, and interfaces)
+input.go:54:2: unsupported: an assertion or a case of type []error on an any (go2lean has basic types, the error types of the package, structs, named types that are not functions and have no Error method, and interfaces)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:64:2: unsupported: the value of an assertion to fmt.Stringer (the model has a type only for the interfaces of the package; use _, ok := x.(I), or a case of a type switch whose value is not used)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

@@ -1,0 +1,16 @@
+input.go:12:20: unsupported: defer of sync.Do, which has no model as a deferred call
+    Make the call before each return in place of the defer.
+input.go:16:2: unsupported: defer of sync.Do, which has no model as a deferred call
+    Make the call before each return in place of the defer.
+input.go:21:3: unsupported: defer of sync.Do, which has no model as a deferred call
+    Make the call before each return in place of the defer.
+input.go:27:2: unsupported: defer of sync.Store, which has no model as a deferred call
+    Make the call before each return in place of the defer.
+input.go:32:2: unsupported: defer of sync.Delete, which has no model as a deferred call
+    Make the call before each return in place of the defer.
+input.go:36:49: unsupported: a function value that a call gives and that holds the memory of an argument: in Go the function reads the memory when it is called, and the model reads it when the function value is made
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:36:51: unsupported: a use of c in a statement with a Do of a sync.Once in it: Do can wait for another goroutine that writes the struct, and the use can be before that (read the field into a variable in a statement of its own)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:39:2: unsupported: a Do of a sync.Once that is not a field of a struct behind a pointer (a package-level variable, or an element of a slice), in a function with the parameter c, which can reach shared memory: Do can wait for another goroutine, and go2lean does not know what that one wrote (put the sync.Once in the struct whose fields its function sets: see docs/subset.md)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

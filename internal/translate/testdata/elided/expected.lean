@@ -10,7 +10,7 @@ namespace elided
 /-- `type T struct` -/
 structure T where
   next : (Option T) := none
-  kids'raw : Array (Option T) := #[]
+  kids'raw : _root_.Array (Option T) := #[]
   k : Int64 := 0
   deriving Repr, Inhabited
 

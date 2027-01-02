@@ -110,10 +110,10 @@ theorem Cache.Warm.correct : Cache.Warm.spec := by
   go_verify [Cache.Warm]
 go_spec Cache.Warm.correct
 
-theorem Cache.WarmTwice.correct : Cache.WarmTwice.spec := by
-  intro c
-  go_verify [Cache.WarmTwice]
-go_spec Cache.WarmTwice.correct
+theorem WarmLocal.correct : WarmLocal.spec := by
+  intro n
+  go_verify [WarmLocal]
+go_spec WarmLocal.correct
 
 theorem Retry.correct : Retry.spec := by
   intro name

@@ -30,7 +30,7 @@ The `//lean:` contract of `Cause` is only about nil, because a contract can't sa
 
 ## The contracts
 
-`contracts.patch` adds only comments, and no function is `//lean:trusted`. 23 of the 32 functions translate. The others are the seven functions that take a `fmt.State`, and `Is` and `As`. `MarshalText` is `//lean:may_panic`, because nothing limits the length of the name of a function in the model.
+`contracts.patch` adds only comments, and no function is `//lean:trusted`. 22 of the 32 functions translate. The others are the seven functions that take a `fmt.State`, `Is` and `As`, and the method `StackTrace` of `stack`. `MarshalText` is `//lean:may_panic`, because nothing limits the length of the name of a function in the model.
 
 The module has no `go.mod`, so the corpus script adds one with `go 1.16`. That is the language that Go uses for such a module.
 

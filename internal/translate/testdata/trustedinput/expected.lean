@@ -466,13 +466,13 @@ axiom Keys.trusted : Keys.spec
 go_spec Keys.trusted
 
 /-- `func Print(x any, n int) string` (input.go:200), trusted: go2lean did not translate its body. -/
-opaque Print (x : GoAny) (n : Int64) : GoM GoString :=
+opaque Print (x : GoAny) (n : Int64) : GoIO GoString :=
   placeholder "Print" fun _ => default
 
 /-- The contract of `Print`. -/
 abbrev Print.spec : Prop :=
   ∀ (x : GoAny) (n : Int64),
-    ⦃ True ⦄ Print x n ⦃ fun _ => True ⦄
+    ⦃ fun _ => True ⦄ Print x n ⦃ fun _ _ => True ⦄
 
 /-- The contract of `Print` is trusted (//lean:trusted). -/
 axiom Print.trusted : Print.spec

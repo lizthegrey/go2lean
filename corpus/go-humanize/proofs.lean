@@ -374,4 +374,11 @@ theorem Ordinal.correct : Ordinal.spec := by
   go_vcs
 go_spec Ordinal.correct
 
+-- Many conditions: more time than the default.
+set_option maxHeartbeats 2000000 in
+theorem CustomRelTime.correct : CustomRelTime.spec := by
+  intro a b albl blbl magnitudes
+  go_verify [CustomRelTime]
+go_spec CustomRelTime.correct
+
 end humanize

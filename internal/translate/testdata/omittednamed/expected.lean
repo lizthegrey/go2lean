@@ -49,7 +49,7 @@ instance : Inhabited tree := ⟨{}⟩
 
 /-- `type item struct` -/
 structure item (T : Type) [Inhabited T] where
-  kids'raw : Array (item T) := #[]
+  kids'raw : _root_.Array (item T) := #[]
   v : T := default
   deriving Inhabited
 

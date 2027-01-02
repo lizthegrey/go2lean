@@ -50,9 +50,9 @@ func Assert(x any) bool { _, ok := x.(WithMap); return ok }
 
 func Pointer() any { return &WithMap{} }
 
-func Slice() any { return []int{1} }
+func Slice() any { return []error{nil} }
 
-func Float() any { return 1.5 }
+func Array() any { return [1]int{1} }
 
 // An error type is an error in an any, and never a struct: this is accepted.
 func Ok() any { return MyErr{1} }

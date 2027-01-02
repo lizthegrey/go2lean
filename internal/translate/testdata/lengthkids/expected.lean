@@ -9,7 +9,7 @@ namespace lengthkids
 
 /-- `type Node struct` -/
 structure Node where
-  kids'raw : Array (Option Node) := #[]
+  kids'raw : _root_.Array (Option Node) := #[]
   k : Int64 := 0
   deriving Repr, Inhabited
 
@@ -33,7 +33,7 @@ decreasing_by cases x'; have := _root_.Array.sizeOf_lt_of_mem c'.2; simp at this
 
 /-- `type Val struct` -/
 structure Val where
-  sub'raw : Array Val := #[]
+  sub'raw : _root_.Array Val := #[]
   k : Int64 := 0
   deriving Repr, Inhabited
 
@@ -67,7 +67,7 @@ grind_pattern Val.chainLength_elem => (Go2Lean.Slice.ofArray a').data[i']!, (a'.
 structure B (K V : Type) [Inhabited K] [DecidableEq K] [GoOrdered K] [Inhabited V] where
   keys : (Slice K) := default
   vals : (Slice V) := default
-  kids'raw : Option (Array (Option (B K V))) := none
+  kids'raw : Option (_root_.Array (Option (B K V))) := none
   deriving Inhabited
 
 /-- The field `kids` of `B`. The structure has its array, as Lean permits no `Slice` of a type in the type itself. -/
@@ -91,7 +91,7 @@ decreasing_by cases x'; have := Go2Lean.Slice.sizeOf_lt_of_mem_getD c'.2; simp a
 /-- `type Mixed struct` -/
 structure Mixed where
   left : (Option Mixed) := none
-  more'raw : Array (Option Mixed) := #[]
+  more'raw : _root_.Array (Option Mixed) := #[]
   deriving Repr, Inhabited
 
 /-- The field `more` of `Mixed`. The structure has its array, as Lean permits no `Slice` of a type in the type itself. -/
@@ -116,7 +116,7 @@ decreasing_by
 
 /-- `type edge struct` -/
 structure edge where
-  kids'raw : Array edge := #[]
+  kids'raw : _root_.Array edge := #[]
   n : Int64 := 0
   deriving Repr, Inhabited
 
@@ -151,7 +151,7 @@ abbrev edges := (Slice edge)
 
 /-- `type PV struct` -/
 structure PV where
-  kids'raw : Option (Array PV) := none
+  kids'raw : Option (_root_.Array PV) := none
   n : Int64 := 0
   deriving Repr, Inhabited
 
@@ -184,11 +184,11 @@ grind_pattern PV.chainLength_elem_ptr => a'.map Go2Lean.Slice.ofArray, s'.data[i
 
 /-- `type a struct` -/
 structure a where
-  s'raw : Array a := #[]
-  i'raw : Array a := #[]
-  h'raw : Array a := #[]
+  s'raw : _root_.Array a := #[]
+  i'raw : _root_.Array a := #[]
+  h'raw : _root_.Array a := #[]
   c : (Option a) := none
-  sizeOf'raw : Array (Option a) := #[]
+  sizeOf'raw : _root_.Array (Option a) := #[]
   deriving Repr, Inhabited
 
 /-- The field `s` of `a`. The structure has its array, as Lean permits no `Slice` of a type in the type itself. -/
@@ -233,9 +233,9 @@ grind_pattern a.chainLength_elem => (Go2Lean.Slice.ofArray a').data[i']!, (a'.ma
 
 /-- `type Slice struct` -/
 structure Slice' where
-  Array'raw : Array (Option Slice') := #[]
-  some'raw : Option (Array Slice') := none
-  none'raw : Array Slice' := #[]
+  Array'raw : _root_.Array (Option Slice') := #[]
+  some'raw : Option (_root_.Array Slice') := none
+  none'raw : _root_.Array Slice' := #[]
   n : Int64 := 0
   deriving Repr, Inhabited
 
@@ -284,7 +284,7 @@ grind_pattern Slice'.chainLength_elem_ptr => a'.map Go2Lean.Slice.ofArray, s'.da
 
 /-- `type Option struct` -/
 structure Option' (f x : Type) [Inhabited f] [Inhabited x] where
-  List'raw : Array (Option' f x) := #[]
+  List'raw : _root_.Array (Option' f x) := #[]
   next : (Option (Option' f x)) := none
   v : f := default
   w : x := default
@@ -322,7 +322,7 @@ grind_pattern Option'.chainLength_elem => (Go2Lean.Slice.ofArray a').data[i']!, 
 
 /-- `type T struct` -/
 structure T where
-  chainLength'raw : Array (Option T) := #[]
+  chainLength'raw : _root_.Array (Option T) := #[]
   k : Int64 := 0
   deriving Repr, Inhabited
 
@@ -331,7 +331,7 @@ structure T where
 
 /-- `type U struct` -/
 structure U where
-  kids'raw : Array (Option U) := #[]
+  kids'raw : _root_.Array (Option U) := #[]
   -- The model leaves out the field bad: a type that contains itself through a slice, an array, a map or a function (type T struct{ kids map[string]T }): Lean cannot define it (a field []T, []*T or *[]*T in the struct T translates; with //lean:heap on T, so do other forms with *T).
   arr : (Slice Int64) := Slice.ofList (List.replicate 2 0)
   e : (Option Go2Lean.Err) := none

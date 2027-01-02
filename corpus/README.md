@@ -38,6 +38,8 @@ The rules are those of #255: the library's code is not changed; `//lean:trusted`
 
 ## Status
 
+The [progress site](https://kitproj.github.io/go2lean/) counts a module as proved if its status starts with "both proved". Write "Not counted" in the status if it must not count yet. For a module with two rows, the site reads only the last one.
+
 | Module | Version | Headline theorems | Status |
 |---|---|---|---|
 | [`google/uuid`](google-uuid/README.md) | v1.6.0 | `Parse` never panics: **proved**. `Parse(u.String()) == u`: **proved** with nil error | both proved |
@@ -50,7 +52,8 @@ The rules are those of #255: the library's code is not changed; `//lean:trusted`
 | [`dustin/go-humanize`](go-humanize/README.md) | v1.1.0 | `ParseBytes` never panics, up to 2^60 bytes: **proved**. It round-trips on whole units: **proved** (no claim on a decimal point) | both proved |
 | [`cespare/xxhash`](cespare-xxhash/README.md) | v2.3.0, **only with `-tags=purego`** | `Sum64` never panics: **proved**. `Sum64(b)` is the XXH64 hash of `b` with seed 0: **proved**. Nothing about the assembly, which amd64 and arm64 use without the tag | both proved, for the `purego` build |
 | [`joho/godotenv`](joho-godotenv/README.md) | v1.5.1 | `UnmarshalBytes` never panics and always ends: **proved** up to 2^60 bytes, **with one exception**: a value of 2^63 bytes or more, which only an input with a `$` or a `\` can ask for (memory is not modelled). A simple line `K=V` gives the map `{K: V}`: **proved** (no claim about the error) | both proved, the first with an exception |
-| [`hashicorp/golang-lru`](golang-lru/README.md) | v2.0.7, **the package `simplelru`** | It is safe and bounded: **proved** for a size from 1 to 2^62 - 1 (also in `Resize`), a nil callback and one goroutine. It is an LRU cache: **proved** for the same. Nothing about `Purge`, the root package with its lock, or keys with a float or an interface | only for `simplelru`: both proved. Not counted in the 20: the cache at the root of the module has to be proved too ([#1603](https://github.com/kitproj/go2lean/issues/1603)) |
+| [`hashicorp/golang-lru`](golang-lru/README.md) | v2.0.7, **the package `simplelru`** | It is safe and bounded: **proved** for a size from 1 to 2^62 - 1 (also in `Resize`), a nil callback and one goroutine. It is an LRU cache: **proved** for the same. Nothing about `Purge`, or keys with a float or an interface | both proved, only for `simplelru`. Not counted in the 20: the cache at the root of the module has to be proved too ([#1603](https://github.com/kitproj/go2lean/issues/1603)) |
+| [`hashicorp/golang-lru`, `Cache`](golang-lru-cache/README.md) | v2.0.7, the package at the root | Each call returns what an LRU cache returns, in the order in which the calls get the lock, for any number of goroutines: **proved** for a cache from `New` with a size from 1 to 2^62 - 1, **if each call finds under the lock what the call before it left**. None of these calls panics: **proved** for the same. `Contains` has a theorem of its own, for one call. Nothing about `Purge`, `PeekOrAdd`, `Resize`, a callback, or keys with a float or an interface | both proved, with the condition on the lock. Not counted in the 20 yet ([#1935](https://github.com/kitproj/go2lean/issues/1935)) |
 | `spf13/pflag` | | parsing never panics; the last value of a flag wins | not started |
 | [`tidwall/gjson`](tidwall-gjson/README.md) | v1.21.3 | `ValidBytes` never panics and always ends, up to 1 MB (2^20 bytes): **proved**. It is true exactly for the JSON texts of RFC 8259: **proved** for the same inputs (it does not check UTF-8). Nothing about `Valid` or `Get` | both proved, for up to 1 MB |
 

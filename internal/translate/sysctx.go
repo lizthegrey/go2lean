@@ -88,7 +88,7 @@ func (t *translator) ctxTypes(order []*ast.FuncDecl) {
 			return
 		}
 		parts[ty] = true
-		if sysError(ty) || sysContext(ty) {
+		if sysError(ty) || sysContext(ty) || sysFileInfo(ty) {
 			ifaces = append(ifaces, ty.Underlying().(*types.Interface))
 			return
 		}
@@ -170,7 +170,7 @@ func (t *translator) ctxTypes(order []*ast.FuncDecl) {
 	}
 	for _, v := range values {
 		if slices.ContainsFunc(ifaces, func(i *types.Interface) bool { return types.Implements(v.ty, i) }) {
-			t.unsupported(v.at, "a value of the type "+types.TypeString(v.ty, t.qualifier)+", which can be an error or a context, in a concurrent program that has values of the type error or context.Context (the errors of the model are nil, context.Canceled and context.DeadlineExceeded)")
+			t.unsupported(v.at, "a value of the type "+types.TypeString(v.ty, t.qualifier)+", which can be an error, a context or an fs.FileInfo, in a concurrent program that has values of the type error, context.Context or fs.FileInfo (the errors of the model are nil, context.Canceled and context.DeadlineExceeded)")
 		}
 	}
 	t.contextErrChanges(order[0])

@@ -786,6 +786,7 @@ func (f *funcCtx) deferStmtAt(s *ast.DeferStmt, ind int) {
 			return
 		}
 		// A deferred call of a mutex: the receiver is evaluated here.
+		errs := len(t.errs)
 		if term, _, ok := f.sysCall(call); ok {
 			if parts := strings.SplitN(term, " ", 2); len(parts) == 2 {
 				tn := f.tmp("d")
@@ -797,7 +798,12 @@ func (f *funcCtx) deferStmtAt(s *ast.DeferStmt, ind int) {
 				}
 				f.line(ind, fmt.Sprintf("let %s := %s", tn, parts[1]))
 				f.deferred = append(f.deferred, "let _ ← "+parts[0]+" "+tn)
+				return
 			}
+		}
+		if len(t.errs) == errs { // else sysCall gave the reason
+			t.unsupportedFix(s, t.deferReason(call), t.deferReason(call), "Make the call before each return in place of the defer.")
+			f.insideCall(call, ind)
 		}
 		return
 	}
@@ -1081,7 +1087,7 @@ func (f *funcCtx) specText(name string, tbinders, binders, tparams, params []str
 // is none: the function returns.
 func (f *funcCtx) errorPost() string {
 	switch {
-	case f.mayPanic && f.t.capTaint[f.t.funcObj(f.fd)]:
+	case f.mayPanic && (f.t.capTaint[f.t.funcObj(f.fd)] || f.t.tree()):
 		return "; GoError.mayPanic"
 	case f.mayPanic:
 		return "; fun _ => True"
@@ -1105,6 +1111,9 @@ func (f *funcCtx) heapSpecText(call string, tbinders, binders []string, pre, pos
 	t := f.t
 	var b strings.Builder
 	h, h0 := f.heapName, f.heapOldName
+	if args := t.treeArgs(f, h); len(args) > 0 {
+		pre = conj(append(args, pre))
+	}
 	eff := t.heapEff[t.funcObj(f.fd)]
 	if eff == nil {
 		eff = newHeapEffect()

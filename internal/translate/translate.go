@@ -141,6 +141,10 @@ type Options struct {
 	// (see depFactsOf). It is shared as depFuncs is.
 	depFacts map[factsKey]*depFacts
 
+	// nodeText tells which packages can have a //lean:heap type, by import path
+	// (see mayHaveNodes). It is shared as depFuncs is.
+	nodeText map[string]bool
+
 	// Session shares the analysis of the dependencies between the
 	// packages of one run that are in one module (issue #369). If it is
 	// nil, each package analyses its dependencies again. The output is
@@ -179,6 +183,9 @@ type Func struct {
 	// Heap: the function uses the heap of the marked types and runs in
 	// HeapM (see heap.go): a run of the model is (F args).run' {} too.
 	Heap bool
+	// Tree: the function takes the value of its caller, to write it through a
+	// reflect.Value (reflecttree.go). Its parameter of type any is not a GoAny.
+	Tree bool
 
 	// The contract (F.spec), as Lean terms of the parameters: Pre is the
 	// precondition, Post the postcondition as a function of the result
@@ -474,6 +481,7 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 	}
 	sort.Strings(names)
 	var files []*ast.File
+	diskFiles := map[string]*token.File{}
 	pkgName := ""
 	for _, n := range names {
 		f, err := parser.ParseFile(fset, n, noLineDirectives(srcs[n]), parser.ParseComments)
@@ -481,6 +489,7 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 			return nil, err
 		}
 		files = append(files, f)
+		diskFiles[n] = fset.File(f.FileStart)
 		pkgName = f.Name.Name
 	}
 	// The contract built-ins (forall, exists, ==>, old, perm) are rewritten
@@ -490,6 +499,7 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 		return nil, err
 	}
 	files = append(files, bf)
+	written := files // the rewrites below give new files
 	newInfo := func() *types.Info {
 		return &types.Info{
 			Types:  map[ast.Expr]types.TypeAndValue{},
@@ -702,6 +712,9 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 	if opts.depFacts == nil {
 		opts.depFacts = map[factsKey]*depFacts{}
 	}
+	if opts.nodeText == nil {
+		opts.nodeText = map[string]bool{}
+	}
 	if deps != nil {
 		deps.mergeInto(info)
 	}
@@ -713,6 +726,7 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 		flagMut: newFlagMutInfo(),
 		fset:    fset,
 		files:   files,
+		written: written,
 		pkg:     pkg,
 		info:    info,
 		opts:    opts,
@@ -728,6 +742,7 @@ func check(srcs map[string][]byte, opts Options) (*translator, error) {
 		asserts:   asserts,
 
 		goVersion: opts.goVersion(),
+		diskFiles: diskFiles,
 	}
 	if opts.source {
 		return t, nil
@@ -773,6 +788,9 @@ func (o *Options) goVersion() string {
 }
 
 type translator struct {
+	treeAt     *ast.CallExpr              // the first write through a reflect.Value (reflecttree.go)
+	treeIn     string                     // the function of treeAt
+	treeParams map[*types.Var]bool        // the parameters of type any of such a package
 	stringArgs []stringArg                // the arguments of fmt that are calls of String (stringarg.go)
 	innerMoves map[*ast.ForStmt]innerMove // the inner loops that move the index of an outer one (scanmeasure.go)
 	// errConds are the error types with a //lean:requires on Error or Unwrap,
@@ -912,6 +930,7 @@ type translator struct {
 	capTypeMethods map[types.Object][]types.Object
 	fset           *token.FileSet
 	files          []*ast.File
+	written        []*ast.File // files before a rewrite, such as that of closurearg.go
 	pkg            *types.Package
 	info           *types.Info
 	opts           Options
@@ -970,6 +989,8 @@ type translator struct {
 	shareSums  *shareSums
 	pkgPairs   shareState
 	ifaceNames map[string]bool
+	// ifaceOthers are the methods of the interfaces with no model (calledByInterface).
+	ifaceOthers map[string]bool
 	// aliasPlace gives the place of each alias that rewriteAliases
 	// rewrote, as text, for the error of a contract that names the alias.
 	aliasPlace map[types.Object]string
@@ -981,6 +1002,8 @@ type translator struct {
 
 	// goVersion is the Go version of the module ("go1.24"), or "".
 	goVersion string
+	// diskFiles are the files as they are on the disk, by name (sourcePlace).
+	diskFiles map[string]*token.File
 
 	// typeSubst and monoSuffix are the instance of a generic function with
 	// union constraints that is translated now (see mono.go).
@@ -1345,6 +1368,7 @@ var stdModels = map[string]stdModel{
 	"strconv.FormatInt":                {lean: "Std.strconvFormatInt"},
 	"strconv.FormatUint":               {lean: "Std.strconvFormatUint"},
 	"strconv.FormatBool":               {lean: "Std.strconvFormatBool"},
+	"strconv.AppendFloat":              {lean: "Std.strconvAppendFloat", appendArg: true},
 	"strconv.AppendInt":                {lean: "Std.strconvAppendInt", appendArg: true},
 	"strconv.AppendUint":               {lean: "Std.strconvAppendUint", appendArg: true},
 	"strconv.AppendBool":               {lean: "Std.strconvAppendBool", appendArg: true},
@@ -1711,7 +1735,7 @@ func (t *translator) depInOut(fn *types.Func) []int {
 		ins := map[string]bool{}
 		t.opts.depInputs[path] = ins
 		if srcs, err := t.opts.readPackage(path); err == nil {
-			opts := Options{looks: t.opts.looks, shared: t.opts.shared, exports: t.opts.exports, modules: t.opts.modules, goPackages: t.opts.goPackages, settings: t.opts.settings, depFuncs: t.opts.depFuncs, depDeep: t.opts.depDeep, depGrow: t.opts.depGrow, depRes: t.opts.depRes, depSum: t.opts.depSum, depPairs: t.opts.depPairs, depInputs: t.opts.depInputs, depFacts: t.opts.depFacts}
+			opts := Options{looks: t.opts.looks, shared: t.opts.shared, exports: t.opts.exports, modules: t.opts.modules, goPackages: t.opts.goPackages, settings: t.opts.settings, depFuncs: t.opts.depFuncs, depDeep: t.opts.depDeep, depGrow: t.opts.depGrow, depRes: t.opts.depRes, depSum: t.opts.depSum, depPairs: t.opts.depPairs, depInputs: t.opts.depInputs, depFacts: t.opts.depFacts, nodeText: t.opts.nodeText}
 			if dt, err := check(srcs, opts); err == nil {
 				dt.findInOut(dt.funcDecls())
 				for fn, idx := range dt.inout {
@@ -2491,6 +2515,7 @@ func (t *translator) run() (*Result, error) {
 	t.findAppendRet(funcs)
 	t.findInputs(funcs, nil)
 	t.findStateVars(varDecls, allFuncs)
+	t.findTree(funcs)
 	t.checkOmittedStorage(varDecls, allFuncs, funcs, inits)
 	t.checkNodeConversions()
 	t.checkNodeCopies()
@@ -2513,6 +2538,7 @@ func (t *translator) run() (*Result, error) {
 	t.checkReadKeepers()
 	t.checkStringArgs()
 	vars := t.pkgVars(varDecls, allFuncs, inits)
+	t.checkTree(funcs, t.opts.Imported) // after pkgVars, which finds the sentinels
 	t.dropFailedUnreachable()
 	t.checkFirstReads()
 	t.checkFirstAnyMaps()
@@ -2721,6 +2747,7 @@ func (t *translator) run() (*Result, error) {
 	fmt.Fprintf(&b, "\nend %s\n", ns)
 
 	t.checkUnusedDirectives()
+	t.checkLostLines()
 	t.genText = b.String()
 
 	if len(t.errs) > 0 {
@@ -2824,7 +2851,7 @@ func (t *translator) madeFunc(fd *ast.FuncDecl, fn funcOut) Func {
 	}
 	return Func{TypeBinders: fn.tbinders, TypeParams: fn.tparams, Lifted: outer, Recurses: t.recTaint[fobj], Name: fn.name, Params: fn.params, Switches: fn.switches, SwitchDefs: fn.switchDefs, Obj: fobj, omits: t.omitsField,
 		NilCopy: nilCopy,
-		InOut:   t.inout[fobj], HasLoop: hasLoop, Trusted: fn.trusted, Input: t.inputs[fobj], Heap: t.heapFuncs[fobj],
+		InOut:   t.inout[fobj], HasLoop: hasLoop, Trusted: fn.trusted, Input: t.inputs[fobj], Heap: t.heapFuncs[fobj], Tree: t.takesTree(fobj),
 		Pre: fn.pre, Post: fn.post, MayPanic: fn.mayPanic, MayBlock: fn.mayBlock, OnPanic: fn.onPanic, Pos: t.fset.Position(fd.Pos()),
 		Panicking: !fn.trusted && t.recovers(fobj), Recovers: t.recoverDefer(fd) != nil, HeapContract: fn.heapContract, Defs: fn.defs, Binders: fn.binders, ResultType: fn.resultType}
 }
@@ -3052,8 +3079,8 @@ func (t *translator) structDecl(s *ast.TypeSpec) string {
 			t.unsupportedFix(s, "a generic struct that contains itself with other type arguments",
 				fmt.Sprintf("the field %s of %s names %s, the struct itself with other type arguments: Lean cannot define it (issue #1816)", f.Name(), s.Name.Name, types.TypeString(other, t.qualifier)),
 				"Use the type parameters of the struct in their order, or remove the field.")
-		} else if t.omitNamed(obj, f) {
-			n := t.selfNamed(f.Type()).Obj().Name()
+		} else if self := t.selfNamed(f.Type()); self != nil && t.omitNamed(obj, f) {
+			n := self.Obj().Name()
 			t.unsupported(s, "a field with the type "+n+", which contains itself through a slice, an array, a map or a function: Lean cannot define "+n)
 		} else {
 			ty, zero = t.leanType(f.Type(), s), t.zero(f.Type(), s)

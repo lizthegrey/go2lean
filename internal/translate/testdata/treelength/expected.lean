@@ -80,7 +80,7 @@ structure Other (K V : Type) [Inhabited K] [Inhabited V] where
   -- The model leaves out the field a: the field a of Other names Other[V, K], the struct itself with other type arguments: Lean cannot define it (issue #1816).
   -- The model leaves out the field b: the field b of Other names Other[int, string], the struct itself with other type arguments: Lean cannot define it (issue #1816).
   next : (Option (Other K V)) := none
-  kids'raw : Array (Other K V) := #[]
+  kids'raw : _root_.Array (Other K V) := #[]
   k : K := default
   deriving Inhabited
 

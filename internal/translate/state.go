@@ -311,7 +311,7 @@ func (op *stateOp) slices() []ast.Expr {
 	return out
 }
 
-// sharedSync tells if the operation is on an atomic or a sync.Map that
+// sharedSync tells if the operation is on an atomic, a sync.Map or a sync.Once that
 // another goroutine can reach: the model then starts from a value that it
 // does not know (Std.syncShared, an input: see lean/Go2Lean/Sync.lean).
 // A Store of an atomic does not read the value, so it needs none.
@@ -319,7 +319,7 @@ func (t *translator) sharedSync(op *stateOp) bool {
 	if op.typ == "Atomic" && op.method == "Store" {
 		return false
 	}
-	return (op.typ == "Atomic" || op.typ == "SyncMap") && t.sharedPlace(op.recv)
+	return (op.typ == "Atomic" || op.typ == "SyncMap" || op.typ == "Once") && t.sharedPlace(op.recv)
 }
 
 // sharedPlace tells if the place e is memory that another goroutine can
@@ -391,6 +391,8 @@ func (op *stateOp) acquire() bool {
 		return op.method != "Store"
 	case "SyncMap":
 		return op.method == "Load" || op.method == "LoadOrStore" || op.method == "LoadAndDelete"
+	case "Once":
+		return op.method == "Do" // it waits for the function of another goroutine (issue #1937)
 	}
 	return false
 }
@@ -429,7 +431,7 @@ func (t *translator) lockHavoc(c *ast.CallExpr) (place ast.Expr, unknown bool) {
 }
 
 // atomicHavoc gives the struct whose memory an acquire c on an atomic or a
-// sync.Map makes unknown (issue #152), as lockHavoc does for a Lock: another
+// sync.Map, or a Do of a sync.Once (issue #1937), makes unknown (issue #152), as lockHavoc does for a Lock: another
 // goroutine can write the struct and then the atomic (s.data = v, then
 // s.ready.Store(true)), and a Load that sees the atomic must see the struct
 // too. So s.ready.Load() with s a pointer makes *s new (hoistAcquire), and
@@ -511,7 +513,8 @@ func (t *translator) guardedStruct(g ast.Expr) (place ast.Expr, unknown bool) {
 // that the model reads as plain memory).
 func (f *funcCtx) lockGuard(c *ast.CallExpr) {
 	t := f.t
-	if _, unknown := t.acquireHavoc(c); !unknown {
+	isGet := t.pools != nil && t.pools.acquires[c] != nil
+	if _, unknown := t.acquireHavoc(c); !unknown && !isGet {
 		return
 	}
 	params := allParams(f.sig)
@@ -520,7 +523,18 @@ func (f *funcCtx) lockGuard(c *ast.CallExpr) {
 	}
 	for _, p := range params {
 		if reachesData(p.Type()) {
-			if op := t.stateOpOf(c); op != nil {
+			if isGet {
+				what := "a Get of a sync.Pool that can show what the pool gave"
+				t.unsupportedFix(c, what,
+					what+", in a function with the parameter "+p.Name()+", which can reach shared memory: another goroutine can change that memory and then Put a table, with no data race, and the model of the Get keeps the memory (issue #1924)",
+					"Write t, ok := pool.Get().(*[n]T), if !ok { t = new([n]T) } and clear(t[:]), one just after the other, and use ok nowhere else. Or read the shared memory in a function that does not make this call.")
+				return
+			}
+			if op := t.stateOpOf(c); op != nil && op.typ == "Once" {
+				t.unsupported(c, "a Do of a sync.Once that is not a field of a struct behind a pointer (a package-level variable, or an element of a slice), in a function with the parameter "+p.Name()+
+					", which can reach shared memory: Do can wait for another goroutine, and go2lean does not know what that one wrote (put the sync.Once in the struct whose fields its function sets: see docs/subset.md)")
+				return
+			} else if op != nil {
 				t.unsupported(c, "the operation "+op.method+" of an atomic or a sync.Map that is not a field of a struct behind a pointer (a package-level variable, or an element of a slice), in a function with the parameter "+p.Name()+
 					", which can reach shared memory: go2lean takes an atomic to publish the struct that holds it, and does not know what this one publishes (another goroutine can write that memory and then the atomic; put the atomic in the struct that it publishes: see docs/trust.md)")
 				return
@@ -906,6 +920,10 @@ func (f *funcCtx) hoistAcquire(ind int, lhs []ast.Expr, exprs ...ast.Expr) {
 			return
 		}
 		if use := f.otherUse(t.info.Uses[root], root, reads); use != nil {
+			if op := t.stateOpOf(s.c); op.typ == "Once" {
+				t.unsupported(use, "a use of "+root.Name+" in a statement with a Do of a sync.Once in it: Do can wait for another goroutine that writes the struct, and the use can be before that (read the field into a variable in a statement of its own)")
+				return
+			}
 			t.unsupported(use, "a use of "+root.Name+" in a statement with an atomic operation that makes it unknown ("+t.stateOpOf(s.c).method+"): in Go the read can be before the operation, and the model does the operation first (put the operation in a statement of its own: v := x.Load())")
 			return
 		}

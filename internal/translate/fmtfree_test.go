@@ -171,3 +171,27 @@ func (n N) Format(s fmt.State, verb rune) { fmt.Fprint(s, n.Cause()) }`,
 		})
 	}
 }
+
+func TestSprintlnArgs(t *testing.T) {
+	const header = "package p\nimport f \"fmt\"\nvar count int\ntype T int\n"
+	const line = "//lean:ensures true\nfunc Line(args ...any) string { return f.Sprintln(args...) }\n"
+	for _, method := range []string{"", "func (T) Format(s f.State, v rune) { s.Write([]byte{65}) }"} {
+		r, err := Sources(map[string][]byte{"p.go": []byte(header + line + method)}, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(r.Gen, "Std.fmtSprintlnArgs args") || !strings.Contains(r.Gen, "GoIO") {
+			t.Fatal(r.Gen)
+		}
+	}
+	for _, method := range []string{
+		"func (T) Format(s f.State, v rune) { count++ }",
+		"func (T) String() string { count++; return \"\" }",
+		"func (T) Error() string { count++; return \"\" }",
+	} {
+		_, err := Sources(map[string][]byte{"p.go": []byte(header + line + method)}, Options{})
+		if err == nil || !strings.Contains(err.Error(), "method") {
+			t.Errorf("expected callback rejection for %s, got %v", method, err)
+		}
+	}
+}

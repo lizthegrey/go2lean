@@ -16,8 +16,6 @@ lib/lib.go:71:29: unsupported: the name name in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 lib/lib.go:75:1: unsupported: a function that calls itself in a concurrent program (the model has a finite number of states)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-lib/lib.go:82:1: unsupported: a method with a receiver that is not a pointer to a struct in a concurrent program
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 lib/lib.go:85:25: unsupported: the variable n of the type T in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 lib/lib.go:85:41: unsupported: the operator + for a value that is not an integer in a concurrent program

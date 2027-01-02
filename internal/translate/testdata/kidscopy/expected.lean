@@ -9,7 +9,7 @@ namespace kidscopy
 
 /-- `type Node struct` -/
 structure Node where
-  kids'raw : Array (Option Node) := #[]
+  kids'raw : _root_.Array (Option Node) := #[]
   k : Int64 := 0
   deriving Repr, Inhabited
 

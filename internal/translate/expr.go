@@ -107,7 +107,7 @@ func (f *funcCtx) nilOf(ty types.Type, e ast.Expr) string {
 		}
 		if isAny(ty) {
 			t.usesAny = true
-			return "GoAny.nil"
+			return f.t.anyNil()
 		}
 		if it := t.ifaceOf(ty); it != nil {
 			return leanName(it.Name()) + ".nil"
@@ -767,8 +767,8 @@ func (f *funcCtx) binop(op token.Token, x, y ast.Expr, ty types.Type, at ast.Nod
 func (f *funcCtx) varShift(op token.Token, xs string, y ast.Expr, ty types.Type, at ast.Node) string {
 	t := f.t
 	yt := t.typeOf(y)
-	if !isInteger(yt) || isSigned(yt) && f.pure {
-		return t.unsupported(at, "shift by a signed value that is not a constant")
+	if !isInteger(yt) {
+		return t.unsupported(at, "shift by a value of a type parameter")
 	}
 	w := intBits(ty)
 	lt := t.leanType(ty, at)
@@ -777,6 +777,10 @@ func (f *funcCtx) varShift(op token.Token, xs string, y ast.Expr, ty types.Type,
 		lt = t.leanType(t.substType(ty).Underlying(), at)
 	}
 	ys := f.value(y)
+	if isSigned(yt) && f.pure {
+		// The condition after a loop: Go evaluated it, so the count is not negative.
+		return shiftIf(op, xs, atom(ys)+".toInt.toNat", lt, w, isSigned(ty))
+	}
 	if isSigned(yt) {
 		// Go panics on a negative count.
 		return fmt.Sprintf("((fun x n => %s) %s (← goShiftCount %s.toInt))", shiftIf(op, "x", "n", lt, w, isSigned(ty)), atom(xs), atom(ys))

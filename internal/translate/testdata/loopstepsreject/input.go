@@ -2,15 +2,6 @@
 package loopstepsreject
 
 //lean:ensures true
-func DivNeg(v int) int {
-	n := 0
-	for v != 0 {
-		v /= 10
-	}
-	return n
-}
-
-//lean:ensures true
 func DivZero(v int) int {
 	n := 0
 	for v >= 0 {
