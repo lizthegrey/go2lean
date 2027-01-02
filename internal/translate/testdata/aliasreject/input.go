@@ -180,3 +180,14 @@ func (t *Tab) ArrayAppend() int {
 	lo = append(lo, 2)
 	return t.p.hash[8]
 }
+
+type Opt struct{ parts []N }
+
+// ElemMoved: o is an element of the old slice (issue #1984).
+func (h *Opt) ElemMoved() int {
+	b := h.parts[1:]
+	o := &b[0]
+	h.parts = append(h.parts, N{})
+	o.Val = 1
+	return h.parts[1].Val
+}

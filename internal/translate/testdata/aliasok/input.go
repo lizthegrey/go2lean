@@ -228,3 +228,18 @@ func ArrayKept(r io.Reader) byte {
 	io.ReadFull(r, a[:])
 	return t[0]
 }
+
+// ElemOfPart: o is the element pos of b, so an element of h.parts (issue #1984).
+func (h *Opt) ElemOfPart(n, pos, v int) int {
+	b := h.parts[:n]
+	//lean:decreases pos
+	for pos > 0 {
+		o := &b[pos]
+		o.x, v = v, o.x
+		pos--
+	}
+	b[0].y = v
+	return h.parts[1].x
+}
+
+type Opt struct{ parts []P }

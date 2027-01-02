@@ -807,7 +807,8 @@ func (t *translator) rewriteOneAlias(fd *ast.FuncDecl) bool {
 			if a.isValue() && !f.facts().written[a.v] {
 				break // readAfterCall
 			}
-			if !writesSlice && !(writesArray && a.ofArray(t)) || a.isValue() && !f.readAfterWrite(a) {
+			// b[i].f = v writes the slice too.
+			if !writesSlice && !(writesArray && a.ofArray(t)) && !f.facts().written[a.v] || a.isValue() && !f.readAfterWrite(a) {
 				continue
 			}
 		}
@@ -932,6 +933,10 @@ func (f *funcCtx) aliasPath(a *alias, e ast.Expr, top bool) bool {
 	case *ast.StarExpr:
 		return f.aliasPath(a, x.X, false)
 	case *ast.IndexExpr:
+		if se := t.partOf(x.X); se != nil && a.kind == aliasAddr && top && !t.throughHeap(se) {
+			// &b[i] for b := l.buf[lo:hi]: an element of l.buf.
+			return f.aliasPath(a, se.X, false) && index(se.Low) && index(se.High) && index(x.Index)
+		}
 		switch t.typeOf(x.X).Underlying().(type) {
 		case *types.Slice:
 		case *types.Map:
@@ -1063,11 +1068,13 @@ func (f *funcCtx) placeOf(w aliasWrite, cands []*alias, kept map[types.Object]*a
 // on: the prefix before each "*" and "[]" step, and for n := l.head and b := l.buf
 // the place itself (n is the value at it).
 func (f *funcCtx) dependsOn(a *alias) (types.Object, []aliasDep) {
-	root, steps, ok := f.t.aliasSteps(a.place, false)
+	// The element l.buf[lo:hi][i] depends on l.buf, as l.buf[i] does.
+	elem := a.kind == aliasAddr
+	root, steps, ok := f.t.aliasSteps(a.place, elem)
 	if !ok {
 		return nil, nil
 	}
-	tys := f.stepTypes(a.place)
+	tys := f.stepTypes(a.place, elem)
 	var out []aliasDep
 	for i, s := range steps {
 		if s == "*" || s == "[]" {
@@ -1088,7 +1095,8 @@ type aliasDep struct {
 }
 
 // stepTypes gives the type of the value before each "*" and "[]" step of the place e.
-func (f *funcCtx) stepTypes(e ast.Expr) []types.Type {
+// written is as for aliasSteps.
+func (f *funcCtx) stepTypes(e ast.Expr, written bool) []types.Type {
 	t := f.t
 	var out []types.Type
 	for {
@@ -1102,7 +1110,7 @@ func (f *funcCtx) stepTypes(e ast.Expr) []types.Type {
 		case *ast.IndexExpr:
 			x = n.X
 		case *ast.SliceExpr:
-			x = n.X
+			x, step = n.X, !written
 		default:
 			slices.Reverse(out)
 			return out

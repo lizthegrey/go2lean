@@ -67,6 +67,11 @@ structure Tab where
   p : (Option Parts) := none
   deriving Repr, DecidableEq, Inhabited
 
+/-- `type Opt struct` -/
+structure Opt where
+  parts : (Slice P) := default
+  deriving Repr, DecidableEq, Inhabited
+
 /-- `func (p *P) Inc()` (input.go:24) -/
 def P.Inc (p : (Option P)) : GoM (Option P) := do
   let mut p_1 := p
@@ -454,5 +459,35 @@ def ArrayKept (r : Go2Lean.Reader) : GoIO UInt8 := do
 abbrev ArrayKept.spec : Prop :=
   ∀ (r : Go2Lean.Reader),
     ⦃ fun _ => True ⦄ ArrayKept r ⦃ fun _ _ => True ⦄
+
+/-- `func (h *Opt) ElemOfPart(n int, pos int, v int) int` (input.go:233) -/
+def Opt.ElemOfPart (h : (Option Opt)) (n : Int64) (pos : Int64) (v : Int64) : GoM (Int64 × (Option Opt)) := do
+  let mut h_1 := h
+  let mut pos_1 := pos
+  let mut v_1 := v
+  let b_lo : Int64 := n
+  let _ := (← ((← Ptr.get h_1).parts).slice 0 b_lo)
+  while pos_1 > 0
+    invariant done =>
+      (done → ¬ (pos_1 > 0))
+    decreasing pos_1.toInt.toNat
+  do
+    let o_i0 : Int64 := b_lo
+    let o_i1 : Int64 := pos_1
+    let _ := (← do let sliceBase := ((← Ptr.get h_1).parts); pure (← sliceBase.get (← sliceBase.partIdx 0 o_i0 o_i1)))
+    let t := v_1
+    let t_1 := (← do let sliceBase_1 := ((← Ptr.get h_1).parts); pure (← sliceBase_1.get (← sliceBase_1.partIdx 0 o_i0 o_i1))).x
+    let i ← ((← Ptr.get h_1).parts).partIdx 0 o_i0 o_i1
+    h_1 ← Ptr.modify h_1 (fun s0 => (do return { s0 with parts := (← Slice.modify s0.parts i (fun s2 => pure { s2 with x := t })) }))
+    v_1 := t_1
+    pos_1 := pos_1 - 1
+  let i_1 ← ((← Ptr.get h_1).parts).partIdx 0 b_lo 0
+  h_1 ← Ptr.modify h_1 (fun s0 => (do return { s0 with parts := (← Slice.modify s0.parts i_1 (fun s2 => pure { s2 with y := v_1 })) }))
+  return ((← ((← Ptr.get h_1).parts).get 1).x, h_1)
+
+/-- The contract of `ElemOfPart`. -/
+abbrev Opt.ElemOfPart.spec : Prop :=
+  ∀ (h : (Option Opt)) (n : Int64) (pos : Int64) (v : Int64),
+    ⦃ True ⦄ Opt.ElemOfPart h n pos v ⦃ fun _ => True ⦄
 
 end aliasok
