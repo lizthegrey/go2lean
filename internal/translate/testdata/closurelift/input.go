@@ -211,3 +211,40 @@ again:
 full:
 	return -n
 }
+
+type Out struct {
+	b []int
+	n int
+}
+
+func (o *Out) put(v int) int {
+	o.b[o.n] = v
+	o.n++
+	return o.n
+}
+
+// PointerMethod: a method call on a pointer does not take the address of o, so the
+// function of the literal gets o itself (issue #1979).
+func (o *Out) PointerMethod(a int) int {
+	n := 0
+	put := func(v int) bool {
+		n = o.put(v)
+		return n > 1
+	}
+	if put(a) {
+		return 0
+	}
+	put(a + 1)
+	return n
+}
+
+// PointerField: the method writes what s.o points to, which is in s in the model.
+func PointerField(a int) int {
+	s := Holder{o: &Out{b: make([]int, 2)}}
+	put := func(v int) { s.o.put(v) }
+	put(a)
+	put(a + 1)
+	return s.o.n
+}
+
+type Holder struct{ o *Out }
