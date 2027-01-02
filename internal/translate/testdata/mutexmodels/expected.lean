@@ -66,19 +66,7 @@ abbrev Deferred.spec : Prop :=
   ∀ (n : Int64),
     ⦃ True ⦄ Deferred n ⦃ fun _ => True ⦄
 
-/-- `func OneBranch(b bool)` (input.go:42) -/
-def OneBranch (b : Bool) : GoM Unit := do
-  if b then
-    let _ ← Std.mutexLock mu
-  let _ ← Std.mutexUnlock mu
-  pure ()
-
-/-- The contract of `OneBranch`. -/
-abbrev OneBranch.spec : Prop :=
-  ∀ (b : Bool),
-    ⦃ True ⦄ OneBranch b ⦃ fun _ => True ⦄
-
-/-- `func Loop(n int)` (input.go:49) -/
+/-- `func Loop(n int)` (input.go:42) -/
 def Loop (n : Int64) : GoM Unit := do
   let mut n_1 := n
   while n_1 > 0
@@ -98,7 +86,7 @@ abbrev Loop.spec : Prop :=
   ∀ (n : Int64),
     ⦃ True ⦄ Loop n ⦃ fun _ => True ⦄
 
-/-- `func (c *Cache) Get() int` (input.go:60) -/
+/-- `func (c *Cache) Get() int` (input.go:53) -/
 def Cache.Get (c : (Option Cache)) : GoIO (Int64 × (Option Cache)) := do
   let mut c_1 := c
   let r ← Std.lockSharedPtr ((← Ptr.get c_1).mu) c_1
@@ -113,7 +101,7 @@ abbrev Cache.Get.spec : Prop :=
   ∀ (c : (Option Cache)),
     ⦃ fun _ => True ⦄ Cache.Get c ⦃ fun _ _ => True ⦄
 
-/-- `func (c *Cache) Two() int` (input.go:66) -/
+/-- `func (c *Cache) Two() int` (input.go:59) -/
 def Cache.Two (c : (Option Cache)) : GoIO (Int64 × (Option Cache)) := do
   let mut c_1 := c
   let r ← Std.lockSharedPtr ((← Ptr.get c_1).mu) c_1
@@ -134,7 +122,7 @@ abbrev Cache.Two.spec : Prop :=
   ∀ (c : (Option Cache)),
     ⦃ fun _ => True ⦄ Cache.Two c ⦃ fun _ _ => True ⦄
 
-/-- `func Other(a *Cache, b *Cache) int` (input.go:76) -/
+/-- `func Other(a *Cache, b *Cache) int` (input.go:69) -/
 def Other (a : (Option Cache)) (b : (Option Cache)) : GoIO (Int64 × (Option Cache) × (Option Cache)) := do
   let mut a_1 := a
   let mut b_1 := b

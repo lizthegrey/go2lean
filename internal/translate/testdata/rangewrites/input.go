@@ -126,3 +126,32 @@ func SetAfter(t *T) {
 		t.ptrs[k].x = 1
 	}
 }
+
+type V struct{ n int }
+
+type S struct {
+	vs    []V
+	count int
+}
+
+func (s *S) all() []V { return s.vs }
+
+// A write of the element of this pass, which Go has read.
+func ThisElem(s *S) int {
+	sum := 0
+	for i, v := range s.vs {
+		s.vs[i].n = 0
+		sum += v.n
+	}
+	return sum
+}
+
+// A write of a field, which is no element of the slice that the call gives.
+func Count(s *S) int {
+	sum := 0
+	for _, v := range s.all() {
+		s.count++
+		sum += v.n
+	}
+	return sum
+}

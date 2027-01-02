@@ -166,7 +166,7 @@ theorem explodeN_eq (b : Array UInt8) (i m : Nat) (hm : b.size - i ≤ m) : expl
   split
   · rename_i h
     have h1 : 1 ≤ max (GoString.decodeAt b i).2 1 := Nat.le_max_right _ _
-    rw [if_neg (by omega), explodeN_eq b _ (m - 1) (by omega)]
+    rw [ite_eq_right (by omega), explodeN_eq b _ (m - 1) (by omega)]
   · rfl
 termination_by b.size - i
 decreasing_by have : 1 ≤ max (GoString.decodeAt b i).2 1 := Nat.le_max_right _ _; omega
@@ -199,7 +199,7 @@ def splitNSlice (s sep : GoString) (n : Int) : Slice GoString :=
 
 /-- `strings.SplitN` with `n < 0` is `strings.Split`. -/
 theorem splitN_neg (s sep : GoString) (n : Int) (hn : n < 0) : splitN s sep n = split s sep := by
-  simp only [splitN, split, splitNBytes, splitBytes, cutsOf, if_pos hn, if_neg (show n ≠ 0 by omega)]
+  simp only [splitN, split, splitNBytes, splitBytes, cutsOf, ite_eq_left hn, ite_eq_right (show n ≠ 0 by omega)]
   split
   · rw [explodeN_eq _ _ _ (by simp [GoString.size])]
   · rw [splitNAux_eq _ _ _ _ _ (by simp [GoString.size])]
@@ -229,7 +229,7 @@ theorem splitN_join (s sep : GoString) (n : Int) (hn : n ≠ 0) (hs : sep.size �
   have hi := intercalate_splitNAux sep.data.toList s.data.toList 0 [] (cutsOf s n) hsep
   simp only [List.reverse_nil, List.nil_append, List.drop_zero] at hi
   have hb := s.size_lt
-  simp only [joinBytes, splitN, splitNBytes, if_neg hn, if_neg (show ¬ sep.data.size = 0 from hs),
+  simp only [joinBytes, splitN, splitNBytes, ite_eq_right hn, ite_eq_right (show ¬ sep.data.size = 0 from hs),
     List.map_map]
   have : List.map ((·.data.toList) ∘ GoString.ofBytes) (splitNAux sep.data.toList s.data.toList 0 [] (cutsOf s n))
       = splitNAux sep.data.toList s.data.toList 0 [] (cutsOf s n) := by
@@ -249,7 +249,7 @@ theorem splitN_join (s sep : GoString) (n : Int) (hn : n ≠ 0) (hs : sep.size �
 number of runes. -/
 def replaceEmpty (new : List UInt8) (b : Array UInt8) (i k : Nat) : List UInt8 :=
   if k = 0 then (b.extract i b.size).toList
-  else if h : i < b.size then
+  else if _h : i < b.size then
     new ++ (b.extract i (i + max (GoString.decodeAt b i).2 1)).toList ++
       replaceEmpty new b (i + max (GoString.decodeAt b i).2 1) (k - 1)
   else new
@@ -395,7 +395,7 @@ theorem replaceAll_eq_join (s old new : GoString) (hold : old.size ≠ 0)
   have hparts : (split s old).map (·.data.toList) = splitAux old.data.toList s.data.toList 0 [] := by
     have hj := splitN_join s old (-1) (by decide) hold
     rw [splitN_neg s old (-1) (by decide)] at hj
-    simp only [split, splitBytes, if_neg (show ¬ old.data.size = 0 from hold), List.map_map]
+    simp only [split, splitBytes, ite_eq_right (show ¬ old.data.size = 0 from hold), List.map_map]
     conv => rhs; rw [← List.map_id (splitAux _ _ _ _)]
     apply List.map_congr_left
     intro x hx
@@ -418,7 +418,7 @@ theorem replaceAll_eq_join (s old new : GoString) (hold : old.size ≠ 0)
       simp at hi
       exact hi.symm
     · exact absurd hc (by decide)
-  · simp only [show (-1 : Int) < 0 by decide, if_true]
+  · simp only [show (-1 : Int) < 0 by decide, ite_true]
     rw [splitNAux_eq _ _ _ _ _ (by simp [GoString.size])]
 
 /-- The length of a replacement: if `s` is `P` with `a` between the parts
@@ -452,7 +452,7 @@ theorem count_spec (s sub : GoString) (h : sub.size ≠ 0) :
     count s sub + 1 = (split s sub).length ∧ count s sub ≤ s.size := by
   have := length_split s sub
   have := one_le_length_split s sub h
-  simp only [count, if_neg (show ¬ sub.data.size = 0 from h)]
+  simp only [count, ite_eq_right (show ¬ sub.data.size = 0 from h)]
   omega
 
 theorem toInt_countGo (s sub : GoString) (h : s.size + 1 < 2 ^ 63) : (countGo s sub).toInt = count s sub := by
@@ -625,7 +625,7 @@ theorem fieldsAux_spec (l cur : List UInt8)
     simp only [fieldsAux]
     by_cases hc : cur = []
     · simp [hc]
-    · simp only [hc, if_false, List.length_cons, List.length_nil, List.mem_cons, List.not_mem_nil,
+    · simp only [hc, ite_false, List.length_cons, List.length_nil, List.mem_cons, List.not_mem_nil,
         or_false, forall_eq]
       refine ⟨by omega, hcur hc⟩
   | c :: rest =>
@@ -667,7 +667,7 @@ theorem fieldsAux_spec (l cur : List UInt8)
           simp only [startsWithSpace, List.any_eq_false]
           intro e hm hp
           exact List.find?_eq_none.1 he e hm hp)
-      simp only [List.cons_ne_nil, if_false, List.length_cons] at ih
+      simp only [List.cons_ne_nil, ite_false, List.length_cons] at ih
       refine ⟨by simp only [List.length_cons]; split <;> omega, fun f hf => ?_⟩
       have := ih.2 f hf
       exact ⟨this.1, by simp only [List.length_cons]; omega, this.2.2⟩
@@ -711,7 +711,7 @@ theorem fieldsSlice_eq (s : GoString) : (fieldsSlice s).data.toList = fields s :
   have := (fields_spec s).1
   have := s.size_lt
   simp only [fieldsSlice, GoString.size] at *
-  rw [dif_pos (by omega)]
+  rw [dite_eq_left (by omega)]
 
 /-! ### ToUpper -/
 
@@ -845,7 +845,7 @@ theorem trim_eq (s cutset : GoString) :
   unfold trim
   split
   · rename_i h
-    simp only [trimRight, trimLeft, if_pos h]
+    simp only [trimRight, trimLeft, ite_eq_left h]
   · rfl
 
 /-- `strings.TrimLeft(s, cutset)` is the end of `s`. -/
@@ -934,7 +934,7 @@ theorem trimLeft_first (s cutset : GoString) (c : UInt8) (rest : List UInt8)
       simp [Array.getD, hlt, h1]
     have : (GoString.decodeAt s.data k).1 = Int32.ofNat c.toNat := by
       simp only [GoString.decodeAt, Nat.add_zero, hb]
-      rw [if_pos hc]
+      rw [ite_eq_left hc]
     rw [← this]
     exact hsp hlt
 
@@ -976,7 +976,7 @@ theorem parseUintBase0_cases (l : List UInt8) (bitSize : Int64)
         (95 ∈ (prefix0 l).2 → underscoreOK l = true)) := by
   have hb : 1 ≤ (prefix0 l).1 := by rcases prefix0_base l with h | h | h | h <;> omega
   unfold parseUintBase0
-  rw [if_neg hbits]
+  rw [ite_eq_right hbits]
   have hc := parseDigits_cases (prefix0 l).1 (maxOf bitSize) ((prefix0 l).2.filter (· ≠ 95)) 0 hb
     (Nat.zero_le _)
   generalize prefix0 l = p at *
@@ -987,12 +987,12 @@ theorem parseUintBase0_cases (l : List UInt8) (bitSize : Int64)
     rw [hm]
     simp only
     by_cases hu : 95 ∈ d ∧ underscoreOK l = false
-    · rw [if_pos hu]
+    · rw [ite_eq_left hu]
       simp only
       intro ⟨_, _, h3⟩
       rw [h3 hu.1] at hu
       simp at hu
-    · rw [if_neg hu]
+    · rw [ite_eq_right hu]
       simp only
       refine ⟨hc.1, hc.2.1, hc.2.2, fun h95 => ?_⟩
       cases hh : underscoreOK l
@@ -1027,7 +1027,7 @@ theorem parseUint_base0 (s : GoString) (bitSize : Int64) (hs : 0 ≤ bitSize.toI
   simp only [parseUint, parseUintCore]
   by_cases hl : s.data.toList = []
   · simp [hl, numError, NumError.toErr]
-  · rw [if_neg hl, if_pos zero_base_cond, if_pos hz]
+  · rw [ite_eq_right hl, ite_eq_left zero_base_cond, ite_eq_left hz]
     have hc := parseUintBase0_cases s.data.toList bitSize (by omega)
     split at hc
     · rename_i m hm
@@ -1046,7 +1046,7 @@ theorem parseUint_base0 (s : GoString) (bitSize : Int64) (hs : 0 ≤ bitSize.toI
           (95 ∈ (prefix0 s.data.toList).2 → underscoreOK s.data.toList = true)) := by
         intro ⟨_, h1, h2, h3⟩
         exact hc ⟨h1, by simp only [maxOf]; omega, h3⟩
-      cases e <;> simp only [numError, NumError.toErr, reduceCtorEq, false_iff, hne, not_false_eq_true,
+      cases e <;> simp only [numError, NumError.toErr, reduceCtorEq, hne,
         false_implies, and_true]
 
 theorem prefix0_ten (l : List UInt8) (h : l.head? ≠ some 48) : prefix0 l = (10, l) := by
@@ -1076,8 +1076,8 @@ theorem parseUintCore_base0_eq (l : List UInt8) (bitSize : Int64) (h0 : l.head? 
   have h10 : (10 : Int64).toInt.toNat = 10 := by decide
   have hz : (0 : Int64).toInt = 0 := by decide
   have hc10 : 2 ≤ (10 : Int64).toInt ∧ (10 : Int64).toInt ≤ 36 := by decide
-  simp only [parseUintCore, parseUintBase0, hp, hf, if_pos zero_base_cond, hz, if_true, hc10, not_true_eq_false,
-    if_false, h10, hu, false_and]
+  simp only [parseUintCore, parseUintBase0, hp, hf, hz, ite_true, hc10,
+    ite_false, h10, hu, false_and]
   split <;> rfl
 
 theorem numError_base (fn : String) (s : GoString) (e : UErr) (b1 b2 bitSize : Int64) (h : e ≠ .base) :
@@ -1088,7 +1088,7 @@ theorem parseUintCore_ne_base (l : List UInt8) (bitSize : Int64) : parseUintCore
   have hc10 : ¬ ¬ (2 ≤ (10 : Int64).toInt ∧ (10 : Int64).toInt ≤ 36) := by decide
   by_cases h1 : l = []
   · simp [parseUintCore, h1]
-  · rw [parseUintCore, if_neg h1, if_neg hc10]
+  · rw [parseUintCore, ite_eq_right h1, ite_eq_right hc10]
     split
     · simp
     · split <;> simp
@@ -1185,7 +1185,7 @@ theorem digitsIn_ten (n : Nat) : digitsIn 10 n = natDigits n := by
     rw [digitsIn, natDigits]
     by_cases h : n < 10
     · simp [h, digitChar]
-    · simp only [h, or_false, show ¬ (10 < 2) by decide, if_false]
+    · simp only [h, or_false, show ¬ (10 < 2) by decide, ite_false]
       rw [ih (n / 10) (by omega)]
       simp [digitChar, Nat.mod_lt n (show 10 > 0 by decide)]
 
@@ -1252,12 +1252,12 @@ theorem formatInt_spec (i : Int64) (base : Int64) (hb : 2 ≤ base.toInt ∧ bas
     have hab2 : i.toInt ≤ 0 → (i.toInt.natAbs : Int) = -i.toInt := Int.ofNat_natAbs_of_nonpos
     split
     · rename_i h
-      simp only [intValue, signOf, ite_true, hnum, a3, if_neg (show (45 : UInt8) ≠ 43 by decide)]
+      simp only [intValue, signOf, ite_true, hnum, a3, ite_eq_right (show (45 : UInt8) ≠ 43 by decide)]
       simp only [Option.some.injEq]
       rw [hab2 (by omega)]
       omega
     · rename_i h
-      simp only [intValue, hcr, signOf, if_neg h43, if_neg h45, Bool.false_eq_true, ite_false]
+      simp only [intValue, hcr, signOf, ite_eq_right h43, ite_eq_right h45, Bool.false_eq_true, ite_false]
       rw [← hcr, hnum, a3]
       simp only [ite_true, Option.some.injEq]
       exact hab1 (by omega)
@@ -1343,7 +1343,7 @@ theorem ofRune_size (r : Int32) : 1 ≤ (ofRune r).size ∧ (ofRune r).size ≤ 
 theorem ofRune_ascii (r : Int32) (h0 : 0 ≤ r.toInt) (h : r.toInt < 128) :
     (ofRune r).data.toList = [UInt8.ofNat r.toInt.toNat] := by
   simp only [ofRune, List.toList_toArray, encodeRune]
-  rw [if_neg (by omega), if_pos (by omega)]
+  rw [ite_eq_right (by omega), ite_eq_left (by omega)]
 
 /-- Go `[]rune(s)`: the runes of `s`, with U+FFFD for each byte that is not
 valid UTF-8. -/
@@ -1388,7 +1388,7 @@ def ofRunes (p : Slice Int32) : GoM GoString :=
   have := length_ofRunesBytes p
   vcgen [ofRunes]
   all_goals first
-    | (simp_all [GoString.size]; done)
+    | (simp_all; done)
     | (simp only [GoString.size, Slice.size, List.size_toArray] at *; omega)
     | (exfalso; simp_all; omega)
 
@@ -1494,8 +1494,8 @@ theorem splitN_spec (s sep : GoString) (n : Int) :
     (n < 0 → splitN s sep n = split s sep) := by
   refine ⟨fun h0 => by simp [splitN, splitNBytes, h0], fun hn hs => ?_,
     fun h0 hs => splitN_join s sep n h0 hs, splitN_neg s sep n⟩
-  simp only [splitN, splitNBytes, List.length_map, if_neg (show n ≠ 0 by omega),
-    if_neg (show ¬ sep.data.size = 0 from hs), cutsOf, if_neg (show ¬ n < 0 by omega)]
+  simp only [splitN, splitNBytes, List.length_map, ite_eq_right (show n ≠ 0 by omega),
+    ite_eq_right (show ¬ sep.data.size = 0 from hs), cutsOf, ite_eq_right (show ¬ n < 0 by omega)]
   have h1 := splitNAux_ne_nil sep.data.toList s.data.toList 0 [] (n.toNat - 1)
   have h2 := length_splitNAux_cuts sep.data.toList s.data.toList 0 [] (n.toNat - 1)
   constructor
@@ -1614,9 +1614,9 @@ theorem trimLeft_not_hasPrefix (s cutset : GoString) (hc : cutset.size = 1)
         simp [Array.getD, h0, this]
       have hd : GoString.decodeAt cutset.data 0 = (Int32.ofNat b.toNat, 1) := by
         simp only [GoString.decodeAt, Nat.add_zero, hb0]
-        rw [if_pos ha]
-      rw [GoString.runesFrom, dif_pos h0, hd]
-      rw [GoString.runesFrom, dif_neg (by simp; omega)]
+        rw [ite_eq_left ha]
+      rw [GoString.runesFrom, dite_eq_left h0, hd]
+      rw [GoString.runesFrom, dite_eq_right (by simp; omega)]
       simp
     rw [hr]
     simp
@@ -1704,7 +1704,7 @@ theorem parseInt_base_err (s : GoString) (base bitSize : Int64)
       unfold parseUintCore
       split
       · exact Or.inr rfl
-      · rw [if_pos h.2, if_neg h.1]; exact Or.inl rfl
+      · rw [ite_eq_left h.2, ite_eq_right h.1]; exact Or.inl rfl
     rcases hc with hc | hc <;> rw [hc] <;> simp [numError, NumError.toErr]
 
 end Strconv
@@ -1770,7 +1770,7 @@ def stringsSplitN (s sep : GoString) (n : GoInt) : GoM (Slice GoString) :=
   vcgen [stringsSplitN]
   all_goals first
     | (simp only [List.toList_toArray]; first | exact hj ‹_› ‹_› | exact hn ‹_›)
-    | (simp only [Strings.splitNSlice]; rw [dif_pos ‹_›])
+    | (simp only [Strings.splitNSlice]; rw [dite_eq_left ‹_›])
     | (simp only [List.size_toArray]; first | omega | simp_all | exact (hpos ‹_› ‹_›).1 | exact (hpos ‹_› ‹_›).2)
     | strings_spec_close
 
@@ -1947,13 +1947,13 @@ def stringsToValidUTF8 (s repl : GoString) : GoM GoString :=
 theorem stringsToValidUTF8_grow_overflow (s repl : GoString)
     (h : s.size + repl.size ≥ 2 ^ 63) (hbad : needsUTF8Repair s = true) :
     stringsToValidUTF8 s repl = throw (.panic "strings.Builder.Grow: negative count") := by
-  rw [stringsToValidUTF8, if_pos ⟨h, hbad⟩]
+  rw [stringsToValidUTF8, ite_eq_left ⟨h, hbad⟩]
 
 theorem stringsToValidUTF8_output_overflow (s repl : GoString)
     (h : s.size + repl.size < 2 ^ 63)
     (hout : (Strings.toValidUTF8Bytes s.data repl.data.toList 0 false).length ≥ 2 ^ 63) :
     stringsToValidUTF8 s repl = throw (.panic "strings: ToValidUTF8 output too long") := by
-  rw [stringsToValidUTF8, if_neg (fun h' => (Nat.not_le.mpr h) h'.1), if_pos hout]
+  rw [stringsToValidUTF8, ite_eq_right (fun h' => (Nat.not_le.mpr h) h'.1), ite_eq_left hout]
 
 /-- Sufficient bounds for both strings and bytes. A single input byte
 can contribute at most one copy of the replacement plus one byte. -/
@@ -1987,7 +1987,7 @@ theorem repair_size (s repl : GoString)
   intro hp
   obtain ⟨hcap, hout⟩ := repair_size s repl hp
   refine ⟨Strings.toValidUTF8 s repl, ?_, rfl, GoString.ofBytes_data hout, ?_, ?_⟩
-  · rw [stringsToValidUTF8, if_neg (fun h => (Nat.not_le.mpr hcap) h.1), if_neg (Nat.not_le.mpr hout)]
+  · rw [stringsToValidUTF8, ite_eq_right (fun h => (Nat.not_le.mpr hcap) h.1), ite_eq_right (Nat.not_le.mpr hout)]
   · intro h0
     have hl := Strings.toValidUTF8Bytes_length s.data repl.data.toList 0 false
     have hr : repl.data.toList.length = 0 := by simpa only [Array.length_toList] using h0

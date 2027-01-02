@@ -21,21 +21,10 @@ type Node struct {
 //
 //lean:heap
 type Bad struct {
-	Cfg  *Config
-	F    func() int
-	Any  any
-	Kids map[string]*Bad
+	Cfg *Config
+	F   func() int
+	Any any
 }
-
-// A and B point to each other.
-//
-//lean:heap
-type A struct{ B *B }
-
-// B points to A.
-//
-//lean:heap
-type B struct{ A *A }
 
 var root = &Node{}
 
@@ -69,11 +58,6 @@ func CopyOut(n *Node) []int {
 // CopyIn puts a slice that is not new in a node.
 func CopyIn(n *Node, xs []int) {
 	n.Tags = xs
-}
-
-// Two assigns two places of the heap at one time.
-func Two(n, m *Node) {
-	n.Val, m.Val = m.Val, n.Val
 }
 
 // Order reads the pointer from the heap, and the value calls a function

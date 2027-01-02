@@ -61,12 +61,12 @@ theorem escapedRune_ascii (c q : UInt8) (a g : Bool) (h1 : 32 ≤ c.toNat) (h2 :
       exact h4 (UInt8.toNat_inj.1 (by simp only [UInt8.reduceToNat]; omega))
   have hc : UInt8.ofNat c.toNat = c := UInt8.ofNat_toNat
   unfold escapedRune
-  rw [if_neg hne]
+  rw [ite_eq_right hne]
   cases a
   · simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, Bool.not_false, hp, Bool.true_or,
       Bool.and_self, encodeRune_ascii c.toNat (by omega), hc]
   · simp only [Bool.true_and, hp, Bool.and_true, e]
-    rw [if_pos (by simp; omega)]
+    rw [ite_eq_left (by simp; omega)]
     simp only [Int.toNat_natCast, hc]
 
 /-- The quoted bytes of ASCII text from byte `i`. -/
@@ -276,7 +276,7 @@ theorem quoteRuneSpec (c : Int32) (a g : Bool) : QuoteRuneSpec c a g (Strconv.qu
   have hsz : (Strconv.quoteRuneStr c a g).data.size = (Strconv.quoteRune c a g).length := by
     rw [← hd]; simp
   have h3 : 3 ≤ (Strconv.quoteRune c a g).length := by
-    simp only [Strconv.quoteRune, List.length_cons, List.length_append, List.length_singleton, List.length_nil]
+    simp only [Strconv.quoteRune, List.length_cons, List.length_append, List.length_nil]
     have : 1 ≤ (Strconv.escapedRune (if Strconv.validRuneNat c.toInt.toNat ∧ 0 ≤ c.toInt then c else 0xFFFD)
         39 a g).length := by
       have he := (GoString.length_encodeRune (if Strconv.validRuneNat c.toInt.toNat ∧ 0 ≤ c.toInt then c

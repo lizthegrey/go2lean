@@ -42,7 +42,25 @@ func Val(s S, src []int) int {
 	return copy(s.xs, src)
 }
 
-// Part reads a part of a slice as the source, in a function that writes one.
-func Part(dst, src []int) int {
+// Rows gives each row of src[1:] a second name in dst. It is fine itself (#1566): a caller
+// that writes a row through one of the names is an error, as RowsCaller.
+func Rows(dst, src [][]int) int {
 	return copy(dst, src[1:])
 }
+
+// RowsCaller writes a row of s through d.
+func RowsCaller(d, s [][]int) int {
+	Rows(d, s)
+	d[0][0] = 1
+	return s[1][0]
+}
+
+// Pool3 reads a part of a package-level slice that a function changes.
+func Pool3(dst []byte) int {
+	return copy(dst, table[1:])
+}
+
+var table = []byte{1, 2, 3}
+
+// SetTable changes it.
+func SetTable() { table[0] = 9 }

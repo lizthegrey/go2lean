@@ -18,8 +18,8 @@ def IndexAfter : GoM Int64 := do
   let mut a : (Slice Int64) := (Slice.ofList [0, 0, 0] : (Slice Int64))
   let mut i : Int64 := 0
   let i_1 := i
-  let t := 1
-  let t_1 := 2
+  let t : Int64 := 1
+  let t_1 : Int64 := 2
   i := t
   a ← a.set i_1 t_1
   return (((i * (1000 : Int64)) + ((← a.get 0) * (100 : Int64))) + ((← a.get 1) * (10 : Int64))) + (← a.get 2)
@@ -33,8 +33,8 @@ def IndexBefore : GoM Int64 := do
   let mut a : (Slice Int64) := (Slice.ofList [0, 0, 0] : (Slice Int64))
   let mut i : Int64 := 0
   let i_1 := i
-  let t := 2
-  let t_1 := 1
+  let t : Int64 := 2
+  let t_1 : Int64 := 1
   a ← a.set i_1 t
   i := t_1
   return (((i * (1000 : Int64)) + ((← a.get 0) * (100 : Int64))) + ((← a.get 1) * (10 : Int64))) + (← a.get 2)
@@ -48,8 +48,8 @@ def MapKey : GoM Int64 := do
   let mut m : (GoMap Int64 Int64) := (GoMap.ofList [(0, 0), (1, 0)] : (GoMap Int64 Int64))
   let mut i : Int64 := 0
   let i_1 := i
-  let t := 1
-  let t_1 := 7
+  let t : Int64 := 1
+  let t_1 : Int64 := 7
   i := t
   m ← m.insert i_1 t_1
   return ((i * (100 : Int64)) + ((m.find 0) * (10 : Int64))) + (m.find 1)
@@ -62,7 +62,7 @@ abbrev MapKey.spec : Prop :=
 def MapKeyFromTarget : GoM Int64 := do
   let mut m : (GoMap Int64 Int64) := (GoMap.ofList [(0, 1), (1, 2)] : (GoMap Int64 Int64))
   let i := m.find 0
-  let t := 7
+  let t : Int64 := 7
   let t_1 := ((m.find 0) + (m.find 1))
   m ← m.insert 0 t
   m ← m.insert i t_1
@@ -87,9 +87,9 @@ abbrev Pair.spec : Prop :=
 def FromCall : GoM Int64 := do
   let mut s : (Slice Int64) := (Slice.ofList [0, 0] : (Slice Int64))
   let mut i : Int64 := 0
-  let i_1 := i
   let r ← Pair s
   s := r.2.2
+  let i_1 := i
   i := r.1
   s ← s.set i_1 r.2.1
   return ((i * (100 : Int64)) + ((← s.get 0) * (10 : Int64))) + (← s.get 1)
@@ -98,7 +98,66 @@ def FromCall : GoM Int64 := do
 abbrev FromCall.spec : Prop :=
   ⦃ True ⦄ FromCall ⦃ fun _ => True ⦄
 
-/-- `func MapSwap() int` (input.go:46) -/
+/-- `func SetIndex(w []int) (int, bool)` (input.go:45) -/
+def SetIndex (w : (Slice Int64)) : GoM (Int64 × Bool × (Slice Int64)) := do
+  let mut w_1 := w
+  w_1 ← w_1.set 0 2
+  return (5, true, w_1)
+
+/-- The contract of `SetIndex`. -/
+abbrev SetIndex.spec : Prop :=
+  ∀ (w : (Slice Int64)),
+    ⦃ True ⦄ SetIndex w ⦃ fun _ => True ⦄
+
+/-- `func AfterCall() int` (input.go:51) -/
+def AfterCall : GoM Int64 := do
+  let mut w : (Slice Int64) := (Slice.ofList [0] : (Slice Int64))
+  let mut z : (Slice Int64) := (Slice.ofList [0, 0, 0] : (Slice Int64))
+  let r ← SetIndex w
+  w := r.2.2
+  let i := (← w.get 0)
+  z ← z.set i r.1
+  return ((← z.get 0) * (10 : Int64)) + (← z.get 2)
+
+/-- The contract of `AfterCall`. -/
+abbrev AfterCall.spec : Prop :=
+  ⦃ True ⦄ AfterCall ⦃ fun _ => True ⦄
+
+/-- `func Zero() int` (input.go:58) -/
+def Zero : GoM Int64 := do
+  return 0
+
+/-- The contract of `Zero`. -/
+abbrev Zero.spec : Prop :=
+  ⦃ True ⦄ Zero ⦃ fun _ => True ⦄
+
+/-- `func SetOne(w []int) int` (input.go:60) -/
+def SetOne (w : (Slice Int64)) : GoM (Int64 × (Slice Int64)) := do
+  let mut w_1 := w
+  w_1 ← w_1.set 0 2
+  return (5, w_1)
+
+/-- The contract of `SetOne`. -/
+abbrev SetOne.spec : Prop :=
+  ∀ (w : (Slice Int64)),
+    ⦃ True ⦄ SetOne w ⦃ fun _ => True ⦄
+
+/-- `func MixedIndex() int` (input.go:66) -/
+def MixedIndex : GoM Int64 := do
+  let mut w : (Slice Int64) := (Slice.ofList [0] : (Slice Int64))
+  let mut z : (Slice Int64) := (Slice.ofList [0, 0, 0] : (Slice Int64))
+  let i := (← Zero)
+  let r ← SetOne w
+  w := r.2
+  let i_1 := i + (← w.get 0)
+  z ← z.set i_1 r.1
+  return ((← z.get 0) * (10 : Int64)) + (← z.get 2)
+
+/-- The contract of `MixedIndex`. -/
+abbrev MixedIndex.spec : Prop :=
+  ⦃ True ⦄ MixedIndex ⦃ fun _ => True ⦄
+
+/-- `func MapSwap() int` (input.go:74) -/
 def MapSwap : GoM Int64 := do
   let mut m : (GoMap Int64 Int64) := (GoMap.ofList [(0, 1), (1, 2)] : (GoMap Int64 Int64))
   let t := (m.find 1)
@@ -111,7 +170,7 @@ def MapSwap : GoM Int64 := do
 abbrev MapSwap.spec : Prop :=
   ⦃ True ⦄ MapSwap ⦃ fun _ => True ⦄
 
-/-- `func SliceSwap(a []int, i int, j int)` (input.go:52) -/
+/-- `func SliceSwap(a []int, i int, j int)` (input.go:80) -/
 def SliceSwap (a : (Slice Int64)) (i : Int64) (j : Int64) : GoM (Slice Int64) := do
   let mut a_1 := a
   a_1 ← a_1.swap i j
@@ -122,7 +181,7 @@ abbrev SliceSwap.spec : Prop :=
   ∀ (a : (Slice Int64)) (i : Int64) (j : Int64),
     ⦃ True ⦄ SliceSwap a i j ⦃ fun _ => True ⦄
 
-/-- `func FieldSwap(s S) S` (input.go:56) -/
+/-- `func FieldSwap(s S) S` (input.go:84) -/
 def FieldSwap (s : S) : GoM S := do
   let mut s_1 := s
   let t := s_1.B
@@ -136,13 +195,13 @@ abbrev FieldSwap.spec : Prop :=
   ∀ (s : S),
     ⦃ True ⦄ FieldSwap s ⦃ fun _ => True ⦄
 
-/-- `func ElemField(a []S, i int)` (input.go:61) -/
+/-- `func ElemField(a []S, i int)` (input.go:89) -/
 def ElemField (a : (Slice S)) (i : Int64) : GoM (Slice S) := do
   let mut a_1 := a
   let mut i_1 := i
   let i_2 := i_1
-  let t := 1
-  let t_1 := 5
+  let t : Int64 := 1
+  let t_1 : Int64 := 5
   i_1 := t
   a_1 ← Slice.modify a_1 i_2 (fun s0 => pure { s0 with A := t_1 })
   return a_1
@@ -152,7 +211,7 @@ abbrev ElemField.spec : Prop :=
   ∀ (a : (Slice S)) (i : Int64),
     ⦃ True ⦄ ElemField a i ⦃ fun _ => True ⦄
 
-/-- `func Ptr(p *int, q *int)` (input.go:65) -/
+/-- `func Ptr(p *int, q *int)` (input.go:93) -/
 def Ptr' (p : (Option Int64)) (q : (Option Int64)) : GoM ((Option Int64) × (Option Int64)) := do
   let mut p_1 := p
   let mut q_1 := q
@@ -166,5 +225,30 @@ def Ptr' (p : (Option Int64)) (q : (Option Int64)) : GoM ((Option Int64) × (Opt
 abbrev Ptr'.spec : Prop :=
   ∀ (p : (Option Int64)) (q : (Option Int64)),
     ⦃ True ⦄ Ptr' p q ⦃ fun _ => True ⦄
+
+/-- `func Generic[T any](m map[int]T, k int, x T)` (input.go:98) -/
+def Generic {T : Type} [Inhabited T] (m : (GoMap Int64 T)) (k : Int64) (x : T) : GoM (GoMap Int64 T) := do
+  let mut m_1 := m
+  m_1 ← m_1.insert (k + (1 : Int64)) x
+  return m_1
+
+/-- The contract of `Generic`. -/
+abbrev Generic.spec : Prop :=
+  ∀ {T : Type} [Inhabited T] (m : (GoMap Int64 T)) (k : Int64) (x : T),
+    ⦃ True ⦄ Generic (T := T) m k x ⦃ fun _ => True ⦄
+
+/-- `func Header(dst []uint8, n int)` (input.go:102) -/
+def Header (dst : (Slice UInt8)) (n : Int64) : GoM (Slice UInt8) := do
+  let mut dst_1 := dst
+  let t : UInt8 := 172
+  let t_1 := (((conv (n + (3 : Int64)) : UInt8) <<< 3) ||| (4 : UInt8))
+  dst_1 ← dst_1.set 0 t
+  dst_1 ← dst_1.set 1 t_1
+  return dst_1
+
+/-- The contract of `Header`. -/
+abbrev Header.spec : Prop :=
+  ∀ (dst : (Slice UInt8)) (n : Int64),
+    ⦃ True ⦄ Header dst n ⦃ fun _ => True ⦄
 
 end tupleassign

@@ -93,13 +93,13 @@ axiom JSON.trusted : JSON.spec
 go_spec JSON.trusted
 
 /-- `func Reslice(s []int) int` (input.go:50), trusted: go2lean did not translate its body. -/
-opaque Reslice (s : (Slice Int64)) : GoM Int64 :=
+opaque Reslice (s : (Slice Int64)) : GoIO Int64 :=
   placeholder "Reslice" fun _ => default
 
 /-- The contract of `Reslice`. -/
 abbrev Reslice.spec : Prop :=
   ∀ (s : (Slice Int64)),
-    ⦃ True ⦄ Reslice s ⦃ fun _ => True ⦄
+    ⦃ fun _ => True ⦄ Reslice s ⦃ fun _ _ => True ⦄
 
 /-- The contract of `Reslice` is trusted (//lean:trusted). -/
 axiom Reslice.trusted : Reslice.spec

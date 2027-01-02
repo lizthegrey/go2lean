@@ -1,0 +1,19 @@
+input.go:14:1: a recursive function needs a //lean:decreases comment in its doc comment, so that the proof shows that it terminates
+input.go:23:18: //lean:decreases: length(p) of a //lean:heap pointer needs a loop that steps by p = p.f, or a function that calls itself with p.f for one field f, with p a variable of the function
+input.go:23:18: //lean:decreases needs an integer expression
+input.go:45:18: //lean:decreases: length(p) of a //lean:heap pointer needs a loop that steps by p = p.f, or a function that calls itself with p.f for one field f, with p a variable of the function
+input.go:45:18: //lean:decreases needs an integer expression
+input.go:56:1: unsupported: recursive functions through a function value (the model has only calls that name the function)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:57:7: unsupported: a function that uses the heap as a function value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:62:1: unsupported: recursive functions through a deferred call (the model has only calls that name the function)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:69:1: unsupported: the proof of a function with //lean:may_panic need not show that the //lean:decreases measure of a recursive call gets smaller, so a contract could be proved of a call that does not end (issue #797)
+    Remove //lean:may_panic, and exclude the inputs that panic with //lean:requires
+input.go:83:1: unsupported: recursive functions with type parameters, where a recursive call does not pass on the type parameters of its function by the same names
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:92:18: //lean:decreases on a function that does not call itself; put the measure of a loop directly before the for
+input.go:93:46: unsupported: a pointer to a //lean:heap type as an interface value (the sum type of an interface has values of the value model)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:95:18: //lean:decreases on a function that does not call itself; put the measure of a loop directly before the for

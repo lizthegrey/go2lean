@@ -2,7 +2,7 @@
 // directives, for each check (issue #890).
 package directivetext
 
-import "sort"
+import "time"
 
 type I interface{ Foo() int }
 
@@ -32,11 +32,11 @@ func Reslice() int {
 	return len(s[:3])
 }
 
-//lean:may_panic the division
-//lean:ensures false
-func Sort() {
-	a := []int{1, 2}
-	sort.Slice(a, func(i, j int) bool { return 10/(a[i]-a[j]) < 0 })
+//lean:may_panic the range
+//lean:ensures sec < 1<<62
+func Instant(sec int64) int {
+	_ = time.Unix(sec, 0)
+	return 1
 }
 
 //lean:may_panic no reason

@@ -33,10 +33,5 @@ uses.go:23:37: unsupported: call of github.com/acme/lib.Shape.Area (the package 
     - wrap the call in a function with //lean:trusted and a contract that states what it returns
     - copy the code you need into your module, so that go2lean translates it
     The library owner can ship Lean for it once go2lean supports that: https://github.com/kitproj/go2lean/issues/78
-uses.go:26:6: unsupported: type github.com/acme/lib.Point (the package has no Lean model)
-    go2lean does not model code from other modules. Options:
-    - use the type only in functions with //lean:trusted, whose parameters and results have types that go2lean translates
-    - copy the code you need into your module, so that go2lean translates it
-    The library owner can ship Lean for it once go2lean supports that: https://github.com/kitproj/go2lean/issues/78
 uses.go:26:6: unsupported: embedded field ID of type lib.ID in struct Holder
     give the field a name, for example `id lib.ID`, and go through it where the code uses its promoted methods or fields

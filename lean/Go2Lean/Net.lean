@@ -45,7 +45,8 @@ theorem netInterfaces_run (w : World) :
     ⦃ fun _ => True ⦄ netInterfaces
     ⦃ fun (table, err) _ => err ≠ none → table.data.size = 0 ⦄ := by
   vcgen [netInterfaces, World.fresh]
-  rename_i w
+  rename_i w h
+  revert h
   cases interfaceTable w.tick <;> simp [interfaceResult]
 
 end Std

@@ -1,0 +1,18 @@
+input.go:17:1: unsupported: the //lean:trusted function set can write the memory of an error in its parameter e: the model of an error is a value, so the caller would keep the old one (issue #1392)
+    Only read the error, or give back a new one.
+input.go:31:1: unsupported: the //lean:trusted function std can write the memory of an error in its parameter err: the model of an error is a value, so the caller would keep the old one (issue #1392)
+    Only read the error, or give back a new one.
+input.go:39:1: unsupported: the //lean:trusted function other can write the memory of an error in its parameter err: the model of an error is a value, so the caller would keep the old one (issue #1392)
+    Only read the error, or give back a new one.
+input.go:42:1: unsupported: the //lean:trusted function inField can write the memory of an error in its parameter h: the model of an error is a value, so the caller would keep the old one (issue #1392)
+    Only read the error, or give back a new one.
+input.go:45:1: unsupported: the //lean:trusted function inSlice can write the memory of an error in its parameter errs: the model of an error is a value, so the caller would keep the old one (issue #1392)
+    Only read the error, or give back a new one.
+input.go:52:1: unsupported: the //lean:trusted function joined can write the memory of an error in its parameter err: the model of an error is a value, so the caller would keep the old one (issue #1392)
+    Only read the error, or give back a new one.
+input.go:57:1: unsupported: the //lean:trusted function helper can write the memory of an error in its parameter err: the model of an error is a value, so the caller would keep the old one (issue #1392)
+    Only read the error, or give back a new one.
+input.go:61:3: unsupported: a write to memory that has a second name, err: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:66:1: unsupported: the //lean:trusted function literal can write the memory of an error in its parameter err: the model of an error is a value, so the caller would keep the old one (issue #1392)
+    Only read the error, or give back a new one.
