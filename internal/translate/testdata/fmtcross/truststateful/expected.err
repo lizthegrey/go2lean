@@ -1,0 +1,14 @@
+truststateful.go:7:33: unsupported: the //lean:trusted function Call can give the translated code a function with a state, because of a function from depstateful.Counter, which can have a state: a function value of the model gives the same result for the same arguments (issue #1077)
+    Give the values, not a function, or keep the state in a struct that the caller has, and give a function that gets a pointer to it.
+truststateful.go:10:32: unsupported: the //lean:trusted function Via can give the translated code a function with a state, because of a function from depstateful.Via, which can have a state: a function value of the model gives the same result for the same arguments (issue #1077)
+    Give the values, not a function, or keep the state in a struct that the caller has, and give a function that gets a pointer to it.
+truststateful.go:13:35: unsupported: the //lean:trusted function Method can give the translated code a function with a state, because of the method Inc of a value that it can write: a function value of the model gives the same result for the same arguments (issue #1077)
+    Give the values, not a function, or keep the state in a struct that the caller has, and give a function that gets a pointer to it.
+truststateful.go:16:32: unsupported: the //lean:trusted function Var can give the translated code a function with a state, because of the function in Hook, which go2lean does not know: a function value of the model gives the same result for the same arguments (issue #1077)
+    Give the values, not a function, or keep the state in a struct that the caller has, and give a function that gets a pointer to it.
+truststateful.go:19:50: unsupported: the //lean:trusted function Field can give the translated code a function with a state, because of a function from depstateful.Set, which can have a state: a function value of the model gives the same result for the same arguments (issue #1077)
+    Give the values, not a function, or keep the state in a struct that the caller has, and give a function that gets a pointer to it.
+truststateful.go:29:55: unsupported: the //lean:trusted function Inside can give the translated code a function with a state, because of the function in Hook, which go2lean does not know: a function value of the model gives the same result for the same arguments (issue #1077)
+    Give the values, not a function, or keep the state in a struct that the caller has, and give a function that gets a pointer to it.
+truststateful.go:37:34: unsupported: the //lean:trusted function Bound can give the translated code a function with a state, because of the function in Held, which go2lean does not know: a function value of the model gives the same result for the same arguments (issue #1077)
+    Give the values, not a function, or keep the state in a struct that the caller has, and give a function that gets a pointer to it.

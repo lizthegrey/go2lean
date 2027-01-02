@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -115,5 +116,23 @@ func TestUnstableSortTieOrder(t *testing.T) {
 		if strings.HasPrefix(u.Call, "ByParityStable") {
 			t.Errorf("the stable sort is compared: %v", u)
 		}
+	}
+}
+
+// TestStableSortCyclic: the model does not know the result of a stable
+// sort with a less function that is not an order, so the call is unknown and
+// not a difference (issue #1743).
+func TestStableSortCyclic(t *testing.T) {
+	t.Parallel()
+	lean := needLean(t)
+	rep, err := Run(filepath.Join("testdata", "stablesort"), Options{LeanDir: lean, Cases: 1, Seed: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Mismatches) != 0 || len(rep.Unknown) != 1 {
+		t.Fatalf("%d mismatches and %d unknown, want 0 and 1: %+v", len(rep.Mismatches), len(rep.Unknown), rep)
+	}
+	if !slices.Contains(rep.Unknown[0].Placeholders, "stableOrder") {
+		t.Errorf("placeholders %v, want stableOrder", rep.Unknown[0].Placeholders)
 	}
 }

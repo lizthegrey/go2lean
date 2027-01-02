@@ -5,6 +5,9 @@ import (
 	"go/token"
 	"go/types"
 	"strings"
+
+	"github.com/kitproj/go2lean/internal/statcall"
+	"github.com/kitproj/go2lean/internal/stringslicesort"
 )
 
 // The output, process and synchronisation functions (lean/Go2Lean/Sys.lean).
@@ -38,6 +41,64 @@ func sysNamed(ty types.Type) (path, name string, ptr bool) {
 		return "", "", false
 	}
 	return n.Obj().Pkg().Path(), n.Obj().Name(), ptr
+}
+
+// sysCompare says why == and != on an io.Writer, an io.Reader or a pointer such as
+// *os.File have no model, or gives "" for other types. The model has a name or an
+// opaque value for each of them, not an address, and no nil.
+func (t *translator) sysCompare(info *types.Info, e *ast.BinaryExpr) string {
+	withNil := isNil(info, e.X) || isNil(info, e.Y)
+	ptr := ""
+	for _, x := range []ast.Expr{e.X, e.Y} {
+		ty := info.Types[x].Type
+		name := types.TypeString(ty, t.qualifier)
+		switch path, n, _ := sysNamed(ty); {
+		case path == "io" && (n == "Writer" || n == "Reader") && types.IsInterface(ty):
+			if withNil {
+				return "comparison of " + name + " with nil (the model does not know if a value of the type is nil)"
+			}
+			return "comparison of " + name + " with another value (Go compares the types and the addresses, and panics on some types: the model has neither)"
+		case isSysPtr(ty) && ptr == "":
+			ptr = name
+		}
+	}
+	switch {
+	case ptr == "":
+		for _, x := range []ast.Expr{e.X, e.Y} {
+			ty := info.Types[x].Type
+			if in := t.sysInside(ty); in != nil {
+				return "comparison of " + types.TypeString(ty, t.qualifier) + ", which has a value of type " + types.TypeString(in, t.qualifier) + " in it (the model has no address of it)"
+			}
+		}
+		return ""
+	case withNil:
+		return "comparison of " + ptr + " with nil (the model has no nil " + ptr + ")"
+	}
+	return "comparison of two values of type " + ptr + " (the model has no address of them)"
+}
+
+// sysInside gives the type of an element of an array or of a field of a struct
+// ty, at any depth, that sysCompare rejects, or nil. Go compares them one by one.
+// It does not look in a type of the standard library, such as the *time.Location
+// of a time.Time: such a type has a model of its own.
+func (t *translator) sysInside(ty types.Type) types.Type {
+	if sinkType(ty) != "" || isSysPtr(ty) {
+		return ty
+	}
+	if n, ok := types.Unalias(ty).(*types.Named); ok && n.Obj().Pkg() != nil && n.Obj().Pkg() != t.pkg && !t.isDep(n.Obj().Pkg()) {
+		return nil
+	}
+	switch u := ty.Underlying().(type) {
+	case *types.Array:
+		return t.sysInside(u.Elem())
+	case *types.Struct:
+		for i := range u.NumFields() {
+			if in := t.sysInside(u.Field(i).Type()); in != nil {
+				return in
+			}
+		}
+	}
+	return nil
 }
 
 // sysType gives the Lean type of a type of sync, io, os or time that the
@@ -101,7 +162,7 @@ func sysType(ty types.Type) (string, bool) {
 		if !ptr {
 			return "UInt64", true
 		}
-	case "reflect.StructTag":
+	case "reflect.StructTag", "encoding/json.Number":
 		if !ptr {
 			return "GoString", true
 		}
@@ -208,6 +269,10 @@ func sysType(ty types.Type) (string, bool) {
 	case "net.IPNet":
 		if !ptr {
 			return "Go2Lean.IPNet", true
+		}
+	case "net/netip.Addr", "net/netip.Prefix":
+		if !ptr {
+			return "Go2Lean.Netip." + name, true
 		}
 	}
 	return "", false
@@ -344,7 +409,7 @@ func (f *funcCtx) sysOutArgs(args []ast.Expr) string {
 			continue
 		}
 		at := types.Default(t.info.Types[a].Type)
-		if !isError(at) && t.errTypeOf(at) != nil {
+		if !isError(at) && t.isErrType(at) {
 			at = types.Universe.Lookup("error").Type()
 		}
 		if isError(at) {
@@ -383,7 +448,7 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 	sig := fn.Type().(*types.Signature)
 	path := fn.Pkg().Path()
 	// The type checker uses the current package's short name as its path.
-	if path == "flag" && fn.Pkg() == t.pkg {
+	if (path == "flag" || path == "net/netip" || path == "sort") && fn.Pkg() == t.pkg {
 		return "", 0, false
 	}
 	name := fn.Name()
@@ -395,6 +460,16 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 	}
 	if sig.Recv() == nil {
 		switch path + "." + name {
+		case "runtime.FuncForPC":
+			if fn.Pkg() == t.pkg || f.fd == nil || f.pure || !isPkgFunc(t.info, c, "runtime", "FuncForPC") || (!f.runtimeFuncRead(c) && f.runtimeFuncLocal(c) == nil) {
+				return t.unsupported(c, "runtime.FuncForPC requires a nil test or a direct Name or FileLine call on the result or a fresh local"), sysValue, true
+			}
+			return "Std.runtimeFuncForPC " + atom(f.valueAs(c.Args[0], sig.Params().At(0).Type())), sysValue, true
+		case "net/netip.ParseAddr", "net/netip.MustParsePrefix":
+			if name == "ParseAddr" && !t.netipParse[c] {
+				return t.unsupported(c, "the error from netip.ParseAddr can only be discarded or compared with nil in Go code (it cannot appear in a contract)"), sysValue, true
+			}
+			return "Std.netip" + name + " " + atom(f.valueAs(c.Args[0], types.Typ[types.String])), sysValue, true
 		case "math/big.NewInt":
 			return f.bigNewInt(c), sysValue, true
 		case "fmt.Fprintf", "fmt.Fprint", "fmt.Fprintln":
@@ -409,6 +484,9 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 			// Panic panics (issues #462, #606): an outcome in GoIO, no result.
 			return f.outputCall(c, path, name+"Result"), sysStmt, true
 		case "log.Writer":
+			if e := f.logWriterError(c); e != "" {
+				return e, sysValue, true
+			}
 			return "Std.logWriter", sysValue, true
 		case "fmt.Print", "fmt.Println", "fmt.Printf":
 			return f.outputCall(c, path, name), sysStmt, true
@@ -421,6 +499,18 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 				" " + atom(f.valueAs(c.Args[2], sig.Params().At(2).Type())), sysValue, true
 		case "log.Default":
 			return "Std.logDefault", sysValue, true
+		case "io.MultiWriter":
+			// The new writer calls Write of each writer: an opaque writer, as
+			// each of them. A buffer is an error (asSink), because the bytes
+			// that a write adds to it would be lost.
+			if c.Ellipsis.IsValid() {
+				return t.unsupported(c, "io.MultiWriter(ws...) with a slice (give the writers one by one: the model does not know if a writer in a slice is nil)"), sysValue, true
+			}
+			var ws []string
+			for _, a := range c.Args {
+				ws = append(ws, f.asSink(a, "Writer"))
+			}
+			return "Std.ioMultiWriter [" + strings.Join(ws, ", ") + "]", sysValue, true
 		case "io.WriteString":
 			return "Std.writerWriteStringResult " + atom(f.asSink(c.Args[0], "Writer")) + " " + atom(f.valueAs(c.Args[1], types.Typ[types.String])), sysValue, true
 		case "io.ReadAll":
@@ -433,12 +523,12 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 				return "Std.ioReadAllResult " + atom(f.asSink(c.Args[0], "Reader")), sysValue, true
 			}
 			return "Std.ioReadAll " + atom(f.asSink(c.Args[0], "Reader")), sysValue, true
-		case "os.Open", "os.Create", "os.ReadFile", "os.Stat", "os.Remove":
+		case "os.Open", "os.Create", "os.ReadFile", "os.Stat", "os.Chdir", "os.Remove", "os.RemoveAll":
 			return "Std.os" + name + " " + atom(f.valueAs(c.Args[0], types.Typ[types.String])), sysValue, true
 		case "os.OpenFile":
 			f.constArgs(c, 1, 2)
 			return "Std.osOpenFile " + atom(f.valueAs(c.Args[0], types.Typ[types.String])), sysValue, true
-		case "os.Mkdir", "os.MkdirAll":
+		case "os.Mkdir", "os.MkdirAll", "os.Chmod":
 			f.constArgs(c, 1)
 			return "Std.os" + name + " " + atom(f.valueAs(c.Args[0], types.Typ[types.String])), sysValue, true
 		case "os.WriteFile":
@@ -484,6 +574,20 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 			// A relative path reads the working directory: an input (GoIO).
 			// An absolute path is cleaned and reads nothing (FilepathAbs.lean).
 			return "Std.filepathAbs " + atom(f.valueAs(c.Args[0], types.Typ[types.String])), sysValue, true
+		case "path/filepath.Glob":
+			return "Std.filepathGlob " + atom(f.valueAs(c.Args[0], types.Typ[types.String])), sysValue, true
+		case "os/exec.LookPath":
+			return "Std.execLookPath " + atom(f.valueAs(c.Args[0], types.Typ[types.String])), sysValue, true
+		case "os.MkdirTemp":
+			s := "Std.osMkdirTemp"
+			for _, a := range c.Args {
+				s += " " + atom(f.valueAs(a, types.Typ[types.String]))
+			}
+			return s, sysValue, true
+		case "runtime/debug.Stack":
+			return "Std.debugStack", sysValue, true
+		case "runtime.NumCPU", "runtime.Version":
+			return "Std.runtime" + name, sysValue, true
 		case "flag.NewFlagSet":
 			// ErrorHandling affects parsing only. A constant cannot panic.
 			if len(c.Args) != 2 {
@@ -495,7 +599,8 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 			return "Std.flagNewFlagSet " + atom(f.valueAs(c.Args[0], types.Typ[types.String])), sysValue, true
 		case "flag.Arg":
 			return "Std.flagArg " + atom(f.valueAs(c.Args[0], types.Typ[types.Int])), sysValue, true
-		case "os.LookupEnv":
+		case "os.LookupEnv", "syscall.Getenv":
+			// os.LookupEnv returns the results of syscall.Getenv.
 			f.envRead(c)
 			return "Std.osLookupEnv " + atom(f.value(c.Args[0])), sysValue, true
 		case "os.Setenv", "os.Unsetenv":
@@ -517,6 +622,15 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 			return "Std.log" + name, sysValue, true
 		case "flag.NFlag":
 			return "Std.flagNFlag", sysValue, true
+		case "flag.PrintDefaults":
+			if t.flagDefaultRisk == nil {
+				risk := t.programMayUse(flagDefaultHook)
+				t.flagDefaultRisk = &risk
+			}
+			if *t.flagDefaultRisk {
+				return t.unsupported(c, "flag.PrintDefaults when the program can expose flag.CommandLine, change its writer or install custom flag values"), sysStmt, true
+			}
+			return "Std.flagPrintDefaults", sysStmt, true
 		case "flag.Parse":
 			return "Std.flagParse", sysStmt, true
 		case "flag.String", "flag.Int", "flag.Bool", "flag.Duration":
@@ -527,6 +641,8 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 			return s, sysValue, true
 		case "time.Now":
 			return "Std.timeNow", sysValue, true
+		case "sync.poolGet", "sync.poolTable":
+			return f.poolTerm(c, name), sysValue, true
 		case "time.Date":
 			s := "Std.timeDateNew"
 			for i, a := range c.Args {
@@ -578,6 +694,39 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 	}
 	rpath, rname, _ := sysNamed(sig.Recv().Type())
 	switch rpath + "." + rname + "." + name {
+	case "sort.StringSlice.Sort":
+		if f.fd == nil || !stringslicesort.Direct(f.fd, c, t.info) {
+			return t.unsupported(c, "sort.StringSlice.Sort requires a fresh local without aliases"), sysValue, true
+		}
+		return "Std.slicesSort " + atom(f.value(sel.X)), sysValue, true
+	case "runtime.Func.Name", "runtime.Func.FileLine":
+		s := t.info.Selections[sel]
+		if s == nil || s.Kind() != types.MethodVal || len(s.Index()) != 1 || !f.runtimeFuncReceiver(sel.X) {
+			return t.unsupported(c, "runtime.Func."+name+" requires a direct FuncForPC result or a fresh lookup local"), sysValue, true
+		}
+		term := "Std.runtimeFunc" + name + " " + atom(f.value(sel.X))
+		if name == "FileLine" {
+			term += " " + atom(f.valueAs(c.Args[0], sig.Params().At(0).Type()))
+		}
+		return term, sysValue, true
+	case "encoding/json.Number.Int64", "encoding/json.Number.Float64":
+		s := t.info.Selections[sel]
+		if s == nil || s.Kind() != types.MethodVal || len(s.Index()) != 1 || !types.Identical(s.Recv(), sig.Recv().Type()) {
+			return t.unsupported(c, "json.Number."+name+" requires a direct value receiver"), sysValue, true
+		}
+		// encoding/json/decode.go passes the literal bytes to strconv,
+		// including for strings that are not valid JSON numbers.
+		n := atom(f.value(sel.X))
+		if name == "Int64" {
+			return "Std.strconvParseInt " + n + " 10 64", sysValue, true
+		}
+		return "Std.strconvParseFloat " + n + " 64", sysValue, true
+	case "net/netip.Addr.IsValid", "net/netip.Addr.Unmap", "net/netip.Addr.WithZone", "net/netip.Addr.String", "net/netip.Prefix.Contains":
+		s := t.info.Selections[sel]
+		if len(s.Index()) != 1 || !isNetipValue(s.Recv()) {
+			return t.unsupported(c, "a promoted or pointer-receiver call of netip."+rname+"."+name), sysValue, true
+		}
+		return f.stdCall("Std.netip"+rname+name+" "+atom(f.value(sel.X)), stdModel{}, c), sysValue, true
 	case "flag.FlagSet.Lookup":
 		if len(t.info.Selections[sel].Index()) > 1 || !f.flagLookupAllowed(c) {
 			return t.unsupported(c, "flag.FlagSet.Lookup outside a nil check or read-only metadata access"), sysValue, true
@@ -628,6 +777,12 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 			return t.unsupported(c, "a promoted Write method"), sysStmt, true
 		}
 		return "Std.writerWriteResult " + atom(f.asSink(sel.X, "Writer")) + " " + atom(f.valueAs(c.Args[0], sig.Params().At(0).Type())), sysValue, true
+	case "os.ProcessState.ExitCode":
+		// exitErr.ExitCode() of an *exec.ExitError, which embeds the
+		// *os.ProcessState. The model has no other *os.ProcessState.
+		if path, n, ptr := sysNamed(t.info.Types[sel.X].Type); path == "os/exec" && n == "ExitError" && ptr {
+			return "Std.exitErrorExitCode " + atom(f.value(sel.X)), sysValue, true
+		}
 	case "os.File.Close", "os.File.Sync":
 		if s := t.info.Selections[sel]; s != nil && len(s.Index()) > 1 {
 			return t.unsupported(c, "a promoted "+name+" method"), sysValue, true
@@ -638,6 +793,11 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 			return t.unsupported(c, "a promoted WriteString method"), sysStmt, true
 		}
 		return "Std.writerWriteStringResult " + atom(f.asSink(sel.X, "Writer")) + " " + atom(f.valueAs(c.Args[0], types.Typ[types.String])), sysValue, true
+	case "io/fs.FileInfo.ModTime":
+		if f.fd == nil || !statcall.Direct(f.fd, c, t.info) {
+			return t.unsupported(c, "FileInfo.ModTime requires a fresh read-only local from os.Stat"), sysValue, true
+		}
+		return "Std.fileInfoModTime " + atom(f.value(sel.X)), sysValue, true
 	case "io/fs.FileInfo.Name", "io/fs.FileInfo.Size", "io/fs.FileInfo.IsDir":
 		return "Std.fileInfo" + name + " " + atom(f.value(sel.X)), sysValue, true
 	case "log.Logger.Print", "log.Logger.Println", "log.Logger.Printf", "log.Logger.Fatal", "log.Logger.Fatalln",
@@ -649,6 +809,9 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 	case "log.Logger.Writer":
 		if s := t.info.Selections[sel]; s != nil && len(s.Index()) > 1 {
 			return t.unsupported(c, "a promoted Writer method"), sysValue, true
+		}
+		if e := f.logWriterError(c); e != "" {
+			return e, sysValue, true
 		}
 		return "Std.loggerWriter " + atom(f.value(sel.X)), sysValue, true
 	case "log.Logger.Flags", "log.Logger.Prefix":
@@ -838,9 +1001,59 @@ func (f *funcCtx) constArgs(c *ast.CallExpr, from ...int) {
 // os.Setenv or os.Unsetenv in the same function: the model has no state for
 // the environment, so it would give the old value.
 func (f *funcCtx) envRead(c *ast.CallExpr) {
-	if f.envSet {
+	if f.envSet || f.envMayRepeat(c) {
 		f.t.unsupported(c, f.t.callName(c)+" after os.Setenv or os.Unsetenv in the same function (the model has no state for the environment, so it would give the old value)")
 	}
+}
+
+// envMayRepeat catches a read before a write in source order that can
+// run after it on the next iteration (#1580). Check the outermost loop
+// containing the read. With goto, conservatively check the whole function
+// because a jump can cross the boundary of a loop.
+func (f *funcCtx) envMayRepeat(read *ast.CallExpr) bool {
+	var body *ast.BlockStmt
+	if f.fd != nil {
+		body = f.fd.Body
+	} else if f.lit != nil {
+		body = f.lit.Body
+	}
+	if body == nil {
+		return false
+	}
+	if hasGoto(body) {
+		return f.hasEnvWrite(body)
+	}
+	for n := range ast.Preorder(body) {
+		switch loop := n.(type) {
+		case *ast.ForStmt:
+			// The initializer runs only once.
+			if loop.Pos() <= read.Pos() && read.End() <= loop.End() &&
+				(loop.Init == nil || read.Pos() >= loop.Init.End()) {
+				return f.hasEnvWrite(loop)
+			}
+		case *ast.RangeStmt:
+			// The range expression runs only once.
+			if loop.Body.Pos() <= read.Pos() && read.End() <= loop.Body.End() {
+				return f.hasEnvWrite(loop.Body)
+			}
+		}
+	}
+	return false
+}
+
+func (f *funcCtx) hasEnvWrite(n ast.Node) bool {
+	for node := range ast.Preorder(n) {
+		call, ok := node.(*ast.CallExpr)
+		if !ok {
+			continue
+		}
+		fn := f.t.callee(call)
+		if fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "os" &&
+			(fn.Name() == "Setenv" || fn.Name() == "Unsetenv") && fn.Type().(*types.Signature).Recv() == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // loggerCall translates a method of *log.Logger that writes.

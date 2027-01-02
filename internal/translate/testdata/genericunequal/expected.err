@@ -1,0 +1,22 @@
+input.go:15:1: unsupported: the type parameter T gets float64, at input.go:17:49 (also in code that is left out of the model): the model has an equality for the values, and a NaN is not equal to itself, and == of an interface can panic (issue #1778)
+    Use the generic code with other types only, or write the function for the float or the interface.
+input.go:20:1: unsupported: the type parameter T gets float32, at input.go:22:51 (also in code that is left out of the model): the model has an equality for the values, and a NaN is not equal to itself, and == of an interface can panic (issue #1778)
+    Use the generic code with other types only, or write the function for the float or the interface.
+input.go:27:1: unsupported: the type parameter T gets any, at input.go:29:43 (also in code that is left out of the model): the model has an equality for the values, and a NaN is not equal to itself, and == of an interface can panic (issue #1778)
+    Use the generic code with other types only, or write the function for the float or the interface.
+input.go:34:1: unsupported: the type parameter T gets error, at input.go:36:44 (also in code that is left out of the model): the model has an equality for the values, and a NaN is not equal to itself, and == of an interface can panic (issue #1778)
+    Use the generic code with other types only, or write the function for the float or the interface.
+input.go:39:1: unsupported: the type parameter T gets complex128, at input.go:41:55 (also in code that is left out of the model): the model has an equality for the values, and a NaN is not equal to itself, and == of an interface can panic (issue #1778)
+    Use the generic code with other types only, or write the function for the float or the interface.
+input.go:44:1: unsupported: the type parameter T gets float64, at input.go:48:7 (also in code that is left out of the model): the model has an equality for the values, and a NaN is not equal to itself, and == of an interface can panic (issue #1778)
+    Use the generic code with other types only, or write the function for the float or the interface.
+input.go:55:1: unsupported: the type parameter T gets float64, at input.go:57:55 (also in code that is left out of the model): the model has an equality for the values, and a NaN is not equal to itself, and == of an interface can panic (issue #1778)
+    Use the generic code with other types only, or write the function for the float or the interface.
+input.go:64:6: unsupported: the type parameter K gets float64, at input.go:72:2 (also in code that is left out of the model): the model has an equality for the values, and a NaN is not equal to itself, and == of an interface can panic (issue #1778)
+    Use the generic code with other types only, or write the function for the float or the interface.
+input.go:67:1: unsupported: the type parameter K gets float64, at input.go:67:17 (also in code that is left out of the model): the model has an equality for the values, and a NaN is not equal to itself, and == of an interface can panic (issue #1778)
+    Use the generic code with other types only, or write the function for the float or the interface.
+input.go:80:1: unsupported: the type parameter T gets float64, at input.go:84:48 (also in code that is left out of the model): the model has an equality for the values, and a NaN is not equal to itself, and == of an interface can panic (issue #1778)
+    Use the generic code with other types only, or write the function for the float or the interface.
+input.go:91:1: unsupported: the type parameter T gets any, at input.go:98:43 (also in code that is left out of the model): the model has an equality for the values, and a NaN is not equal to itself, and == of an interface can panic (issue #1778)
+    Use the generic code with other types only, or write the function for the float or the interface.

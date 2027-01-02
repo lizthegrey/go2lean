@@ -1,0 +1,26 @@
+# The struct types of the pinned survey modules that a pointer in a cycle of their own
+# fields points to, and what stops //lean:heap on each: module, file, type, and "passes"
+# or the reasons. A generic type can have more reasons: go2lean stops at that one.
+# scripts/heap-types.go makes this file. Do not edit it by hand.
+github.com/armon/go-radix	radix.go	node	a pointer to a type that is not //lean:heap (1)
+github.com/emirpasic/gods	lists/doublylinkedlist/doublylinkedlist.go	element	passes
+github.com/emirpasic/gods	lists/singlylinkedlist/singlylinkedlist.go	element	passes
+github.com/emirpasic/gods	trees/avltree/avltree.go	Node	passes
+github.com/emirpasic/gods	trees/btree/btree.go	Node	a pointer to a type that is not //lean:heap (1)
+github.com/emirpasic/gods	trees/redblacktree/redblacktree.go	Node	passes
+github.com/go-chi/chi/v5	mux.go	Mux	a function value (3); a pointer to a type that is not //lean:heap (1); an interface (1); net/http.Handler (1); net/http.HandlerFunc (1); sync.Pool (1); zero value of http.Handler (1)
+github.com/go-chi/chi/v5	tree.go	node	a pointer to a type that is not //lean:heap (2); a slice in a slice, a map or a struct (1); an interface (1); the interface Routes in a struct or in a named type (1)
+github.com/google/btree	btree_generic.go	FreeListG	a type of the package sync (1)
+github.com/google/btree	btree_generic.go	node	passes
+github.com/google/btree	btree_generic.go	copyOnWriteContext	a function value (1); use: a value of it (2)
+github.com/gorilla/mux	route.go	Route	a pointer to a type that is not //lean:heap (1); an error (1); an interface (1); net/http.Handler (1); zero value of http.Handler (1)
+github.com/hashicorp/golang-lru/v2	internal/list.go	Entry	a type of the package time (1); use: a value of it (1)
+github.com/hashicorp/golang-lru/v2	internal/list.go	LruList	a value of a //lean:heap type (1); a value of the //lean:heap type Entry (1)
+github.com/olekukonko/tablewriter	pkg/twcache/lru.go	entry	passes
+github.com/pelletier/go-toml/v2	unstable/parser.go	Parser	a slice in a slice, a map or a struct (1); an error (1)
+github.com/spf13/cobra	command.go	Command	a function value (16); a pointer to a type that is not //lean:heap (11); a type of the package io (3); a type that contains itself through a slice, an array, a map or a function (1); an interface (1); context.Context (1); github.com/spf13/pflag.FlagSet (1); type struct{name string; called bool} (1); zero value of context.Context (1); zero value of io.Reader (1); zero value of io.Writer (1)
+github.com/tidwall/btree	btreeg.go	node	a pointer to a type that is not //lean:heap (1); the generic //lean:heap types mapNode and node with different type parameters (1)
+github.com/tidwall/btree	map.go	mapNode	a pointer to a type that is not //lean:heap (1)
+github.com/urfave/cli/v2	command.go	Command	a function value (5); an interface (3); the interface CommandCategories in a struct or in a named type (1); the interface Flag in a struct or in a named type (1); the interface FlagCategories in a struct or in a named type (1)
+github.com/urfave/cli/v2	context.go	Context	a pointer to a type that is not //lean:heap (2); embedded fields (1)
+gopkg.in/yaml.v3	yaml.go	Node	use: *p of it (2); use: a value of it (1)

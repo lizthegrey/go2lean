@@ -1,0 +1,10 @@
+usemem.go:9:27: unsupported: a slice in a struct or a slice shares its memory
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+usemem.go:16:2: unsupported: a write through a slice, a map or a pointer in a parameter that is a struct or an array: in Go the caller sees the write, and the model writes a copy (pass a pointer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+usemem.go:23:2: unsupported: a write through a slice, a map or a pointer in a struct or an array value after a copy of it: in Go the copy sees the write, and the model does not (use a pointer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+usemem.go:29:6: unsupported: mem.Set is left out of the model of package example.com/anycross/mem (mem.go:12:3: unsupported: a write through a slice, a map or a pointer in a copy of a struct or an array value: in Go the value that it was copied from sees the write, and the model writes only the copy (use a pointer))
+    Make it translate in package mem, or use it only in the bodies of functions with //lean:trusted, whose parameters and results have types that go2lean translates
+usemem.go:37:3: unsupported: a write through a slice, a map or a pointer in a copy of a struct or an array value: in Go the value that it was copied from sees the write, and the model writes only the copy (use a pointer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

@@ -50,6 +50,9 @@ type awBody struct {
 	// accepted: go2lean must accept some of the cases. rejected: it must
 	// accept none (Go and Lean can differ).
 	accepted, rejected bool
+	// uses: if not empty, the uses after the call that go2lean can accept: in Go
+	// each other one writes memory that u.<field> has too (issue #1620).
+	uses []string
 }
 
 var awBodies = []awBody{
@@ -88,11 +91,13 @@ var awBodies = []awBody{
 	{name: "copyread", body: func(k spreadKind, x, y string) string {
 		return "\tq := p\n\tp = append(p, " + x + ")\n\treturn append(p, q[0])\n"
 	}},
-	// p kept in a field before or after the append.
-	{name: "store", rejected: true, body: func(k spreadKind, x, y string) string {
+	// p kept in a field before or after the append. The caller knows that the
+	// result shares memory with the field. An append to a longer slice than the
+	// one in the field writes nothing that the field has.
+	{name: "store", accepted: true, uses: []string{"none", "ga"}, body: func(k spreadKind, x, y string) string {
 		return "\tu." + k.field + " = p\n\tp = append(p, " + x + ")\n\treturn p\n"
 	}},
-	{name: "storeafter", body: func(k spreadKind, x, y string) string {
+	{name: "storeafter", accepted: true, uses: []string{"none"}, body: func(k spreadKind, x, y string) string {
 		return "\tp = append(p, " + x + ")\n\tu." + k.field + " = p\n\treturn p\n"
 	}},
 	// A function literal reads p, and p changes after it is made.

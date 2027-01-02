@@ -7,6 +7,7 @@ import Go2Lean.Ptr
 import Go2Lean.GoSpec
 import Go2Lean.Funcs
 import Go2Lean.Heap
+import Go2Lean.Defers
 
 open Lean Elab Tactic in
 /-- `go_nodeep tac` runs `tac`. If `tac` reaches the maximum recursion depth,
@@ -50,6 +51,33 @@ read them. -/
 macro "go_clean" : tactic => `(tactic| (try simp only [and_true, true_and, iff_true, true_iff,
   not_false_eq_true, iff_self] at *))
 
+open Lean Elab Tactic Meta in
+/-- `go_has_ret` fails if no hypothesis has a part `x = none → p`, as the
+invariant of a loop with a `return` does: the other goals do not pay for the
+steps with `go_ret`. -/
+elab "go_has_ret" : tactic => withMainContext do
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    let t ← instantiateMVars d.type
+    if (t.find? fun
+        | .forallE _ p _ _ => p.eq?.any (·.2.2.isAppOf ``Option.none)
+        | _ => false).isSome then return
+  throwError "no loop with a return in the hypotheses"
+
+/-- `go_ret` uses the fact `ret = none` of a loop that has a `return` and has not
+returned yet: an invariant `ret = none → p` becomes `p`, which `omega` reads. -/
+macro "go_ret" : tactic => `(tactic| (go_split_ands <;> (try subst_vars) <;>
+  (try simp only [forall_const, true_implies, reduceCtorEq, false_implies] at *)))
+
+/-- `go_after_ret` proves a condition of such a loop after `go_ret`, with the
+steps of `go_verify`. `go_auto` does not have it: it is slow on a goal that is
+left for a proof by hand. -/
+macro "go_after_ret" : tactic => `(tactic| (go_has_ret; go_norm <;> go_ret <;> first
+  | go_nodeep (go_heap <;> go_fieldbounds <;> go_divmod <;> go_square <;> go_nowrap <;>
+      go_tmod <;> go_divmod <;> go_clean <;> omega)
+  | go_nodeep (simp_all <;> done)
+  | go_nodeep (go_subst_toInt <;> grind)))
+
 /-- `go_auto` tries the automatic steps of `go_verify` on the main goal. If
 they do not prove it, the goal stays as it was, for a proof by hand. -/
 macro "go_auto" : tactic => `(tactic| (
@@ -68,16 +96,49 @@ macro "go_auto" : tactic => `(tactic| (
     | go_nodeep grind
     | skip))
 
+open Lean Elab Tactic Meta in
+/-- `go_has_defers` fails if the goal does not have the deferred calls of a loop
+(`Go2Lean.DefersOk`): the other goals do not pay for `go_defers`. -/
+elab "go_has_defers" : tactic => do
+  let t ← instantiateMVars (← getMainTarget)
+  unless (t.find? (·.isConstOf ``Go2Lean.DefersOk)).isSome do
+    throwError "no deferred calls of a loop in the goal"
+
+/-- `go_defers` proves a condition of a loop that defers calls: each new call
+does not panic, by its spec, and `go_auto` proves the other parts. -/
+macro "go_defers" : tactic => `(tactic| (
+  go_has_defers
+  try simp only [Std.WP.Variant.evalsTo_ofMeasure, Std.WP.Assertion.NondetFun.evalsTo_pure,
+    Std.WP.Variant.evalsBelow_ofMeasure_nat, Lean.Order.meet_prop_eq_and, Lean.Order.meet_apply,
+    Lean.Order.CompleteLattice.ofProp_apply, Lean.Order.CompleteLattice.ofProp_prop_eq,
+    Go2Lean.defersOk_nil, Go2Lean.defersOk_cons] at *
+  (repeat' apply And.intro)
+  try any_goals first
+    | with_reducible apply Go2Lean.noPanic_goM
+    | with_reducible apply Go2Lean.noPanic_goIO
+  all_goals first
+    | assumption
+    | (vcgen <;> (go_auto; done))
+    | (go_auto; done)))
+
+/-- `go_heap_cases` proves a condition about nodes that can be one node (`a.v = x; b.v = y`,
+where `a` and `b` have no `a != b`): `simp_all` reads each field through the writes, which
+gives an `if` on the two addresses, and `grind` splits it. It also knows the length of a
+slice that a literal makes. -/
+macro "go_heap_cases" : tactic => `(tactic|
+  (go_norm <;> simp_all [Go2Lean.Slice.ofList_data_size] <;> grind))
+
 /-- `go_vcs` tries the automatic steps of `go_verify` on each verification
 condition, and fails with a message on the first one that it cannot
 prove. -/
 macro "go_vcs" : tactic => `(tactic| (
   all_goals first
+    | go_nodeep go_defers
     | go_nodeep (go_norm <;> go_divmod <;> go_square <;> go_nowrap <;> go_divmod <;> go_square <;> omega)
     | go_nodeep (go_norm <;> go_heap <;> go_fieldbounds <;> go_divmod <;> go_square <;> go_nowrap <;>
         go_tmod <;> go_divmod <;> go_clean <;> omega)
-    | go_nodeep (go_norm <;> go_heap <;> go_fieldbounds <;> go_nowrap <;> go_tmod <;> go_divmod <;>
-        go_inst <;> go_nowrap <;> go_clean <;> omega)
+    | go_nodeep (go_norm <;> (try (go_has_ret; go_ret)) <;> go_heap <;> go_fieldbounds <;> go_nowrap <;>
+        go_tmod <;> go_divmod <;> go_inst <;> go_nowrap <;> go_clean <;> omega)
     | go_nodeep (go_norm <;> simp_all <;> go_fieldbounds <;> go_divmod <;> go_nowrap <;> omega)
     | go_nodeep (go_norm <;> go_heap <;> go_fieldbounds <;> go_divmod <;> go_nowrap <;>
         ((repeat' apply And.intro) <;> first | go_nodeep assumption | omega))
@@ -85,6 +146,8 @@ macro "go_vcs" : tactic => `(tactic| (
     | go_nodeep (go_norm <;> go_cases_or <;> simp_all <;> done)
     | go_nodeep (go_norm <;> go_subst_toInt <;> grind)
     | go_nodeep grind
+    | go_nodeep go_after_ret
+    | go_nodeep go_heap_cases
     | go_nodeep bv_decide
     | ((first | go_nodeep go_norm | skip) <;> fail "go_verify could not prove this condition. \
         Write its proof by hand in the proof file, or correct the contract or the code.")))
@@ -100,6 +163,7 @@ proof also trusts the compiled SAT proof checker: it adds a native axiom, and
 counterexamples. -/
 macro "go_verify" "[" defs:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| (
   vcgen [$defs,*]
+  all_goals go_zeta
   all_goals (try go_nodeep go_fn_inst)
   go_vcs))
 
@@ -114,6 +178,7 @@ macro "go_verify_heap" "[" defs:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `
   apply Go2Lean.Heap.triple_at
   intro go_pre
   vcgen [$defs,*]
+  all_goals go_zeta
   all_goals (try go_nodeep go_fn_inst)
   all_goals go_mem
   all_goals (try (simp only [Go2Lean.Heap.Post.def, $defs,*] at *))

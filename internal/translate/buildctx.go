@@ -569,6 +569,9 @@ func (t *translator) checkStdBuild() {
 				continue
 			}
 			ast.Inspect(d, func(n ast.Node) bool {
+				if c, ok := n.(*ast.CallExpr); ok && t.httpJSONCalls().calls[c] {
+					return false // with no model of its result: see syshttpjson.go
+				}
 				if id, ok := n.(*ast.Ident); ok {
 					t.checkStdUse(t.info.Uses[id], id)
 				}

@@ -4,30 +4,129 @@ on:
   push:
     branches: [main]
   pull_request:
+    # The first three are the default. ready_for_review runs the checks that
+    # a draft does not run.
+    types: [opened, synchronize, reopened, ready_for_review]
+  # The merge queue waits for the required checks on its own commit.
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
 
+# A push to a pull request cancels the run of the commit before it. Each run
+# of main and of the merge queue has a group of its own: in one group GitHub
+# keeps only the newest run that waits, so a commit of main could lose its run.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# A draft pull request runs no job. GitHub counts a skipped required job as
+# passed, so a skipped job must not have the name of a required check (go,
+# unicode-target, lean, corpus-gen). The name of each is an expression for that: it is
+# another name on a draft, and GitHub shows the text of the expression, not
+# its value, for a job that it skips. A required name that is missing blocks a
+# merge, until the run of ready_for_review reports it.
 jobs:
+  # Tells if a pull request changes only documents that no check reads.
+  #
+  # A job is skipped when a job that it needs fails. So the required jobs have
+  # !cancelled() or always() in their if: they run unless this job says
+  # docs_only=true, or on a draft. Only a pull request can be docs_only: main and the merge queue
+  # run every job.
+  changes:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.files.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The merge commit of the pull request and its parents.
+          fetch-depth: 2
+      - id: files
+        name: Is the change only to documents?
+        run: |
+          docs_only=false
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # The first parent of the merge commit is the base branch.
+            files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+            echo "$files"
+            docs_only=true
+            [ -n "$files" ] || docs_only=false
+            while IFS= read -r f; do
+              case "$f" in
+                # Tests read these (TestDocsURL, TestTargetMatchesTables).
+                docs/agents.md | docs/trust.md | docs/subset.md) docs_only=false ;;
+                docs/*.md | .claude/*) ;;
+                */*) docs_only=false ;;
+                *.md) ;;
+                *) docs_only=false ;;
+              esac
+            done <<< "$files"
+          fi
+          echo "docs_only=$docs_only" | tee -a "$GITHUB_OUTPUT"
+
+  # Reports the required checks of a change only to documents, for which the
+  # jobs below are skipped.
+  docs-only:
+    name: ${{ matrix.check }}
+    needs: changes
+    if: ${{ needs.changes.outputs.docs_only == 'true' }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        check: [go, unicode-target, lean, corpus-gen]
+    steps:
+      - run: echo "Only documents that no check reads have changed."
+
   go:
+    name: ${{ github.event.pull_request.draft && 'go (draft, not run)' || 'go' }}
+    needs: changes
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
+        id: go
         with:
           go-version-file: go.mod
+          # It needs a go.sum, which this module does not have.
+          cache: false
+      - id: day
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: go-build
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.mod') }}-${{ steps.day.outputs.day }}
+          restore-keys: go-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.mod') }}-
       - name: gofmt
         run: |
           unformatted=$(gofmt -l .)
           if [ -n "$unformatted" ]; then echo "Run gofmt on: $unformatted"; exit 1; fi
       - run: go vet ./...
-      - run: go test -timeout 30m ./...
+      # The build is cached, and -count=1 runs each test again.
+      - run: go test -count=1 -timeout 30m ./...
+      # Only main saves the build, once a day. The lean cache needs the space.
+      - uses: actions/cache/save@v4
+        if: ${{ github.ref == 'refs/heads/main' && steps.go-build.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.go-build.outputs.cache-primary-key }}
 
   # The Unicode tables of the models are those of Go 1.27.4 (Unicode 17.0.0;
   # internal/translate/toolchain.go, docs/trust.md). With the Go of go.mod
   # (1.24, Unicode 15) the tests of std/ check Latin-1 only and skip the
   # tables, so this job runs them with the target Go (#469, #470).
   unicode-target:
+    name: ${{ github.event.pull_request.draft && 'unicode-target (draft, not run)' || 'unicode-target' }}
+    needs: changes
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -39,7 +138,12 @@ jobs:
       - name: std/ against the standard library, every rune and every table
         run: go test -count=1 ./std/... ./internal/translate/ -run 'TestSameAsStd|TestTables|TestTarget' -v
 
-  lean:
+  # The required check lean is the last of three jobs: lean-build builds the
+  # Lean files and checks their proofs, lean-test runs the Go tests that run
+  # Lean, in parallel shards, and lean reports the result of both.
+  lean-build:
+    needs: changes
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -48,6 +152,7 @@ jobs:
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
             | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      # It saves the build when the job succeeds, and lean-test restores it.
       - uses: actions/cache@v4
         with:
           path: |
@@ -56,9 +161,9 @@ jobs:
             .lake
           key: lean-${{ hashFiles('lean/lean-toolchain') }}-${{ hashFiles('**/*.lean', 'lakefile.toml', 'lean/lakefile.toml') }}
           restore-keys: lean-${{ hashFiles('lean/lean-toolchain') }}-
-      - name: Build the library and check its proofs
+      - name: Build the library and check its proofs, with no warning (a user sees each one in each check)
         working-directory: lean
-        run: lake build
+        run: lake build --wfail
       - name: Fail on sorry and on axioms other than the standard three, in the library
         working-directory: lean
         run: lake env lean --run scripts/CheckAxioms.lean Go2Lean Go2Lean.Proofs.Bits Go2Lean.Proofs.Unicode Go2Lean.Proofs.Utf8 Go2Lean.Proofs.Url
@@ -68,8 +173,115 @@ jobs:
         run: lake env lean --run lean/scripts/CheckAxioms.lean
       - name: Fail on sorry and on axioms other than the standard three, in the heap spike (written by hand, so not named _gen and _proofs)
         run: lake env lean --run lean/scripts/CheckAxioms.lean spike/heap/heap_verify.lean spike/heap/heap_diff.lean
+
+  # The differential test (Go against the Lean models), the bounded check of
+  # concurrent programs, and the layout of go2lean init.
+  #
+  # The shard slow runs the tests that SLOW names, in all the packages. The
+  # other shards skip them, and share out the packages. So each test runs in
+  # one shard, also a new or renamed one. A new package must go in slow and in
+  # one other shard.
+  lean-test:
+    name: lean-test (${{ matrix.shard }})
+    needs: [changes, lean-build]
+    if: ${{ !cancelled() && needs.lean-build.result == 'success' }}
+    runs-on: ubuntu-latest
+    env:
+      SLOW: ^(TestSystems|TestRefute|TestLeanImport|TestSyncRules)$
+    strategy:
+      # A failure in one shard does not hide those of the others.
+      fail-fast: false
+      matrix:
+        include:
+          - shard: slow
+            select: -run
+            packages: ./internal/diff/ ./internal/explore/ ./cmd/go2lean/ ./spike/heap/ ./internal/translate/leanmatrix/
+          - shard: diff
+            select: -skip
+            packages: ./internal/diff/
+          - shard: rest
+            select: -skip
+            packages: ./internal/explore/ ./cmd/go2lean/ ./spike/heap/ ./internal/translate/leanmatrix/
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.elan/toolchains
+            lean/.lake
+            .lake
+          key: lean-${{ hashFiles('lean/lean-toolchain') }}-${{ hashFiles('**/*.lean', 'lakefile.toml', 'lean/lakefile.toml') }}
+          restore-keys: lean-${{ hashFiles('lean/lean-toolchain') }}-
+      # They build nothing when the cache has the build of lean-build. Without
+      # it, the tests still run on a build of this commit.
+      - name: The library is built
+        working-directory: lean
+        run: lake build
+      - name: The examples are built
+        run: lake build
+      - uses: actions/setup-go@v5
+        id: go
+        with:
+          go-version-file: go.mod
+          # It needs a go.sum, which this module does not have.
+          cache: false
+      - id: day
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: go-build
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-lean-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.mod') }}-${{ steps.day.outputs.day }}
+          restore-keys: go-lean-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.mod') }}-
+      - name: go test
+        run: go test -count=1 -timeout 30m ${{ matrix.select }} "$SLOW" ${{ matrix.packages }} -v
+      # Only main saves the build, once a day, and only from one shard. The
+      # lean cache needs the space.
+      - uses: actions/cache/save@v4
+        if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 'diff' && steps.go-build.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.go-build.outputs.cache-primary-key }}
+
+  # always(), not !cancelled(): GitHub counts a skipped required job as passed,
+  # so this job must run, and fail, when someone cancels the run.
+  lean:
+    name: ${{ github.event.pull_request.draft && 'lean (draft, not run)' || 'lean' }}
+    needs: [changes, lean-build, lean-test]
+    if: ${{ always() && !github.event.pull_request.draft && needs.changes.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless the build and each shard of the tests succeeded
+        env:
+          BUILD: ${{ needs.lean-build.result }}
+          TEST: ${{ needs.lean-test.result }}
+        run: |
+          echo "lean-build: $BUILD, lean-test: $TEST"
+          test "$BUILD" = success && test "$TEST" = success
+
+  # Does each module of corpus/ still translate, with the same functions as the
+  # proofs there (issue #1651)? About a minute, with no Lean, so it checks no
+  # proof: the nightly run does.
+  corpus-gen:
+    name: ${{ github.event.pull_request.draft && 'corpus-gen (draft, not run)' || 'corpus-gen' }}
+    needs: changes
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.changes.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Differential test (Go against the Lean models), the bounded check of concurrent programs, and the layout of go2lean init
-        run: go test -timeout 30m ./internal/diff/ ./internal/explore/ ./cmd/go2lean/ ./spike/heap/ ./internal/translate/leanmatrix/ -v
+          # It needs a go.sum, which this module does not have.
+          cache: false
+      - run: make corpus-gen

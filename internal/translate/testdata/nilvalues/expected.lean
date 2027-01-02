@@ -19,41 +19,13 @@ structure Holder where
   P : (Option Sq) := none
   deriving Repr, Inhabited
 
-/-- `any`: the dynamic types that go2lean knows: the basic types, the struct types and
-the named types of the package, and an error. -/
-inductive GoAny where
-  | nil
-  | bool (v : Bool)
-  | int (v : Int64)
-  | int8 (v : Int8)
-  | int16 (v : Int16)
-  | int32 (v : Int32)
-  | int64 (v : Int64)
-  | uint (v : UInt64)
-  | uint8 (v : UInt8)
-  | uint16 (v : UInt16)
-  | uint32 (v : UInt32)
-  | uint64 (v : UInt64)
-  | uintptr (v : UInt64)
-  | string (v : GoString)
-  | Sq (v : Sq)
-  | Holder (v : Holder)
-  | err (v : Go2Lean.Err)
-  deriving Inhabited
-
-@[simp, go_simp] def GoAny.isNil : GoAny → Bool
-  | .nil => true
-  | _ => false
-
-/-- An `error` as an `any`: a nil error is a nil `any`. -/
-@[simp, go_simp] def GoAny.ofError : Option Go2Lean.Err → GoAny
-  | none => .nil
-  | some e => .err e
-
-/-- The error that an `any` holds, if its dynamic type implements `error`. -/
-@[simp, go_simp] def GoAny.toError : GoAny → Option Go2Lean.Err
-  | .err e => some e
-  | _ => none
+/-- The form of `Sq` in an `any`. -/
+@[simp, go_simp] def Sq.anyForm : AnyForm Sq where
+  to x := .named "local:nilvalues.Sq" [AnyForm.int.to x.S]
+  of
+    | .named n [f0] => if n = "local:nilvalues.Sq" then do return { S := ← AnyForm.int.of f0 } else none
+    | _ => none
+  of_to x := by simp only [AnyForm.of_to, _root_.ite_true]; rfl
 
 /-- `type Shape interface`: the struct types of the package that implement it, or nil. -/
 inductive Shape where
@@ -187,5 +159,40 @@ def O : GoM (Int64 × (Option Go2Lean.Err)) := do
 /-- The contract of `O`. -/
 abbrev O.spec : Prop :=
   ⦃ True ⦄ O ⦃ fun _ => True ⦄
+
+/-- `func set(a *[2]int, s []int) int` (input.go:44) -/
+def set' (a : (Option (Slice Int64))) (s : (Slice Int64)) : GoM (Int64 × (Option (Slice Int64)) × (Slice Int64)) := do
+  let mut a_1 := a
+  let mut s_1 := s
+  if a_1.isNone then
+    return (s_1.len, a_1, s_1)
+  a_1 ← Ptr.modify a_1 (fun s0 => s0.set 0 1)
+  if s_1.len > 0 then
+    s_1 ← s_1.set 0 2
+  return (9, a_1, s_1)
+
+/-- The contract of `set`. -/
+abbrev set'.spec : Prop :=
+  ∀ (a : (Option (Slice Int64))) (s : (Slice Int64)),
+    ⦃ True ⦄ set' a s ⦃ fun _ => True ⦄
+
+/-- `func NilArgs() int` (input.go:58) -/
+def NilArgs : GoM Int64 := do
+  let r ← set' (none : (Option (Slice Int64))) (default : (Slice Int64))
+  let n : Int64 := r.1
+  return n
+
+/-- The contract of `NilArgs`. -/
+abbrev NilArgs.spec : Prop :=
+  ⦃ True ⦄ NilArgs ⦃ fun _ => True ⦄
+
+/-- `func NilArg() int` (input.go:63) -/
+def NilArg : GoM Int64 := do
+  let r ← set' (none : (Option (Slice Int64))) (default : (Slice Int64))
+  return r.1
+
+/-- The contract of `NilArg`. -/
+abbrev NilArg.spec : Prop :=
+  ⦃ True ⦄ NilArg ⦃ fun _ => True ⦄
 
 end nilvalues

@@ -155,13 +155,13 @@ abbrev Fields.spec : Prop :=
     ⦃ True ⦄ Fields s a b ⦃ fun _ => True ⦄
 
 /-- `func Total(t *T, s string) int` (input.go:62) -/
-def Total (t : (Option T)) (s : GoString) : GoM Int64 := do
+def Total (t : (Option T)) (s : GoString) : GoIO Int64 := do
   let mut n : Int64 := 0
-  let xs := (← T.Counts t).orderSlice
+  let xs ← (← T.Counts t).rangeSlice
   let n_1 := xs.len
   let mut i : Int64 := 0
   while i < n_1
-    invariant done =>
+    invariant done _w =>
       (0 ≤ i.toInt ∧ i.toInt ≤ n_1.toInt) ∧
         ((xs.size : Int) = n_1.toInt) ∧
         (done → ¬ i < n_1)
@@ -175,7 +175,7 @@ def Total (t : (Option T)) (s : GoString) : GoM Int64 := do
   let n_2 := xs_1.len
   let mut i_1 : Int64 := 0
   while i_1 < n_2
-    invariant done =>
+    invariant done _w =>
       (0 ≤ i_1.toInt ∧ i_1.toInt ≤ n_2.toInt) ∧
         ((xs_1.size : Int) = n_2.toInt) ∧
         (done → ¬ i_1 < n_2)
@@ -191,7 +191,7 @@ def Total (t : (Option T)) (s : GoString) : GoM Int64 := do
 /-- The contract of `Total`. -/
 abbrev Total.spec : Prop :=
   ∀ (t : (Option T)) (s : GoString),
-    ⦃ True ⦄ Total t s ⦃ fun _ => True ⦄
+    ⦃ fun _ => True ⦄ Total t s ⦃ fun _ _ => True ⦄
 
 /-- `func Tail(t *T) int` (input.go:74) -/
 def Tail (t : (Option T)) : GoM Int64 := do

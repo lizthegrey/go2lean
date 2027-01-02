@@ -1,0 +1,18 @@
+diff --git a/bytes.go b/bytes.go
+index e07fce8..c317471 100644
+--- a/bytes.go
++++ b/bytes.go
+@@ -159,9 +159,13 @@ func IBytesN(s uint64, n int) string {
+ //
+ // ParseBytes("42 MB") -> 42000000, nil
+ // ParseBytes("42 mib") -> 44040192, nil
++//
++//lean:weak only the absence of a panic matters
++//lean:requires len(s) <= 1152921504606846976
+ func ParseBytes(s string) (uint64, error) {
+ 	lastDigit := 0
+ 	hasComma := false
++	//lean:invariant 0 <= lastDigit && lastDigit <= iterations()
+ 	for _, r := range s {
+ 		if !(unicode.IsDigit(r) || r == '.' || r == ',') {
+ 			break
