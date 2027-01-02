@@ -15,5 +15,5 @@ input.go:39:6: type sync/atomic.Value has no model in go2lean dev
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=sync%2Fatomic.Value, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync%2Fatomic.Value
 input.go:40:9: unsupported: this call of sync/atomic (the models have Load, Store, Add, Swap and CompareAndSwap of atomic.Int32, Int64, Uint32, Uint64 and Bool as a variable or a field, and of the functions of sync/atomic with &x as the first argument: not a pointer, atomic.Value or atomic.Pointer)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:43:6: unsupported: a sync.Map in a struct or in a named type (its values are an any, and the sum type of any has a case for each struct: use a sync.Map variable)
+input.go:43:6: unsupported: a sync.Map in a struct or in a named type (use a sync.Map variable)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

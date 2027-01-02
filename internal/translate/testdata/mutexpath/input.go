@@ -37,17 +37,6 @@ func OneOfTwo(a bool) int {
 	return 1
 }
 
-func Condition(a bool) int {
-	var mu sync.Mutex
-	if a {
-		mu.Lock()
-	}
-	if a {
-		mu.Unlock()
-	}
-	return 1
-}
-
 func Reads() int {
 	var rw sync.RWMutex
 	rw.RLock()

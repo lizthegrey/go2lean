@@ -1,0 +1,2 @@
+input.go:6:16: //lean:ensures: ended() is permitted only in an invariant of a loop
+input.go:14:19: //lean:invariant: ended() is not permitted at a label that a goto jumps back to

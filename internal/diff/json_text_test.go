@@ -65,6 +65,7 @@ func TestJSONTextPanic(t *testing.T) {
 // decoder itself only the presence of an error is observable.
 func TestJSONText(t *testing.T) {
 	t.Parallel()
+	needJSONv1(t)
 	lean := needLean(t)
 	var src strings.Builder
 	src.WriteString(`import Go2Lean.JsonText

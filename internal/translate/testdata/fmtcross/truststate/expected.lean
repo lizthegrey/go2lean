@@ -53,8 +53,7 @@ opaque Dynamic : (HeapM Mem) Unit :=
 abbrev Dynamic.spec : Prop :=
   ∀ (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ Dynamic
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `Dynamic` is trusted (//lean:trusted). -/
 axiom Dynamic.trusted : Dynamic.spec
@@ -71,7 +70,6 @@ def Run : (HeapM Mem) Int64 := do
 abbrev Run.spec : Prop :=
   ∀ (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ Run
-    ⦃ fun result h => (result.toInt = 0) ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun result h => (result.toInt = 0) ∧ True ⦄
 
 end truststate

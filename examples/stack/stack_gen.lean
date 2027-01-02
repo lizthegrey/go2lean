@@ -17,7 +17,7 @@ structure Node where
 structure Stack where
   top : (Option (Ref Node)) := none
   n : Int64 := 0
-  deriving Repr, Inhabited
+  deriving Repr, DecidableEq, Inhabited
 
 /-- The state of the package (issues #90, #134): the world of the inputs,
 one store for each type marked `//lean:heap`, and the package-level

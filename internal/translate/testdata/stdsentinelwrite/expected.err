@@ -1,0 +1,6 @@
+input.go:13:31: unsupported: io.EOF in a program that can change an error variable of the standard library: this package changes io.EOF (input.go:10). The model takes these variables as fixed errors, and a proof about them would not hold for Go (issue #1184)
+    Do not write a variable of the standard library
+input.go:16:34: unsupported: io.ErrShortWrite in a program that can change an error variable of the standard library: this package changes io.EOF (input.go:10). The model takes these variables as fixed errors, and a proof about them would not hold for Go (issue #1184)
+    Do not write a variable of the standard library
+input.go:22:14: unsupported: a use of (io.Reader).Read in a program that can change an error variable of the standard library: this package changes io.EOF (input.go:10). The model takes these variables as fixed errors, and a proof about them would not hold for Go (issue #1184)
+    Do not write a variable of the standard library

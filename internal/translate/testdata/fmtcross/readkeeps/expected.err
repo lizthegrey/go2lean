@@ -1,0 +1,4 @@
+readkeeps.go:13:1: unsupported: the //lean:trusted function KeepRead can keep the memory of its parameter b in its parameter q: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
+    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+readkeeps.go:20:1: unsupported: the //lean:trusted function KeepFull can keep the memory of its parameter b in its parameter q: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
+    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.

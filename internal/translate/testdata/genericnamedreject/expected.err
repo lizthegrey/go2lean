@@ -1,0 +1,60 @@
+input.go:7:6: unsupported: the type parameter K gets float64, at input.go:62:39 (also in code that is left out of the model): the model has an equality for the values, and a NaN is not equal to itself, and == of an interface can panic (issue #1778)
+    Use the generic code with other types only, or write the function for the float or the interface.
+input.go:9:1: unsupported: the type parameter K gets float64, at input.go:9:23 (also in code that is left out of the model): the model has an equality for the values, and a NaN is not equal to itself, and == of an interface can panic (issue #1778)
+    Use the generic code with other types only, or write the function for the float or the interface.
+input.go:11:1: unsupported: the type parameter K gets float64, at input.go:11:23 (also in code that is left out of the model): the model has an equality for the values, and a NaN is not equal to itself, and == of an interface can panic (issue #1778)
+    Use the generic code with other types only, or write the function for the float or the interface.
+input.go:28:6: unsupported: type declarations other than structs and the named types of basic types, slices, arrays, maps and functions
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:30:6: unsupported: type declarations other than structs and the named types of basic types, slices, arrays, maps and functions
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:33:6: unsupported: type declarations other than structs and the named types of basic types, slices, arrays, maps and functions
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:35:6: unsupported: type declarations other than structs and the named types of basic types, slices, arrays, maps and functions
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:37:6: unsupported: type declarations other than structs and the named types of basic types, slices, arrays, maps and functions
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:39:6: unsupported: type declarations other than structs and the named types of basic types, slices, arrays, maps and functions
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:45:2: unsupported: a write through a copy of a slice or a map: in Go the place that it was copied from sees the write, and the model writes only the copy (use one name)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:52:2: unsupported: a write through a copy of a slice or a map: in Go the place that it was copied from sees the write, and the model writes only the copy (use one name)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:57:49: unsupported: the type argument [2]int (its zero value is not the default of its Lean type, which is what the generic code uses for var z T and make([]T, n); a fixed array has elements in its zero value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:59:41: unsupported: the type argument [2]int (its zero value is not the default of its Lean type, which is what the generic code uses for var z T and make([]T, n); a fixed array has elements in its zero value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:62:39: unsupported: the type argument float64 of the comparable type parameter K (it is or has a float: a NaN is not equal to itself, and in the model it is)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:62:39: unsupported: a map with float keys (NaN is not equal to itself, so the model of a map cannot look a key up)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:62:39: unsupported: the type argument float64 of the comparable type parameter K (it is or has a float: a NaN is not equal to itself, and in the model it is)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:62:39: unsupported: a map with float keys (NaN is not equal to itself, so the model of a map cannot look a key up)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:66:49: unsupported: the type argument FloatStruct of the comparable type parameter K (it is or has a float: a NaN is not equal to itself, and in the model it is)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:66:49: unsupported: the type argument FloatStruct of the comparable type parameter K (it is or has a float: a NaN is not equal to itself, and in the model it is)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:69:1: unsupported: the type argument *P of the comparable type parameter K (it is or has an interface, a channel, or a pointer that is not to a //lean:heap type: == of the generic code compares the addresses, and the model compares the values)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:69:19: unsupported: a map key that may require pointer identity (the value model stores only the pointed-to value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:69:55: unsupported: the type argument *P of the comparable type parameter K (it is or has an interface, a channel, or a pointer that is not to a //lean:heap type: == of the generic code compares the addresses, and the model compares the values)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:71:1: unsupported: the type argument any of the comparable type parameter K (it is or has an interface, a channel, or a pointer that is not to a //lean:heap type: == of the generic code compares the addresses, and the model compares the values)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:71:46: unsupported: the type argument any of the comparable type parameter K (it is or has an interface, a channel, or a pointer that is not to a //lean:heap type: == of the generic code compares the addresses, and the model compares the values)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:74:1: unsupported: a map of pointers (shared memory)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:76:38: unsupported: return of a slice or map parameter shares memory with the caller
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:76:38: unsupported: a value of type List[int] as an any: the type is or has in it List[int], a generic type, which has no form in an any
+    Give the any a type without it, or a basic type.
+input.go:82:46: unsupported: return of a slice or map parameter shares memory with the caller
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:82:46: unsupported: a value of the type List[int] as the interface Sizer (the interface has a case for each struct type, and no case for a named type that is not a struct)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:95:50: unsupported: the type argument [2]int (its zero value is not the default of its Lean type, which is what the generic code uses for var z T and make([]T, n); a fixed array has elements in its zero value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

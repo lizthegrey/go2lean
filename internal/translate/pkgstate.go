@@ -11,7 +11,7 @@ package translate
 //
 //	structure Mem where
 //	  world : World := {}
-//	  count : Int64 := (GoM.valueD initVars 0)
+//	  count : Int64 := (GoM.valueD initVars (GoM.initFailed "p"))
 //
 // The initial value of a field is the value of the variable after its
 // declared value and the init functions (init.go): `{}` is the state of the
@@ -48,6 +48,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 	"sort"
 )
 
@@ -195,10 +196,13 @@ func stateTypeWhy(ty types.Type, inContainer bool) string {
 }
 
 // sharesMemory tells if a value of type ty holds a slice or a map: a copy of
-// it shares memory.
+// it shares memory. A type parameter does if one of the types of its constraint does.
 func sharesMemory(ty types.Type) bool {
 	if isHeapPtr(ty) {
 		return false
+	}
+	if isTypeParam(ty) {
+		return slices.ContainsFunc(termsOf(ty), sharesMemory)
 	}
 	switch u := ty.Underlying().(type) {
 	case *types.Slice, *types.Map, *types.Pointer:
@@ -243,7 +247,7 @@ func (t *translator) stateRoot(l ast.Expr) types.Object {
 // hasState tells if the package has a state Mem: a //lean:heap type or a
 // package-level variable that changes.
 func (t *translator) hasState() bool {
-	return len(t.heapStores) > 0 || len(t.stateFields()) > 0 || len(t.packageViews) > 0
+	return len(t.heapStores) > 0 || len(t.genericStores) > 0 || len(t.stateFields()) > 0 || len(t.packageViews) > 0
 }
 
 // stateFields gives the variables that are fields of Mem, in the order of
@@ -323,7 +327,7 @@ func (f *funcCtx) stateAssign(l ast.Expr, value string, ind int) bool {
 		cur := f.tmp("cur")
 		f.line(ind, fmt.Sprintf("let %s := (← get).%s", cur, fld))
 		nv := f.tmp("v")
-		f.line(ind, fmt.Sprintf("let %s ← %s", nv, update(cur, steps, value, 0)))
+		f.line(ind, fmt.Sprintf("let %s ← %s", nv, f.t.update(cur, steps, value, 0)))
 		value = nv
 	} else if containsBind(value) {
 		tn := f.tmp("v")
@@ -670,11 +674,7 @@ func (t *translator) checkStateOrder(body ast.Node) {
 		if !isCall {
 			return true
 		}
-		callee := t.calledFunc(c)
-		if callee == nil {
-			return true
-		}
-		eff := t.heapEff[callee.Origin()]
+		eff := t.callEffect(c)
 		if eff == nil || len(eff.vars) == 0 {
 			return true
 		}
@@ -718,7 +718,7 @@ func (t *translator) checkStateOrder(body ast.Node) {
 			return true
 		})
 		if found != "" {
-			t.unsupportedIn(c, fmt.Sprintf("a call of %s, which changes the package-level variable %s, in a statement that reads %s (Go does not fix the order of the read and the call: read it in a statement of its own)", callee.Name(), found, found), issuePkgState)
+			t.unsupportedIn(c, fmt.Sprintf("a call of %s, which changes the package-level variable %s, in a statement that reads %s (Go does not fix the order of the read and the call: read it in a statement of its own)", t.calledName(c), found, found), issuePkgState)
 		}
 		return true
 	})

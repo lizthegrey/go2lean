@@ -31,14 +31,45 @@ instance [DecidableEq α] : DecidableEq (Slice α) := fun a b =>
   else
     isFalse (by intro e; subst e; exact h rfl)
 
+/-- The slice of an array in a struct: a struct that contains itself through a slice has the
+array, as Lean permits no `Slice` there. Each such array is the `data` of a slice, so it is not
+too long, and `ofArray_data` gives that slice. -/
+def ofArray (a : Array α) : Slice α := if h : a.size < 2 ^ 63 then ⟨a, h⟩ else ⟨#[], by simp⟩
+
+@[simp, go_simp] theorem ofArray_data (s : Slice α) : ofArray s.data = s := by
+  simp [ofArray, s.size_lt]
+
 /-- The Go zero value of a slice type is an empty (nil) slice. -/
 instance : Inhabited (Slice α) := ⟨⟨#[], by simp⟩⟩
 
 @[simp, go_simp] theorem default_data_size : (default : Slice α).data.size = 0 := rfl
 
+@[simp, go_simp] theorem ofArray_empty : ofArray (#[] : Array α) = default := by
+  simp [ofArray, default]
+
+/-- Prove what the length of a literal is, or a bound of it, without counting the
+elements of a `List.replicate` in it (issue #338). -/
+macro "literal_length" : tactic => `(tactic|
+  ((repeat rewrite [List.length_append])
+   (repeat rewrite [List.length_replicate])
+   decide +kernel))
+
 /-- Make a slice from a list. For tests and examples. -/
-def ofList (l : List α) (h : l.length < 2 ^ 63 := by first | decide +kernel | decide | simp) : Slice α :=
+def ofList (l : List α) (h : l.length < 2 ^ 63 := by
+    first
+      -- With no evaluation of the list: it can have thousands of elements.
+      | (rw [List.length_replicate]; decide)
+      | (rewrite [List.length_append]; literal_length)
+      | decide +kernel
+      | decide
+      | simp) : Slice α :=
   ⟨l.toArray, by simpa using h⟩
+
+/-- The length of a slice literal. It is not a `simp` lemma, as a literal can have thousands
+of elements. `go_heap_cases` uses it. -/
+theorem ofList_data_size (l : List α) (h : l.length < 2 ^ 63) :
+    (ofList l h).data.size = l.length := by
+  simp [ofList]
 
 /-- A literal of `n` equal elements, as `[n]T{}` and `make([]T, n)` of constants
 translate it, has `n` elements. -/
@@ -46,6 +77,33 @@ translate it, has `n` elements. -/
     (h : (List.replicate n a).length < 2 ^ 63) :
     (ofList (List.replicate n a) h).data.size = n := by
   simp [ofList]
+
+/-- Each element of a literal of `n` equal elements. -/
+@[go_simp] theorem ofList_replicate_getElem! [Inhabited α] (n : Nat) (a : α)
+    (h : (List.replicate n a).length < 2 ^ 63) (i : Nat) :
+    (ofList (List.replicate n a) h).data[i]! = if i < n then a else default := by
+  simp only [ofList, List.toArray_replicate, Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?,
+    Array.getElem?_replicate]
+  split <;> rfl
+
+/-- A literal with a long run of elements that have no value, as
+`[n]T{0: a, 9000: b}`, is the lists of its parts (issue #338). -/
+@[go_simp] theorem ofList_append_data_size (a b : List α)
+    (h : (a ++ b).length < 2 ^ 63) :
+    (ofList (a ++ b) h).data.size = a.length + b.length := by
+  simp [ofList]
+
+@[go_simp] theorem ofList_append_getElem! [Inhabited α] (a b : List α)
+    (h : (a ++ b).length < 2 ^ 63) (i : Nat) :
+    (ofList (a ++ b) h).data[i]! = if i < a.length then a[i]! else b[i - a.length]! := by
+  simp only [ofList, Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, List.getElem?_toArray,
+    List.getElem!_eq_getElem?_getD, List.getElem?_append]
+  split <;> rfl
+
+@[go_simp] theorem replicate_getElem! [Inhabited α] (n : Nat) (a : α) (i : Nat) :
+    (List.replicate n a)[i]! = if i < n then a else default := by
+  simp only [List.getElem!_eq_getElem?_getD, List.getElem?_replicate]
+  split <;> rfl
 
 /-- An empty literal `[]T{}` has no elements. -/
 @[simp, go_simp] theorem ofList_nil_data_size (h : ([] : List α).length < 2 ^ 63) :
@@ -114,7 +172,6 @@ theorem getElem!_push' [Inhabited α] (a : Array α) (v : α) (k : Nat) :
   vcgen [set]
   case vc1 => simp
   case vc2 k =>
-    dsimp only
     exact getElem!_setIfInBounds' a.data i.toInt.toNat k v
       (by simp only [natCast_eq_cast] at *; omega)
   case vc3 => contradiction
@@ -138,7 +195,7 @@ def swap [Inhabited α] (a : Slice α) (i j : GoInt) : GoM (Slice α) :=
     | contradiction
     | (simp; done)
     | exact (Array.swap_perm _ _).toList
-    | (rename_i k; dsimp only; rw [getElem!_swap'])
+    | (rename_i k; rw [getElem!_swap'])
 
 /-- Go `make([]T, n)`. It panics if `n` is negative. -/
 def make [Inhabited α] (n : GoInt) : GoM (Slice α) :=
@@ -153,8 +210,8 @@ def make [Inhabited α] (n : GoInt) : GoM (Slice α) :=
   vcgen [make]
   all_goals first
     | contradiction
-    | (dsimp only; rw [Array.size_replicate]; exact Int.toNat_of_nonneg ‹_›)
-    | (rename_i k; dsimp only; exact getElem!_replicate' (α := α) _ _)
+    | (rw [Array.size_replicate]; exact Int.toNat_of_nonneg ‹_›)
+    | (rename_i k; exact getElem!_replicate' (α := α) _ _)
 
 /-- Go `make([]T, n, c)`. The model has no capacity, so it checks the
 arguments, as Go does, and then ignores `c`: it panics if `n` is negative or
@@ -188,7 +245,7 @@ def push (a : Slice α) (v : α) : GoM (Slice α) :=
   all_goals first
     | contradiction
     | (simp; done)
-    | (rename_i k; dsimp only; exact getElem!_push' _ _ _)
+    | (rename_i k; exact getElem!_push' _ _ _)
 
 theorem getElem!_append' [Inhabited α] (a b : Array α) (k : Nat) :
     (a ++ b)[k]! = if k < a.size then a[k]! else b[k - a.size]! := by
@@ -211,7 +268,7 @@ def pushAll (a b : Slice α) : GoM (Slice α) :=
   all_goals first
     | contradiction
     | (simp; done)
-    | (rename_i k; dsimp only; exact getElem!_append' _ _ _)
+    | (rename_i k; exact getElem!_append' _ _ _)
 
 /-- `a.pushAll b` is the array of `a` and then the array of `b`, when it does
 not panic. -/
@@ -220,5 +277,52 @@ theorem pushAll_eq (a b : Slice α) (h : a.size + b.size < 2 ^ 63) :
   simp [pushAll, h]
 
 end Slice
+
+/-- Whether an empty slice is nil, at a tick of the world: Go has two empty slices, nil
+and one that is not nil (`[]int{}`, `make([]int, 0)`), and the model has one. -/
+opaque emptyIsNil : Nat → Bool := fun k => placeholderAt "emptyIsNil" k fun _ => true
+
+/-- Go `s == nil`, where the code does not show which one an empty `s` is (a parameter,
+a field, an element: issue #948). A slice with an element is not nil. An empty one is nil
+or not, by an input: each comparison has a new value, which a proof does not know, so
+what it shows holds for both. -/
+def Std.sliceIsNil {α : Type} (s : Slice α) : GoIO Bool := do
+  let k ← World.fresh
+  return s.size == 0 && emptyIsNil k
+
+@[spec] theorem Std.sliceIsNil_spec {α : Type} (s : Slice α) :
+    ⦃ fun _ => True ⦄ Std.sliceIsNil s ⦃ fun r _ => r = true → s.size = 0 ⦄ := by
+  vcgen [Std.sliceIsNil, World.fresh]
+  simp_all
+
+/-- Whether the first elements of two slices have the same address, at a tick of the
+world: the model has no addresses. -/
+opaque firstsAreSame : Nat → Bool := fun k => placeholderAt "firstsAreSame" k fun _ => true
+
+/-- The slice `s` of Go `&s[0]`: an empty one panics. -/
+def Slice.withFirst {α : Type} (s : Slice α) : GoM (Slice α) :=
+  if 0 < s.size then pure s else throw (.panic "index out of range")
+
+@[spec] theorem Slice.withFirst_spec {α : Type} (s : Slice α) :
+    ⦃ 0 < s.size ⦄ s.withFirst ⦃ fun r => r = s ⦄ := by
+  vcgen [Slice.withFirst]
+  contradiction
+
+/-- Go `&a[0] == &b[0]`, for two slices of values with an equality. The model does not
+know the addresses, so the result is an input: each comparison has a new value, which a
+proof does not know. It is false if the slices differ at an index that both have,
+because two slices that start at the same address have the same elements there. -/
+def Std.sameFirst {α : Type} [Inhabited α] [DecidableEq α] (a b : Slice α) : GoIO Bool := do
+  let k ← World.fresh
+  return (List.range (min a.size b.size)).all (fun i => decide (a.at! i = b.at! i)) &&
+    firstsAreSame k
+
+@[spec] theorem Std.sameFirst_spec {α : Type} [Inhabited α] [DecidableEq α] (a b : Slice α) :
+    ⦃ fun _ => True ⦄ Std.sameFirst a b
+    ⦃ fun r _ => r = true → ∀ i : Nat, i < a.size → i < b.size → a.at! i = b.at! i ⦄ := by
+  vcgen [Std.sameFirst, World.fresh]
+  rename_i h i ha hb
+  simp only [Bool.and_eq_true, List.all_eq_true, List.mem_range, decide_eq_true_eq] at h
+  exact h.1 i (Nat.lt_min.2 ⟨ha, hb⟩)
 
 end Go2Lean

@@ -70,6 +70,7 @@ def bufioScanLines (data : Slice UInt8) (eof : Bool) : GoM (Int64 × Slice UInt8
         r.2.1.data.toList = (lineSplit data.data.toList eof).2 ⦄ := by
   have hs : data.size < 2 ^ 63 := data.size_lt
   vcgen [bufioScanLines]
+  all_goals go_zeta
   all_goals simp_all only [splitResult, lineSplit, lineToken, Slice.ofList, Slice.size,
     Array.length_toList, List.toList_toArray, Slice.toInt_len, Int64.toInt_zero, and_true, ↓reduceIte]
   all_goals try rw [List.take_of_length_le (by simp)]
@@ -128,6 +129,7 @@ theorem bufioScanRunes_empty_before_eof (data : Slice UInt8) (h : data.size = 0)
   have size_eq : data.size = data.data.size := rfl
   have width (h : data.size ≠ 0) := GoString.decodeAt_width data.data 0 (by omega)
   vcgen [bufioScanRunes]
+  all_goals go_zeta
   all_goals simp_all only [splitResult, runeSplit, Slice.size, Slice.ofList, List.toList_toArray,
     Int64.toInt_zero, Int64.toInt_one, and_true, ↓reduceIte, not_false_eq_true, true_implies,
     not_true_eq_false, false_or, Bool.false_eq_true]
@@ -208,6 +210,7 @@ def bufioScanWords (data : Slice UInt8) (eof : Bool) : GoM (Int64 × Slice UInt8
       ((wordSplit data.data.toList eof).1 : Int) := by
     rw [Int64.toInt_ofNat', Int64.size, Int.bmod_eq_of_le (by omega) (by omega)]
   vcgen [bufioScanWords]
+  all_goals go_zeta
   all_goals simp_all [splitResult, Slice.size, Slice.ofList] <;> omega
 
 end Go2Lean.Std

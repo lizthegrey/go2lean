@@ -126,7 +126,8 @@ def is16 (ranges : (Slice Range16)) (r : UInt16) : GoM Bool := do
   let mut hi : Int64 := ranges.len
   while lo < hi
     invariant done =>
-      (((0 ≤ lo.toInt) ∧ (lo.toInt ≤ hi.toInt)) ∧ (hi.toInt ≤ (ranges.size : Int))) ∧
+      (ret = none → (((0 ≤ lo.toInt) ∧ (lo.toInt ≤ hi.toInt)) ∧ (hi.toInt ≤ (ranges.size : Int)))) ∧
+        (¬ done → ret = none) ∧
         (done → ret = none → ¬ (lo < hi))
     decreasing (hi.toInt - lo.toInt).toNat
   do
@@ -179,7 +180,8 @@ def is32 (ranges : (Slice Range32)) (r : UInt32) : GoM Bool := do
   let mut hi : Int64 := ranges.len
   while lo < hi
     invariant done =>
-      (((0 ≤ lo.toInt) ∧ (lo.toInt ≤ hi.toInt)) ∧ (hi.toInt ≤ (ranges.size : Int))) ∧
+      (ret = none → (((0 ≤ lo.toInt) ∧ (lo.toInt ≤ hi.toInt)) ∧ (hi.toInt ≤ (ranges.size : Int)))) ∧
+        (¬ done → ret = none) ∧
         (done → ret = none → ¬ (lo < hi))
     decreasing (hi.toInt - lo.toInt).toNat
   do
@@ -262,7 +264,8 @@ def lookupCaseRange (r : Int32) (caseRange : (Slice CaseRange)) : GoM Int64 := d
   let mut hi : Int64 := caseRange.len
   while lo < hi
     invariant done =>
-      (((0 ≤ lo.toInt) ∧ (lo.toInt ≤ hi.toInt)) ∧ (hi.toInt ≤ (caseRange.size : Int))) ∧
+      (ret = none → (((0 ≤ lo.toInt) ∧ (lo.toInt ≤ hi.toInt)) ∧ (hi.toInt ≤ (caseRange.size : Int)))) ∧
+        (¬ done → ret = none) ∧
         (match ret with | none => True | some result => ((-1) ≤ result.toInt) ∧ (result.toInt < (caseRange.size : Int))) ∧
         (done → ret = none → ¬ (lo < hi))
     decreasing (hi.toInt - lo.toInt).toNat

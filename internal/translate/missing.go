@@ -50,7 +50,7 @@ func (t *translator) unsupportedIn(n ast.Node, what string, issue int) string {
 	} else if t.cur != nil {
 		pos = t.cur.Pos()
 	}
-	return t.record(&Error{Pos: t.fset.Position(pos), Kind: Unsupported, Name: what, Issue: issue,
+	return t.record(&Error{Pos: t.fset.Position(pos), at: pos, Kind: Unsupported, Name: what, Issue: issue,
 		Msg: fmt.Sprintf("unsupported: %s\n    Upgrade go2lean: %s. If it is still unsupported, %s", what, upgradeCmd, next)})
 }
 
@@ -59,7 +59,7 @@ func (t *translator) unsupportedIn(n ast.Node, what string, issue int) string {
 // does not add the construct. what groups the error in go2lean needs, and
 // detail names the code in the message.
 func (t *translator) unsupportedFix(n ast.Node, what, detail, fix string) string {
-	return t.record(&Error{Pos: t.fset.Position(n.Pos()), Kind: Unsupported, Name: what,
+	return t.record(&Error{Pos: t.fset.Position(n.Pos()), at: n.Pos(), Kind: Unsupported, Name: what,
 		Msg: fmt.Sprintf("unsupported: %s\n    %s", detail, fix)})
 }
 
@@ -160,7 +160,7 @@ func (t *translator) missingModel(n ast.Node, what, name string, issue int, work
 	if version == "" {
 		version = "dev"
 	}
-	return t.record(&Error{Pos: t.fset.Position(n.Pos()), Kind: NoModel, Name: name, Issue: issue,
+	return t.record(&Error{Pos: t.fset.Position(n.Pos()), at: n.Pos(), Kind: NoModel, Name: name, Issue: issue,
 		Msg: fmt.Sprintf("%s has no model in go2lean %s\n    Until it has one, %s.\n    Upgrade go2lean: %s. If it is still missing, %s", what, version, workaround, upgradeCmd, next)})
 }
 
@@ -181,7 +181,7 @@ func (t *translator) otherModule(p *types.Package) bool {
 // use in the message ("call of github.com/acme/lib.Parse"), name is the
 // full name, and workaround is the first option of the user.
 func (t *translator) fromOtherModule(n ast.Node, what, name, workaround string) string {
-	return t.record(&Error{Pos: t.fset.Position(n.Pos()), Kind: OtherModule, Name: name, Issue: issueOtherModules,
+	return t.record(&Error{Pos: t.fset.Position(n.Pos()), at: n.Pos(), Kind: OtherModule, Name: name, Issue: issueOtherModules,
 		Msg: fmt.Sprintf("unsupported: %s (the package has no Lean model)\n"+
 			"    go2lean does not model code from other modules. Options:\n"+
 			"    - %s\n"+

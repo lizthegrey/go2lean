@@ -38,46 +38,33 @@ structure CodeErr where
   Code : Int64 := 0
   deriving Repr, DecidableEq, Inhabited
 
-/-- `any`: the dynamic types that go2lean knows: the basic types, the struct types and
-the named types of the package, and an error. -/
-inductive GoAny where
-  | nil
-  | bool (v : Bool)
-  | int (v : Int64)
-  | int8 (v : Int8)
-  | int16 (v : Int16)
-  | int32 (v : Int32)
-  | int64 (v : Int64)
-  | uint (v : UInt64)
-  | uint8 (v : UInt8)
-  | uint16 (v : UInt16)
-  | uint32 (v : UInt32)
-  | uint64 (v : UInt64)
-  | uintptr (v : UInt64)
-  | string (v : GoString)
-  | Color (v : Color)
-  | Path (v : Path)
-  | Stack (v : Stack)
-  | Counts (v : Counts)
-  | Total (v : Total)
-  | Square (v : Square)
-  | Pair (v : Pair)
-  | err (v : Go2Lean.Err)
-  deriving Inhabited
+/-- The form of `Pair` in an `any`. -/
+@[simp, go_simp] def Pair.anyForm : AnyForm Pair where
+  to x := .named "github.com/kitproj/go2lean/examples/lang.Pair" [AnyForm.int.to x.A, AnyForm.int.to x.B]
+  of
+    | .named n [f0, f1] => if n = "github.com/kitproj/go2lean/examples/lang.Pair" then do return { A := ← AnyForm.int.of f0, B := ← AnyForm.int.of f1 } else none
+    | _ => none
+  of_to x := by simp only [AnyForm.of_to, _root_.ite_true]; rfl
 
-@[simp, go_simp] def GoAny.isNil : GoAny → Bool
-  | .nil => true
-  | _ => false
+/-- The form of `Color` in an `any`. -/
+@[simp, go_simp] def Color.anyForm : AnyForm Color := .named "github.com/kitproj/go2lean/examples/lang.Color" AnyForm.uint8
 
-/-- An `error` as an `any`: a nil error is a nil `any`. -/
-@[simp, go_simp] def GoAny.ofError : Option Go2Lean.Err → GoAny
-  | none => .nil
-  | some e => .err e
+/-- The form of `Path` in an `any`. -/
+@[simp, go_simp] def Path.anyForm : AnyForm Path := .named "github.com/kitproj/go2lean/examples/lang.Path" AnyForm.string
 
-/-- The error that an `any` holds, if its dynamic type implements `error`. -/
-@[simp, go_simp] def GoAny.toError : GoAny → Option Go2Lean.Err
-  | .err e => some e
-  | _ => none
+/-- The form of `Stack` in an `any`. -/
+@[simp, go_simp] def Stack.anyForm : AnyForm Stack := .named "github.com/kitproj/go2lean/examples/lang.Stack" (AnyForm.slice AnyForm.int)
+
+/-- The form of `Total` in an `any`. -/
+@[simp, go_simp] def Total.anyForm : AnyForm Total := .named "github.com/kitproj/go2lean/examples/lang.Total" AnyForm.int
+
+/-- The form of `Square` in an `any`. -/
+@[simp, go_simp] def Square.anyForm : AnyForm Square where
+  to x := .named "github.com/kitproj/go2lean/examples/lang.Square" [AnyForm.int.to x.Side]
+  of
+    | .named n [f0] => if n = "github.com/kitproj/go2lean/examples/lang.Square" then do return { Side := ← AnyForm.int.of f0 } else none
+    | _ => none
+  of_to x := by simp only [AnyForm.of_to, _root_.ite_true]; rfl
 
 /-- `type Shape interface`: the struct types of the package that implement it, or nil. -/
 inductive Shape where
@@ -446,10 +433,10 @@ def Describe (x : GoAny) : GoM Int64 := do
     if v_6 then
       return 1
     return 0
-  else if let some v_7 := (match x_1 with | .Pair v => some v | _ => none) then
+  else if let some v_7 := (Pair.anyForm.of x_1) then
     let v_8 := v_7
     return v_8.A + v_8.B
-  else if let some v_9 := (match x_1 with | .Color v => some v | _ => none) then
+  else if let some v_9 := (Color.anyForm.of x_1) then
     let v_10 := v_9
     return (conv v_10 : Int64)
   else if let some v_11 := (GoAny.toError x_1) then
@@ -491,7 +478,7 @@ abbrev MustInt.spec : Prop :=
 
 /-- `func SumPair(x any) int` (lang.go:351) -/
 def SumPair (x : GoAny) : GoM Int64 := do
-  let r := match (match x with | .Pair v => some v | _ => none) with | some v => (v, true) | none => ({}, false)
+  let r := match (Pair.anyForm.of x) with | some v => (v, true) | none => ({}, false)
   let p : Pair := r.1
   let ok : Bool := r.2
   if ok then
@@ -523,7 +510,7 @@ abbrev Unbox.spec : Prop :=
 
 /-- `func BoxKinds(i int, s string, p Pair, c Color) []any` (lang.go:373) -/
 def BoxKinds (i : Int64) (s : GoString) (p : Pair) (c : Color) : GoM (Slice GoAny) := do
-  return (Slice.ofList [GoAny.int i, GoAny.string s, GoAny.Pair p, GoAny.Color c, GoAny.nil, GoAny.bool true] : (Slice GoAny))
+  return (Slice.ofList [GoAny.int i, GoAny.string s, Pair.anyForm.to p, Color.anyForm.to c, GoAny.nil, GoAny.bool true] : (Slice GoAny))
 
 /-- The contract of `BoxKinds`. -/
 abbrev BoxKinds.spec : Prop :=
@@ -532,7 +519,7 @@ abbrev BoxKinds.spec : Prop :=
 
 /-- `func Distinct() int` (lang.go:381) -/
 def Distinct : GoM Int64 := do
-  let x : GoAny := GoAny.Color 0
+  let x : GoAny := Color.anyForm.to 0
   let r := match (match x with | .uint8 v => some v | _ => none) with | some v => (v, true) | none => (0, false)
   let ok : Bool := r.2
   if ok then

@@ -1,0 +1,8 @@
+input.go:10:14: unsupported: a method that an interface can call, whose results share memory with each other: the caller cannot know it, and the model gives it two copies (return a copy of the memory)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:16:6: unsupported: a function used as a value, whose results share memory with each other: the caller cannot know it, and the model gives it two copies (return a copy of the memory)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:21:40: unsupported: the function Two in the value of a package-level variable: the model has these variables before the functions (call the function by its name, or use a function literal that calls no function of the package)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:28:42: unsupported: the function Apart in the value of a package-level variable: the model has these variables before the functions (call the function by its name, or use a function literal that calls no function of the package)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

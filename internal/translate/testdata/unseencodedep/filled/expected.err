@@ -1,0 +1,2 @@
+filled.go:10:7: unsupported: the //lean:trusted function Get can give the translated code the function in It, which go2lean does not know: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
+    Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.

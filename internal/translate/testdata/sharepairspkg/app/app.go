@@ -49,3 +49,10 @@ func Ints() int {
 	s.Items[0] = 7
 	return s.Items[1]
 }
+
+func PopRows() int {
+	r := lib.NewRows()
+	r.Pop()
+	r.Items[0][0] = 5
+	return r.Items[1][0]
+}
