@@ -76,7 +76,8 @@ func (t *translator) scanMeasure(fs *ast.ForStmt) string {
 				t.innerMoves = map[*ast.ForStmt]innerMove{}
 			}
 			maps.Copy(t.innerMoves, inner)
-			return t.countMeasure(fs.Cond, c, map[types.Object]varStep{v: {op, constant.MakeInt64(1)}}, nil)
+			text, _ := t.countMeasure(fs.Cond, c, map[types.Object]varStep{v: {op, constant.MakeInt64(1)}}, nil)
+			return text
 		}
 	}
 	// b = b[k:] or b = b[:len(b)-k]: the slice or the string gets shorter. A condition that can change

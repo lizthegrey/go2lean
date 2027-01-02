@@ -37,6 +37,7 @@ type sharedDeps struct {
 	depInputs map[string]map[string]bool
 	depModels map[string]*depModel
 	depFacts  map[factsKey]*depFacts
+	nodeText  map[string]bool
 
 	// fset and imp read each export file once: imp is an importer that
 	// keeps the packages that it has read, and the positions of what it
@@ -89,6 +90,7 @@ func (s *Session) attach(opts *Options) {
 			depInputs: map[string]map[string]bool{},
 			depModels: map[string]*depModel{},
 			depFacts:  map[factsKey]*depFacts{},
+			nodeText:  map[string]bool{},
 			fset:      token.NewFileSet(),
 			exports:   map[string]string{},
 		}
@@ -106,6 +108,7 @@ func (s *Session) attach(opts *Options) {
 	opts.depFuncs, opts.depDeep, opts.depRes = sh.depFuncs, sh.depDeep, sh.depRes
 	opts.depSum, opts.depInputs, opts.depModels = sh.depSum, sh.depInputs, sh.depModels
 	opts.depPairs, opts.depGrow, opts.depFacts = sh.depPairs, sh.depGrow, sh.depFacts
+	opts.nodeText = sh.nodeText
 }
 
 // moduleRoot gives the directory of the go.mod file at or above dir, or "".

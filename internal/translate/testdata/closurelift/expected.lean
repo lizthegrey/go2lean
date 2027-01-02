@@ -490,7 +490,63 @@ abbrev Loop.spec : Prop :=
   ∀ (a : (Slice Int64)),
     ⦃ True ⦄ Loop a ⦃ fun _ => True ⦄
 
-/-- `func (o *Out) put(v int) int` (input.go:193) -/
+/-- `func WithGoto_put(b []int, n *int, v int) bool` (input.go:192), a function literal in WithGoto -/
+def WithGoto_put (b : (Slice Int64)) (n : (Option Int64)) (v : Int64) : GoM (Bool × (Slice Int64) × (Option Int64)) := do
+  let mut b_1 := b
+  let mut n_1 := n
+  if (← Ptr.get n_1) ≥ b_1.len then
+    return (false, b_1, n_1)
+  let i := (← Ptr.get n_1)
+  b_1 ← b_1.set i v
+  let v_1 := (← Ptr.get n_1) + 1
+  n_1 ← Ptr.modify n_1 (fun s0 => pure v_1)
+  return (true, b_1, n_1)
+
+/-- The contract of `WithGoto_put`. -/
+abbrev WithGoto_put.spec : Prop :=
+  ∀ (b : (Slice Int64)) (n : (Option Int64)) (v : Int64),
+    ⦃ n ≠ none ⦄ WithGoto_put b n v ⦃ fun (result, b', n') => n' ≠ none ⦄
+
+/-- `func WithGoto(b []int, a int) int` (input.go:190) -/
+def WithGoto (b : (Slice Int64)) (a : Int64) : GoM (Int64 × (Slice Int64)) := do
+  let mut b_1 := b
+  let mut ret : Option (Int64 × (Slice Int64)) := none
+  let mut n : Int64 := 0
+  let mut i : Int64 := 0
+  let mut label : Int64 := 1
+  while true
+    invariant done =>
+      (ret = none → (¬ done → label = 1 ∨ label = 2)) ∧
+        (¬ done → ret = none) ∧
+        (done → ret = none → ¬ true)
+    decreasing (if label = 1 then 2 * (a.toInt - i.toInt).toNat + 1 else 2 * 0)
+  do
+    if label = 1 then
+      let r ← WithGoto_put b_1 (some n) i
+      b_1 := r.2.1
+      n := r.2.2.getD default
+      if !r.1 then
+        label := 2
+        continue
+      if i < a then
+        i := i + 1
+        label := 1
+        continue
+      ret := some (n, b_1)
+      break
+    ret := some ((-n), b_1)
+    break
+  match ret with
+  | some retv => return retv
+  | none => pure ()
+  throw (.panic "unreachable")
+
+/-- The contract of `WithGoto`. -/
+abbrev WithGoto.spec : Prop :=
+  ∀ (b : (Slice Int64)) (a : Int64),
+    ⦃ True ⦄ WithGoto b a ⦃ fun _ => True ⦄
+
+/-- `func (o *Out) put(v int) int` (input.go:220) -/
 def Out.put (o : (Option Out)) (v : Int64) : GoM (Int64 × (Option Out)) := do
   let mut o_1 := o
   let i := (← Ptr.get o_1).n
@@ -504,7 +560,7 @@ abbrev Out.put.spec : Prop :=
   ∀ (o : (Option Out)) (v : Int64),
     ⦃ True ⦄ Out.put o v ⦃ fun _ => True ⦄
 
-/-- `func Out_PointerMethod_put(o *Out, n *int, v int) bool` (input.go:203), a function literal in Out_PointerMethod -/
+/-- `func Out_PointerMethod_put(o *Out, n *int, v int) bool` (input.go:230), a function literal in Out_PointerMethod -/
 def Out_PointerMethod_put (o : (Option Out)) (n : (Option Int64)) (v : Int64) : GoM (Bool × (Option Out) × (Option Int64)) := do
   let mut o_1 := o
   let mut n_1 := n
@@ -518,7 +574,7 @@ abbrev Out_PointerMethod_put.spec : Prop :=
   ∀ (o : (Option Out)) (n : (Option Int64)) (v : Int64),
     ⦃ n ≠ none ⦄ Out_PointerMethod_put o n v ⦃ fun (result, o', n') => n' ≠ none ⦄
 
-/-- `func (o *Out) PointerMethod(a int) int` (input.go:201) -/
+/-- `func (o *Out) PointerMethod(a int) int` (input.go:228) -/
 def Out.PointerMethod (o : (Option Out)) (a : Int64) : GoM (Int64 × (Option Out)) := do
   let mut o_1 := o
   let mut n : Int64 := 0
@@ -537,7 +593,7 @@ abbrev Out.PointerMethod.spec : Prop :=
   ∀ (o : (Option Out)) (a : Int64),
     ⦃ True ⦄ Out.PointerMethod o a ⦃ fun _ => True ⦄
 
-/-- `func PointerField_put(s *Holder, v int)` (input.go:217), a function literal in PointerField -/
+/-- `func PointerField_put(s *Holder, v int)` (input.go:244), a function literal in PointerField -/
 def PointerField_put (s : (Option Holder)) (v : Int64) : GoM (Option Holder) := do
   let mut s_1 := s
   let r ← Out.put ((← Ptr.get s_1).o) v
@@ -549,7 +605,7 @@ abbrev PointerField_put.spec : Prop :=
   ∀ (s : (Option Holder)) (v : Int64),
     ⦃ s ≠ none ⦄ PointerField_put s v ⦃ fun s' => s' ≠ none ⦄
 
-/-- `func PointerField(a int) int` (input.go:215) -/
+/-- `func PointerField(a int) int` (input.go:242) -/
 def PointerField (a : Int64) : GoM Int64 := do
   let mut s : Holder := ({ o := (some ({ b := (← (Slice.make 2 : GoM (Slice Int64))) } : Out)) } : Holder)
   let r ← PointerField_put (some s) a

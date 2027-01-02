@@ -247,7 +247,7 @@ func (t *translator) stateRoot(l ast.Expr) types.Object {
 // hasState tells if the package has a state Mem: a //lean:heap type, a
 // package-level variable that changes, or a trusted function that runs in it.
 func (t *translator) hasState() bool {
-	return len(t.heapStores) > 0 || len(t.genericStores) > 0 || len(t.stateFields()) > 0 || len(t.packageViews) > 0 || t.trustedInState()
+	return len(t.heapStores) > 0 || len(t.genericStores) > 0 || len(t.stateFields()) > 0 || len(t.packageViews) > 0 || t.trustedInState() || t.tree()
 }
 
 // trustedInState tells if the model has a trusted function that runs in HeapM Mem. It can

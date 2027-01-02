@@ -1,8 +1,8 @@
-input.go:24:17: //lean:requires: the argument 1 of refl is a value of type []int, and the parameter has the type any: a contract can put an integer, a string, a bool, an error, or a struct or a named type that has a form in an any (docs/subset.md) in it. Give the function a parameter of the type itself
+input.go:24:17: //lean:requires: the argument 1 of refl is a value of type []error, and the parameter has the type any: a contract can put an integer, a string, a bool, an error, or a struct or a named type that has a form in an any (docs/subset.md) in it. Give the function a parameter of the type itself
 input.go:24:17: //lean:requires needs a condition
 input.go:27:17: //lean:requires: the argument 1 of refl is a value of type *P, and the parameter has the type any: a contract can put an integer, a string, a bool, an error, or a struct or a named type that has a form in an any (docs/subset.md) in it. Give the function a parameter of the type itself
 input.go:27:17: //lean:requires needs a condition
-input.go:30:17: //lean:requires: the argument 1 of refl is a value of type float64, and the parameter has the type any: a contract can put an integer, a string, a bool, an error, or a struct or a named type that has a form in an any (docs/subset.md) in it. Give the function a parameter of the type itself
+input.go:30:17: //lean:requires: the argument 1 of refl is a value of type [2]int, and the parameter has the type any: a contract can put an integer, a string, a bool, an error, or a struct or a named type that has a form in an any (docs/subset.md) in it. Give the function a parameter of the type itself
 input.go:30:17: //lean:requires needs a condition
 input.go:33:17: //lean:requires: the argument 1 of refl is a value of type E, and the parameter has the type any: a contract can put an integer, a string, a bool, an error, or a struct or a named type that has a form in an any (docs/subset.md) in it. Give the function a parameter of the type itself
 input.go:33:17: //lean:requires needs a condition

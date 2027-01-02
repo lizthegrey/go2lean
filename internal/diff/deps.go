@@ -254,6 +254,9 @@ func depTypeWhy(fn translate.Func) string {
 	if why := omittedWhy(fn); why != "" {
 		return why
 	}
+	if fn.Tree {
+		return "the test cannot make the value of a caller that the function writes through reflect"
+	}
 	name := func(t types.Type) string { return types.TypeString(t, messageQualifier) }
 	for _, p := range allParams(sig) {
 		if translate.HeapPtrElem(p.Type()) != nil {

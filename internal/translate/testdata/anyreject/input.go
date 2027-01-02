@@ -13,7 +13,7 @@ func Ptr(x any) bool {
 }
 
 func Slice(x any) bool {
-	_, ok := x.([]int)
+	_, ok := x.([]error)
 	return ok
 }
 
@@ -45,13 +45,13 @@ func AsShape(x any) bool {
 
 func PutPtr(p *Pair) any { return p }
 
-func PutSlice(s []int) any { return s }
+func PutSlice(s []error) any { return s }
 
 func PutMap(m map[string]int) any { return m }
 
 func Switch(x any) int {
 	switch x.(type) {
-	case []int:
+	case []error:
 		return 1
 	case fmt.Stringer:
 		return 2

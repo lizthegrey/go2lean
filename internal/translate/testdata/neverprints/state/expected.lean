@@ -52,8 +52,7 @@ opaque Call : (HeapM Mem) Unit :=
 abbrev Call.spec : Prop :=
   ∀ (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ Call
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `Call` is trusted (//lean:trusted). -/
 axiom Call.trusted : Call.spec
@@ -67,8 +66,7 @@ opaque Range : (HeapM Mem) Unit :=
 abbrev Range.spec : Prop :=
   ∀ (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ Range
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `Range` is trusted (//lean:trusted). -/
 axiom Range.trusted : Range.spec
@@ -82,8 +80,7 @@ opaque Field : (HeapM Mem) Unit :=
 abbrev Field.spec : Prop :=
   ∀ (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ Field
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `Field` is trusted (//lean:trusted). -/
 axiom Field.trusted : Field.spec
@@ -111,8 +108,7 @@ opaque Value : (HeapM Mem) Unit :=
 abbrev Value.spec : Prop :=
   ∀ (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ Value
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `Value` is trusted (//lean:trusted). -/
 axiom Value.trusted : Value.spec
@@ -126,8 +122,7 @@ opaque Generic : (HeapM Mem) Unit :=
 abbrev Generic.spec : Prop :=
   ∀ (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ Generic
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `Generic` is trusted (//lean:trusted). -/
 axiom Generic.trusted : Generic.spec
@@ -141,8 +136,7 @@ opaque Error : (HeapM Mem) Unit :=
 abbrev Error.spec : Prop :=
   ∀ (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ Error
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `Error` is trusted (//lean:trusted). -/
 axiom Error.trusted : Error.spec
@@ -156,8 +150,7 @@ opaque ErrorValue : (HeapM Mem) Unit :=
 abbrev ErrorValue.spec : Prop :=
   ∀ (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ ErrorValue
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `ErrorValue` is trusted (//lean:trusted). -/
 axiom ErrorValue.trusted : ErrorValue.spec

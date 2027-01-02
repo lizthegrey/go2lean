@@ -316,6 +316,14 @@ func (t *translator) sysCallees(fd *ast.FuncDecl, byObj map[types.Object]*ast.Fu
 	return out
 }
 
+// goReceiver gives x of go x.F(), or nil.
+func goReceiver(s *ast.GoStmt) ast.Expr {
+	if sel, ok := ast.Unparen(s.Call.Fun).(*ast.SelectorExpr); ok {
+		return sel.X
+	}
+	return nil
+}
+
 // sysRecursion rejects a function of a system that calls itself, directly
 // or through other functions: the stack of a goroutine would have no bound,
 // and the program no finite number of states. (A function that starts
@@ -335,8 +343,12 @@ func (t *translator) sysRecursion(order []*ast.FuncDecl, byObj map[types.Object]
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.GoStmt:
-				// The arguments can have calls; the function is not called.
-				for _, a := range n.Call.Args {
+				// The receiver and the arguments can have calls; the function is not
+				// called.
+				for _, a := range append([]ast.Expr{goReceiver(n)}, n.Call.Args...) {
+					if a == nil {
+						continue
+					}
 					ast.Inspect(a, func(m ast.Node) bool {
 						if c, ok := m.(*ast.CallExpr); ok {
 							if callee := t.sysTarget(c, byObj); callee != nil {
@@ -718,6 +730,9 @@ func (sf *sysFunc) stateExpr(e ast.Expr, info *types.Info, d directive) string {
 			if sf.sameDone(info.Types[e.X], info.Types[e.Y]) {
 				return bad(sameDoneMsg)
 			}
+			if fileInfoInside(info.Types[e.X].Type) {
+				return bad(fileInfoMsg)
+			}
 			if t.sysText && sysHasText(info.Types[e.X].Type) {
 				return bad("a comparison of strings or errors, in a program that builds one (fmt.Sprintf, s + t),")
 			}
@@ -834,13 +849,15 @@ func (sf *sysFunc) compile(index map[*ast.FuncDecl]int) {
 	sig := sf.sig()
 	// The locals of the arguments, in the order that a call gives them: the
 	// receiver, the parameters, and the variables that a literal uses.
+	var params []types.Object
 	if recv := sig.Recv(); recv != nil {
-		if _, ptr := types.Unalias(recv.Type()).(*types.Pointer); !ptr || sysStruct(recv.Type()) == nil {
-			sf.errorf(sf.fd, "a method with a receiver that is not a pointer to a struct")
+		if _, ptr := types.Unalias(recv.Type()).(*types.Pointer); ptr && sysStruct(recv.Type()) == nil {
+			sf.errorf(sf.fd, "a method with a receiver that is a pointer, and not to a struct")
+		} else if !ptr {
+			params = append(params, recv) // a copy, as a parameter (sysvaluerecv.go)
 		}
 		sf.local(recv)
 	}
-	var params []types.Object
 	for i := 0; i < sig.Params().Len(); i++ {
 		p := sig.Params().At(i)
 		if name := sf.lockValue(p.Type()); name != "" {
@@ -1086,7 +1103,7 @@ func (sf *sysFunc) stmt(s ast.Stmt, index map[*ast.FuncDecl]int) {
 			}
 			return
 		}
-		for _, a := range s.Call.Args {
+		for _, a := range t.copiedArgs(s.Call) {
 			// The new goroutine has the elements, and this one must not.
 			if sysHasRef(t.info.Types[a].Type) && !sf.owned(a) && !sf.frozen(a) {
 				sf.errorf(a, "a slice or a map for a new goroutine that this one can still change (use slices.Clone or maps.Clone)")
@@ -1784,6 +1801,12 @@ func (sf *sysFunc) assignStmt(s *ast.AssignStmt) {
 		sf.withCancel(s.Lhs, ast.Unparen(s.Rhs[0]).(*ast.CallExpr), s)
 		return
 	}
+	if len(s.Lhs) == 2 && len(s.Rhs) == 1 && (s.Tok == token.DEFINE || s.Tok == token.ASSIGN) {
+		if c := sf.t.statCall(s.Rhs[0]); c != nil {
+			sf.stat(s.Lhs, c, s)
+			return
+		}
+	}
 	if len(s.Lhs) != len(s.Rhs) {
 		// ctx, cancel := context.WithTimeout(parent, d)
 		if c, ok := ast.Unparen(s.Rhs[0]).(*ast.CallExpr); ok && sf.libraryCall(c) {
@@ -2155,6 +2178,9 @@ func (sf *sysFunc) expr(e ast.Expr) string {
 		if r, ok := sf.timerCall(e, false); ok {
 			return r
 		}
+		if x := sf.isDirCall(e); x != nil {
+			return sf.isDir(x, e)
+		}
 		if !sf.cloneCall(e) && sf.libraryCall(e) {
 			return "(.lit 0)"
 		}
@@ -2219,7 +2245,11 @@ func (sf *sysFunc) expr(e ast.Expr) string {
 		}
 	case *ast.BinaryExpr:
 		if e.Op == token.EQL || e.Op == token.NEQ {
-			if eq, ok := sf.ptrEq(e.X, e.Y); ok {
+			eq, ok := sf.ptrEq(e.X, e.Y)
+			if !ok {
+				eq, ok = sf.sliceNilEq(e.X, e.Y)
+			}
+			if ok {
 				if e.Op == token.NEQ {
 					return "(.not " + eq + ")"
 				}

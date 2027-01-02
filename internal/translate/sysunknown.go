@@ -74,6 +74,9 @@ func (t *translator) sysBuildsText(order []*ast.FuncDecl, skip map[ast.Expr]bool
 						return false // the model does not compute the argument (callStmt)
 					}
 				}
+				if t.statCall(n) != nil && !stringsOnly {
+					found = true // its error
+				}
 				k := t.sysTextFunc(n)
 				if stringsOnly && k == "text" && sysError(t.info.TypeOf(n)) {
 					// Only the error escapes. Still visit each operand: in

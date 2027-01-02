@@ -1004,8 +1004,8 @@ def LitCallThenAppend : GoM Int64 := do
   let r ← sameInts
   let a : (Slice Int64) := r.1
   let b : (Slice Int64) := r.2
-  let y : Int64 := (← (fun (_ : Unit) => do
-      return (← b.get 0)) ())
+  let y : Int64 := (← ((fun (_ : Unit) => do
+      return (← b.get 0)) () : GoM Int64))
   let x : (Slice Int64) := (← (← a.slice 0 0).push 5)
   return ((← x.get 0) * (10 : Int64)) + y
 

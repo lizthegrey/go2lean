@@ -11,6 +11,9 @@ import (
 // leanType gives the Lean type of a Go type. Go int and uint are 64 bits wide.
 func (t *translator) leanType(ty types.Type, at ast.Node) string {
 	ty = types.Unalias(t.substType(ty))
+	if t.tree() && (isAny(ty) || isReflectValue(ty)) {
+		return treeValueType
+	}
 	if isAny(ty) {
 		t.usesAny = true
 		return "GoAny"
@@ -351,7 +354,7 @@ func (t *translator) zero(ty types.Type, at ast.Node) string {
 	}
 	if isAny(ty) {
 		t.usesAny = true
-		return "GoAny.nil"
+		return t.anyNil()
 	}
 	if isError(ty) || reflectNamed(ty) == "Type" || isHTTPHandler(ty) {
 		return "none"

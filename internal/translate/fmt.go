@@ -24,11 +24,11 @@ import (
 // The arguments of the %w verbs of fmt.Errorf are the errors that the error
 // wraps (errorfW, errorfWs in lean/Go2Lean/Strings.lean).
 
-// fmtCall translates fmt.Errorf, fmt.Sprintf or fmt.Sprint, or gives ok
+// fmtCall translates fmt.Errorf, fmt.Sprintf, fmt.Sprint or fmt.Sprintln, or gives ok
 // false if c is not a call of one of them.
 func (f *funcCtx) fmtCall(c *ast.CallExpr) (string, bool) {
 	t := f.t
-	for _, name := range []string{"Errorf", "Sprintf", "Sprint"} {
+	for _, name := range []string{"Errorf", "Sprintf", "Sprint", "Sprintln"} {
 		if !isPkgFunc(t.info, c, "fmt", name) {
 			continue
 		}
@@ -36,7 +36,16 @@ func (f *funcCtx) fmtCall(c *ast.CallExpr) (string, bool) {
 			// A slice can hold pointers, whose memory can change between two
 			// calls, so the text is not a function of the arguments.
 			f.needIO(c)
+			if name == "Sprintln" {
+				if isNil(t.info, c.Args[0]) {
+					return t.unsupported(c, "fmt.Sprintln with an untyped nil slice"), true
+				}
+				return "(← Std.fmtSprintlnArgs " + atom(f.value(c.Args[0])) + ")", true
+			}
 			return "(← Std.fmtSprintfArgs " + atom(f.value(c.Args[0])) + " " + atom(f.value(c.Args[1])) + ")", true
+		}
+		if name == "Sprintln" {
+			return t.unsupported(c, "fmt.Sprintln without args..."), true
 		}
 		if c.Ellipsis.IsValid() {
 			return t.unsupported(c, "fmt."+name+" with args..."), true

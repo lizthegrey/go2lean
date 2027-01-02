@@ -399,9 +399,17 @@ func (t *translator) memDecl(heaps []*types.TypeName, vars []types.Object) strin
 		own[packageSlot{path, fld}] = fld
 		fmt.Fprintf(&b, "  %s : %s\n", fld, t.stateInit[o])
 	}
+	if t.tree() {
+		b.WriteString("  reflect : Go2Lean.ReflectTree.St := default\n")
+	}
 	t.packageFields(&b, own)
 	b.WriteString("  deriving Inhabited\n\n")
 	b.WriteString(memInstances(mem, "", mem))
+	if t.tree() {
+		fmt.Fprintf(&b, "\ninstance : Go2Lean.ReflectTree.HasTree %s := ⟨%s.reflect, fun h t => { h with reflect := t }, fun _ _ => rfl⟩\n", mem, mem)
+		fmt.Fprintf(&b, "@[simp, go_simp, heap_simp] theorem %s.tree_eq (h : %s) : Go2Lean.ReflectTree.HasTree.tree h = h.reflect := rfl\n", mem, mem)
+		fmt.Fprintf(&b, "@[simp, go_simp, heap_simp] theorem %s.setTree_eq (h : %s) (t : Go2Lean.ReflectTree.St) :\n    Go2Lean.ReflectTree.HasTree.setTree h t = { h with reflect := t } := rfl\n", mem, mem)
+	}
 	for _, tn := range heaps {
 		b.WriteString(storeInstances(t.typeRef(tn.Name()), tn, mem, "", mem, func(n string) string { return n }))
 	}
@@ -435,6 +443,9 @@ func (t *translator) heapDirect(n ast.Node) bool {
 			}
 		}
 	case *ast.CallExpr:
+		if state, _ := t.treeStep(n); state {
+			return true
+		}
 		if id, ok := ast.Unparen(n.Fun).(*ast.Ident); ok && len(n.Args) == 1 {
 			if b, ok := t.info.Uses[id].(*types.Builtin); ok && b.Name() == "new" {
 				return heapNamed(t.info.Types[n.Args[0]].Type) != nil
@@ -1180,6 +1191,8 @@ type heapEffect struct {
 	// open: it runs code that go2lean does not see (unknownEffect), which can write all of
 	// the state, also what the function itself cannot name (liftInstance).
 	open bool
+	// tree: it writes the value of the caller through a reflect.Value (reflecttree.go).
+	tree bool
 }
 
 func newHeapEffect() *heapEffect {
@@ -1188,7 +1201,8 @@ func newHeapEffect() *heapEffect {
 
 // add adds the effect o to e, and tells if e changed.
 func (e *heapEffect) add(o *heapEffect) bool {
-	changed := o.imports && !e.imports || o.open && !e.open
+	changed := o.imports && !e.imports || o.open && !e.open || o.tree && !e.tree
+	e.tree = e.tree || o.tree
 	e.imports, e.open = e.imports || o.imports, e.open || o.open
 	for tn, fs := range o.writes {
 		for f := range fs {
@@ -1326,6 +1340,9 @@ func (t *translator) bodyEffect(n ast.Node, lits bool) *heapEffect {
 				}
 				target(a)
 			}
+			if _, write := t.treeStep(n); write {
+				e.tree = true
+			}
 			if callee := t.calledFunc(n); callee != nil {
 				e.imports = e.imports || t.depHeap(callee) != nil
 			}
@@ -1381,6 +1398,9 @@ func (t *translator) frameText(fn *types.Func, eff *heapEffect, io bool, now, ol
 	var out []string
 	if !io {
 		out = append(out, fmt.Sprintf("%s.world = %s.world", now, old))
+	}
+	if t.tree() && !eff.tree {
+		out = append(out, fmt.Sprintf("%s.reflect = %s.reflect", now, old))
 	}
 	stores, vars := t.storesOf(fn)
 	for _, st := range stores {
@@ -1440,6 +1460,13 @@ func (f *funcCtx) loopFrame(entry string, parts ...ast.Node) []string {
 		all = false
 	} else {
 		out = append(out, fmt.Sprintf("_h.world = %s.world", entry))
+	}
+	if t.tree() {
+		if eff.tree {
+			all = false
+		} else {
+			out = append(out, fmt.Sprintf("_h.reflect = %s.reflect", entry))
+		}
 	}
 	stores, vars := t.storesOf(t.funcObj(f.fd))
 	for _, st := range stores {

@@ -40,8 +40,8 @@ func sysValSeen(ty types.Type, seen map[types.Type]bool) bool {
 			return false
 		}
 	}
-	if sysContext(ty) || sysCancel(ty) || sysError(ty) || sysLogger(ty) || sysTimer(ty) {
-		return true // see sysctx.go, syslogger.go and sysafterfunc.go
+	if sysContext(ty) || sysCancel(ty) || sysError(ty) || sysLogger(ty) || sysTimer(ty) || sysFileInfo(ty) {
+		return true // see sysctx.go, syslogger.go, sysafterfunc.go and sysstat.go
 	}
 	switch u := ty.Underlying().(type) {
 	case *types.Basic:
@@ -547,6 +547,34 @@ func (sf *sysFunc) isLen(e ast.Expr) bool {
 	return ok && b.Name() == "len"
 }
 
+// sliceNilEq handles a local slice whose possible empty values have
+// the same nil status (slicenil.go). The model stores only the elements.
+// A comparison reads a shared cell even when its answer is constant.
+func (sf *sysFunc) sliceNilEq(x, y ast.Expr) (string, bool) {
+	t := sf.t
+	if t.info.Types[x].IsNil() {
+		x, y = y, x
+	}
+	if !t.info.Types[y].IsNil() || !isSliceType(t.info.TypeOf(x)) {
+		return "", false
+	}
+	id, ok := ast.Unparen(x).(*ast.Ident)
+	if !ok {
+		return "", false
+	}
+	if _, local := sf.locals[t.info.Uses[id]]; !local {
+		return "", false
+	}
+	if t.nilExprHas(id, nilIfEmpty) {
+		return "(.eq (.len " + sf.expr(id) + ") (.lit 0))", true
+	}
+	if t.nilExprHas(id, notNil) {
+		sf.expr(id)
+		return "(.lit 0)", true
+	}
+	return "", false
+}
+
 // operands checks the types of a binary operator: the model has the
 // arithmetic and the order of integers only, and no comparison of a slice.
 func (sf *sysFunc) operands(e *ast.BinaryExpr, info *types.Info) bool {
@@ -554,6 +582,10 @@ func (sf *sysFunc) operands(e *ast.BinaryExpr, info *types.Info) bool {
 	if e.Op == token.EQL || e.Op == token.NEQ {
 		if sf.sameDone(info.Types[e.X], info.Types[e.Y]) {
 			sf.errorf(e, sameDoneMsg)
+			return false
+		}
+		if (fileInfoInside(xt) || fileInfoInside(yt)) && !info.Types[e.X].IsNil() && !info.Types[e.Y].IsNil() {
+			sf.errorf(e, fileInfoMsg)
 			return false
 		}
 		for _, ty := range []types.Type{xt, yt} {
@@ -609,8 +641,8 @@ func blankInside(ty types.Type) bool {
 
 // rangeList translates for i, v := range x for a slice or an array x. Go
 // computes x once, and reads each element when its iteration starts. For a
-// local we can repeat x if the loop cannot change it. For a shared map
-// entry we keep the original length and read each element from the cell.
+// local we can repeat x if the loop cannot change it. For a shared field
+// or map entry we keep the original length and read each element from the cell.
 func (sf *sysFunc) rangeList(s *ast.RangeStmt, index map[*ast.FuncDecl]int) {
 	t := sf.t
 	if s.Tok == token.ASSIGN {
@@ -624,6 +656,8 @@ func (sf *sysFunc) rangeList(s *ast.RangeStmt, index map[*ast.FuncDecl]int) {
 		tmp := sf.tmp()
 		sf.assignTo(tmp, s.X, s)
 		x = fmt.Sprintf("(.var %d)", tmp)
+	} else if first, next := sf.sharedFieldRange(s); next != nil {
+		x, read = first, next
 	} else if first, next := sf.sharedEntryRange(s); next != nil {
 		x, read = first, next
 	} else {

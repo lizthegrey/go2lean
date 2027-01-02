@@ -11,7 +11,7 @@ SPIKE = spike/heap/heap_verify.lean spike/heap/heap_diff.lean
 # Lake package. The target go leaves them out, and the target lean runs them
 # after those builds, as the lean-test jobs of CI do. (In the go job of CI there is
 # no lake, so their tests skip.)
-LEAN_GO_PKGS = internal/diff internal/explore cmd/go2lean spike/heap internal/translate/leanmatrix
+LEAN_GO_PKGS = internal/diff internal/explore cmd/go2lean spike/heap spike/reflect internal/translate/leanmatrix
 
 all: test
 

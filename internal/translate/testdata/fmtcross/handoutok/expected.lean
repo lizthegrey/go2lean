@@ -45,8 +45,8 @@ def Run : GoM Unit := do
   let _ := (← _root_.dephandout.Get (T := S) (GoAny.int 1))
   let _ := (← _root_.dephandout.Via (T := Int64))
   let _ := (← _root_.dephandout.Box.Get ({} : (_root_.dephandout.Box Int64)))
-  let _ := (← _root_.dephandout.Kept (T := I) ({ X := 1 } : S))
-  let _ ← _root_.dephandout.Each (some (fun (_ : Unit) => do
+  let _ := (← _root_.dephandout.Kept (T := I) (I.S ({ X := 1 } : S)))
+  let _ ← _root_.dephandout.Each (F := (Option (Unit → GoM I))) (some (fun (_ : Unit) => do
       return I.S ({ X := 1 } : S)))
   pure ()
 

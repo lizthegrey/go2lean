@@ -82,6 +82,7 @@ Named in the command (`go2lean gen ./b`), it is strict.
 | `bufio.ScanBytes`, `bufio.ScanLines`, `bufio.ScanRunes`, `bufio.ScanWords` | Direct calls to split functions. The token may share memory with the input, so the same restrictions as for `bytes.Cut` apply. `ScanBytes` and `ScanRunes` require nonempty input or EOF. `ScanRunes` waits for incomplete UTF-8 before EOF and consumes one byte per malformed encoding, returning U+FFFD. `ScanWords` skips leading Unicode whitespace and consumes one delimiter after a word. Before EOF it leaves an unterminated word in the buffer. |
 | `bytes.Cut`, `bytes.CutPrefix`, `bytes.CutSuffix`, `bytes.SplitN`, `bytes.Replace`, `bytes.ReplaceAll`, `bytes.ToValidUTF8`, `bytes.Runes`, `bytes.IndexFunc`, `bytes.LastIndexFunc`, `bytes.ContainsFunc`, `bytes.TrimFunc`, `bytes.TrimLeftFunc`, `bytes.TrimRightFunc`, `bytes.FieldsFunc`, `bytes.Map`, `strings.ContainsFunc` | Lean models (`lean/Go2Lean/Runes.lean`): the `strings` model of the same name on the bytes, with its proved facts. The results of `Cut`, `CutPrefix`, `CutSuffix`, `SplitN` and the `Trim…Func` and `FieldsFunc` functions share memory with the argument, so the rules for `bytes.TrimSpace` below apply to them. |
 | `bytes.Equal`, `bytes.Compare`, `bytes.HasPrefix`, `bytes.HasSuffix`, `bytes.Contains`, `bytes.Index`, `bytes.LastIndex`, `bytes.IndexByte`, `bytes.Count`, `bytes.TrimSpace`, `bytes.TrimPrefix`, `bytes.TrimSuffix`, `bytes.Trim`, `bytes.TrimLeft`, `bytes.TrimRight`, `bytes.Split`, `bytes.Fields`, `bytes.Join`, `bytes.Repeat`, `bytes.ToLower`, `bytes.ToUpper`, `bytes.EqualFold` | Lean models with proved specs (`lean/Go2Lean/Bytes.lean`): the models of `strings` on the bytes. See "Shared memory" below. |
+| `fmt.Sprintln(args...)` | Fresh unknown text ending in a newline for a checked slice of arguments. |
 | `fmt.Sprintf`, `fmt.Sprint` | The model knows the text of `%d`, `%v`, `%s`, `%t` and `%%` with integer, `string` and `bool` arguments; other texts are unknown. `fmt.Sprintf(format, args...)` has a new unknown text for each call. See "Errors" below. |
 | `print`, `println` with numbers, strings and bools | The model evaluates the arguments, which can panic. The text goes to the standard error, which is not in the model. |
 | `fmt.Print`, `fmt.Println`, `fmt.Printf`, `fmt.Fprint`, `fmt.Fprintln`, `fmt.Fprintf`, `log.Print`, `log.Println`, `log.Printf`, `w.Write(p)`, `io.Copy(w, r)`, `flag.Parse` | Output (`flag.Parse` can also exit: `//lean:may_panic`), as a statement (also `_, _ = …`). The model writes nothing and the proof does not depend on the text. `w.Write(p)`, `io.Copy(w, r)`, `fmt.Fprint`, `fmt.Fprintln` and `fmt.Fprintf` to an opaque writer have results and may panic (`//lean:may_panic`): see "Output is an effect" below. For the others the results (the count and the error) are not available. See "Input, output, exit and mutexes" below. |
@@ -279,7 +280,7 @@ It is an error, as before, if:
 
 A function that a concurrent program can run keeps the rules for concurrent programs, and the body of a `//lean:trusted` function does not change.
 
-These are not errors: a new value (`make`, a literal, `nil`, `&T{…}`, `[]byte(s)`, the result of a call that gives new memory); a new local that is not read after the store (`p := &N{}; …; u.p = p`), also when the reads are only past a `return` after the store; a store of the old value of the place itself (`u.items = grow(u.items)`, `l.head = l.head.next`); and a swap (`a[i], a[j] = a[j], a[i]`).
+These are not errors: a new value (`make`, a literal, `nil`, `&T{…}`, `[]byte(s)`, the result of a call that gives new memory); a package-level error that nothing can write (`s.err = io.EOF`, or `ErrX` from `errors.New`); a new local that is not read after the store (`p := &N{}; …; u.p = p`), also when the reads are only past a `return` after the store; a store of the old value of the place itself (`u.items = grow(u.items)`, `l.head = l.head.next`); and a swap (`a[i], a[j] = a[j], a[i]`).
 A rotation of three or more elements is not an error either if constants tell their indexes apart (`a[i], a[i+1], a[i+2] = a[i+1], a[i+2], a[i]`).
 If two indexes can be the same, as in `a[i], a[j], a[k] = a[k], a[i], a[j]`, one value can get into two elements, so a later write to one of them is an error.
 A copy of a new pointer into a local is the same:
@@ -301,7 +302,8 @@ The errors are:
   The check knows that a called function cuts a slice and appends to it, but not in which order, so a function that appends first is an error too;
 - an append, in a function with a parameter such as `p P`, to a part of `p.a` that the function made shorter (`p.a = p.a[:0]; p.a = append(p.a, 5)`): the caller has the longer slice;
 - a part of a slice that ends before the slice does, as the argument of a function that appends to it (`length(x[:1])`): the append writes `x[1]`. Give it a copy;
-- a function whose results share memory with each other, as a function value, as a function literal, or as a method that an interface of the program has: the caller does not know which function it calls;
+- a function whose results share memory with each other, as a function value, as a function literal, or as a method that an interface can call: the caller does not know which function it calls.
+  In the model, an interface of the program can call a method of a struct of its package that implements it. It can't call a method with a pointer receiver, as it holds no pointer to a struct, unless the struct embeds the pointer. For an interface of the standard library or one with no name, each method with the name counts;
 - an argument with a slice, a map or a pointer for a `...` parameter, when the function writes the memory behind it (`func Set(a ...*T) { a[0].n = 5 }`): Go puts the arguments in a new slice, but the caller sees the write.
 
 These are not errors: a function that returns such a pair, and a caller that only reads it; a write after the last use of the other name; a name that gets a new value before the write; and names with new memory of their own (`return &T{}, &T{}`, a loop that appends `make([]int, n)`).
@@ -393,7 +395,10 @@ The form is only this one: the append is the only result; its first argument is 
 
 - `p := &x`, `p := &s.f`, `e := &a[i]`: the address of a variable, a field or an element;
 - `n := l.head`, `q := p`, `n := a[i]`: a pointer that is in a place;
-- `b := a[i:j]`: a part of a slice.
+- `b := a[i:j]`: a part of a slice;
+- `b := l.buf`: a slice in a field, if the function writes elements through `b` (issue #1943), or reads `b` after a call that can write them through `l` (issue #1969).
+
+One statement can have more than one of them, also with other values: `h, k, n := &l.head, &l.tail, l.size`.
 
 The translator does not make a copy. Each use of the name is a use of the place:
 `p.f = 1` writes `x.f`, `*e += 1` writes `a[i]`, `n.Val = v` writes `l.head.Val`, and `b[k] = v` writes `a[i+k]`, after the bounds check of Go on `k` against `j - i` (`Slice.partIdx`, with a proved spec).
@@ -403,13 +408,15 @@ The function must not panic where Go does not, so the place is read where the al
 
 These are errors, and the alias is then the error of the rules above:
 
-- a new value of the root or of a step of the path while the alias is live (`a = b`, `l.head = m`, `s.items = nil` for `e := &s.items[0]`), also through a call that writes it, `&a`, or another alias of it. For a path through a `//lean:heap` node (`q := &p.next.n`), a write of the same field of any node of the type is an error, also in a called function (issue #1096);
+- a new value of the root or of a step of the path while the alias is live (`a = b`, `l.head = m`, `s.items = nil` for `e := &s.items[0]`), also through a call that can write it (see below), `&a`, or another alias of it (`*q = nil` for `q := &s.items`). For a path through a `//lean:heap` node (`q := &p.next.n`), a write of the same field of any node of the type is an error, also in a called function (issue #1096);
 - a new element of the slice while a name of it is live (`n := ps[1]` or `e := &ps[1].k`), also through a part of the slice: `copy(ps[1:], x)`, `clear(ps[1:])`, `set(ps[1:])`, `slices.Reverse(ps[1:])` and `ps[1:][0] = x` can each write `ps[1]` (issue #1687);
 - `append` to the root while the alias is live, because `append` can move the elements;
 - a new value of the alias itself (`p = &y`), and a use other than a read, a write or a call through it: a return of it, a store of it, a copy of it, a range over it, an `append` to it, and a use in a function literal, a `defer` or a `go`;
 - an alias whose name is also the name of another variable of the function, and an alias in a contract: a contract names the place itself (`a[i]`, not `e`).
 
-The check is Go code on the text, in `internal/translate/alias.go`, before the other checks. It writes each use of an alias as its place, and the other checks then see the place, as if the program named it. `copy` takes an alias `b := a[i:j]` or a part of it (`copy(b[n:], b[:n])`) as its arguments if the elements hold no memory (issue #1452). The model puts the final value of the part of the part back in the part, and then in the slice. For another function, and for a part with three bounds, a part of `b` is an error.
+The check is Go code on the text, in `internal/translate/alias.go`, before the other checks. It writes each use of an alias as its place, and the other checks then see the place, as if the program named it. `copy` takes an alias `b := a[i:j]` or a part of it (`copy(b[n:], b[:n])`) as its arguments if the elements hold no memory (issue #1452). The model puts the final value of the part of the part back in the part, and then in the slice. For another function, and for a part with three bounds, a part of `b` is an error. A part of an alias `b := l.buf` is a part of `l.buf`.
+
+A call that writes its argument `l` can leave `l.head` as it is: with `n := l.head`, `l.bump()` is no error if `bump` only does `l.head.Val++` (issue #1969). The translator looks for an assignment to a place of the type of `l.head` in `bump` and in the functions that it calls, and not at the name of the place. What it cannot see counts as one: a call of a function value or through an interface, a `go` statement, `unsafe`, a type parameter, and a function of another package (other than those of `bytes`, `cmp`, `encoding/binary`, `math`, `math/bits`, `strconv`, `strings`, `unicode` and `unicode/utf8`, if their parameters do not lead to such a place).
 
 **Summaries of functions (issue #88).** The translator computes a summary of each function of the program (step 5 of `docs/design/shared-memory.md`, section 3.5).
 It says which pointer parameters the function keeps, and which results are a place of a parameter.
@@ -422,7 +429,8 @@ With the summaries, these translate:
 
 - `&x` as an argument of a call that does not write it and does not keep it: `sum(&p)`. The model passes `some x`, and nothing changes `x`;
 - a method with a pointer receiver on a value that is a variable or a place, if the method does not keep the receiver: `c.Next()` with `c Counter`;
-- `return &x`, where `x` is a local or a place of a pointer parameter, and `x` is not used in a function literal, a `defer` or a `go`: the pointer is a move;
+- `return &x`, where `x` is a local or a place of a pointer parameter, and `x` is not used in a function literal, a `defer` or a `go`: the pointer is a move.
+  The address can also be in a new value that the return makes: `return &Part{parent: b, conf: &b.conf}`, `return []*Conf{&b.conf, &b.confs[0]}` (issue #1566);
 - a return of a place of a parameter: `return l.head`, `return p.items`, `return a[1:]` for a slice parameter `a`;
 - the same through a variable, in a function that writes no slice, map or pointer: `a = a[1:]; return a`, `rest := bytes.TrimSpace(b); return rest`, `b := a; return b`. The elements must hold no slice, map or pointer. If the function writes a slice, it is an error: the caller gets a parameter that a function writes back, and after `a = a[1:]` that would be the part;
 - the result of a call that gives new memory, as a new value: `c := NewCounter(); c.n = 5`.
@@ -441,7 +449,7 @@ The caller of a function whose result is a place of a parameter takes the result
   A method that only the library calls (`Len` for `sort.Sort`) must use a slice or a map of a node by the rules of a translated function.
   A trusted function that copies a node with a slice or a map (`c := *p`) is an error too.
   So is one that converts a pointer to a node, or to a type with the same fields, to a pointer to another marked type, or to a plain type for a use that is not safe (`return (*Z)(p)`);
-- `return &x` of a parameter that is not a pointer, of a variable of the package, or in a function with `defer`; and a return of a place of a parameter as an interface value (`error`, `any`);
+- `return &x` of a variable of the package, of a slice parameter or an element of it (`return &a[0]`), or in a function with `defer`, also in a new value; and a return of a place of a parameter as an interface value (`error`, `any`);
 - a result that is a slice of an array in the memory of a parameter: `return id(s.arr[:])` with `s *S`, where the result of `id` shares its argument. A write of `s.arr[0]` or `*s` changes the result in Go. Return a copy.
 
 The summaries are in `internal/translate/keeps.go`.
@@ -671,7 +679,7 @@ func (d *DAG) Walk(start string, n int) map[string]bool {
   `invariant` and `decreases` go to the loop of the called function, which must have only one.
   It stays an error for two literals in one call, a call in the head of a loop if the literal uses a variable of that loop, and a called function with a literal, a label, a `defer` or a `go` statement in it.
 - The model of a literal says that the address of each variable that it changes is not nil, in its contract and in the invariants of its loops. You cannot write this, and need not.
-- It stays an error if the literal is passed in another way, stored, returned, deferred (other than one that calls `recover`: see "Recover"), started with `go`, compared, or set two times; if a call can run before the literal is set; if a call is `f(g())` with more than one value; if a name that the literal uses means something else at a call; if the literal or its contract uses a type that the function declares, or a local constant with no text outside the function (a float, a named type, or a type such as `int` that the package declares again); if a contract calls the literal by its name; if a contract names a variable `result` around a literal that has a result; and in a function with `goto` or `//lean:trusted`.
+- It stays an error if the literal is passed in another way, stored, returned, deferred (other than one that calls `recover`: see "Recover"), started with `go`, compared, or set two times; if a call can run before the literal is set; if a call is `f(g())` with more than one value; if a name that the literal uses means something else at a call; if the literal or its contract uses a type that the function declares, or a local constant with no text outside the function (a float, a named type, or a type such as `int` that the package declares again); if a contract calls the literal by its name; if a contract names a variable `result` around a literal that has a result; in a `//lean:trusted` function; and in a function with a `goto` if the variable is declared before it is set (`var f func(); f = func() { … }`), because the `goto` can pass over the second statement.
 - `run-diff` and `refute` do not call the new function by itself. They call the function that has it.
 
 A function value never writes its arguments in the model, so a named function that writes a slice parameter is rejected as a value.
@@ -760,6 +768,12 @@ A struct with a function in it can be in a slice, in a map value and in another 
 - The zero value of a function field is nil (`none`), and a call of it panics with "call of a nil function", as a call of a nil function panics in Go. `Op{Apply: nil}` is the same. `o.Apply == nil` and `o.Apply != nil` work (issue #241, see "Nil").
 - A method value `x.M` (in a field or anywhere a function value can be) is a function that calls `M` on the value of `x` at the time the method value is made, as in Go. go2lean permits a method of the package with a value receiver.
   A method with a pointer receiver (`c.Inc` with `func (c *Counter) Inc`) is an error: the method can write through the pointer, and the model gives the function a copy.
+  One form works for the callers that have no callback (issue #1935): a function of the package with `if f != nil { f = c.drop }` for its parameter `f`, where the call gives the literal `nil` for `f`.
+  The model then has a copy of the function for these calls, `WithNil` for `With`, where `f` is a variable that is nil and the `if` is not there.
+  The code can assign `f` only in an `if f != nil` with no `else` and no other condition, and cannot take `&f`.
+  The function is not a method, is not variadic and has no `//lean:` lines, and no local variable is used only in such an `if`.
+  A contract for the function itself, or a call with another value for `f`, is still an error.
+  So is a call that gives `nil` for two such parameters: only the first one gets this.
   A method with a value receiver on a pointer (`p.get` with `p *T`) copies `*p` when the method value is made, so it panics there if `p` is nil, as in Go (issue #345).
   If the receiver has slices, maps or pointers in it, the method reads their memory when it is called; so, as for a variable that a function literal uses, the code must not change the variable of `x` after the method value is made, and a use of `x` there counts as a use in a function literal for the checks of copies.
 - A function value that lives on. A function literal or a method value has the values of the variables that it uses when it is made, and Go reads the memory behind them (the elements of a slice, a map, the value that a pointer points to) when it is called.
@@ -888,7 +902,7 @@ The type has no instance of its own: the model does not keep `ID` and `string` a
   The name of a method that starts with a lower case letter has a prime in Lean (`ID.get'`), so that it is not read as an operation of the library (`x.get i`).
   A method with the name of a type of its package (`func (l *List) Iter() Iter`) has a prime too (`List.Iter'`): in `def List.Iter`, Lean reads `Iter` as the function itself.
   A method with a name that go2lean or Lean makes in the namespace of the type has a prime too (issue #107):
-  `isNil` and `nil` of an interface, `chainLength`, `chainLength_none` and `chainLength_some` of a struct with a pointer to itself, `errType_name`, `errType_error`, `errType_unwrap` and `errType_ok` of an error type, and `mk`, `rec`, `recOn`, `casesOn`, `noConfusion`, `noConfusionType`, `ctorIdx`, `ctorElim`, `ctorElimType`, `below` and `brecOn` of any struct or interface (`Node.chainLength'`).
+  `isNil` and `nil` of an interface, `chainLength`, `chainLength_none`, `chainLength_some`, `chainLength_elem` and `chainLength_elem_ptr` of a struct with a pointer to itself or a slice of itself, `errType_name`, `errType_error`, `errType_unwrap` and `errType_ok` of an error type, and `mk`, `rec`, `recOn`, `casesOn`, `noConfusion`, `noConfusionType`, `ctorIdx`, `ctorElim`, `ctorElimType`, `below` and `brecOn` of any struct or interface (`Node.chainLength'`).
   In a method of `T` and in `structure T`, Lean reads a name that is also a field or a method of `T` as that field or method, so the name of a type, a function or a variable of the package that is also a field or a method of `T` is the full name there (`Test.Pkg.Pos` for a field `Pos Pos`, `Test.Pkg.Done` for a function `Done` and a method `T.Done`), as is a name that go2lean or Lean makes for `T` (`madenames.chainLength` for a function `chainLength` in a method of a list `Node`).
   The same holds for the name of a struct in the dispatch of an interface (`def Shape.Grow (x : Shape) (a0 : Test.Pkg.Sq)`), where `Sq` is a case of `Shape`.
 - **Conversions** between the type and its underlying type (`ID(s)`, `string(id)`, `Kind(i)`, `int(k)`, `IDs(a)`) are the conversions of Go: the same value, and for integers the value modulo 2^n.
@@ -984,7 +998,9 @@ The model leaves out the whole struct, as for a type with no model, in these cas
 
 - the field is embedded, or its name is `_`;
 - the type of the field has a type of `sync`, `sync/atomic` or `context`, a channel, a `//lean:heap` node or an `unsafe.Pointer` in it;
-- the struct is a `//lean:heap` node, an error type, or implements an interface of the package.
+- the struct is a `//lean:heap` node, an error type, or implements an interface of the package. If only a pointer to it implements the interface, the struct keeps its other fields, as the interface holds no pointer in the model.
+
+A field with an interface of the package (`match []matcher`) has no model either, and the model leaves it out too. The struct then does not need the interface, also if the model refuses that one. This does not hold for a field with a named type such as `type matchers []matcher`, or a function type with the interface.
 
 `run-diff` skips a function that gets or gives such a struct, and `refute` gives the reason as an error.
 
@@ -1019,8 +1035,9 @@ Else a use of the value is an error, because the sum type of the interface has n
 (In v0.38 and earlier, a `case Shape` after a `case error` could use the value.)
 The assertion is an error (`x.(interface{ Unwrap() error })`) if the interface has only methods from `Error`, `Unwrap`, `Is`, `As`, `Timeout` and `Temporary`, or if an error type of the program implements it.
 
-An assertion to a type that `GoAny` has no form for (a pointer to a struct that is not an error, a slice, a map, a function, a float) is an error, and so is a value of such a type in an `any`.
+An assertion to a type that `GoAny` has no form for (a pointer to a struct that is not an error, an array, a slice other than one of basic types or of `time.Duration`, a map, a function) is an error, and so is a value of such a type in an `any`.
 A struct can have a slice, an array, a pointer or a float in a field.
+A slice in an `any` is a second name for its memory, so a write through one of the two names is an error, as for a slice in a struct.
 It has no form, with the reason in the error, if a field has a map, a function, a channel, a mutex, an error type of the program, a generic type, an interface other than `error`, or the struct itself.
 An assertion to a type parameter, or to an interface with a type parameter in a method (`x.(interface{ Get() T })`), is an error, because the answer depends on the type argument.
 An `any` can be a field of a struct, and a part of a named type (`type Vals []any`), a slice, a map value or a function type (issue #1618).
@@ -1312,14 +1329,21 @@ The result has at most that many bytes (`Fmt.bound`), so a contract can bound th
 `fmt.Sprint` is the same (`Fmt.sprintBound`: one more byte for each argument).
 See `examples/text` (`Sprintf`, `Sprint`, `Format`, `SprintAll`) and `examples/httpget`.
 
-The arguments of `fmt.Errorf`, `fmt.Sprintf` and `fmt.Sprint` must have a basic type (an integer type, `string` or `bool`, not a named type, which can have a `String` method) or be an `error` (or a value of an error type of the package).
+The arguments of `fmt.Errorf`, `fmt.Sprintf` and `fmt.Sprint` must have a basic type (an integer type, `string` or `bool`, not a named type, but for the forms below) or be an `error` (or a value of an error type of the package).
 The model gives each argument as its Go type and its value, so the same arguments give the same text, as in Go.
 A named integer with a translated type can also be formatted with `fmt.Sprintf` and a constant format containing one plain `%d` and literal text, including `%%`.
 The call uses the underlying integer and requires that its method set have no `Format` method.
+In `fmt.Errorf` and `fmt.Sprintf` with a constant format, an argument for a plain `%s`, `%v` or `%q`, also with a width or a flag other than `#`, can have a named type of the package with a `String` method: the model calls the method, as fmt does, and gives fmt the string.
+The method needs a value receiver, and the type no `Error`, `Format` or `GoString` method and no slice, map or pointer.
+It must be pure (see below), and it must not panic, as fmt recovers a panic of `String` and prints it: its contract has no `//lean:may_panic` and no `//lean:requires`, or nothing in its body can panic.
+Another package that calls the function does not see the proofs of this one, so there nothing in the body of `String` may be able to panic.
 An `error` argument of `fmt.Errorf` or `fmt.Sprintf` needs a constant format with one verb for each argument, and the verb of the error must be `%v`, `%s` or `%q` (or `%w` in `fmt.Errorf`), with no `#` flag.
 Other verbs (`%T`, `%d`, `%#v`) and an extra argument print the dynamic type of the error, which the model does not have.
 `fmt.Sprintf(format, args...)` has an unknown text, which is an input (`GoIO`, `Std.fmtSprintfArgs`): an element can hold a pointer, and the program can write that memory between two calls, so a proof cannot say that two calls give the same text (issue #1630). A proof can use that the text has at most 2^61 bytes, such as for `prefix + fmt.Sprintf(format, args...)`.
-For this form alone, an element can have a `Format` method of the package: see "Format and GoString methods" below.
+`fmt.Sprintln(args...)` also reads a fresh input, with the same bound on the result including its final newline.
+Use the call as a value with a typed slice.
+A standalone call statement and separate arguments are unsupported.
+Both slice forms allow checked `Format` methods of the package (see "Format and GoString methods" below).
 `fmt.Sprint` and `fmt.Errorf` with `args...` are errors.
 
 **Exact text of an error in `fmt.Sprintf`** (issue #640).
@@ -1368,7 +1392,7 @@ For a call with several results as the arguments (`fmt.Println(f())`), each resu
 A program with no such method is not affected.
 The standard library types that have a `Format` method (`*big.Int`) are not user code and are not rejected.
 
-One print accepts a `Format` method of the package: `fmt.Sprintf(format, args...)`, since the model does not know its text (issue #1630, `internal/translate/fmtfree.go`).
+Both `fmt.Sprintf(format, args...)` and `fmt.Sprintln(args...)` accept a `Format` method of the package because the model leaves the formatted bytes unknown (issue #1630, `internal/translate/fmtfree.go`).
 The method must end, and must change nothing but the text, by the rule for a pure `String` or `Error` method below, with these changes:
   - it can call `Flag`, `Width`, `Precision` and `Write` of its `fmt.State`, write to it with `io.WriteString` and `fmt.Fprint*`, and give it to a function or method of the package for a parameter of the type `fmt.State`. Any other use of the state is an error: an assignment, a conversion, a type assertion, a function literal, `go` and `defer`;
   - a switch on the verb counts for each verb by itself, so a method can call itself with another verb (`f.Format(s, 's')` in the case of `'v'`), but not with the same one, directly or not;
@@ -1596,12 +1620,14 @@ A `for` loop needs a `//lean:decreases` line, but go2lean supplies the measure o
 | `for …; i >= e; i--` | `i - e + 1` |
 | `for i < j { …; i, j = i+1, j-1 }` | `j - i` |
 | `for v > c { …; v /= k }`, also `v >>= k`, `v >= c`, and `v != 0` for an unsigned `v` | `v` |
+| `for v != 0 { …; v /= k }` for a signed `v` | the absolute value of `v` |
 
 The step can be another positive constant (`i += 2`, `i = i - 3`), and a post statement can change more variables (`i, j = i-1, j+1`).
 In Go `i += 2` can wrap, and then the loop may not end: for `i < len(x)` or `i < n` the proof needs a `//lean:requires` line, such as `len(x) < 1000`, or an invariant.
 For a constant `e`, and for `i -= 2` with an `e` that is not near the smallest number, `go_verify` proves it.
 For `v /= k`, `c` is a constant that is not negative (and not 0 for `>=`), and `k` is a constant of 2 or more.
 go2lean knows no measure for `i+8 <= len(x)`, `i != e` or `i *= 2`.
+It knows none for `v != 0` with `v >>= k` and a signed `v` either, because -1 stays -1.
 A loop that scans has a measure too: each path of the body that gets to the next pass goes forward (`i++`, or `i += 5` and then `i--`), and each other path leaves the loop with `break` or `return` (`if digit(b[i]) { i++; continue }` and then `break`).
 A path that leaves the loop can change `i` in any way.
 An inner `for` can move `i` too, if its condition has a bound of `i` and its steps all go toward `e` (`for ; i < len(s) && s[i] != '"'; i++ {}`).
@@ -1659,7 +1685,7 @@ A copy of a slice in the model does not see a write to its memory, so these are 
   A read through the value (`v.x`, `get(v)`) is not an error.
   A struct, a slice or a map value has the rules of "Copies that share memory" above.
 
-Write the element through its index instead (`for i := range t.ptrs { t.ptrs[i].x = 1 }`), or write after the loop. The check is in `checkRanges` (`internal/translate/copyshare.go`).
+Write the element through its index instead (`for i := range t.ptrs { t.ptrs[i].x = 1 }`), or write after the loop. The loop holds that memory until it ends, also if the body gives it another place: after `t.a, t.b = t.b, t.a` in a loop over `t.a`, or after `x := t.a; t.a = nil`, or after `t.l = t.l.next` in a loop over `t.l.next.xs`, a write of an element through the new place is an error, unless it is the element of this pass (issues #2018 and #2027). The checks are in `checkRanges` (`internal/translate/copyshare.go`), for a write that names the place of the loop, and in `laterPass` (`internal/translate/paircheck.go`).
 
 **Range over a function** (`iter.Seq`, `iter.Seq2`, and `func(yield func(…) bool)` of Go 1.23) has a model only for the iterators of the standard library that loop over a value (issue #45):
 `slices.All(s)`, `slices.Backward(s)`, `slices.Values(s)`, `maps.All(m)`, `maps.Keys(m)`, `maps.Values(m)`, `strings.SplitSeq(s, sep)`, `strings.SplitAfterSeq(s, sep)`, `strings.FieldsSeq(s)` and `strings.FieldsFuncSeq(s, f)`.
@@ -1743,6 +1769,7 @@ These are errors: a recursion through a function value, an interface method, a d
 A function with type parameters can call itself only with the same type parameters (`F(x, n-1)` in `F[T any]`), and not if a constraint has a union; in a cycle of more functions, they have the same type parameters, with the same names and constraints.
 A function literal that calls itself (`var f func(int) int; f = …`) needs the measure in the comment before it (see "Function values").
 A pointer with one owner is fine: `//lean:decreases length(p)` is the measure of a recursion along a linked list, and of one into both children of a tree (`1 + max(Height(t.l), Height(t.r))`): it is the number of nodes.
+The children can be in a slice (`for _, c := range t.kids { s += Sum(c) }`): the default proof knows that each element of `t.kids` has fewer nodes than `t`.
 
 **With `//lean:heap` nodes or package variables that change (issue #1566).** The measure can read them: it is the value at the call.
 A recursion down a tree can use a field of the node, and one along a list can use its length:
@@ -2012,6 +2039,10 @@ These models are in `lean/Go2Lean/Sys.lean`.
     go2lean does not see which entry the function uses.
   - *Once.* A `sync.Once` is a flag in the model.
     `once.Do(f)` runs `f` the first time and sets the flag after it (an in-out call, as for a `strings.Builder`), so it needs a variable or a field of a struct (also through a pointer to the struct: `c.once.Do(f)`), not a `*sync.Once`.
+    `Do` also waits for another goroutine that runs its function in the same `Do`, and then sees what that goroutine wrote, as after a `Lock`.
+    So `c.once.Do(f)` with a `c` that another goroutine can reach makes the struct that holds the `sync.Once` unknown, and the `//lean:heap` nodes that it reaches (issue #1937), and the function that calls it reads an input.
+    A `sync.Once` in a local variable or in a local struct changes nothing else.
+    `defer once.Do(f)` is an error (issue #1952).
     When `f` panics, Go sets the flag, and the model does not (a function that recovers cannot use `sync`).
     `f` is a function value and has its rules (see "Function values"): it uses the variables around it by value, so a function literal that changes one is an error.
 
@@ -2142,6 +2173,11 @@ The rules are in `internal/translate/pool.go`:
   For assembly, `//go:noescape` promises that.
   It calls no method of an element (`t[i].m()`), which could get `&t[i]`.
   After the `Put` nothing uses `t`, and no function literal and no other `defer` has it.
+- **A `Get` is an acquire** (issue #1924): another goroutine can change shared memory and then `Put` a table, and the goroutine that gets the table sees the change, with no data race.
+  So a `Get` is an error in a function with a parameter that can reach shared memory, and so is a call of a function with one, as for a `Lock` of a package-level mutex (see "Mutexes").
+  The code above is accepted there, since it cannot see what the pool gave: the `if` that makes a new table with `new(T)` or `&T{}` comes just after the `Get`, `clear(t[:])` comes just after the `if`, and nothing else uses `ok`.
+  `t := table[[1024]byte](&tables)` with `clear(t[:])` just after it is accepted too.
+  Go permits a `Get` to take any pool for an empty one, so a program that needs such a `Get` to order a write of another goroutine before a read has a data race in the run where the `Get` gives nothing.
 - **Not modelled.** A pool of slices, structs or other pointers, and a pool in a struct or in a local variable. Put the `Get` in a `//lean:trusted` function.
 
 ## Mutexes
@@ -2253,6 +2289,43 @@ These are errors, with the reason:
 - a parameter or a receiver with a `reflect.Type` or a `reflect.Value` in it, of an exported function or of a method, an exported package-level variable with one, and a function in a result that takes or gives one: another package can give a `Type` or `Value` whose dynamic type is outside the represented subset.
   An unexported function can take them: in the package every `Type` and `Value` comes from a call above.
 
+### Writing the value of the caller
+
+A package with a function that gives a parameter of type `any` to `reflect.ValueOf`, and one that calls `SetString` of a `reflect.Value`, has another model of `reflect` (issue #1910, `internal/translate/reflecttree.go`, `lean/Go2Lean/ReflectTree.lean`):
+
+```go
+func Fill(spec any, text string) bool {
+	v := reflect.ValueOf(spec)
+	if v.Kind() != reflect.Ptr {
+		return false
+	}
+	v = v.Elem()
+	…
+```
+
+Both functions must have a contract, or be used by a function with one, if the package has contracts. Else go2lean leaves them out, and the package keeps the model that only reads.
+
+The value of the caller is a tree in the state of the package: a type as data, and its value. A `reflect.Value` is a place in that tree, so two of them for one place see the same writes.
+In the model the parameter `spec` is the `Value` that `reflect.ValueOf(spec)` gives, and the contract holds for each type and each value of it.
+See `examples/reflectfill`, which has the proof.
+
+The model has `reflect.ValueOf` of such a parameter, and of a `Value`: `IsValid`, `Kind`, `CanSet`, `CanAddr`, `Elem`, `NumField`, `Field` and `SetString`. Each other function and method of `reflect` is an error in such a package.
+Where the model does not know what Go does, it stops with an error that no contract permits, also with `//lean:may_panic`: for the `Elem` of an interface, and for a `Value` from before a write of a pointer above it.
+
+**The contract assumes that the value of the caller is a tree**: no two ways lead to the same memory. With one pointer in two fields, Go changes both places, and the model one. See [trust.md](trust.md).
+
+It is an error if:
+
+- the package has a variable that a function changes, an exported variable other than an `errors.New` value, a `//lean:heap` type, a `//lean:trusted` function or a concurrent program, or if another package of the program calls it: the tree must be all the memory there is;
+- a function with a parameter of type `any` has a second one, or another parameter with a pointer, a slice, a map, a function or an interface in it;
+- the type of the parameter is a named type or an alias of `any`, such as `type B = any`;
+- a parameter of type `any` has a use other than as the argument of `reflect.ValueOf` or of a function of the package, or an `any` comes from elsewhere;
+- a `reflect.Value` is in a struct, a slice or an interface, is compared, or is the zero `Value` of a `var`;
+- the package has a function literal, a `defer` or a `go` statement in a function.
+
+A `//lean:def` function can say what is in the tree: `v.fields` are the fields of a struct, `v.field k` is a field, `v.elem h.reflect` is what a pointer points to, and `v.at h.reflect` is the value of a place.
+`go2lean run-diff` skips these functions. `spike/reflect` compares each operation of the library with Go.
+
 ## Net/url and regexp
 
 These models are in `lean/Go2Lean/Url.lean` and `lean/Go2Lean/Regexp.lean`.
@@ -2348,6 +2421,10 @@ What a proof shows is that the function does not panic (a float operation never 
   Go does not fuse on `amd64`.
 - **Library.** `math.Abs`, `Floor`, `Ceil`, `Sqrt`, `IsNaN`, `IsInf(f, sign)`, `Inf(sign)` and `NaN()` are the Lean `Float` functions.
   `strconv.FormatFloat(f, fmt, prec, bitSize)` gives `formatFloatText f fmt prec bitSize` (an `opaque` text, as for `fmt.Sprintf`) and panics if `bitSize` is not 32 or 64.
+  `strconv.AppendFloat(dst, f, fmt, prec, bitSize)` checks the bit size first and panics unless it is 32 or 64.
+  It appends the same opaque bytes to the destination under the slice sharing checks.
+  A wrapper can assign the result back to its slice parameter when it passes the append function checks and returns the extended slice.
+  If the destination length or precision exceeds 2^40, the entire outcome after the bit-size check is opaque.
   `strconv.ParseFloat(s, bitSize)` has an opaque numeric result.
   For one to twenty ASCII decimal digits at bit size 64 the error is nil.
   The value can still be rounded. For other inputs the error is opaque too.
@@ -2779,7 +2856,12 @@ Else write after the loop, or use `for i := range p.s { x := p.s[i] … }`, whic
 - any concurrency of the body with the data of another module that go2lean does not find (issue #1183): the model takes it that none changes memory of the caller (an assumption in [trust.md](trust.md)). Examples are an atomic, a lock that is let go of, a hook that the program registered there, and a pipe behind an interface;
 - a wait on the `C` of a `time.Timer` or a `time.Ticker` that the program made with a channel of its own (`&time.Timer{C: c}`), or in a method of an `error` that another package of the program made (issue #1183);
 - the values: two calls of a trusted function with the same arguments and the same state give the same result in the model, if go2lean sees no input in the body.
-  **An input** (issue #897) puts the function in `GoIO`, as `time.Now()` does, and then a proof cannot say that two calls are equal: a call of a function of the library that is not in the list of those that give the same result for the same arguments (`sameStd` in `internal/translate/trustedinput.go`: `math/rand`, `os/exec`, `net/http`, `runtime` are not in it), a read of an `io.Reader`, a call into another module, an address printed or taken as a number (`fmt.Sprintf("%p", p)`, `uintptr`), `select`, `go`, and a `range` over a map whose result can depend on the order.
+  **An input** (issue #897) puts the function in `GoIO`, as `time.Now()` does, and then a proof cannot say that two calls are equal: a call of a function of the library that is not in the list of those that give the same result for the same arguments (`internal/translate/samestd.txt` has each function of these packages by name, so one that a new version of Go adds is an input; `math/rand`, `os/exec`, `net/http`, `runtime` are not in it, and some functions of the packages in it are not the same each time, such as `cipher.NewGCMWithRandomNonce`, `context.WithTimeout`, `ast.Inspect` and `Template.DefinedTemplates`, issue #1938), a read of an `io.Reader`, a call into another module, an address printed or taken as a number (`fmt.Sprintf("%p", p)`, `uintptr`), `select`, `go`, and a `range` over a map whose result can depend on the order.
+  fmt can print an address in more ways than `%p` (issue #1956), and each one is an input:
+  a pointer inside a value (`[]*T`), also as a `*T` with a `String` method in a field that is not exported, because fmt calls no method there;
+  an error in such a field, or with a verb that does not print its text (`%#v`, `%d`, or a format that is not a constant);
+  a `reflect.Value`; a value of an interface type that is not `error`, also a parameter `x any`; and a template whose data has a pointer, a map, a slice or an interface in it.
+  The results of `fmt.Print`, `Printf` and `Println` are an input if the body uses them, and so is each use of `os.Stdout` and `os.Stderr` (`bufio.NewWriter(os.Stdout)`), because another goroutine can close the file.
   A comparison of two addresses is an input too (#1381), since two pointers to equal values are equal in the model:
   `==`, `!=` or a `switch` of pointers, channels, interfaces or structs that hold one, a map or a `sync.Map` with one in its keys, a generic function or type that can compare one (`slices.Contains`), and `errors.Is`.
   It is no input to compare with nil, with a `//lean:heap` node, or with an error of a package-level variable such as `io.EOF`.
@@ -2833,7 +2915,7 @@ func (l *List) nodes() []*Node { … }
 go2lean makes a Lean definition with that body:
 `def List.nodes (h : Mem) (l : Option (Ref List)) : _root_.List (Ref Node)`.
 The body can name the parameters and `h`, the heap.
-A body that names `h0` (the heap at the call) is for postconditions only: the definition takes both heaps, and it cannot be called in a precondition, an invariant or `old(…)`.
+A body that names `h0` (the heap at the call) is for postconditions and for the invariants of loops: the definition takes both heaps, and it cannot be called in a precondition or `old(…)`.
 A generic function gives a generic definition, with the instances of its constraint.
 The type of the result: `bool` is `Prop`, an integer is `Int`, `[]*T` is a Lean list of addresses (`len` of it in a contract is its length), and Lean infers the others.
 The arguments in a contract are variables, fields, constants, `nil`, `old(…)` of one, or calls of other definitions whose result is not a `bool` or an integer.
@@ -3290,6 +3372,18 @@ Only `make` has a limit of size. go2lean accepts code that needs too much memory
   A wait ends, so a program in which a goroutine waits for a time is not in a deadlock.
   go2lean computes `d` as Go does, with its panics and its reads of shared memory, and the model does not use the value.
   Errors: `time.After` in a `select` with a `default` (the model does not know if the time is over), the channel of `time.After` in a variable or in another expression, the value that it gives, `go time.Sleep(d)`, `time.NewTimer`, `time.NewTicker` and `time.Tick`.
+- **`os.Stat` and `os.Lstat` in a concurrent program** (issue #928): `info, err := os.Stat(path)`, `info == nil` and `info.IsDir()`.
+  The model has no disk: each call gives an error, a file or a directory, also for two calls with one path.
+  So a proof holds for each state of the disk, and a search can report a panic that your disk does not give.
+  One value of `info` has one answer for `IsDir`, and `IsDir` of a nil `info` panics.
+  The error is not nil, and each other comparison with it takes each of the two answers, as for an error that the program builds.
+  go2lean trusts that the call returns.
+  Errors: `==` of two `fs.FileInfo`, the other methods (`Size`, `ModTime`), a print of an `fs.FileInfo`, a type of the program with the methods of `fs.FileInfo`, and `os.Stat(path)` as a statement with no result.
+- **A method with a value receiver in a concurrent program** (issue #928): `p.Get()` for a struct, or for a named integer, boolean, string, array, slice or map.
+  Go copies the receiver before the call, so the call reads each field, also one that the method does not use, and each read can be a data race.
+  A field of a type that the model does not have is permitted if the program does not use it.
+  A receiver with a slice or a map in it has the rules of an argument: it is a variable of the caller that is not shared, and the method does not change it.
+  Errors: a struct with a lock or an atomic value in it (Go copies the lock), a method of an embedded field, a pointer to a type that is not a struct, `p.Get` as a value, `T.Get(p)`, and `defer p.Get()`.
 - **The functions of the other packages of the module in a concurrent program** (issue #928): a call, `go lib.F()` and a method of a type of another package, as for the functions of the package.
   The model has the instructions of the function itself, also if it has a contract or is `//lean:trusted`: a contract does not replace its body here.
   A function that reads or writes a package-level variable is an error, and so are a function of another module, and an HTTP server or a handler in a function of another package.
@@ -3352,6 +3446,10 @@ Only `make` has a limit of size. go2lean accepts code that needs too much memory
     `q := p` copies it, `p == q` compares it (an error if it has a blank field), and it can be a parameter, a result and an element of a channel.
     A struct that has a `sync.Mutex`, a `sync.WaitGroup` or an atomic value, or whose address the program takes (`&c`, a method call, a function literal that uses it), has one cell for each field, as before; a field of it can be a string, an array, a slice or a map.
   - Slices: `append(s, v…)`, `len`, `s[i]`, `s[i] = v`, `s[a:b]`, `make([]T, n)` with a constant `n` (a capacity must be a constant, or `len(x)` for the length 0; a constant of more than 65536 is an error, also for a channel), a literal, `nil`, `slices.Clone` and `for i, v := range s`.
+    A local slice can be compared with `nil` by `==` or `!=` when all its assignments show that an empty value is nil, or all show that it is never nil.
+    For example, a function returning only `nil` or a nonempty literal gives the first case, and `s := make([]int, 0)` gives the second.
+    The comparison still reads a shared variable even when the answer is constant.
+    A field, a slice parameter or a local that can be both nil and allocated empty has no such comparison.
     Maps: `m[k]`, `v, ok := m[k]`, `m[k] = v`, `delete`, `len`, `make`, a literal, `m == nil`, `maps.Clone` and `for k, v := range m`.
     The model of a `range` over a map takes the entries in each order that Go can take, so the number of states grows fast with the entries (three are cheap).
     The body can `delete` from the map, or assign `m[k]` for the key `k` of the loop, and not both; any other change of the map in the body is an error, since Go can give a new entry to the loop or not.
@@ -3378,12 +3476,19 @@ Only `make` has a limit of size. go2lean accepts code that needs too much memory
   - A slice or a map that two goroutines use is one cell: a variable that a function literal uses and the program changes (also `s[i] = v`), or a field of a shared struct.
     Each use of it is a read or a write of the whole cell, so a write of `s[0]` and a read of `s[1]` with no lock are a data race in the model, and not in Go.
     The proof is for less than Go permits here, and never for more.
+    In `for k := range g.Nodes`, a direct field of a variable can be a shared map of pointers to structs.
+    The loop reads the map once, tries every key order and does not read the structs behind the pointers.
+    The translator rejects a value variable or a possible change of the map, including an assignment to a field or entry of the same underlying map type or a deletion anywhere in the system.
+    A write through a pointer in the map still uses the shared cells of the struct.
     In `for i, v := range d.Parents[k]`, a shared map field can hold the slice if `d` is a variable and `k` is a variable, a constant or a direct field of a variable.
     In `range d.Children[node.Name]`, the loop reads `node.Name` once, even if the body writes to it.
     The loop keeps the original field address, key and length, and reads each element when its iteration starts.
     An index alone needs no element read.
     A write to `d.Parents[k][i]` keeps the slice in place.
     The translator rejects a possible replacement, even a write to another entry, a deletion or an assignment to a field of the same map type elsewhere in the system.
+    In `for _, source := range node.Task.Watch`, the loop saves the address and length of the shared slice field and reads each element at the start of its iteration.
+    After expanding embedded fields, each selection must be a direct field, with a variable at the root and no pointer between fields.
+    The translator rejects an assignment to a field of the same underlying slice type or a write through a field or pointer of a struct that contains a slice or map.
     For other shared slices in a range, or a shared slice as an argument, copy it with `slices.Clone` under the lock first.
   - A variable that no code changes after its declaration is given to a function literal, and to `go f(xs)`, as a value: the goroutines only read it.
 - A data race is a bad state, as a deadlock is: two goroutines are each at a read or a write of the same cell, at least one of the two is a write, and they are not both operations of `sync/atomic`.

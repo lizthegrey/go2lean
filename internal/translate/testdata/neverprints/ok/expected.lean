@@ -100,7 +100,7 @@ abbrev Id.spec : Prop :=
 
 /-- `func Mk() int` (ok.go:27) -/
 def Mk : GoM Int64 := do
-  return (← _root_.lib.Mk 1).V
+  return (← _root_.lib.Mk (T := Bad) 1).V
 
 /-- The contract of `Mk`. -/
 abbrev Mk.spec : Prop :=

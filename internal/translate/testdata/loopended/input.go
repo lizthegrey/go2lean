@@ -80,3 +80,89 @@ func Nested(a []int, n int) int {
 	}
 	return i
 }
+
+// Search leaves the loop by a goto if it finds nothing: after the break, a[i] is x.
+//
+//lean:ensures result == -1 || 0 <= result && result < len(a) && a[result] == x
+//lean:ensures result == -1 ==> forall k int :: 0 <= k && k < len(a) ==> a[k] != x
+func Search(a []int, x int) int {
+	i := 0
+	//lean:invariant 0 <= i && i <= len(a)
+	//lean:invariant forall k int :: 0 <= k && k < i ==> a[k] != x
+	//lean:invariant ended() ==> i < len(a) && a[i] == x
+	//lean:decreases len(a) - i
+	for {
+		if i >= len(a) {
+			goto none
+		}
+		if a[i] == x {
+			break
+		}
+		i++
+	}
+	return i
+	//lean:invariant i == len(a)
+	//lean:invariant forall k int :: 0 <= k && k < len(a) ==> a[k] != x
+none:
+	return -1
+}
+
+// Row leaves the inner loop for the next pass of the outer one: after the inner loop,
+// no element of b is a[i].
+//
+//lean:ensures 0 <= result && result <= len(a)
+//lean:ensures result < len(a) ==> forall k int :: 0 <= k && k < len(b) ==> b[k] != a[result]
+func Row(a, b []int) int {
+	i := 0
+	//lean:invariant 0 <= i && i <= len(a)
+	//lean:decreases len(a) - i
+outer:
+	for i < len(a) {
+		j := 0
+		//lean:invariant 0 <= j && j <= len(b)
+		//lean:invariant forall k int :: 0 <= k && k < j ==> b[k] != a[i]
+		//lean:invariant ended() ==> j == len(b)
+		//lean:decreases len(b) - j
+		for j < len(b) {
+			if b[j] == a[i] {
+				i++
+				continue outer
+			}
+			j++
+		}
+		return i
+	}
+	return i
+}
+
+// Pair has jumps of the inner loop to the outer one: ended() of the outer loop is true at
+// break outer, and not at continue outer.
+//
+//lean:ensures 0 <= result && result <= len(a)
+//lean:ensures result < len(a) ==> a[result] == 0
+func Pair(a, b []int) int {
+	i := 0
+	//lean:invariant 0 <= i && i <= len(a)
+	//lean:invariant !ended() ==> forall k int :: 0 <= k && k < i ==> a[k] != 0
+	//lean:invariant ended() ==> i == len(a) || a[i] == 0
+	//lean:decreases len(a) - i
+outer:
+	for i < len(a) {
+		//lean:invariant 0 <= i && i < len(a)
+		//lean:invariant forall k int :: 0 <= k && k < i ==> a[k] != 0
+		for _, y := range b {
+			if a[i] == 0 {
+				break outer
+			}
+			if y == a[i] {
+				i++
+				continue outer
+			}
+		}
+		if a[i] == 0 {
+			break
+		}
+		i++
+	}
+	return i
+}

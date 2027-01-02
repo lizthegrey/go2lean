@@ -1,6 +1,7 @@
 package translate
 
 import (
+	"bytes"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -462,7 +463,43 @@ func (t *translator) usesNodes(u *stateUse, p *types.Package) {
 // importsWithNodes gives the other packages of the program that have a //lean:heap type and that
 // this one imports, directly or not: a value in an interface can have a node of each.
 func (t *translator) importsWithNodes() []*types.Package {
-	return slices.DeleteFunc(slices.Clone(t.programImports()), func(p *types.Package) bool { return len(t.depModelOfPkg(p).marked) == 0 })
+	if t.nodeImports == nil {
+		out := []*types.Package{}
+		for _, p := range t.programImports() {
+			if len(t.depMarked(p)) > 0 {
+				out = append(out, p)
+			}
+		}
+		t.nodeImports = &out
+	}
+	return slices.Clone(*t.nodeImports)
+}
+
+// depMarked gives the names of the //lean:heap types of p, another package of the program. It asks
+// for the model only if p can have one: the analysis of a dependency must not translate what that
+// imports, which can take an hour and all the memory (issues #1966 and #1970).
+func (t *translator) depMarked(p *types.Package) map[string]bool {
+	if !t.opts.mayHaveNodes(p.Path()) {
+		return nil
+	}
+	return t.depModelOfPkg(p).marked
+}
+
+// mayHaveNodes tells if the source of the package has a //lean:heap line, or the source of a
+// package that it imports, directly or not: it can have a copy of the nodes of that one
+// (copynodes.go).
+func (o *Options) mayHaveNodes(path string) bool {
+	if has, ok := o.nodeText[path]; ok {
+		return has
+	}
+	o.nodeText[path] = false // a cycle that go list would reject cannot loop
+	srcs, err := o.readPackage(path)
+	has := err == nil && slices.ContainsFunc(slices.Collect(maps.Values(srcs)), func(b []byte) bool { return bytes.Contains(b, []byte("//lean:heap")) })
+	for _, q := range o.goPackages[path].Imports {
+		has = has || !isStdPath(q) && o.mayHaveNodes(q)
+	}
+	o.nodeText[path] = has
+	return has
 }
 
 // depNodesIn gives the other packages of the program whose nodes a value of type ty reaches, also

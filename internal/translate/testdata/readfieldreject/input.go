@@ -431,7 +431,7 @@ func WriteAfterLiteral(src []byte) byte {
 
 type setter interface{ set(in []byte) }
 
-// A call of set through setter has no caller that go2lean sees.
+// This one is no error: a setter holds no pointer in the model, so it never calls set.
 //
 //lean:requires b != nil
 //lean:ensures b != nil
@@ -439,6 +439,16 @@ func (b *reader) set(in []byte) { b.in = in }
 
 //lean:ensures true
 func UseSetter(s setter) {}
+
+type putter interface{ put(b *reader, in []byte) }
+
+type putIn struct{}
+
+// A call of put through putter has no caller that go2lean sees.
+//
+//lean:requires b != nil
+//lean:ensures b != nil
+func (p putIn) put(b *reader, in []byte) { b.in = in }
 
 func runLiteral(f func() byte) byte {
 	if f == nil {

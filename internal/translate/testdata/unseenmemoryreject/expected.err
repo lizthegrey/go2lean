@@ -46,10 +46,6 @@ input.go:206:2: unsupported: a call that gives the memory of a package-level var
     Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
 input.go:211:3: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
     Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
-input.go:216:14: unsupported: a value of type []byte as an any (go2lean has basic types, errors, structs, and named types that are not functions and have no Error method)
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:218:2: unsupported: an assertion or a case of type []byte on an any (go2lean has basic types, the error types of the package, structs, named types that are not functions and have no Error method, and interfaces)
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:220:4: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
     Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
 input.go:229:3: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)

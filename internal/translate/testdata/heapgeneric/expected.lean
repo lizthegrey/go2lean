@@ -148,7 +148,7 @@ abbrev set'.spec : Prop :=
 
 /-- `func (l *List[T]) SetTop(v T)` (input.go:39) -/
 def List.SetTop {T : Type} [Inhabited T] [DecidableEq T] (l : (Option (List T))) (v : T) : (HeapM (MemOf T)) Unit := do
-  let _ ← set' ((← Ptr.get l).head) v
+  let _ ← set' (E := T) ((← Ptr.get l).head) v
   pure ()
 
 /-- The contract of `SetTop`. -/
@@ -250,7 +250,7 @@ def Mixed (a : Int64) (s : GoString) : (HeapM Mem) (Int64 × GoString × P) := d
   k := r_2
   let r_3 ← Heap.liftPackage _root_.heapgeneric.Mem.instance4' (List.Push (some q) ({ a := a, b := (← Heap.load p).n } : P))
   q := r_3.getD default
-  let r_4 ← Heap.liftPackage _root_.heapgeneric.Mem.instance1' (List.Push (some l) (← tick (← Heap.liftPackage _root_.heapgeneric.Mem.instance2' (List.Top m))))
+  let r_4 ← Heap.liftPackage _root_.heapgeneric.Mem.instance1' (List.Push (some l) (← tick (T := Int64) (← Heap.liftPackage _root_.heapgeneric.Mem.instance2' (List.Top m))))
   l := r_4.getD default
   return ((← Heap.liftPackage _root_.heapgeneric.Mem.instance1' (List.Top l)), (← Heap.liftPackage _root_.heapgeneric.Mem.instance3' (List.Top (← Ptr.get k))), (← Heap.liftPackage _root_.heapgeneric.Mem.instance4' (List.Top q)))
 

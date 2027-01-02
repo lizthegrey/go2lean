@@ -289,3 +289,38 @@ func (t *translator) convertInterface(at ast.Node, v string, from, to types.Type
 	}
 	return t.unsupported(at, what+" (the interface models only nil and non-generic struct values from this package that implement it)")
 }
+
+// becomesInterface tells if Go makes an interface value of a value of type
+// from where it needs one of type to: to is an interface, and from is another
+// type. A type parameter is no interface here.
+func (t *translator) becomesInterface(from, to types.Type) bool {
+	if from == nil || to == nil {
+		return false
+	}
+	from, to = types.Unalias(t.substType(from)), types.Unalias(t.substType(to))
+	return types.IsInterface(to) && !isTypeParam(to) && !isTypeParam(from) && !types.Identical(from, to)
+}
+
+// returnsAsInterface rejects return g() for a g with two or more results, if
+// one of them becomes an interface value: the model returns the results of g
+// as they are (issue #1906).
+func (f *funcCtx) returnsAsInterface(s *ast.ReturnStmt) bool {
+	t := f.t
+	if len(s.Results) != 1 {
+		return false
+	}
+	res, ok := t.typeOf(s.Results[0]).(*types.Tuple)
+	if !ok || res.Len() != f.sig.Results().Len() {
+		return false
+	}
+	for i := range res.Len() {
+		from, to := res.At(i).Type(), f.sig.Results().At(i).Type()
+		if t.becomesInterface(from, to) {
+			t.unsupportedFix(s, "return of a call with two or more results, where a result becomes an interface value",
+				"return of a call with two or more results, where a result of type "+types.TypeString(from, t.qualifier)+" becomes a value of type "+types.TypeString(to, t.qualifier),
+				"Assign the results to variables, and return these")
+			return true
+		}
+	}
+	return false
+}

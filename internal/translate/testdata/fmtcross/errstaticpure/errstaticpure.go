@@ -1,4 +1,5 @@
-// Package errstaticpure is errstatic with a pure String: it is accepted.
+// Package errstaticpure is errstatic with a pure String, which is no error. The Error prints an
+// interface, which can hold an address, so the trusted function cannot give it (issue #1956).
 package errstaticpure
 
 import (

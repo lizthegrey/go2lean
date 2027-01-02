@@ -11,9 +11,29 @@ import (
 )
 
 // TestLoopSteps checks with Lean the measures that go2lean supplies for loops with a step other
-// than 1, or that scan (issue #1843). In ends, scans and inner each loop ends, and its measure has a proof. In wraps the step can
-// wrap, so that the loop does not end for some input, and each proof must fail.
+// than 1, or that scan (issue #1843). In ends, scans and inner each loop ends, and its measure has a
+// proof. In wraps the step can wrap, so that the loop does not end for some input, and each proof
+// must fail.
 func TestLoopSteps(t *testing.T) {
+	checkProofs(t, "loopsteps", []string{"ends", "scans", "inner"}, "wraps", nil)
+}
+
+// TestConstTypes checks with Lean the constants in a call that gives no type to them: each
+// contract of right is true in Go, and each one of wrong is false (issue #1957).
+func TestConstTypes(t *testing.T) {
+	checkProofs(t, "consttypes", []string{"right"}, "wrong", []string{"If", "Id", "Fst"})
+}
+
+// TestAnyTypes checks with Lean a float, a time.Duration and slices in an any (issue #135).
+func TestAnyTypes(t *testing.T) {
+	checkProofs(t, "anytypes", []string{"right"}, "wrong", nil)
+}
+
+// checkProofs checks the packages of the module testdata/module. In each package of good, each
+// contract has a default proof and run-diff finds no difference. In the package bad, the proof of
+// each function but those of proved must fail.
+func checkProofs(t *testing.T, module string, good []string, bad string, proved []string) {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("short")
 	}
@@ -25,7 +45,7 @@ func TestLoopSteps(t *testing.T) {
 		t.Fatal(err)
 	}
 	mod := t.TempDir()
-	if err := copyDir(filepath.Join(repo, "cmd", "go2lean", "testdata", "loopsteps"), mod); err != nil {
+	if err := copyDir(filepath.Join(repo, "cmd", "go2lean", "testdata", module), mod); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(mod)
@@ -45,7 +65,8 @@ func TestLoopSteps(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, pkg := range []string{"./ends", "./scans", "./inner"} {
+	for _, pkg := range good {
+		pkg = "./" + pkg
 		if out, code := go2lean("check", "-no-lock", pkg); code != 0 || !strings.Contains(out, " contracts, 0 without a proof") {
 			t.Errorf("check %s = %d:\n%s", pkg, code, out)
 		}
@@ -53,13 +74,15 @@ func TestLoopSteps(t *testing.T) {
 			t.Errorf("run-diff %s = %d:\n%s", pkg, code, out)
 		}
 	}
-	out, code := go2lean("check", "-no-lock", "./wraps")
+	out, code := go2lean("check", "-no-lock", "./"+bad)
 	if code != 1 {
-		t.Errorf("check ./wraps = %d:\n%s", code, out)
+		t.Errorf("check ./%s = %d:\n%s", bad, code, out)
 	}
 	var want, got []string
-	for _, m := range regexp.MustCompile(`(?m)^func (\w+)`).FindAllStringSubmatch(readFile(t, "wraps/wraps.go"), -1) {
-		want = append(want, m[1])
+	for _, m := range regexp.MustCompile(`(?m)^func (\w+)`).FindAllStringSubmatch(readFile(t, bad+"/"+bad+".go"), -1) {
+		if !slices.Contains(proved, m[1]) {
+			want = append(want, m[1])
+		}
 	}
 	for _, m := range regexp.MustCompile(`(?m)^\S+: (\w+): the proof of its contract failed`).FindAllStringSubmatch(out, -1) {
 		got = append(got, m[1])
@@ -67,6 +90,6 @@ func TestLoopSteps(t *testing.T) {
 	slices.Sort(want)
 	slices.Sort(got)
 	if len(want) == 0 || !slices.Equal(want, got) {
-		t.Errorf("check ./wraps: the proofs of %v failed, want %v:\n%s", got, want, out)
+		t.Errorf("check ./%s: the proofs of %v failed, want %v:\n%s", bad, got, want, out)
 	}
 }

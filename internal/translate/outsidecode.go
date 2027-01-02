@@ -402,6 +402,9 @@ func (b *outsideBody) globalOutside(o *types.Var) bool {
 // uses gives the outsideUse of the functions that the call c can call, or nil for a function
 // of the library.
 func (b *outsideBody) uses(c *ast.CallExpr) (out []*outsideUse) {
+	if b.t.treeQuiet(c) {
+		return nil
+	}
 	t := b.t
 	fn := t.callee(c)
 	all := &outsideUse{true, true, true, true}
@@ -457,6 +460,9 @@ func (b *outsideBody) callGives(c *ast.CallExpr) bool {
 
 // callRuns tells if the call c can run a method of the caller.
 func (b *outsideBody) callRuns(c *ast.CallExpr) bool {
+	if b.t.treeQuiet(c) {
+		return false
+	}
 	t := b.t
 	if tv := t.info.Types[c.Fun]; tv.IsType() || tv.IsBuiltin() {
 		return false

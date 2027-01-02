@@ -556,7 +556,7 @@ def Hash {T : Type} [Inhabited T] (h : (Option (hashes T))) (i : Int64) : GoM (I
         let r ← hashes.first h_1 i
         h_1 := r.2
         n := r.1
-        let r_1 ← setBase h_1
+        let r_1 ← setBase (T := T) h_1
         h_1 := r_1
         let r_2 ← set' (some ((← Ptr.get h_1).limit))
         h_1 ← Ptr.modify h_1 (fun s0 => pure { s0 with limit := r_2.getD default })

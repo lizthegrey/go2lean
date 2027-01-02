@@ -730,6 +730,9 @@ func (b *codeBody) run(visit func(at ast.Node, u codeUse)) {
 				return true
 			}
 			called[calleeIdent(n)] = true
+			if t.treeQuiet(n) {
+				return true
+			}
 			if reflectRuns(fn) {
 				visit(n, codeUse{open: true}) // reflect.ValueOf(x), where x is an any with a function
 				return true

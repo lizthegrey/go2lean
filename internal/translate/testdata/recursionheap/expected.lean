@@ -224,7 +224,7 @@ abbrev Len.specBelow {T : Type} [Inhabited T] (bound : Nat) : Prop :=
 
 /-- `func LenInt(p *item[int]) int` (input.go:63) -/
 def LenInt (p : (Option (Ref (item Int64)))) : (HeapM Mem) Int64 := do
-  return (← Heap.liftPackage _root_.recursionheap.Mem.instance1' (Len p 0))
+  return (← Heap.liftPackage _root_.recursionheap.Mem.instance1' (Len (T := Int64) p 0))
 
 /-- The contract of `LenInt`. -/
 abbrev LenInt.spec : Prop :=

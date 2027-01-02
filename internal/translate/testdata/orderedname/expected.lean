@@ -127,7 +127,7 @@ abbrev Max.spec : Prop :=
 
 /-- `func Same[T ordered](a T, b T) bool` (input.go:35) -/
 def Same {T : Type} [Inhabited T] [DecidableEq T] [GoOrdered T] (a : T) (b : T) : GoM Bool := do
-  return (← if (a = b) then (do return (!(← Less a b))) else pure false)
+  return (← if (a = b) then (do return (!(← Less (T := T) a b))) else pure false)
 
 /-- The contract of `Same`. -/
 abbrev Same.spec : Prop :=
@@ -136,7 +136,7 @@ abbrev Same.spec : Prop :=
 
 /-- `func Least[T embeds](a T, b T) T` (input.go:37) -/
 def Least {T : Type} [Inhabited T] [DecidableEq T] [GoOrdered T] (a : T) (b : T) : GoM T := do
-  if (← Less b a) then
+  if (← Less (T := T) b a) then
     return b
   return a
 
@@ -188,7 +188,7 @@ abbrev insert.spec : Prop :=
 
 /-- `func Use(a int, b int, s string, u string, x uint8) (bool, int, string, bool, Name, uint8)` (input.go:67) -/
 def Use (a : Int64) (b : Int64) (s : GoString) (u : GoString) (x : UInt8) : GoM (Bool × Int64 × GoString × Bool × Name × UInt8) := do
-  return ((← Less a b), (← Max a b), (← Max s u), (← Same a b), (← Least s u), (← Least x 7))
+  return ((← Less (T := Int64) a b), (← Max (T := Int64) a b), (← Max (T := GoString) s u), (← Same (T := Int64) a b), (← Least (T := Name) s u), (← Least (T := UInt8) x 7))
 
 /-- The contract of `Use`. -/
 abbrev Use.spec : Prop :=
@@ -198,15 +198,15 @@ abbrev Use.spec : Prop :=
 /-- `func Map(a int, b int, s string, u string) (int, bool, string, bool)` (input.go:71) -/
 def Map (a : Int64) (b : Int64) (s : GoString) (u : GoString) : (HeapM Mem) (Int64 × Bool × GoString × Bool) := do
   let mut n : (Option (Ref (node Int64 GoString))) := none
-  n := (← Heap.liftPackage _root_.orderedname.Mem.instance1' (insert n a s))
-  n := (← Heap.liftPackage _root_.orderedname.Mem.instance1' (insert n b u))
-  let r ← Heap.liftPackage _root_.orderedname.Mem.instance1' (find n a)
+  n := (← Heap.liftPackage _root_.orderedname.Mem.instance1' (insert (K := Int64) (V := GoString) n a s))
+  n := (← Heap.liftPackage _root_.orderedname.Mem.instance1' (insert (K := Int64) (V := GoString) n b u))
+  let r ← Heap.liftPackage _root_.orderedname.Mem.instance1' (find (K := Int64) (V := GoString) n a)
   let v : GoString := r.1
   let ok : Bool := r.2
   let mut m : (Option (Ref (node GoString Int64))) := none
-  m := (← Heap.liftPackage _root_.orderedname.Mem.instance2' (insert m s a))
-  m := (← Heap.liftPackage _root_.orderedname.Mem.instance2' (insert m u b))
-  let r_1 ← Heap.liftPackage _root_.orderedname.Mem.instance2' (find m s)
+  m := (← Heap.liftPackage _root_.orderedname.Mem.instance2' (insert (K := GoString) (V := Int64) m s a))
+  m := (← Heap.liftPackage _root_.orderedname.Mem.instance2' (insert (K := GoString) (V := Int64) m u b))
+  let r_1 ← Heap.liftPackage _root_.orderedname.Mem.instance2' (find (K := GoString) (V := Int64) m s)
   let w : Int64 := r_1.1
   let found : Bool := r_1.2
   return (w, found, v, ok)

@@ -1,5 +1,5 @@
 diff --git a/ulid.go b/ulid.go
-index e07e1a6..c4983b0 100644
+index e07e1a6..94d3fb4 100644
 --- a/ulid.go
 +++ b/ulid.go
 @@ -172,6 +172,10 @@ func ParseStrict(ulid string) (id ULID, err error) {
@@ -96,7 +96,19 @@ index e07e1a6..c4983b0 100644
  func (id *ULID) SetEntropy(e []byte) error {
  	if len(e) != 10 {
  		return ErrDataSize
-@@ -699,16 +730,21 @@ type uint80 struct {
+@@ -498,6 +529,11 @@ func (id ULID) Compare(other ULID) int {
+ 
+ // Scan implements the sql.Scanner interface. It supports scanning
+ // a string or byte slice.
++//
++//lean:requires id != nil
++//lean:requires len(*id) == 16
++//lean:ensures id != nil
++//lean:ensures len(*id) == 16
+ func (id *ULID) Scan(src interface{}) error {
+ 	switch x := src.(type) {
+ 	case nil:
+@@ -699,16 +735,21 @@ type uint80 struct {
  	Lo uint64
  }
  

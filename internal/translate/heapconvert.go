@@ -251,7 +251,7 @@ func (t *translator) nodeType(ty types.Type) *types.Named {
 		return n
 	}
 	n, ok := types.Unalias(ty).(*types.Named)
-	if !ok || n.Obj().Pkg() == nil || !t.isDep(n.Obj().Pkg()) || !t.depModelOfPkg(n.Obj().Pkg()).marked[n.Obj().Name()] {
+	if !ok || n.Obj().Pkg() == nil || !t.isDep(n.Obj().Pkg()) || !t.depMarked(n.Obj().Pkg())[n.Obj().Name()] {
 		return nil
 	}
 	return n
@@ -262,7 +262,7 @@ func (t *translator) nodeType(ty types.Type) *types.Named {
 func (t *translator) allMarkedTypes() []*types.TypeName {
 	out := slices.Clone(t.markedTypes())
 	for _, pkg := range t.programImports() {
-		for _, name := range slices.Sorted(maps.Keys(t.depModelOfPkg(pkg).marked)) {
+		for _, name := range slices.Sorted(maps.Keys(t.depMarked(pkg))) {
 			if tn, ok := pkg.Scope().Lookup(name).(*types.TypeName); ok {
 				out = append(out, tn)
 			}

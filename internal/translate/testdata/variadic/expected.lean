@@ -119,7 +119,7 @@ abbrev Calls.spec : Prop :=
 
 /-- `func Generic(a []string) int64` (input.go:42) -/
 def Generic (a : (Slice GoString)) : GoM Int64 := do
-  if (← Last (default : GoString) a) = (← Last (GoString.ofList [120]) (Slice.ofList [(GoString.ofList [121]), (GoString.ofList [122])] : (Slice GoString))) then
+  if (← Last (T := GoString) (default : GoString) a) = (← Last (T := GoString) (GoString.ofList [120]) (Slice.ofList [(GoString.ofList [121]), (GoString.ofList [122])] : (Slice GoString))) then
     return 0
   return ((← Last (T := Int64) 0 (Slice.ofList [] : (Slice Int64))) + (← Max_int64 (Slice.ofList [1, 2] : (Slice Int64)))) + (← Max_int64 (Slice.ofList [3] : (Slice Int64)))
 

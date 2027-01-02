@@ -684,4 +684,9 @@ theorem UnmarshalText_String (u id : ULID) (hu : u.size = 16) (h : id.size = 16)
   rw [hv, parse_ok _ _ (encode_size hd) h (by rw [ev0 hd]; exact first_ok _), decode_encode hu hd h]
   rfl
 
+theorem ULID.Scan.correct : ULID.Scan.spec := by
+  intro id src
+  go_verify [ULID.Scan]
+go_spec ULID.Scan.correct
+
 end ulid

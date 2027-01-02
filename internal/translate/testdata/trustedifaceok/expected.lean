@@ -223,9 +223,9 @@ def Run (x : I) : GoM Int64 := do
   if ((← Err').isSome) || x.isNil then
     return 0
   let _ := (← Get (T := S))
-  let _ := (← Max (Slice.ofList [1] : (Slice Int64)))
+  let _ := (← Max (T := Int64) (Slice.ofList [1] : (Slice Int64)))
   let y : I := I.S (← New)
-  let _ ← Take y (some (fun (_ : Unit) => do
+  let _ ← Take (T := I) y (some (fun (_ : Unit) => do
       return I.S ({ X := 3 } : S)))
   let _ := (← Get (T := (Option (I → GoM Unit)))).isNone
   let _ := ((← Zero (T := I) x) + (← Trusted))
@@ -233,7 +233,7 @@ def Run (x : I) : GoM Int64 := do
     return 0
   let _ ← Read (Slice.ofList [x, y] : (Slice I)) (some (fun (_ : Unit) => do
       return I.S ({ X := 2 } : S)))
-  return (← I.Foo (← Kept x)) * (← Count y (Slice.ofList [(GoAny.int 1), (GoAny.string (GoString.ofList [97]))] : (Slice GoAny)))
+  return (← I.Foo (← Kept (T := I) x)) * (← Count y (Slice.ofList [(GoAny.int 1), (GoAny.string (GoString.ofList [97]))] : (Slice GoAny)))
 
 /-- The contract of `Run`. -/
 abbrev Run.spec : Prop :=

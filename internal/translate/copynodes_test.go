@@ -376,3 +376,16 @@ func F(size int) N { return 0 }
 		}
 	}
 }
+
+// A line of the other package that go2lean does not read is an error in the importer too, which has
+// a copy of the contract without it.
+func TestCopyNodesLostLine(t *testing.T) {
+	t.Parallel()
+	const lib = "package lib\n\n//lean:heap\ntype Node struct{ V int }\n\n// lean:requires v == 1\n//\n//lean:may_panic\nfunc (n *Node) Set(v int) { n.V = v }\n"
+	const use = "package use\n\nimport \"m/lib\"\n\n//lean:requires n != nil\n//lean:may_panic\nfunc F(n *lib.Node) { n.Set(2) }\n"
+	dir := writeFiles(t, map[string]string{"go.mod": "module m\n\ngo 1.24\n", "lib/lib.go": lib, "use/use.go": use})
+	_, err := Dir(filepath.Join(dir, "use"), Options{})
+	if err == nil || strings.Count(err.Error(), "lib.go:6:1: go2lean does not read this line") != 1 {
+		t.Errorf("want one error at lib.go:6:1, got %v", err)
+	}
+}

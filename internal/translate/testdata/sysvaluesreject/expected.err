@@ -38,8 +38,6 @@ input.go:68:7: unsupported: the operator < for a value that is not an integer in
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:69:7: unsupported: this expression in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:70:7: unsupported: a comparison of a slice with nil (use len) in a concurrent program
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:77:2: unsupported: range over a shared slice or array (copy it to a variable with slices.Clone first) in a concurrent program
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:79:9: unsupported: a shared slice or map as an argument (copy it to a variable with slices.Clone or maps.Clone first) in a concurrent program

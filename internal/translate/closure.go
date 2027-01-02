@@ -583,9 +583,16 @@ func (f *funcCtx) funcValueCall(c *ast.CallExpr, sig *types.Signature) string {
 		// parameters has no GoFunc.call.
 		s := atom(f.funcRaw(c.Fun))
 		if n == 0 {
-			return s + " ()"
+			s += " ()"
+		} else {
+			s += f.callArgs(c, sig, nil)
 		}
-		return s + f.callArgs(c, sig, nil)
+		if isLit && sig.Results().Len() > 0 {
+			// The literal does not name its result type: func() int { return 1 }() would be in Nat
+			// (issue #1957).
+			s = "(" + s + " : GoM " + atom(f.t.leanType(sig.Results(), c)) + ")"
+		}
+		return s
 	}
 	// A call of nil panics (GoFunc.callN).
 	s := "GoFunc.call" + strconv.Itoa(n) + " " + atom(f.value(c.Fun))

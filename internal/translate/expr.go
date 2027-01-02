@@ -107,7 +107,7 @@ func (f *funcCtx) nilOf(ty types.Type, e ast.Expr) string {
 		}
 		if isAny(ty) {
 			t.usesAny = true
-			return "GoAny.nil"
+			return f.t.anyNil()
 		}
 		if it := t.ifaceOf(ty); it != nil {
 			return leanName(it.Name()) + ".nil"
@@ -573,6 +573,9 @@ func (f *funcCtx) binary(e *ast.BinaryExpr) val {
 			}
 			return val{s: "(" + atom(f.value(e.X)) + op + atom(f.value(e.Y)) + ")", prop: true}
 		}
+		if yt := t.info.Types[e.Y].Type; !isNil(t.info, e.X) && !isNil(t.info, e.Y) && (t.becomesInterface(xt, yt) || t.becomesInterface(yt, xt)) {
+			return val{s: t.unsupported(e, "comparison of a value of type "+types.TypeString(xt, t.qualifier)+" with one of type "+types.TypeString(yt, t.qualifier)+" (Go makes an interface value of one of them, and the model has no equality of two interface values)")}
+		}
 		_, isFuncX := xt.Underlying().(*types.Signature)
 		if _, isPtr := xt.Underlying().(*types.Pointer); isPtr || isNil(t.info, e.X) || isError(xt) || isFuncX || isHTTPHandler(xt) {
 			// Only a comparison with nil: the model has no pointer identity.
@@ -764,8 +767,8 @@ func (f *funcCtx) binop(op token.Token, x, y ast.Expr, ty types.Type, at ast.Nod
 func (f *funcCtx) varShift(op token.Token, xs string, y ast.Expr, ty types.Type, at ast.Node) string {
 	t := f.t
 	yt := t.typeOf(y)
-	if !isInteger(yt) || isSigned(yt) && f.pure {
-		return t.unsupported(at, "shift by a signed value that is not a constant")
+	if !isInteger(yt) {
+		return t.unsupported(at, "shift by a value of a type parameter")
 	}
 	w := intBits(ty)
 	lt := t.leanType(ty, at)
@@ -774,6 +777,10 @@ func (f *funcCtx) varShift(op token.Token, xs string, y ast.Expr, ty types.Type,
 		lt = t.leanType(t.substType(ty).Underlying(), at)
 	}
 	ys := f.value(y)
+	if isSigned(yt) && f.pure {
+		// The condition after a loop: Go evaluated it, so the count is not negative.
+		return shiftIf(op, xs, atom(ys)+".toInt.toNat", lt, w, isSigned(ty))
+	}
 	if isSigned(yt) {
 		// Go panics on a negative count.
 		return fmt.Sprintf("((fun x n => %s) %s (← goShiftCount %s.toInt))", shiftIf(op, "x", "n", lt, w, isSigned(ty)), atom(xs), atom(ys))
@@ -1092,20 +1099,15 @@ func (f *funcCtx) seenTerm(c *ast.CallExpr) string {
 		}
 		return f.stdCall(s, m, c)
 	}
-	// Explicit type arguments: F[int, bool](x) → (F (T := Int64) (U := Bool) x).
-	var targs []ast.Expr
-	switch ix := ast.Unparen(c.Fun).(type) {
-	case *ast.IndexExpr:
-		targs = []ast.Expr{ix.Index}
-	case *ast.IndexListExpr:
-		targs = ix.Indices
-	}
-	if len(targs) > 0 {
-		tps := fn.Type().(*types.Signature).TypeParams()
-		for i, ta := range targs {
-			if tps != nil && i < tps.Len() {
-				s += fmt.Sprintf(" (%s := %s)", typeParamName(tps.At(i)), t.leanType(t.info.Types[ta].Type, c))
-			}
+	// Each call names its type arguments, also if Go infers them: F(x) → (F (T := Int64) x). A
+	// constant has no type in Lean, so without them F(1) - F(2) would be in Nat (issue #1957).
+	if tps := fn.Type().(*types.Signature).TypeParams(); tps.Len() > 0 {
+		targs := t.info.Instances[calleeIdent(c)].TypeArgs
+		if targs.Len() != tps.Len() {
+			return t.unsupported(c, "a call of a generic function with unknown type arguments")
+		}
+		for i := range tps.Len() {
+			s += fmt.Sprintf(" (%s := %s)", typeParamName(tps.At(i)), t.leanType(targs.At(i), c))
 		}
 	}
 	s = f.recCall(s, fn)
@@ -1182,7 +1184,8 @@ func (f *funcCtx) callArgs(c *ast.CallExpr, sig *types.Signature, subst func(typ
 	}
 	// The signature of the instance that this call uses, if the function
 	// is generic. A nil argument takes the type of its parameter in the
-	// instance ([]Rec, not []T): T is not in scope in the caller (#392).
+	// instance ([]Rec, not []T): T is not in scope in the caller (#392). So does a
+	// value that becomes an interface: id[I](s) for a struct s (issue #1906).
 	isig, _ := t.info.Types[c.Fun].Type.(*types.Signature)
 	if isig != nil && isig.Params().Len() != params.Len() {
 		isig = nil
@@ -1194,7 +1197,7 @@ func (f *funcCtx) callArgs(c *ast.CallExpr, sig *types.Signature, subst func(typ
 	}
 	s := ""
 	for i, a := range c.Args[:n] {
-		if i < params.Len() && isig != nil && isNil(t.info, a) {
+		if i < params.Len() && isig != nil && (isNil(t.info, a) || t.becomesInterface(t.typeOf(a), isig.Params().At(i).Type())) {
 			ty := isig.Params().At(i).Type()
 			if subst != nil {
 				ty = subst(ty)
