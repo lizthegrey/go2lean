@@ -183,4 +183,19 @@ abbrev Others.spec : Prop :=
   ∀ (k : Kind) (n : Int64) (c : UInt8) (ok : Bool),
     ⦃ True ⦄ Others k n c ok ⦃ fun _ => True ⦄
 
+/-- `func NilError(err error) int` (input.go:140) -/
+def NilError (err : (Option Go2Lean.Err)) : GoM Int64 := do
+  if Err.isSentinel err "local:switchcompare.ErrA" then
+    return 1
+  else if err.isNone then
+    return 0
+  else if Err.isSentinel err "io.EOF" then
+    return 2
+  return 3
+
+/-- The contract of `NilError`. -/
+abbrev NilError.spec : Prop :=
+  ∀ (err : (Option Go2Lean.Err)),
+    ⦃ True ⦄ NilError err ⦃ fun result => (result.toInt = 0) ↔ (err = none) ⦄
+
 end switchcompare

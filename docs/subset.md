@@ -1499,7 +1499,7 @@ A case that Go does not reach does not run, so its calls and its indexes cannot 
 In a case with a list, Go checks the expressions from the left and stops at the first that matches; so does the model.
 The tag is evaluated one time, before the cases.
 Each case of a `switch` with a tag is the comparison `tag == case`, with the rules of `==` (issue #1142): a NaN matches no case, a case of a `switch` on an error is a sentinel (`case io.EOF:`), and a type that `==` rejects (two pointers that are not to a `//lean:heap` type, two values of an interface, an `io.Writer`, a struct with a float, a pointer, an error or a `time.Time` in it) is an error in a case too.
-`case nil` is an error: write `if x == nil`.
+`case nil` of a `switch` on an error is `err == nil`. On another value it is an error: write `if x == nil`.
 A call in a case is an expression, so it has the rules of a call in an `if`: a call that writes a slice or pointer argument is an error there.
 
 ## Recover

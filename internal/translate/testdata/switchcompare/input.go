@@ -133,3 +133,18 @@ func Others(k Kind, n int, c byte, ok bool) int {
 	}
 	return 0
 }
+
+// case nil of a switch on an error is err == nil.
+//
+//lean:ensures (result == 0) == (err == nil)
+func NilError(err error) int {
+	switch err {
+	case ErrA:
+		return 1
+	case nil:
+		return 0
+	case io.EOF:
+		return 2
+	}
+	return 3
+}
