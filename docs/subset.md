@@ -3458,6 +3458,10 @@ Only `make` has a limit of size. go2lean accepts code that needs too much memory
   - A slice or a map that two goroutines use is one cell: a variable that a function literal uses and the program changes (also `s[i] = v`), or a field of a shared struct.
     Each use of it is a read or a write of the whole cell, so a write of `s[0]` and a read of `s[1]` with no lock are a data race in the model, and not in Go.
     The proof is for less than Go permits here, and never for more.
+    In `for k := range g.Nodes`, a direct field of a variable can be a shared map of pointers to structs.
+    The loop reads the map once, tries every key order and does not read the structs behind the pointers.
+    The translator rejects a value variable or a possible change of the map, including an assignment to a field or entry of the same underlying map type or a deletion anywhere in the system.
+    A write through a pointer in the map still uses the shared cells of the struct.
     In `for i, v := range d.Parents[k]`, a shared map field can hold the slice if `d` is a variable and `k` is a variable, a constant or a direct field of a variable.
     In `range d.Children[node.Name]`, the loop reads `node.Name` once, even if the body writes to it.
     The loop keeps the original field address, key and length, and reads each element when its iteration starts.

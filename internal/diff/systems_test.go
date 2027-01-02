@@ -700,3 +700,19 @@ func TestSharedField(t *testing.T) {
 		}
 	}
 }
+
+func TestSharedKeys(t *testing.T) {
+	rep, err := Run(filepath.Join("testdata", "sharedkeys"), Options{LeanDir: needLean(t), Runs: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Systems) != 4 {
+		t.Fatalf("got %d systems, want 4", len(rep.Systems))
+	}
+	for _, r := range rep.Systems {
+		checkSystem(t, r)
+		if want := missingOutcome(r); want != "" {
+			t.Errorf("%s: missing %s in %v", r.Name, want, r.Seen)
+		}
+	}
+}

@@ -458,6 +458,8 @@ Supported:
 
 - `range` over a map, in each order
 
+- key-only `range` over a shared map field of pointers to structs when the map stays unchanged
+
 - strings and errors that the program builds (`fmt.Sprintf`, `fmt.Errorf`, `s + t`), as unknown ones
 
 - string keys in maps when only errors or the answers to string predicates are unknown, including a string built directly for `fmt.Errorf` or `errors.New`
