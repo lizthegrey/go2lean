@@ -1,0 +1,18 @@
+input.go:24:17: //lean:requires: the argument 1 of refl is a value of type []int, and the parameter has the type any: a contract can put an integer, a string, a bool, an error, or a struct or a named type that has a form in an any (docs/subset.md) in it. Give the function a parameter of the type itself
+input.go:24:17: //lean:requires needs a condition
+input.go:27:17: //lean:requires: the argument 1 of refl is a value of type *P, and the parameter has the type any: a contract can put an integer, a string, a bool, an error, or a struct or a named type that has a form in an any (docs/subset.md) in it. Give the function a parameter of the type itself
+input.go:27:17: //lean:requires needs a condition
+input.go:30:17: //lean:requires: the argument 1 of refl is a value of type float64, and the parameter has the type any: a contract can put an integer, a string, a bool, an error, or a struct or a named type that has a form in an any (docs/subset.md) in it. Give the function a parameter of the type itself
+input.go:30:17: //lean:requires needs a condition
+input.go:33:17: //lean:requires: the argument 1 of refl is a value of type E, and the parameter has the type any: a contract can put an integer, a string, a bool, an error, or a struct or a named type that has a form in an any (docs/subset.md) in it. Give the function a parameter of the type itself
+input.go:33:17: //lean:requires needs a condition
+input.go:36:17: //lean:requires: the argument 1 of fails is a value of type E, and the parameter has the type error: a contract does not convert to that interface. Give the function a parameter of the type itself
+input.go:36:17: //lean:requires needs a condition
+input.go:39:17: //lean:requires: the argument 1 of shape is a value of type P, and the parameter has the type Shape: a contract does not convert to that interface. Give the function a parameter of the type itself
+input.go:39:17: //lean:requires needs a condition
+input.go:45:17: //lean:requires: refl takes an any, and the contract of a //lean:trusted function cannot call such a definition: it is assumed for each value of the Lean type of any, also for those that no Go value has (issue #1618). Give the function a parameter of the type itself
+input.go:45:17: //lean:requires needs a condition
+input.go:51:17: //lean:requires: the argument 1 of ofMap is nil, and the parameter has the type map[string]int: a contract has no nil for it. Give the function a variable, or say x == nil in the contract
+input.go:51:17: //lean:requires needs a condition
+input.go:54:17: //lean:requires: the argument 2 of ofMap is nil, and the parameter has the type []int: a contract has no nil for it. Give the function a variable, or say x == nil in the contract
+input.go:54:17: //lean:requires needs a condition

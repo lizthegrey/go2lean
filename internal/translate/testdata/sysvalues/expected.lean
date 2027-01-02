@@ -13,8 +13,8 @@ def Run.system : Conc.Sys := { main := 0, funcs := [
   { name := "Run", nlocals := 24,
     pos := ["input.go:38", "input.go:38", "input.go:38", "input.go:38", "input.go:38", "input.go:39", "input.go:40", "input.go:41", "input.go:42", "input.go:43", "input.go:44", "input.go:44", "input.go:44", "input.go:45", "input.go:46", "input.go:44", "input.go:44", "input.go:52", "input.go:53", "input.go:53", "input.go:53", "input.go:54", "input.go:54", "input.go:54", "input.go:55", "input.go:55", "input.go:55", "input.go:53", "input.go:53", "input.go:57", "input.go:57", "input.go:58", "input.go:59", "input.go:60", "input.go:60", "input.go:60", "input.go:60", "input.go:61", "input.go:62", "input.go:63", "input.go:62", "input.go:65", "input.go:65", "input.go:66", "input.go:66", "input.go:66", "input.go:67", "input.go:67", "input.go:67", "input.go:68", "input.go:69", "input.go:68", "input.go:67", "input.go:67", "input.go:72", "input.go:73", "input.go:72", "input.go:75"],
     code := [
-      .makeMutex 0,
       .assign 5 .nil,
+      .makeMutex 0,
       .alloc 6 [(.var 5), .nil],
       .assign 1 (.add (.var 6) (.lit 0)),
       .assign 2 (.add (.var 6) (.lit 1)),
@@ -44,7 +44,7 @@ def Run.system : Conc.Sys := { main := 0, funcs := [
       .jmp 20,
       .assign 17 (.len (.var 4)),
       .assign 7 (.update (.var 7) (.lit 1) (.update (.index (.var 7) (.lit 1)) (.lit 0) (.var 17))),
-      .assign 7 (.update (.var 7) (.lit 1) (.update (.index (.var 7) (.lit 1)) (.lit 0) (.add (.index (.index (.var 7) (.lit 1)) (.lit 0)) (.lit 1)))),
+      .assign 7 (.update (.var 7) (.lit 1) (.update (.index (.var 7) (.lit 1)) (.lit 0) (.wrap 64 true (.add (.index (.index (.var 7) (.lit 1)) (.lit 0)) (.lit 1))))),
       .assign 18 (.var 4),
       .assign 19 (.lit 2),
       .jz (.not (.lt (.lit 0) (.len (.var 18)))) 36,
@@ -82,12 +82,12 @@ def Run.system : Conc.Sys := { main := 0, funcs := [
     pos := ["input.go:22", "input.go:24", "input.go:24", "input.go:24", "input.go:24", "input.go:24", "input.go:24", "input.go:25", "input.go:25", "input.go:25", "input.go:24", "input.go:27", "input.go:27", "input.go:27", "input.go:27", "input.go:27", "input.go:28", "input.go:28"],
     code := [
       .lock (.var 0),
-      .load 7 (.var 1) false,
-      .assign 5 (.var 7),
-      .assign 6 (.var 3),
-      .assign 8 (.mapGet (.var 5) (.var 6) (.lit 0)),
-      .assign 9 (.mapHas (.var 5) (.var 6)),
-      .jz (.not (.var 9)) 11,
+      .load 9 (.var 1) false,
+      .assign 7 (.var 9),
+      .assign 8 (.var 3),
+      .assign 5 (.mapGet (.var 7) (.var 8) (.lit 0)),
+      .assign 6 (.mapHas (.var 7) (.var 8)),
+      .jz (.not (.var 6)) 11,
       .load 11 (.var 2) false,
       .assign 10 (.snoc (.var 11) (.var 3)),
       .store (.var 2) (.var 10) false,
@@ -102,9 +102,9 @@ def Run.system : Conc.Sys := { main := 0, funcs := [
   { name := "last", nlocals := 1,
     pos := ["input.go:31", "input.go:31", "input.go:31", "input.go:32"],
     code := [
-      .jz (.not (.mul (.le (.lit 0) (.sub (.len (.var 0)) (.lit 1))) (.lt (.sub (.len (.var 0)) (.lit 1)) (.len (.var 0))))) 2,
+      .jz (.not (.mul (.le (.lit 0) (.wrap 64 true (.sub (.len (.var 0)) (.lit 1)))) (.lt (.wrap 64 true (.sub (.len (.var 0)) (.lit 1))) (.len (.var 0))))) 2,
       .panic,
-      .ret [(.index (.var 0) (.sub (.len (.var 0)) (.lit 1)))],
+      .ret [(.index (.var 0) (.wrap 64 true (.sub (.len (.var 0)) (.lit 1))))],
       .halt] }] }
 
 /-- `//lean:always len(s.order) <= 1 && state != "failed"` (input.go:35): a condition over the states of `Run.system`. -/

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -629,9 +630,13 @@ func TestAliasing(t *testing.T) {
 	lean := needLean(t)
 	cases := append(aliasCases(), placeCases()...)
 	cases = append(cases, sumCases()...)
+	cases = append(cases, callNamesCases()...)
 	cases = append(cases, spreadCases()...)
 	cases = append(cases, ffCases()...)
 	cases = append(cases, awCases()...)
+	cases = append(cases, holdCases()...)
+	cases = append(cases, nilParamCases()...)
+	cases = append(cases, storeNewCases()...)
 	all := t.TempDir()
 	writeAliasPkg(t, all, cases)
 	// The cases that go2lean rejects: an error in the file of a case.
@@ -680,6 +685,13 @@ func TestAliasing(t *testing.T) {
 		}
 		if n == 0 {
 			t.Errorf("no case of %s is accepted", k.name)
+		}
+	}
+	// A call that gets two names for one memory and writes it is an error, and
+	// one that gets names for different memory is not (issue #1581).
+	for _, c := range cases {
+		if strings.HasPrefix(c.name, "cn_") && strings.HasSuffix(c.name, "_read") && rejected[c.name] != strings.Contains(c.name, "_same_") {
+			t.Errorf("%s: rejected is %v", c.name, rejected[c.name])
 		}
 	}
 	// Each form of alias has cases that go2lean accepts (issue #86).
@@ -745,6 +757,9 @@ func TestAliasing(t *testing.T) {
 				all++
 				if !rejected[c.name] {
 					n++
+					if use := parts[len(parts)-1]; len(b.uses) > 0 && !slices.Contains(b.uses, use) {
+						t.Errorf("%s is accepted, and it writes memory with a second name", c.name)
+					}
 				}
 			}
 		}
@@ -754,6 +769,41 @@ func TestAliasing(t *testing.T) {
 		}
 		if n > 0 && b.rejected {
 			t.Errorf("%d cases of the append function %s are accepted, want none", n, b.name)
+		}
+	}
+	// A caller with no other name for the memory that a new local holds is
+	// accepted (issue #1572).
+	held, heldAll := 0, 0
+	for _, c := range cases {
+		if strings.HasPrefix(c.name, "hd_") {
+			heldAll++
+			if !rejected[c.name] {
+				held++
+			}
+		}
+	}
+	t.Logf("memory in a new local: %d of %d cases accepted", held, heldAll)
+	if held == 0 {
+		t.Error("no case of memory in a new local is accepted")
+	}
+	// A copy of a parameter that the function sets to nil: each use that writes is an
+	// error, and one that only reads is not (issue #1624).
+	for _, c := range cases {
+		if strings.HasPrefix(c.name, "np_") && rejected[c.name] != !strings.HasSuffix(c.name, "_read") {
+			t.Errorf("%s: rejected is %v", c.name, rejected[c.name])
+		}
+	}
+	// A parameter in a new struct: a caller that only reads is accepted, also if the
+	// function writes through the new struct, and one that writes one of the two names
+	// is not (#1566).
+	for _, c := range cases {
+		parts := strings.Split(c.name, "_")
+		if parts[0] != "sn" || parts[3] != "none" {
+			continue
+		}
+		want := parts[1] != "old" && (parts[2] == "through" || parts[2] == "before") && parts[4] == "read"
+		if rejected[c.name] == want {
+			t.Errorf("%s: rejected is %v", c.name, rejected[c.name])
 		}
 	}
 	// Each function value that uses memory of its own has cases in fields

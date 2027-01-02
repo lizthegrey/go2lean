@@ -1,0 +1,16 @@
+baderrs.go:11:29: unsupported: a value of type errs.Alike as an error (only struct types of the package and named string types of the program with an Error() string method, and &T{…} for structs)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
+baderrs.go:14:54: unsupported: a target of errors.Is that is not nil, a package-level variable with an errors.New value or a value of a string error type (each errors.New makes a new error, which the model cannot compare)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
+baderrs.go:17:39: unsupported: comparison of two error values, other than with nil, a package-level variable with an errors.New value or a value of a string error type (each errors.New makes a new error)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
+baderrs.go:22:9: unsupported: a value of type *errs.Error as an error (only struct types of the package and named string types of the program with an Error() string method, and &T{…} for structs)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
+baderrs.go:26:30: unsupported: a value of type errs.Code as an error (only struct types of the package and named string types of the program with an Error() string method, and &T{…} for structs)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
+baderrs.go:29:55: unsupported: a target of errors.Is that is not nil, a package-level variable with an errors.New value or a value of a string error type (each errors.New makes a new error, which the model cannot compare)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
+baderrs.go:32:52: unsupported: a target of errors.Is that is not nil, a package-level variable with an errors.New value or a value of a string error type (each errors.New makes a new error, which the model cannot compare)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40
+baderrs.go:35:36: unsupported: comparison of two error values, other than with nil, a package-level variable with an errors.New value or a value of a string error type (each errors.New makes a new error)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40

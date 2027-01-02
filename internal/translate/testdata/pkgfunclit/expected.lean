@@ -13,7 +13,7 @@ def double : (Option (Int64 → GoM Int64)) :=
     return x * (2 : Int64))
 
 /-- `var offset` (no function changes it) -/
-def offset : Int64 :=
+@[go_simp] def offset : Int64 :=
   3
 
 /-- `var shift` (no function changes it) -/

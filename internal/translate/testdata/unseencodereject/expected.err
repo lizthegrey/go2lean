@@ -1,0 +1,73 @@
+input.go:71:43: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:75:44: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:79:39: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:83:45: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:87:46: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:110:45: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:114:67: unsupported: a call of a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes, in a function literal: the function can write them, and the model takes them as unknown only after a call in the body (issue #1566)
+    Make the call in the function itself.
+input.go:118:49: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:122:61: unsupported: a read of p.n in a statement that calls IndexFunc, which writes the field n of a node: Go does not say which is first
+    Read the field in a statement of its own.
+input.go:122:67: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:126:34: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:130:33: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:134:42: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:138:38: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:138:38: unsupported: this call of a function value (go2lean translates a call of a variable, of a function literal and of the result of a call)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:138:40: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:142:31: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:152:39: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:160:50: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:160:50: unsupported: a bufio.Scanner method on a Scanner that is a parameter or a result (the caller has the same pointer, and the model changes only this value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:164:37: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:164:37: unsupported: a bufio.Scanner method on a Scanner that is not a local variable (another name of the pointer, such as a field or an element, would see the change that the model gives only to this one)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:170:2: bufio.Scanner.Split has no model in go2lean dev
+    Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/45
+input.go:170:65: unsupported: a call of a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes, in a function literal: the function can write them, and the model takes them as unknown only after a call in the body (issue #1566)
+    Make the call in the function itself.
+input.go:171:6: unsupported: a bufio.Scanner method on a Scanner whose method value, field or method is not one that the model has (a copy of the pointer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:182:6: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:182:6: unsupported: a bufio.Scanner method on a Scanner that is copied, passed, returned, deferred or has its address taken (another name of the pointer would not see the change that the model gives only to this one)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:191:1: unsupported: the //lean:trusted function tParam gives a //lean:heap node to a function value, and a value that lives after the call can hold memory: go2lean does not see if the value has the address of a place in the node
+    Give that code the values that it needs and not the node, or do this in a function that gives back no pointer, slice, map, function or interface.
+input.go:195:1: unsupported: the //lean:trusted function tField gives a //lean:heap node to a function value, and a value that lives after the call can hold memory: go2lean does not see if the value has the address of a place in the node
+    Give that code the values that it needs and not the node, or do this in a function that gives back no pointer, slice, map, function or interface.
+input.go:199:1: unsupported: the //lean:trusted function tReflect gives a //lean:heap node to the package reflect, and a value that lives after the call can hold memory: go2lean does not see if the value has the address of a place in the node
+    Give that code the values that it needs and not the node, or do this in a function that gives back no pointer, slice, map, function or interface.
+input.go:249:41: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:253:51: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:258:9: unsupported: a read of p.n in a statement that calls runIndex, which writes the field n of a node: Go does not say which is first
+    Read the field in a statement of its own.
+input.go:258:9: unsupported: the operand p.n can panic, and the call in runIndex(slices.IndexFunc[[]int], xs, f) need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:258:15: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:258:24: unsupported: index of func[S ~[]E, E any](s S, f func(E) bool) int
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

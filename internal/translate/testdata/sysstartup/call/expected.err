@@ -1,0 +1,2 @@
+call.go:6:15: unsupported: //lean:system on main, with init functions or package-level variables that can wait, panic or start a goroutine: it calls wait, which is not pure: it uses a goroutine, defer or a channel (call.go:4). Go runs them before main, and the model starts at main, so a proof would not hold for the program (issue #1424)
+    Do this in main. Or put //lean:system on a function that main calls: its proof is about the program from that function on

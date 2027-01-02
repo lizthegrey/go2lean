@@ -138,7 +138,7 @@ theorem cmpList_swap (a b : List UInt8) : cmpList b a = - cmpList a b := by
         simp [h1, this]
       · by_cases h2 : y < x
         · simp [h1, h2]
-        · rw [if_neg h1, if_neg h2, if_neg h2, if_neg h1]
+        · rw [ite_eq_right h1, ite_eq_right h2, ite_eq_right h2, ite_eq_right h1]
           exact ih ys
 
 theorem uint8_eq_of_not_lt {x y : UInt8} (h1 : ¬ x < y) (h2 : ¬ y < x) : x = y := by
@@ -159,7 +159,7 @@ theorem cmpList_eq_zero (a b : List UInt8) : cmpList a b = 0 ↔ a = b := by
       · by_cases h2 : y < x
         · have : x ≠ y := fun e => UInt8.ne_of_lt h2 e.symm
           simp [h1, h2, this]
-        · rw [if_neg h1, if_neg h2, ih ys]
+        · rw [ite_eq_right h1, ite_eq_right h2, ih ys]
           simp [uint8_eq_of_not_lt h1 h2]
 
 /-- `cmpList a b` is -1 if and only if `a` is before `b` in the order of the
@@ -177,7 +177,7 @@ theorem cmpList_neg_iff (a b : List UInt8) : cmpList a b = -1 ↔ List.Lex (· <
       · by_cases h2 : y < x
         · have : x ≠ y := fun e => UInt8.ne_of_lt h2 e.symm
           simp [h1, h2, this]
-        · rw [if_neg h1, if_neg h2, ih ys]
+        · rw [ite_eq_right h1, ite_eq_right h2, ih ys]
           simp [uint8_eq_of_not_lt h1 h2]
 
 /-- Go `bytes.Compare(a, b)`: -1, 0 or 1, in the order of the bytes. Status: exact.

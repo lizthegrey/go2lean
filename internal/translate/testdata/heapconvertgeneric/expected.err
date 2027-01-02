@@ -1,0 +1,4 @@
+input.go:8:6: unsupported: a conversion of a pointer to a pointer to the //lean:heap type cell, at input.go:33:14 (also in code that is left out of the model): the pointer has another type with the same fields, so the node has two names, and the model has two values (issue #1730)
+    Use one type for the node, or copy it.
+input.go:46:6: unsupported: a conversion of a pointer to a pointer to the //lean:heap type node, at input.go:53:9 (also in code that is left out of the model): the pointer has another type with the same fields, so the node has two names, and the model has two values (issue #1730)
+    Use one type for the node, or copy it.

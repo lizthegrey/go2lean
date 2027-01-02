@@ -30,8 +30,8 @@ var LeanReservedNames = []string{
 	"Repr", "Thunk", "True", "UInt16", "UInt32", "UInt64",
 	"UInt8", "Unit",
 	// Types of the library.
-	"Err", "ErrType", "GoIO", "GoM", "GoMap", "GoOrdered", "GoString", "HasStore",
-	"HasWorld", "HeapM", "Ptr", "Ref", "Slice", "Store", "World",
+	"AnyForm", "AnyKey", "AnyMap", "DefersOk", "Err", "ErrField", "ErrType", "Exec", "GoAny", "GoError", "GoInteger", "GoIO", "GoM", "GoMap", "GoOrdered", "GoString", "HasStore",
+	"HasWorld", "HeapM", "Ptr", "Ref", "RefTo", "Slice", "Store", "World",
 	// Functions and constants of the prelude.
 	"default", "false", "get", "max", "min", "modify", "none", "pure", "rfl",
 	"set", "sizeOf", "some", "throw", "true", "decide", "getModify",
@@ -39,8 +39,19 @@ var LeanReservedNames = []string{
 	"conv", "errorf", "errorfW", "errorfWs", "errorsIs", "errorsNew",
 	"errorsSentinel", "floatToInt", "floatToInt16", "floatToInt32", "floatToInt8",
 	"floatToUInt16", "floatToUInt32", "floatToUInt64", "floatToUInt8", "fmtArg",
-	"fmtErrArg", "fmtOpaque", "goDiv", "goMod", "placeholder", "placeholderOn", "toErr",
-	"toErrPtr",
+	"fmtErrArg", "fmtOpaque", "goDiv", "goMod", "goShiftCount", "placeholder", "placeholderOn", "toErr",
+	"toErrIf", "toErrPtr", "runDefers", "runDefersMayPanic", "loopBound", "loopTurn",
+	// Names that the harness of run-diff and refute writes without a
+	// qualifier in the namespace of the package (issue #868).
+	"GoShow", "IO", "goShow", "showResult", "toString",
+	// The binder of a loop invariant (`invariant done =>`): an invariant that
+	// names a Go variable or a //lean:def function done would mean the binder.
+	"done",
+	// The binders of the heap and of the world: in a loop invariant (`invariant
+	// done _h =>`), and at the start of a function that an invariant looks back
+	// to (`let old_h ← get`). The binders of a call of math/big (bigint.go).
+	"_h", "_w", "old_h",
+	"_z", "_zv", "_a0", "_a1", "_a2", "_a0v", "_a1v", "_a2v", "_v", "_q", "_r",
 }
 
 // LeanNamespaceNames are the names of namespaces that the generated code

@@ -11,7 +11,6 @@ package borrow
 func fill(a []int, v int) {
 	//lean:invariant 0 <= i && i <= len(a) && len(a) == len(old(a))
 	//lean:invariant forall k int :: 0 <= k && k < i ==> a[k] == v
-	//lean:decreases len(a) - i
 	for i := 0; i < len(a); i++ {
 		a[i] = v
 	}

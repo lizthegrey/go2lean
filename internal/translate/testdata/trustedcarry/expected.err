@@ -14,6 +14,8 @@ input.go:37:1: unsupported: the //lean:trusted function Writer can put the memor
     Copy the parameter in the code that calls the function, or do not give this value back.
 input.go:40:1: unsupported: the //lean:trusted function Func can put the memory of its parameter s in its result: the model of an error, a function or an interface of the standard library has no memory, so it does not see that another function writes the parameter through it (issue #909)
     Copy the parameter in the code that calls the function, or do not give this value back.
+input.go:40:36: unsupported: the //lean:trusted function Func can give the translated code a function with a state, because of a function literal that can write s, or give its memory away: a function value of the model gives the same result for the same arguments (issue #1077)
+    Give the values, not a function, or keep the state in a struct that the caller has, and give a function that gets a pointer to it.
 input.go:47:1: unsupported: the //lean:trusted function Pointer can put the memory of its parameter p in its result: the model of an error, a function or an interface of the standard library has no memory, so it does not see that another function writes the parameter through it (issue #909)
     Copy the parameter in the code that calls the function, or do not give this value back.
 input.go:47:37: unsupported: return of a pointer that is not new shares memory with the caller

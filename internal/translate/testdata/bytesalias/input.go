@@ -5,7 +5,8 @@ import "bytes"
 type T struct{ B []byte }
 
 // In Go the results of bytes.TrimSpace, bytes.Split, bytes.Cut and a[i:j] share memory
-// with the argument. The model gives copies, so each of these is rejected.
+// with the argument. The model gives copies, so most of these are rejected. A
+// return of a part of p through a variable is not: the callers know what it shares.
 
 func Return(p []byte) []byte { return bytes.TrimSpace(p) }
 

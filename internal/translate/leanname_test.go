@@ -16,7 +16,7 @@ func TestLeanName(t *testing.T) {
 		"Matches": "Matches", "sorry": "«sorry»", "unsafe": "«unsafe»",
 		"π": "π", "αβ": "αβ", "ℕ": "ℕ", "λ": "«λ»", "λx": "«λx»", "xλ": "«xλ»",
 		"Σ": "«Σ»", "Π": "«Π»", "héllo": "«héllo»", "日本": "«日本»", "_x": "_x",
-		"x'": "x'", "matches'": "matches'",
+		"x'": "x'", "matches'": "matches'", "true": "true'", "false": "false'",
 	} {
 		if got := leanName(in); got != want {
 			t.Errorf("leanName(%q) = %s, want %s", in, got, want)
@@ -45,6 +45,19 @@ func TestLeanNameInjective(t *testing.T) {
 		seen[id] = n
 		if l != n && plainLeanIdent(n) && !leanKeywords[n] {
 			t.Errorf("leanName(%q) = %s: a plain name is not written in «»", n, l)
+		}
+	}
+}
+
+// TestLeanReservedNotQuoted checks that a name of the library that the model writes is not one
+// that leanName writes in «»: to Lean, «false» is the name false (issue #1831).
+func TestLeanReservedNotQuoted(t *testing.T) {
+	for _, n := range LeanReservedNames {
+		if got := leanName(n); got != n+"'" {
+			t.Errorf("leanName(%q) = %s, want %s'", n, got, n)
+		}
+		if got := leanField(n); got != n+"'" && !plainFields[n] {
+			t.Errorf("leanField(%q) = %s, want %s'", n, got, n)
 		}
 	}
 }

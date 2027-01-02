@@ -1,0 +1,19 @@
+input.go:15:7: unsupported: the model of sort.Slice calls the less or cmp function on each pair of elements, but Go calls it only on the pairs that it compares, so the model does not know if the sort panics or what the slice is after a panic, and //lean:on_panic would let a contract prove a false postcondition (issue #668)
+    Move the sort into a function without //lean:on_panic: its proof shows that no call of the less or cmp function panics
+input.go:22:1: //lean:may_panic and //lean:on_panic on one function: //lean:on_panic permits a panic too, and says what is true then
+input.go:23:7: unsupported: the model of sort.Slice calls the less or cmp function on each pair of elements, but Go calls it only on the pairs that it compares, so the model does not know if the sort panics or what the slice is after a panic, and //lean:on_panic would let a contract prove a false postcondition (issue #668)
+    Move the sort into a function without //lean:on_panic: its proof shows that no call of the less or cmp function panics
+input.go:35:7: unsupported: the model of sort.SliceStable calls the less or cmp function on each pair of elements, but Go calls it only on the pairs that it compares, so the model does not know if the sort panics or what the slice is after a panic, and a deferred recover would let a contract prove a false postcondition (issue #668)
+    Move the sort into a function without a deferred recover: its proof shows that no call of the less or cmp function panics
+input.go:42:7: unsupported: the model of sort.SliceStable calls the less or cmp function on each pair of elements, but Go calls it only on the pairs that it compares, so the model does not know if the sort panics or what the slice is after a panic, and a deferred recover would let a contract prove a false postcondition (issue #668)
+    Move the sort into a function without a deferred recover: its proof shows that no call of the less or cmp function panics
+input.go:58:2: unsupported: Mid (or a function that it uses) sorts with a less or cmp function; the model of a sort calls that function on each pair of elements, but Go calls it only on the pairs that it compares, so the model does not know if the sort panics or what the slice is after a panic, and a deferred recover would let a contract prove a false postcondition (issue #668)
+    Do not use it in a function with a deferred recover
+input.go:63:30: unsupported: Mid (or a function that it uses) sorts with a less or cmp function; the model of a sort calls that function on each pair of elements, but Go calls it only on the pairs that it compares, so the model does not know if the sort panics or what the slice is after a panic, and //lean:on_panic would let a contract prove a false postcondition (issue #668)
+    Do not use it in a function with //lean:on_panic
+input.go:71:11: unsupported: the model of time.Unix panics for an instant that is out of its range, and Go returns a time, so //lean:may_panic would let a contract prove a false postcondition
+    Call it in a function without //lean:may_panic, with a //lean:requires line that bounds the seconds, or use time.UnixMilli
+input.go:83:44: unsupported: instant (or a function that it uses) calls time.Unix; the model of time.Unix panics for an instant that is out of its range, and Go returns a time, so //lean:may_panic would let a contract prove a false postcondition
+    Do not use it in a function with //lean:may_panic
+input.go:89:45: unsupported: instant (or a function that it uses) calls time.Unix; the model of time.Unix panics for an instant that is out of its range, and Go returns a time, so //lean:may_panic would let a contract prove a false postcondition
+    Do not use it in a function with //lean:may_panic

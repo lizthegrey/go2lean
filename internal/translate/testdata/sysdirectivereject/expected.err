@@ -1,0 +1,8 @@
+input.go:5:15: //lean:ensure is not permitted on typo: a //lean:system program calls it and it has no contract, so it has no sequential model
+input.go:8:23: //lean:ensures	result is not permitted on tab: a //lean:system program calls it and it has no contract, so it has no sequential model
+input.go:11:15: //lean:always is not permitted on always: a //lean:system program calls it and it has no contract, so it has no sequential model
+input.go:15:1: //lean:trusted is not permitted on trusted: a //lean:system program calls it and it has no contract, so it has no sequential model
+input.go:17:18: //lean:decreases is not permitted on decreases: a //lean:system program calls it and it has no contract, so it has no sequential model
+input.go:22:1: //lean:trusted is not permitted on a //lean:system function; use always or terminates
+input.go:22:17: //lean:requires is not permitted on a //lean:system function (its theorems are about each run: use //lean:always or a panic)
+input.go:23:15: //lean:ensure is not permitted on a //lean:system function; use always or terminates

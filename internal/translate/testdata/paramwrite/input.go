@@ -28,10 +28,10 @@ func SetNew(p *int) {
 	*p = 2
 }
 
-// SetNil: the caller's pointer is not nil after the call.
-func SetNil(b *Box) {
+// SetTwo: the caller's pointer is not a new one after the call.
+func SetTwo(b *Box) {
 	b.n = 1
-	b = nil
+	b = &Box{}
 }
 
 // Step: a pointer parameter that walks a list.
@@ -53,6 +53,29 @@ func NewMap(m map[string]int) {
 	m["a"] = 1
 	m = map[string]int{}
 	m["a"] = 2
+}
+
+// SetReused: := assigns the parameter a, which its scope already has (issue #1458).
+func SetReused(a []int) int {
+	a[0] = 1
+	a, n := nil, 1
+	return len(a) + n
+}
+
+func pair() ([]int, int) { return []int{1}, 1 }
+
+// SetResult: the same with the results of a call.
+func SetResult(a []int) int {
+	a[0] = 1
+	a, n := pair()
+	return len(a) + n
+}
+
+// SetReusedPtr: a new pointer.
+func SetReusedPtr(p *int) int {
+	*p = 1
+	p, n := new(int), 1
+	return *p + n
 }
 
 // SetItem: the copy of b shares its slice with the caller's Box.
@@ -126,4 +149,14 @@ func Fresh(a []int) []int {
 	b := make([]int, 3)
 	b[0] = 2
 	return b
+}
+
+// Inner: := in an inner scope declares a new variable a.
+func Inner(a []int) int {
+	a[0] = 1
+	if len(a) > 1 {
+		a, n := []int{1}, 1
+		return len(a) + n
+	}
+	return 0
 }

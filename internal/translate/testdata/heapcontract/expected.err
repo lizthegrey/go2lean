@@ -7,7 +7,7 @@ input.go:56:17: //lean:requires: grew names h0, the heap at the call: only a //l
 input.go:56:17: //lean:requires needs a condition
 input.go:63:16: //lean:ensures: an argument of a //lean:def function is a variable, a field of one, a constant, nil, old(…) of one, or a call of a //lean:def function whose result is not a bool or an integer
 input.go:63:16: //lean:ensures needs a condition
-input.go:70:16: //lean:ensures: length(p) of a //lean:heap pointer is permitted only in the //lean:decreases of a loop that walks a list, p = p.next (issue #90)
+input.go:70:16: //lean:ensures: length(p) of a //lean:heap pointer is permitted only in the //lean:decreases of a loop that walks a list, p = p.next, or of a function that calls itself with p.next (issue #90)
 input.go:70:16: //lean:ensures: == needs two values of the same kind
 input.go:70:16: //lean:ensures needs a condition
 input.go:79:1: unsupported: a return in a loop of a function whose contract reads the heap (the invariant of the loop would need the contract at each heap; return after the loop)
