@@ -43,8 +43,8 @@ So when this entry was made, the value and the "is the error nil" of 1,201 input
 
 ## The contracts
 
-`contracts.patch` adds only comments, all on `ParseBytes`: the bound on the length, an invariant on its loop, and `//lean:weak`, because the contract promises only that there is no panic. The round trip is a theorem in `proofs.lean`, not a contract: a contract cannot say "the decimal text of `n`".
+`contracts.patch` adds only comments. On `ParseBytes`: the bound on the length, an invariant on its loop, and `//lean:weak`, because the contract promises only that there is no panic. On `CustomRelTime`: the list of magnitudes is not empty and no `DivBy` in it is 0, as Go panics then, and an invariant on its loop. The round trip is a theorem in `proofs.lean`, not a contract: a contract cannot say "the decimal text of `n`".
 
 ## What is left
 
-`gen` translates 6 of 37 functions. `needs -all` lists 11 library functions with no model (14 places) and 4 kinds of construct (33 places). Ten more loops need a `//lean:decreases` comment.
+`gen` translates 7 of 37 functions. `needs -all` lists 11 library functions with no model (14 places) and 3 kinds of construct (32 places). Ten more loops need a `//lean:decreases` comment.

@@ -1,9 +1,8 @@
 # A `reflect.Value` that can write
 
-Step 1 of the plan in [#1910](https://github.com/kitproj/go2lean/issues/1910).
-This is a spike: go2lean does not use it, and no theorem depends on it.
+The test of the model of a `reflect.Value` that can write ([#1910](https://github.com/kitproj/go2lean/issues/1910)).
 
-- [reflect_model.lean](reflect_model.lean) has the model, and the list of the operations (`permits`).
+- The model is [lean/Go2Lean/ReflectTree.lean](../../lean/Go2Lean/ReflectTree.lean), with the list of the operations (`permits`). go2lean uses a part of it: see [docs/subset.md](../../docs/subset.md#writing-the-value-of-the-caller).
 - [diff_test.go](diff_test.go) and [reflect_diff.lean](reflect_diff.lean) run each operation in Go and in the model, and compare the two.
 
 ## What the model assumes
@@ -22,7 +21,7 @@ No contract permits that error, so a proof has to show that it does not happen.
 
 ## The list
 
-An operation that is not in this list is outside the model. A translator that uses the model must refuse it.
+An operation that is not in this list is outside the model. It stops with `GoError.pastLen`, which no contract permits, or panics where Go panics. The test runs these too.
 "Panics" means that Go panics for that kind, and the model does too.
 
 | Operation | In the model for |

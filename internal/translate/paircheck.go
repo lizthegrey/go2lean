@@ -286,7 +286,18 @@ func (fl *pairFlow) writeTo(p sharePlace, w writeAt, s shareState, later bool) {
 			case isCall && in(w.at, call) && fl.callHas(w.at, call, u):
 				// The call can read it.
 			case u.Pos() == token.NoPos:
-				if !fl.laterPass(r.b) {
+				if !fl.laterPass(r, p) {
+					continue
+				}
+				// A call that writes only fields, as p.a = v, writes no element of the slice or the
+				// map of the loop, unless an element holds the struct or the loop goes over an
+				// array of it. checkRanges has this rule too.
+				if over := u.Type(); (!w.elem || w.array && !fl.inArray(r.a)) && noPointers(over) && !t.inElem(w.e, over) && (isPlaceWrite(w) || !holdsTarget(over, t.typeOf(w.e))) {
+					continue
+				}
+				// An append of a called function writes past the length of its slice, and the
+				// loop reads elements before it, unless a slice was cut, as in checkRanges.
+				if w.call && w.appends && fl.overLoop[u].place && !t.bodyShrinks(fl.body) {
 					continue
 				}
 			case fl.storesAbove(w, r):
@@ -527,22 +538,54 @@ func (fl *pairFlow) resultHolds(c *ast.CallExpr) bool {
 	return ty != nil && fl.holds(ty)
 }
 
-// laterPass tells whether a later pass of a range loop over a value with no
-// name, such as the result of a call, can read p, a place in that value (issue
-// #966). It does not read the element of this pass or of an earlier one again.
-// checkRanges and checkRangeValue have the loops over a place.
-func (fl *pairFlow) laterPass(p sharePlace) bool {
-	n, ok := fl.noName[p.v]
-	if !ok {
+// laterPass tells whether a later pass of a range loop can read what a write of the place p
+// writes, where r is a pair of a place that p is in, or that is in p, and a place in the value
+// that the loop goes over. The loop holds that value until it ends, also if nothing else has a
+// name for it (issues #966 and #2027). It does not read the element of this pass or of an earlier
+// one again. checkRanges has the writes that name the place of the loop.
+func (fl *pairFlow) laterPass(r sharePair, p sharePlace) bool {
+	lp, ok := fl.overLoop[r.b.v]
+	if !ok || lp.live != nil && lp.live == p.v {
 		return false
 	}
-	for _, s := range p.path {
+	path := r.b.path
+	if r.exact && len(p.path) > len(r.a.path) {
+		path = slices.Concat(path, p.path[len(r.a.path):])
+	}
+	for _, s := range path {
 		if isIndexStep(s) {
 			k := s[2 : len(s)-1]
-			return k != "@"+strconv.Itoa(n) && k != "<"+strconv.Itoa(n)
+			return k != "@"+strconv.Itoa(lp.n) && k != "<"+strconv.Itoa(lp.n)
 		}
 	}
 	return true
+}
+
+// inArray tells whether p is an array, or in one.
+func (fl *pairFlow) inArray(p sharePlace) bool {
+	for i := range len(p.path) + 1 {
+		ty := fl.typeAt(sharePlace{v: p.v, path: p.path[:i]})
+		if ty == nil {
+			return true // not known
+		}
+		if _, ok := ty.Underlying().(*types.Array); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// holdsTarget tells if a value of type ty can have in it what a call writes through an argument of
+// type arg, a struct or a pointer to one.
+func holdsTarget(ty, arg types.Type) (found bool) {
+	if arg == nil {
+		return true
+	}
+	if p, ok := arg.Underlying().(*types.Pointer); ok {
+		arg = p.Elem()
+	}
+	typesIn(ty, func(in types.Type) { found = found || types.Identical(in, arg) })
+	return found
 }
 
 // isPlaceWrite: the write is that of the assignment, and not of a call in it, as
@@ -779,7 +822,7 @@ func (f *funcCtx) checkFuncPairs(fl *pairFlow, fn *types.Func, c *pairCheck) {
 	} else if _, _, ok := selfShares(sum); !ok {
 		return
 	}
-	if f.fd.Recv != nil && t.interfaceMethod(fn.Name()) {
+	if t.calledByInterface(fn) {
 		reject(f.fd.Name, "a method that an interface can call,")
 	}
 	// A function value in the declaration of a variable of the package.
@@ -798,6 +841,68 @@ func (f *funcCtx) checkFuncPairs(fl *pairFlow, fn *types.Func, c *pairCheck) {
 			}
 		}
 	}
+}
+
+// calledByInterface tells whether a call through an interface can run the method fn, in the
+// model. An interface of the program has a model in its own package, and a value of it is nil or
+// a struct of that package that implements it (implsOf), not a pointer to one. So such a call
+// runs a method with a pointer receiver only if the struct embeds the pointer, and none of a
+// struct of another package. An interface of
+// the standard library, or one with no name, has no model. For these the name decides: what the
+// library does with a value is not known. So it does for a generic interface.
+func (t *translator) calledByInterface(fn *types.Func) bool {
+	if fn.Signature().Recv() == nil {
+		return false
+	}
+	if t.ifaceOthers == nil {
+		t.ifaceOthers = map[string]bool{}
+		declared := map[ast.Expr]bool{} // interface{ … } in type I interface{ … }
+		for _, f := range t.files {
+			ast.Inspect(f, func(n ast.Node) bool {
+				if ts, ok := n.(*ast.TypeSpec); ok && !ts.Assign.IsValid() && ts.TypeParams == nil {
+					declared[ts.Type] = true
+				}
+				return true
+			})
+		}
+		for e, tv := range t.info.Types {
+			if !tv.IsType() || tv.Type == nil || declared[e] {
+				continue
+			}
+			it, ok := tv.Type.Underlying().(*types.Interface)
+			if n, named := types.Unalias(tv.Type).(*types.Named); !ok || named && n.Obj().Pkg() != nil && (n.Obj().Pkg() == t.pkg || t.isDep(n.Obj().Pkg())) {
+				continue
+			}
+			for m := range it.Methods() {
+				t.ifaceOthers[m.Name()] = true
+			}
+		}
+	}
+	if t.ifaceOthers[fn.Name()] {
+		return true
+	}
+	for _, o := range t.info.Defs { // also the types in a function
+		tn, ok := o.(*types.TypeName)
+		if !ok {
+			continue
+		}
+		it, ok := tn.Type().Underlying().(*types.Interface)
+		if _, param := tn.Type().(*types.TypeParam); !ok || param {
+			continue
+		}
+		for m := range it.Methods() {
+			if m.Name() != fn.Name() {
+				continue
+			}
+			for _, im := range t.implsOf(tn) {
+				// The method can come from an embedded field, also one with a pointer.
+				if g, _, _ := types.LookupFieldOrMethod(im.Type(), false, t.pkg, m.Name()); g == fn.Origin() {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // interfaceMethod tells whether an interface that the package can see has a

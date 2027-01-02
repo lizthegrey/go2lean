@@ -377,10 +377,11 @@ func (r *Report) compare(leanDir string, res *translate.Result, deps []depModel,
 			// call: there is nothing to compare.
 			ph, kind = mergeNames(ph, []string{"loopBound"}), 2
 			r.Unknown = append(r.Unknown, Unknown{Call: name, Placeholders: ph, Go: g, Lean: l})
-		case !gok || !lok || len(ph) == 0 || (outcomeDiffers(g, l) && !inputStop(g, l, in) && !recursionStop(ph) && !slices.Contains(ph, partialSort) && !slices.Contains(ph, sliceCapacity) && !slices.Contains(ph, otherKey)):
+		case !gok || !lok || len(ph) == 0 || (outcomeDiffers(g, l) && !inputStop(g, l, in) && !lostStop(g, l, ph) && !recursionStop(ph) && !slices.Contains(ph, partialSort) && !slices.Contains(ph, sliceCapacity) && !slices.Contains(ph, otherKey)):
 			// Go panics and the model returns, or the reverse: a
 			// difference (issue #660), unless the model stopped where Go
-			// returned and this call read an input, or it reached a
+			// returned and this call read an input or lost memory in a
+			// recovered panic, or it reached a
 			// recursive call whose measure does not get smaller, a slice
 			// expression past the length of the slice, or a sort whose
 			// less function panics for a pair.
@@ -958,6 +959,20 @@ func outcomeDiffers(g, l string) bool {
 // and it is the difference that can make a proof unsound.
 func inputStop(g, l string, in []string) bool {
 	return len(in) > 0 && abnormal(l) && !abnormal(g)
+}
+
+// lostPlace starts the name of the placeholder of a place that a function
+// wrote before a panic that it recovered (GoM.lost in Go2Lean/Recover.lean).
+// The rest of the name is the place, such as k.h.t.*.
+const lostPlace = "lost memory "
+
+// lostStop tells if a difference in how the call ended can come from memory
+// that the model lost in a recovered panic: the model stopped, Go returned,
+// and the call made such a place. Its stand-in is the default value, such as an
+// empty slice, so the model can panic where Go reads what is there. As for an
+// input, a model that returns where Go panics is a difference.
+func lostStop(g, l string, ph []string) bool {
+	return abnormal(l) && !abnormal(g) && slices.ContainsFunc(ph, func(p string) bool { return strings.HasPrefix(p, lostPlace) })
 }
 
 // recursionStop tells if the model reached a recursive call whose

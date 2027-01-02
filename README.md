@@ -159,7 +159,7 @@ The bars show how far we are from the GA bar. They are rough estimates of how mu
 | [Functions as values](#functions-as-values) | `████████░░` 80% | 85% |
 | [Pointers and shared state](#pointers-and-shared-state) | `██░░░░░░░░` 22% | 44% |
 | [Concurrency](#concurrency) | `████████░░` 85% | 85% |
-| [Standard library](#standard-library) | `██████░░░░` [64.50%](cmd/stdinventory/USAGE.md) | 80% |
+| [Standard library](#standard-library) | `██████░░░░` [64.51%](cmd/stdinventory/USAGE.md) | 80% |
 | [Multi-package programs](#multi-package-programs) | `█░░░░░░░░░` 16% | 80% |
 | [Tooling](#tooling) | `████████░░` 80% | 85% |
 
@@ -167,11 +167,11 @@ Concurrent logging and local HTTP servers accept an unused logger installer in a
 
 To be good enough for most services and CLIs, the main gaps are shared pointers, packages of other modules, and `io` streams.
 
-For the Standard library bar: in 25 popular modules, 3,956 of 6,133 calls to the standard library (64.50%) go to a function with a model that we count as supported. It's an upper bound, because the count misses most unsupported arguments. The [inventory](cmd/stdinventory/USAGE.md) says how we count and what we leave out, and the [stateful library audit](docs/stateful-models.md) lists the restrictions.
+For the Standard library bar: in 25 popular modules, 3,957 of 6,133 calls to the standard library (64.51%) go to a function with a model that we count as supported. It's an upper bound, because the count misses most unsupported arguments. The [inventory](cmd/stdinventory/USAGE.md) says how we count and what we leave out, and the [stateful library audit](docs/stateful-models.md) lists the restrictions.
 
 For the Multi-package programs bar: 13 of the same 25 modules have functions that use another package of their own module. There are 783, and 132 of them translate (16.8%, counted on 1 January 2027). 82 of the 132 are in one module, `gods`, and 45 are in `tablewriter`, where most are short functions that set a field. Another 173 don't translate, although everything that they name from the other package has a model. The modules have no `//lean:` lines, so a function with a loop that needs one counts as not translated. The count doesn't cover `refute` and `run-diff` across packages. Until 1 January 2027 this bar was an estimate of 45%, which no count of functions supports. The first count was 81 functions (10.3%), and nearly all of the others came when a struct with a field that has no model stopped being left out as a whole. The target is still 80%.
 
-For the Pointers and shared state bar: 1,041 of the 4,578 functions with a pointer, a slice or a map are in the model (22.7%, in the same 25 modules, counted on 2 January 2027 with #1914). **This area is not done.** It still stops 2,697 of the 4,578, and for 2,583 of those something else is missing too.
+For the Pointers and shared state bar: 1,052 of the 4,578 functions with a pointer, a slice or a map are in the model (22.9%, in the same 25 modules, counted on 2 January 2027 with #2003). **This area is not done.** It still stops 2,695 of the 4,578, and for 2,565 of those something else is missing too.
 
 - **What counts:** a function is in the model if go2lean has no error for it, its types, its variables and the functions that it calls. The count misses a function that is called only through an interface, and is a little too high for that.
 - **The target for GA is 2,000 functions, which is 43.7% and 44% in the table.** We chose that number, and nothing measures it. It is about twice the count of today, and this area can't reach it alone. At 44%, more than half of these functions still have no model, so GA does not mean that go2lean handles any code with pointers.
@@ -226,13 +226,13 @@ Supported:
 
 - `if`/`switch`/`for`/`range`
 
-- a loop that counts (`for i := 0; i < len(x); i++`), also with another constant step or toward another variable (`i, j = i+1, j-1`), that divides (`v /= 10`), or that scans (`for len(b) > 0 && b[0] == ' ' { b = b[1:] }`), needs no `//lean:decreases` ([the rules](docs/subset.md#loops))
+- a loop that counts (`for i := 0; i < len(x); i++`), also with another constant step or toward another variable (`i, j = i+1, j-1`), that divides (`v /= 10`, for a negative `v` too), or that scans (`for len(b) > 0 && b[0] == ' ' { b = b[1:] }`), needs no `//lean:decreases` ([the rules](docs/subset.md#loops))
 
 - labels and `goto` ([the rules](docs/subset.md#labels-and-goto))
 
 - methods, named types, generics, interfaces
 
-- `any` with type switches
+- `any` with type switches, also with a float, a `time.Duration` or a slice of basic types in it
 
 - a type switch on the type parameter of a generic struct ([the rules](docs/subset.md#type-switches-on-a-type-parameter))
 
@@ -282,7 +282,7 @@ Still to do:
 
   - another package gives a function a value of its own type for an interface that the package of the function declares ([an assumption](docs/trust.md))
 
-  - a `//lean:trusted` function that prints an address with `%#v` or from a `reflect.Value`, or that gives the error of `fmt.Println`: the model gives one value for the whole run ([#1956](https://github.com/kitproj/go2lean/issues/1956))
+  - a `//lean:trusted` function that writes memory of its caller through a result of another package, when the variable for the result has another type than the result, a `return` converts the result, or `:=` or `var` defines an error ([#2011](https://github.com/kitproj/go2lean/issues/2011), [#2013](https://github.com/kitproj/go2lean/issues/2013))
 
 ### Errors
 
@@ -315,6 +315,8 @@ Still to do:
   - an error so deep that a print of it, or `errors.Is`, overflows the stack of Go ([an assumption](docs/trust.md))
 
   - a function that gives the pointer in a package-level error variable as its result, when the caller writes through it ([#1962](https://github.com/kitproj/go2lean/issues/1962))
+
+  - a function that writes through `reflect`, when it gets the pointer in a package-level error variable ([#2038](https://github.com/kitproj/go2lean/issues/2038))
 
 ### Functions as values
 
@@ -366,11 +368,13 @@ Supported:
 
 - literals of pointers with the type left out (`[]*T{{k: 1}, {k: 2}}`)
 
-- a second name for a pointer in a function that writes, if no write reaches memory whose other name is read later ([the rules](docs/subset.md#pointers)), a function that stores a parameter in another one (`c.in = in`)
+- a second name for a pointer in a function that writes, if no write reaches memory whose other name is read later ([the rules](docs/subset.md#pointers)), a function that stores a parameter in another one (`c.in = in`), also a method with the name of an interface method if no interface can call it
 
 - a function that writes a pointer parameter and gives it back in a new struct (`v := new(T); v.f = p; *v.f = x; return v`)
 
 - the address of a variable that nothing uses again (`o.level = &l`, `&Stamp{at: &at}`)
+
+- the address of a place of a parameter as a result, also in a new value (`return &Part{parent: b, conf: &b.conf}`)
 
 - the address of a `strings.Builder` or a `bytes.Buffer` given to a function that writes it (`add(&out, s)`)
 
@@ -456,6 +460,8 @@ Supported:
 
 - `range` over a map, in each order
 
+- key-only `range` over a shared map field of pointers to structs when the map stays unchanged
+
 - strings and errors that the program builds (`fmt.Sprintf`, `fmt.Errorf`, `s + t`), as unknown ones
 
 - string keys in maps when only errors or the answers to string predicates are unknown, including a string built directly for `fmt.Errorf` or `errors.New`
@@ -471,6 +477,8 @@ Supported:
 - timers of `time.AfterFunc` with a function literal, and `Stop` and `Reset` as statements: a timer that is set can fire at any time ([the rules](docs/subset.md#concurrency))
 
 - a `*log.Logger` from `log.New` for `os.Stdout`, `os.Stderr` or `io.Discard`, with `Print`, `Printf` and `Println` ([the rules](docs/subset.md#concurrency))
+
+- `os.Stat` and `os.Lstat` in a concurrent program, with `IsDir`: a proof holds for each state of the disk ([the rules](docs/subset.md#concurrency))
 
 - methods with a value receiver in a concurrent program: a copy reads each field, as in Go ([the rules](docs/subset.md#concurrency))
 
@@ -504,6 +512,8 @@ Still to do:
 
   - a method with a pointer receiver of a type that is not a struct, and a method value ([#928](https://github.com/kitproj/go2lean/issues/928))
 
+  - the other functions of `os`, the other methods of an `fs.FileInfo`, and `time.Time` ([#928](https://github.com/kitproj/go2lean/issues/928))
+
   - a function of another package that uses a package-level variable, and a function of another module ([#928](https://github.com/kitproj/go2lean/issues/928))
 
 - more states (a few thousand today)
@@ -517,8 +527,6 @@ Still to do:
 - known cases where a proof can be false:
 
   - outside a `//lean:system` program, a misuse of a mutex through another function or through a second name for the mutex ([what the check does not find](docs/trust.md))
-
-  - a `Get` of a `sync.Pool`: a function keeps what it knew of shared memory before it ([#1924](https://github.com/kitproj/go2lean/issues/1924))
 
 ### Standard library
 
@@ -608,6 +616,8 @@ Supported:
 
 - `strconv.AppendInt`, `AppendUint` and `AppendBool`
 
+- `strconv.AppendFloat` with opaque digits, a bit-size check and the slice sharing restrictions
+
 - the `bytes` versions of `Cut`, `SplitN`, `Replace`, `ToValidUTF8`, `Map` and the `…Func` searches and trims
 
 - `bytes.Buffer` reads with `UnreadByte` and `UnreadRune`, and `Buffer.Grow` as an input with a fresh tick per call
@@ -646,6 +656,8 @@ Supported:
 
 - `reflect.StructTag.Get` and `Lookup` on tag strings
 
+- a function that sets the string fields of a struct that the caller gives as an `any`, through a `reflect.Value` ([docs/subset.md](docs/subset.md#writing-the-value-of-the-caller)): only `Elem`, `NumField`, `Field`, `CanSet`, `CanAddr`, `Kind`, `IsValid` and `SetString`
+
 Still to do:
 
 - more models ([#139](https://github.com/kitproj/go2lean/issues/139), [#60](https://github.com/kitproj/go2lean/issues/60))
@@ -656,7 +668,7 @@ Still to do:
 
 - `io.Reader`/`io.Writer`
 
-- the rest of `reflect` ([#851](https://github.com/kitproj/go2lean/issues/851)): payloads, struct fields, other defined type shapes, and a `Type` or `Value` supplied by a caller
+- the rest of `reflect` ([#851](https://github.com/kitproj/go2lean/issues/851)): payloads, struct fields, other defined type shapes, a `Type` or `Value` supplied by a caller, and the other methods that write ([#1910](https://github.com/kitproj/go2lean/issues/1910))
 
 - known cases where a proof can be false:
 
@@ -726,13 +738,15 @@ Supported:
 
 - `needs` (it lists the same for the translated code, the status of a library call with no model, and the gaps inside a goroutine, a `select` or a deferred literal that it rejects)
 
-- `lock` and `contracts.lock` (a changed contract fails `check`, unless Lean proves it at least as strong), also for a function literal with a contract
+- `lock` and `contracts.lock` (a changed contract fails `check`, unless Lean proves it at least as strong; so does a changed constant or `//lean:def` function that it names), also for a function literal with a contract
 
 - a check of what the body of a `//lean:trusted` function can change, keep, write after it returns and read ([the rules](docs/subset.md))
 
 - the Unicode version of the models (17.0.0, Go 1.27.4): `check` and `run-diff` say when a result depends on it and the `go` command has another ([docs/trust.md](docs/trust.md))
 
 Still to do:
+
+- a contract that means less because a type changed, or something that the body of a `//lean:trusted` function calls: `contracts.lock` does not see it ([what it does not see](docs/agents.md#the-contract-lock))
 
 - the stronger-contract check for methods, named types, pointers, inputs, generics and `//lean:always` ([#352](https://github.com/kitproj/go2lean/issues/352); those still need a new lock)
 

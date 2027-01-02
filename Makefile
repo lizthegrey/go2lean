@@ -4,9 +4,9 @@
 # The modules of the library to check: the library, and the proofs of the
 # copies of standard library packages in std/.
 LIB = Go2Lean Go2Lean.Proofs.Bits Go2Lean.Proofs.Unicode Go2Lean.Proofs.Utf8 Go2Lean.Proofs.Url
-# The spikes (#89, #1910): Lean written by hand, so not named _gen and _proofs,
+# The heap spike (#89): Lean written by hand, so not named _gen and _proofs,
 # and the default check of CheckAxioms does not find it.
-SPIKE = spike/heap/heap_verify.lean spike/heap/heap_diff.lean spike/reflect/reflect_model.lean
+SPIKE = spike/heap/heap_verify.lean spike/heap/heap_diff.lean
 # The Go packages whose tests run Lean on the builds of lean/ and of the root
 # Lake package. The target go leaves them out, and the target lean runs them
 # after those builds, as the lean-test jobs of CI do. (In the go job of CI there is

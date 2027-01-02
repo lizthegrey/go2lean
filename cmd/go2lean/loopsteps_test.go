@@ -24,6 +24,11 @@ func TestConstTypes(t *testing.T) {
 	checkProofs(t, "consttypes", []string{"right"}, "wrong", []string{"If", "Id", "Fst"})
 }
 
+// TestAnyTypes checks with Lean a float, a time.Duration and slices in an any (issue #135).
+func TestAnyTypes(t *testing.T) {
+	checkProofs(t, "anytypes", []string{"right"}, "wrong", nil)
+}
+
 // checkProofs checks the packages of the module testdata/module. In each package of good, each
 // contract has a default proof and run-diff finds no difference. In the package bad, the proof of
 // each function but those of proved must fail.

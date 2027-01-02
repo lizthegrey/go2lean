@@ -29,6 +29,8 @@ func (sf *sysFunc) rangeMap(s *ast.RangeStmt, index map[*ast.FuncDecl]int) {
 	x := ""
 	if sf.owned(s.X) {
 		sf.assignTo(rest, s.X, s)
+	} else if addr, ok := sf.sharedMapKeys(s); ok {
+		sf.emit(s, fmt.Sprintf(".assign %d %s", rest, sf.load(s, addr)))
 	} else {
 		obj, ok := sf.localRoot(s.X)
 		if !ok {
@@ -91,6 +93,33 @@ func (sf *sysFunc) rangeMap(s *ast.RangeStmt, index map[*ast.FuncDecl]int) {
 	sf.jmp(s, top)
 	sf.setLabel(end)
 	sf.emit(s, fmt.Sprintf(".assign %d .nil", rest)) // a break leaves entries
+}
+
+// sharedMapKeys handles for k := range g.Nodes (#1474). One tracked
+// load gives all the keys, in any order, only if no entry can change.
+// A write through a pointer in the map touches a different cell. The
+// loop does not read the pointed-to struct.
+func (sf *sysFunc) sharedMapKeys(s *ast.RangeStmt) (string, bool) {
+	if s.Value != nil && !isBlank(s.Value) {
+		return "", false
+	}
+	f, ok := ast.Unparen(s.X).(*ast.SelectorExpr)
+	if !ok {
+		return "", false
+	}
+	if _, ok := ast.Unparen(f.X).(*ast.Ident); !ok {
+		return "", false
+	}
+	info := sf.t.info
+	sel := info.Selections[f]
+	if sel == nil || sel.Kind() != types.FieldVal || len(sel.Index()) != 1 {
+		return "", false
+	}
+	m, ok := info.TypeOf(f).Underlying().(*types.Map)
+	if !ok || !sysMapPtr(m) || !sysVal(m) || sf.replacesEntry(m) {
+		return "", false
+	}
+	return sf.addr(f)
 }
 
 // mapChange says how the body of a range over a map changes the map, or a

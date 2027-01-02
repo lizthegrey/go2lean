@@ -15,7 +15,7 @@ import (
 	"unsafe"
 )
 
-// The test of the model of reflect.Value in reflect_model.lean (issue #1910): each operation, on a
+// The test of the model of reflect.Value in lean/Go2Lean/ReflectTree.lean (issue #1910): each operation, on a
 // value of each kind, below an exported, an embedded and a hidden field, with two levels, must give
 // the same result as the reflect of Go, or panic where Go panics, and must leave the same value
 // behind. It needs Lean (lake), and the root Lake package built.

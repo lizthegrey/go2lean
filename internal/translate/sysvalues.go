@@ -40,8 +40,8 @@ func sysValSeen(ty types.Type, seen map[types.Type]bool) bool {
 			return false
 		}
 	}
-	if sysContext(ty) || sysCancel(ty) || sysError(ty) || sysLogger(ty) || sysTimer(ty) {
-		return true // see sysctx.go, syslogger.go and sysafterfunc.go
+	if sysContext(ty) || sysCancel(ty) || sysError(ty) || sysLogger(ty) || sysTimer(ty) || sysFileInfo(ty) {
+		return true // see sysctx.go, syslogger.go, sysafterfunc.go and sysstat.go
 	}
 	switch u := ty.Underlying().(type) {
 	case *types.Basic:
@@ -582,6 +582,10 @@ func (sf *sysFunc) operands(e *ast.BinaryExpr, info *types.Info) bool {
 	if e.Op == token.EQL || e.Op == token.NEQ {
 		if sf.sameDone(info.Types[e.X], info.Types[e.Y]) {
 			sf.errorf(e, sameDoneMsg)
+			return false
+		}
+		if (fileInfoInside(xt) || fileInfoInside(yt)) && !info.Types[e.X].IsNil() && !info.Types[e.Y].IsNil() {
+			sf.errorf(e, fileInfoMsg)
 			return false
 		}
 		for _, ty := range []types.Type{xt, yt} {

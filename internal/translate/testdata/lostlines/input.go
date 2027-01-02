@@ -64,3 +64,53 @@ func Left(c chan int) {
 	case <-c:
 	}
 }
+
+// Implies has a second line that starts with an arrow.
+//
+// ==> b[j] == 0
+//
+//lean:trusted
+//lean:ensures forall j int :: 0 <= j && j < i
+func Implies(b []byte, i int) byte { return b[i] }
+
+//lean:requires i >= 0
+//lean:on_panic i >= len(b) // && len(b) > 0
+func Panics(b []byte, i int) byte { return b[i] }
+
+// each calls f, and a copy of it has the same lost line.
+//
+// && n < 10
+//
+//lean:requires 0 <= n
+func each(n int, f func(int)) {
+	//lean:invariant 0 <= i
+	for i := 0; i < n; i++ {
+		f(i)
+	}
+}
+
+//lean:ensures true
+func Callee(n int) int {
+	s := 0
+	//lean:callee requires n >= 0 // && n < 10
+	//lean:callee ensures true
+	each(n, func(i int) { s = i })
+	return s
+}
+
+//lean:ensures true
+func Again(n int) int {
+	s := 0
+	//lean:callee ensures true
+	each(n, func(i int) { s = i })
+	return s
+}
+
+//lean:ensures true
+func CalleeNext(n int) int {
+	s := 0
+	//lean:callee ensures true
+	// && n < 10
+	each(n, func(i int) { s = i })
+	return s
+}

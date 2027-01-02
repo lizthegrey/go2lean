@@ -513,7 +513,8 @@ func (t *translator) guardedStruct(g ast.Expr) (place ast.Expr, unknown bool) {
 // that the model reads as plain memory).
 func (f *funcCtx) lockGuard(c *ast.CallExpr) {
 	t := f.t
-	if _, unknown := t.acquireHavoc(c); !unknown {
+	isGet := t.pools != nil && t.pools.acquires[c] != nil
+	if _, unknown := t.acquireHavoc(c); !unknown && !isGet {
 		return
 	}
 	params := allParams(f.sig)
@@ -522,6 +523,13 @@ func (f *funcCtx) lockGuard(c *ast.CallExpr) {
 	}
 	for _, p := range params {
 		if reachesData(p.Type()) {
+			if isGet {
+				what := "a Get of a sync.Pool that can show what the pool gave"
+				t.unsupportedFix(c, what,
+					what+", in a function with the parameter "+p.Name()+", which can reach shared memory: another goroutine can change that memory and then Put a table, with no data race, and the model of the Get keeps the memory (issue #1924)",
+					"Write t, ok := pool.Get().(*[n]T), if !ok { t = new([n]T) } and clear(t[:]), one just after the other, and use ok nowhere else. Or read the shared memory in a function that does not make this call.")
+				return
+			}
 			if op := t.stateOpOf(c); op != nil && op.typ == "Once" {
 				t.unsupported(c, "a Do of a sync.Once that is not a field of a struct behind a pointer (a package-level variable, or an element of a slice), in a function with the parameter "+p.Name()+
 					", which can reach shared memory: Do can wait for another goroutine, and go2lean does not know what that one wrote (put the sync.Once in the struct whose fields its function sets: see docs/subset.md)")

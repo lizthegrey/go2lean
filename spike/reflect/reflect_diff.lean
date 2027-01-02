@@ -1,7 +1,7 @@
-import spike.reflect.reflect_model
-open Go2Lean
+import Go2Lean
+open Go2Lean Go2Lean.ReflectTree
 
-/-! The Lean side of the test of `reflect_model.lean` (issue #1910).
+/-! The Lean side of the test of `Go2Lean.ReflectTree` (`lean/Go2Lean/ReflectTree.lean`) (issue #1910).
 
 `lake env lean --run spike/reflect/reflect_diff.lean FILE` runs the operations in `FILE`.
 `diff_test.go` writes the file, runs the same operations with the `reflect` of Go, and compares. -/
@@ -123,6 +123,8 @@ def parseOp : Toks → Option Op
   | ["Set"] => some .Set
   | _ => none
 
+abbrev M := HeapM St
+
 /-- What a `Value` is, without its value. -/
 def Value.show (v : Value) : String :=
   s!"{kindText v.Kind} {v.CanAddr} {v.CanSet} {v.elim false (·.ro)}"
@@ -184,8 +186,12 @@ def report (act : M String) (op : Op) (root : RVal) : String :=
   | .error .pastLen => "old memory"
   | .error _ => "error"
 
-def permitted (op : Op) (v x : Value) (act : M String) : M String :=
-  if permits op (v.map (·.ty)) (x.map (·.ty)) then act else return "not in the model"
+/-- An operation that is not in the list runs too: it must stop with `pastLen`, or do what Go does. -/
+def permitted (op : Op) (v x : Value) (act : M String) : M String := fun st =>
+  match act st with
+  | .error .pastLen =>
+    if permits op (v.map (·.ty)) (x.map (·.ty)) then .error .pastLen else .ok ("not in the model", st)
+  | r => r
 
 /-- One line: the path of `v`, `|`, the path of `x`, `|`, and one operation, on `v` with `x` as the
 argument of `Set`, or two: the first on `v`, and then the second on `x`, which is older than the first.
@@ -214,7 +220,7 @@ def step (t : RTy) (root : RVal) (ws : Toks) : String :=
 
 end spike.reflect.diff
 
-open spike.reflect spike.reflect.diff in
+open spike.reflect.diff in
 def main (args : List String) : IO Unit := do
   let out ← IO.getStdout
   let mut t : RTy := default

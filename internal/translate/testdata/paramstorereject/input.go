@@ -86,8 +86,15 @@ func Local(l *List, items []int) int {
 
 type setter interface{ Set(n *Node) }
 
-// Set: an interface can call it, and its caller does not know the function.
+// Set is no error: it has a pointer receiver, and setter holds no pointer in the model.
 func (l *List) Set(n *Node) { l.head = n }
+
+type putter interface{ Put(l *List, n *Node) }
+
+type Put struct{}
+
+// Put: an interface can call it, and its caller does not know the function.
+func (p Put) Put(l *List, n *Node) { l.head = n }
 
 // Literal: a function literal has no summary.
 var Literal = func(l *List, n *Node) { l.head = n }

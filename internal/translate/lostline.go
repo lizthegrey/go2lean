@@ -3,6 +3,7 @@ package translate
 import (
 	"go/token"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -24,14 +25,20 @@ var condKinds = map[string]bool{"requires": true, "ensures": true, "on_panic": t
 // checkLostLines reports the comments that look like a contract, or a part of
 // one, and that go2lean does not read. The comment of the package is text.
 func (t *translator) checkLostLines() {
-	seen := map[token.Position]bool{} // a function can have copies (closurearg.go)
+	// A rewrite can move a line or make copies of it (closurearg.go), so the lines of the
+	// package are those of written. Each other line is one of another package (copynodes.go).
+	own := map[string]bool{}
+	for _, f := range t.written {
+		own[t.fset.Position(f.Pos()).Filename] = true
+	}
+	moved := false
 	report := func(pos token.Pos, msg string) {
-		if p := t.fset.Position(pos); !seen[p] {
-			seen[p] = true
+		if !moved || !own[t.fset.Position(pos).Filename] {
 			t.errorf(pos, "%s", msg)
 		}
 	}
-	for _, f := range t.files {
+	for i, f := range slices.Concat(t.written, t.files) {
+		moved = i >= len(t.written)
 		if t.fset.Position(f.Pos()).Filename == builtinsFile {
 			continue
 		}

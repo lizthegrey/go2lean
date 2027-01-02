@@ -1091,7 +1091,7 @@ func (f *funcCtx) specText(name string, tbinders, binders, tparams, params []str
 // is none: the function returns.
 func (f *funcCtx) errorPost() string {
 	switch {
-	case f.mayPanic && f.t.capTaint[f.t.funcObj(f.fd)]:
+	case f.mayPanic && (f.t.capTaint[f.t.funcObj(f.fd)] || f.t.tree()):
 		return "; GoError.mayPanic"
 	case f.mayPanic:
 		return "; fun _ => True"
@@ -1115,6 +1115,9 @@ func (f *funcCtx) heapSpecText(call string, tbinders, binders []string, pre, pos
 	t := f.t
 	var b strings.Builder
 	h, h0 := f.heapName, f.heapOldName
+	if args := t.treeArgs(f, h); len(args) > 0 {
+		pre = conj(append(args, pre))
+	}
 	eff := t.heapEff[t.funcObj(f.fd)]
 	if eff == nil {
 		eff = newHeapEffect()

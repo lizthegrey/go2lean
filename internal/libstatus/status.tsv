@@ -622,6 +622,7 @@ sort.StringSlice.Sort	modelled	exact	Slices.lean:slicesSort	Direct calls on a fr
 sort.Strings	modelled	exact	Slices.lean:slicesSort	Supported element types in the slice value model, subject to the alias checks
 sort.StringsAreSorted	modelled	exact	SlicesOrd.lean:slicesIsSorted	Supported element types in the slice value model, subject to the alias checks
 strconv.AppendBool	modelled	exact	Runes.lean:strconvAppendBool	Append lowercase boolean, len(dst)+5 fits int under slice sharing restrictions
+strconv.AppendFloat	havoc	havoc	Float.lean:strconvAppendFloat	Append opaque formatted bytes under slice sharing checks, opaque outcome for large destinations or precision after checking bit size
 strconv.AppendInt	modelled	exact	Runes.lean:strconvAppendInt	Append signed digits in bases 2 through 36, len(dst)+66 fits int under slice sharing restrictions
 strconv.AppendQuote	modelled	assumption	Quote.lean:strconvAppendQuote	Appends string literal with invalid bytes escaped, Unicode 17 printable tables differ from Go 1.24
 strconv.AppendQuoteRune	modelled	assumption	Quote.lean:strconvAppendQuoteRune	Appends rune literal, Unicode 17 printable tables differ from Go 1.24

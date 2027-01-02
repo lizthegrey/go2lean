@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -385,11 +387,15 @@ func (p *project) check(pkgs []*goPackage, stdout, stderr io.Writer) error {
 	// reach (issue #558), from the registry that this go2lean embeds.
 	statusFile := filepath.Join(".lake", "go2lean", "status.tsv")
 	axioms := []string{"lake", "env", "lean", "--run", filepath.Join(".lake", "go2lean", "CheckAxioms.lean"), "--status", statusFile}
+	files := map[string]string{} // the file of each module
 	// Only these models can have a trusted contract (issue #1328).
 	for path := range p.done {
-		axioms = append(axioms, "--generated", p.pkgs[path].names().GenModule)
+		pkg := p.pkgs[path]
+		axioms = append(axioms, "--generated", pkg.names().GenModule)
+		files[pkg.names().GenModule] = filepath.Join(pkg.Dir, translate.GenFile(pkg.Name))
 	}
 	for _, pkg := range pkgs {
+		files[pkg.names().ProofModule] = filepath.Join(pkg.Dir, translate.ProofFileName(pkg.Name))
 		build = append(build, pkg.names().ProofModule)
 		for _, f := range []string{translate.GenFile(pkg.Name), translate.ProofFileName(pkg.Name)} {
 			rel, err := filepath.Rel(p.dir, filepath.Join(pkg.Dir, f))
@@ -435,8 +441,59 @@ func (p *project) check(pkgs []*goPackage, stdout, stderr io.Writer) error {
 			}
 			return fmt.Errorf("%s: %w%s", name, err, killedHint(err))
 		}
+		if s[1] == "build" {
+			if err := p.checkSources(files); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
+}
+
+// checkSources checks that Lake built each module from its file here. Lake finds the source of a
+// module by its name, and a srcDir of the lakefile can lead to another file, which go2lean did not
+// write: then the proofs are about another model (issue #2014).
+func (p *project) checkSources(files map[string]string) error {
+	modules := slices.Sorted(maps.Keys(files))
+	if len(modules) == 0 {
+		return nil
+	}
+	args := []string{"query"}
+	for _, m := range modules {
+		args = append(args, "+"+m+":lean")
+	}
+	cmd := exec.Command("lake", args...)
+	cmd.Dir = p.dir
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("lake query, for the source file of each Lean module: %w\n%s%s", err, out, stderr.String())
+	}
+	got := strings.Split(strings.TrimRight(string(out), "\r\n"), "\n")
+	if len(got) != len(modules) {
+		return fmt.Errorf("lake query gave %d source files for %d Lean modules:\n%s", len(got), len(modules), out)
+	}
+	for i, m := range modules {
+		path := strings.TrimSpace(got[i])
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(p.dir, path)
+		}
+		if !sameFile(path, files[m]) {
+			return fmt.Errorf("Lake builds the module %s from %s, and not from %s: the proofs are not about the model of this Go code. Set srcDir to the directory of go.mod in the lakefile (go2lean init writes srcDir = \".\")",
+				m, displayPath(path), displayPath(files[m]))
+		}
+	}
+	return nil
+}
+
+func sameFile(a, b string) bool {
+	x, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	y, err := os.Stat(b)
+	return err == nil && os.SameFile(x, y)
 }
 
 // killedHint says why the system can have killed a command, if it did: the exit

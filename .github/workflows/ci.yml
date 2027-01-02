@@ -171,8 +171,8 @@ jobs:
         run: lake build
       - name: Fail on sorry and on axioms other than the standard three, in the examples
         run: lake env lean --run lean/scripts/CheckAxioms.lean
-      - name: Fail on sorry and on axioms other than the standard three, in the spikes (written by hand, so not named _gen and _proofs)
-        run: lake env lean --run lean/scripts/CheckAxioms.lean spike/heap/heap_verify.lean spike/heap/heap_diff.lean spike/reflect/reflect_model.lean
+      - name: Fail on sorry and on axioms other than the standard three, in the heap spike (written by hand, so not named _gen and _proofs)
+        run: lake env lean --run lean/scripts/CheckAxioms.lean spike/heap/heap_verify.lean spike/heap/heap_diff.lean
 
   # The differential test (Go against the Lean models), the bounded check of
   # concurrent programs, and the layout of go2lean init.

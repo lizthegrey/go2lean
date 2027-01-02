@@ -22,13 +22,13 @@ func fails(e error) bool { return e != nil }
 func shape(s Shape) bool { return true }
 
 //lean:requires refl(xs)
-func Slice(xs []int) {}
+func Slice(xs []error) {}
 
 //lean:requires refl(p)
 func Pointer(p *P) {}
 
 //lean:requires refl(f)
-func Float(f float64) {}
+func Array(f [2]int) {}
 
 //lean:requires refl(e)
 func ErrorType(e E) {}

@@ -20,7 +20,7 @@ input.go:49:56: unsupported: the name ok
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:51:29: unsupported: a value of type *WithMap as an any (go2lean has basic types, errors, structs, and named types that are not functions and have no Error method)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:53:27: unsupported: a value of type []int as an any (go2lean has basic types, errors, structs, and named types that are not functions and have no Error method)
+input.go:53:27: unsupported: a value of type []error as an any (go2lean has basic types, errors, structs, and named types that are not functions and have no Error method)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:55:27: unsupported: a value of type float64 as an any (go2lean has basic types, errors, structs, and named types that are not functions and have no Error method)
+input.go:55:27: unsupported: a value of type [1]int as an any (go2lean has basic types, errors, structs, and named types that are not functions and have no Error method)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

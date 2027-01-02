@@ -831,6 +831,33 @@ func (f *funcCtx) placeResult(r ast.Expr) bool {
 	return !out[-1]
 }
 
+// resultOf gives the result of the return that e is, or that is a new value with e in it:
+// &T{p: e}. It is nil for another expression.
+func (f *funcCtx) resultOf(e ast.Expr) ast.Expr {
+	for top := e; ; {
+		switch p := f.parentOf(top).(type) {
+		case *ast.ReturnStmt:
+			return top
+		case *ast.ParenExpr:
+			top = p
+		case *ast.KeyValueExpr:
+			if p.Value != top {
+				return nil
+			}
+			top = p
+		case *ast.CompositeLit:
+			top = p
+		case *ast.UnaryExpr:
+			if _, lit := top.(*ast.CompositeLit); !lit || p.Op != token.AND {
+				return nil
+			}
+			top = p
+		default:
+			return nil
+		}
+	}
+}
+
 // returnedAddr tells whether e, &x in a return, is a move of the local or
 // parameter x (issue #88): nothing else can use x after the return, if no
 // function literal, defer or go statement uses it. Other pointers to x
@@ -838,10 +865,11 @@ func (f *funcCtx) placeResult(r ast.Expr) bool {
 // and an alias is the place (rewriteAliases).
 func (f *funcCtx) returnedAddr(e *ast.UnaryExpr) bool {
 	t := f.t
-	if _, ok := f.parentOf(e).(*ast.ReturnStmt); !ok || e.Op != token.AND {
+	if e.Op != token.AND {
 		return false
 	}
-	if hasCall(t.info, e.X) || !f.placeResult(e) {
+	r := f.resultOf(e)
+	if r == nil || hasCall(t.info, e.X) || !f.placeResult(r) {
 		return false
 	}
 	if t.throughHeap(e.X) {

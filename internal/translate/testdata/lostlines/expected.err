@@ -10,3 +10,8 @@ input.go:41:2: go2lean does not read this line: a directive starts with //lean: 
 input.go:49:1: a comment in the condition of //lean:always: go2lean would not read what is in it. Put the comment on a line of its own
 input.go:56:1: go2lean does not read this line: a directive starts with //lean: and its name, with no space and no capital. Write //lean:heap, or put another word first if the line is text
 input.go:61:1: go2lean does not read this line: a directive starts with //lean: and its name, with no space and no capital. Write //lean:may_panic, or put another word first if the line is text
+input.go:70:1: go2lean does not read this line as a part of the contract: a condition is on one line. Put it at the end of the condition, or in a //lean: line of its own
+input.go:77:1: a comment in the condition of //lean:on_panic: go2lean would not read what is in it. Put the comment on a line of its own
+input.go:82:1: go2lean does not read this line as a part of the contract: a condition is on one line. Put it at the end of the condition, or in a //lean: line of its own
+input.go:95:2: a comment in the condition of //lean:requires: go2lean would not read what is in it. Put the comment on a line of its own
+input.go:113:2: go2lean does not read this line as a part of the contract: a condition is on one line. Put it at the end of the condition, or in a //lean: line of its own

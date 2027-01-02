@@ -51,12 +51,12 @@ var anyBasic = map[types.BasicKind]string{
 	types.Bool: "bool", types.Int: "int", types.Int8: "int8", types.Int16: "int16",
 	types.Int32: "int32", types.Int64: "int64", types.Uint: "uint", types.Uint8: "uint8",
 	types.Uint16: "uint16", types.Uint32: "uint32", types.Uint64: "uint64",
-	types.Uintptr: "uintptr", types.String: "string",
+	types.Uintptr: "uintptr", types.String: "string", types.Float64: "float64", types.Float32: "float32",
 }
 
 // anyBasicOrder is the order of the cases of GoAny of the basic types.
 var anyBasicOrder = []types.BasicKind{types.Bool, types.Int, types.Int8, types.Int16, types.Int32,
-	types.Int64, types.Uint, types.Uint8, types.Uint16, types.Uint32, types.Uint64, types.Uintptr, types.String}
+	types.Int64, types.Uint, types.Uint8, types.Uint16, types.Uint32, types.Uint64, types.Uintptr, types.String, types.Float64, types.Float32}
 
 // anyCtor gives the case of GoAny for the dynamic type ty, and false if the
 // model has none.
@@ -69,7 +69,16 @@ func (t *translator) anyCtor(ty types.Type) (string, bool) {
 		}
 		c, ok := anyBasic[ty.Kind()]
 		return c, ok
+	case *types.Slice:
+		// The list of a slice has no element type, so an empty []int would be a []string too: the
+		// name has it. The element is a basic type, or a time.Duration.
+		if name, f := anyElemForm(ty.Elem()); f != "" {
+			return fmt.Sprintf("(AnyForm.named %q (AnyForm.slice %s))", "[]"+name, f), true
+		}
 	case *types.Named:
+		if f := anyDuration(ty); f != "" {
+			return f, true
+		}
 		if ty.Obj().Pkg() != t.pkg && !t.isDep(ty.Obj().Pkg()) {
 			return "", false
 		}
@@ -80,14 +89,26 @@ func (t *translator) anyCtor(ty types.Type) (string, bool) {
 	return "", false
 }
 
+// anyDuration gives the form of time.Duration, and "" for another type. Its name has the
+// path of its package, as that of each named type.
+func anyDuration(ty types.Type) string {
+	if path, name, _ := sysNamed(ty); path == "time" && name == "Duration" {
+		return `(AnyForm.named "time.Duration" AnyForm.int64)`
+	}
+	return ""
+}
+
+// anyElemForm gives the name and the form of the elements of a slice that an any can hold as
+// itself, or "". The name is that of the kind: []byte and []uint8 are one type.
+func anyElemForm(ty types.Type) (name, form string) {
+	if b, ok := types.Unalias(ty).(*types.Basic); ok {
+		return types.Typ[b.Kind()].Name(), anyBasicForm(b)
+	}
+	return "time.Duration", anyDuration(ty)
+}
+
 // anyBasicForm gives the form of a basic type, which is also that of a field.
 func anyBasicForm(b *types.Basic) string {
-	switch b.Kind() {
-	case types.Float64:
-		return "AnyForm.float64"
-	case types.Float32:
-		return "AnyForm.float32"
-	}
 	if c, ok := anyBasic[b.Kind()]; ok {
 		return "AnyForm." + c
 	}
@@ -298,14 +319,14 @@ func (f *funcCtx) toAny(e ast.Expr) string {
 // anyTo gives the function that puts a value of the case c (anyCtor) in an any, and
 // anyAssert the Option of the value of the case that the any x has.
 func anyTo(c string) string {
-	if strings.Contains(c, "anyForm") {
+	if strings.Contains(c, "nyForm") {
 		return c + ".to"
 	}
 	return "GoAny." + c
 }
 
 func anyAssert(c, x string) string {
-	if strings.Contains(c, "anyForm") {
+	if strings.Contains(c, "nyForm") {
 		return "(" + c + ".of " + x + ")"
 	}
 	return fmt.Sprintf("(match %s with | .%s v => some v | _ => none)", x, c)

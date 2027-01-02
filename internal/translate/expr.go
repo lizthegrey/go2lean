@@ -107,7 +107,7 @@ func (f *funcCtx) nilOf(ty types.Type, e ast.Expr) string {
 		}
 		if isAny(ty) {
 			t.usesAny = true
-			return "GoAny.nil"
+			return f.t.anyNil()
 		}
 		if it := t.ifaceOf(ty); it != nil {
 			return leanName(it.Name()) + ".nil"

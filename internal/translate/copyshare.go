@@ -72,6 +72,9 @@ type writeAt struct {
 	at    ast.Node
 	level int
 	elem  bool
+	// array: a call has elem only because the struct that it writes has an array in it, whose
+	// memory a slice can share.
+	array bool
 	// appends: the write is append(e, …): it writes the memory past the
 	// length of e, which only a longer slice of that memory sees. An append
 	// to x[:i] writes the elements of x from i too (truncated), so it is
@@ -103,19 +106,19 @@ func (f *funcCtx) readParam(v *types.Var) bool {
 }
 
 // writesFields tells whether the call writes only fields of the struct that its
-// in-out argument a gives: no element of a slice or a map, and no array, whose
-// memory a slice can share. The struct is not an element itself: another name of
+// in-out argument a gives: no element of a slice or a map. array: the struct has an array in it,
+// whose memory a slice can share. The struct is not an element itself: another name of
 // the slice has its fields too, as a range over it does.
-func (t *translator) writesFields(call *ast.CallExpr, a ast.Expr) bool {
+func (t *translator) writesFields(call *ast.CallExpr, a ast.Expr) (fields, array bool) {
 	if t.argLevel(call, a) >= deepLevels || hasIndex(a) {
-		return false
+		return false, false
 	}
 	ty := t.typeOf(a)
 	if p, ok := ty.Underlying().(*types.Pointer); ok {
 		ty = p.Elem()
 	}
 	st, ok := ty.Underlying().(*types.Struct)
-	return ok && !hasArray(st)
+	return ok, ok && hasArray(st)
 }
 
 // hasIndex tells whether the expression has an index expression in it.
@@ -260,7 +263,11 @@ func (f *funcCtx) checkSharedCopies(lc *localCopies) {
 				return true
 			}
 			for _, a := range t.inoutArgs(n) {
-				addWrite(a, a, stmt(), t.argLevel(n, a), !t.writesFields(n, a))
+				fields, array := t.writesFields(n, a)
+				addWrite(a, a, stmt(), t.argLevel(n, a), !fields || array)
+				if array && f.rootVar(a) != nil {
+					writes[len(writes)-1].array = true
+				}
 			}
 			for _, a := range t.callGrowth(n) {
 				if e := t.inoutArg(a.e); a.appends {
