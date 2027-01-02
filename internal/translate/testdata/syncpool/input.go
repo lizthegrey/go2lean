@@ -79,6 +79,22 @@ func First() int {
 	return r
 }
 
+// Same calls a function that gives a table, and can reach the memory of src. After the clear
+// it cannot see what the pool gave, so the Get is no acquire, also after a Put.
+//
+//lean:requires len(src) > 0
+//lean:ensures result
+func Same(src []byte) bool {
+	x := src[0]
+	u := new([16]int)
+	words.Put(u)
+	t := table[[16]int](&words)
+	clear(t[:])
+	r := t[3] == 0 && src[0] == x
+	words.Put(t)
+	return r
+}
+
 // load reads a number at an offset: all of a table is numbers.
 //
 //lean:trusted

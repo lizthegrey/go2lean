@@ -1,0 +1,2 @@
+given.go:10:37: unsupported: an argument of encode.Len of another package has the type store.Size, and that code can call the method Size.MarshalJSON (it reads an input), for example through a function of the library such as json.Marshal. The model of the call does not run the method, so an effect of it is lost (issue #1667)
+    Pass a value of a type that has no such method, or make the call in a function of this package with //lean:trusted.

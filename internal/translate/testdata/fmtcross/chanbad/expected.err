@@ -86,6 +86,8 @@ chanbad.go:75:7: unsupported: make of this type
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 chanbad.go:76:2: unsupported: the type argument chan any of the comparable type parameter C (it is or has an interface, a channel, or a pointer that is not to a //lean:heap type: == of the generic code compares the addresses, and the model compares the values)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+chanbad.go:76:2: unsupported: channels
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 chanbad.go:77:14: unsupported: an argument of fmt.Println of type any can be printed by the Error method of Bad: Error method that is not pure: it writes the variable N, which is not local (chanbad.go:18), and the model of the call does not run it, so an effect of the method (a write of a variable, a panic) is lost (issues #642, #643)
     Make the method pure (reads of its receiver and arguments, locals, and calls of strings, strconv, fmt.Sprintf and the like; no variable of the package, no write through a pointer), or format the value yourself
 chanbad.go:77:14: unsupported: channels

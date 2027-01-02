@@ -550,10 +550,7 @@ func (l *lifter) parents() (hasGoto bool) {
 
 // plan finds the literals of the function to lift, and tells if there is one.
 func (l *lifter) plan() bool {
-	if l.parents() {
-		return false // a goto can pass over the statement that sets the variable
-	}
-	l.candidates()
+	l.candidates(l.parents())
 	for len(l.lits) > 0 {
 		l.captures()
 		named := l.namedInContracts()
@@ -653,8 +650,10 @@ func (l *lifter) block(s ast.Stmt) ([]ast.Stmt, int) {
 	return list, slices.Index(list, s)
 }
 
-// candidates finds the literals that the code only calls.
-func (l *lifter) candidates() {
+// candidates finds the literals that the code only calls. hasGoto tells if the body has a
+// goto: it can pass over the statement v = lit, but not over v := lit, as Go has no goto
+// over the declaration of a variable into its scope.
+func (l *lifter) candidates(hasGoto bool) {
 	info := l.info
 	add := func(c *liftedLit) { l.lits = append(l.lits, c) }
 	ast.Inspect(l.fd.Body, func(n ast.Node) bool {
@@ -682,6 +681,9 @@ func (l *lifter) candidates() {
 			case n.Tok == token.DEFINE:
 				c.v, _ = info.Defs[id].(*types.Var)
 			case n.Tok == token.ASSIGN:
+				if hasGoto {
+					return true
+				}
 				// The var statement is before it in the same block.
 				c.v, _ = info.Uses[id].(*types.Var)
 				for _, s := range list[:at] {

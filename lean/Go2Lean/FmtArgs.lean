@@ -20,7 +20,33 @@ namespace Go2Lean
 opaque sprintfArgsText : Nat → { s : GoString // s.data.size ≤ 2 ^ 61 } :=
   fun k => placeholderAt "sprintfArgsText" k fun _ => ⟨default, by decide⟩
 
+/-- The bytes before the newline in Sprintln. As for Sprintf, the whole
+result is assumed to fit in 2^61 bytes. -/
+opaque sprintlnBody : Nat → { s : GoString // s.data.size < 2 ^ 61 } :=
+  fun k => placeholderAt "sprintlnBody" k fun _ => ⟨default, by decide⟩
+
+def sprintlnLine (k : Nat) : GoString :=
+  ⟨(sprintlnBody k).val.data.push 10, by
+    have := (sprintlnBody k).property
+    rw [Array.size_push]
+    omega⟩
+
 namespace Std
+
+/-- [Go 1.24.11, fmt/print.go](https://github.com/golang/go/blob/go1.24.11/src/fmt/print.go).
+Status: havoc. Sprintln(args...) always appends a newline. -/
+def fmtSprintlnArgs {α : Type} (args : Slice α) : GoIO GoString := do
+  return sprintlnLine (← World.fresh)
+
+theorem fmtSprintlnArgs_run {α : Type} (args : Slice α) (w : World) :
+    (fmtSprintlnArgs args).run w =
+      .ok (sprintlnLine w.tick, { tick := w.tick + 1 }) := rfl
+
+@[spec] theorem fmtSprintlnArgs_spec {α : Type} (args : Slice α) :
+    ⦃ fun _ => True ⦄ fmtSprintlnArgs args ⦃ fun r _ =>
+      0 < r.data.size ∧ r.data.size ≤ 2 ^ 61 ∧ r.data.back? = some 10 ⦄ := by
+  vcgen [fmtSprintlnArgs, World.fresh]
+  all_goals simp [sprintlnLine, Nat.succ_le_iff, (sprintlnBody _).property]
 
 /-- Go `fmt.Sprintf(format, args...)`. Status: havoc. -/
 def fmtSprintfArgs {α : Type} (format : GoString) (args : Slice α) : GoIO GoString := do

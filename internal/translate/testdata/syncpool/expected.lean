@@ -80,7 +80,22 @@ def First : GoIO Int64 := do
 abbrev First.spec : Prop :=
   ⦃ fun _ => True ⦄ First ⦃ fun result _ => result.toInt = 7 ⦄
 
-/-- `func load(b []byte, i int) byte` (input.go:87), trusted: go2lean did not translate its body. -/
+/-- `func Same(src []byte) bool` (input.go:87) -/
+def Same (src : (Slice UInt8)) : GoIO Bool := do
+  let x : UInt8 := (← src.get 0)
+  let u : (Option (Slice Int64)) := some (Slice.ofList (List.replicate 16 0) : (Slice Int64))
+  let mut t : (Option (Slice Int64)) := (← Std.poolTable (α := Int64) 16)
+  let r ← Go2Lean.Slice.zeroed (← Ptr.get t) 0
+  t ← Ptr.modify t (fun s0 => pure r)
+  let r_1 : Bool := (← if ((← (← Ptr.get t).get 3) = 0) then (do return decide ((← src.get 0) = x)) else pure false)
+  return r_1
+
+/-- The contract of `Same`. -/
+abbrev Same.spec : Prop :=
+  ∀ (src : (Slice UInt8)),
+    ⦃ fun _ => (src.size : Int) > 0 ⦄ Same src ⦃ fun result _ => result = true ⦄
+
+/-- `func load(b []byte, i int) byte` (input.go:103), trusted: go2lean did not translate its body. -/
 opaque load (b : (Slice UInt8)) (i : Int64) : GoM UInt8 :=
   placeholder "load" fun _ => default
 
@@ -93,7 +108,7 @@ abbrev load.spec : Prop :=
 axiom load.trusted : load.spec
 go_spec load.trusted
 
-/-- `func mix(b []byte)` (input.go:95) -/
+/-- `func mix(b []byte)` (input.go:111) -/
 def mix (b : (Slice UInt8)) : GoM (Slice UInt8) := do
   let mut b_1 := b
   let r ← Std.binaryLittlePutUint32 b_1 7
@@ -107,7 +122,7 @@ abbrev mix.spec : Prop :=
   ∀ (b : (Slice UInt8)),
     ⦃ True ⦄ mix b ⦃ fun _ => True ⦄
 
-/-- `func total(b []byte) (n int)` (input.go:101) -/
+/-- `func total(b []byte) (n int)` (input.go:117) -/
 def total (b : (Slice UInt8)) : GoM Int64 := do
   let mut n : Int64 := 0
   let x : (Slice UInt8) := b
@@ -130,7 +145,7 @@ abbrev total.spec : Prop :=
   ∀ (b : (Slice UInt8)),
     ⦃ True ⦄ total b ⦃ fun _ => True ⦄
 
-/-- `func Load() byte` (input.go:121) -/
+/-- `func Load() byte` (input.go:137) -/
 def Load : GoIO UInt8 := do
   let r ← Std.poolGet (α := UInt8) 64
   let mut t : (Option (Slice UInt8)) := r.1

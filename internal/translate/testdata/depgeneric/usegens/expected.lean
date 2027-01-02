@@ -10,7 +10,7 @@ namespace usegens
 
 /-- `func Flip(p gens.Pair[int, int]) gens.Pair[int, int]` (usegens.go:10) -/
 def Flip (p : (_root_.gens.Pair Int64 Int64)) : GoM (_root_.gens.Pair Int64 Int64) := do
-  return (← _root_.gens.Swap p)
+  return (← _root_.gens.Swap (T := Int64) p)
 
 /-- The contract of `Flip`. -/
 abbrev Flip.spec : Prop :=

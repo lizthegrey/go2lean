@@ -75,5 +75,7 @@ input.go:307:16: unsupported: an argument of a deferred call of put, which calls
     Pass the zero value.
 input.go:317:2: unsupported: a deferred call in a function with //lean:on_panic: Go runs the deferred call after a panic too, where it can end the program, and the model does not run it
     Make the call before each return, or put the code that can panic in a function of its own.
+input.go:317:2: unsupported: defer of sync.Do, which has no model as a deferred call
+    Make the call before each return in place of the defer.
 input.go:325:2: unsupported: a deferred call of quiet, which calls recover: the function assigns r, a result with an array in it whose length the model does not know after a panic
     Assign a local variable, and return it.

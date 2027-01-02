@@ -66,9 +66,11 @@ def GoM.recovering {α : Type} (x : GoM α) : GoM (Option α) :=
 
 /-- The value of a place that a function wrote before it panicked: unknown. It
 depends on the place and on the arguments of the call, so two reads of one
-place are equal, and nothing says what it is. -/
+place are equal, and nothing says what it is. The compiled stand-in prints
+"lost memory " before the place, so `go2lean run-diff` knows that a panic of the
+model after it can come from the stand-in. -/
 opaque GoM.lost {α β : Type} [Inhabited α] (place : String) (args : β) : α :=
-  placeholderOn place args fun _ => default
+  placeholderOn ("lost memory " ++ place) args fun _ => default
 
 /-- A slice that a function wrote before it panicked: the elements are unknown.
 The function cannot change the length that its caller has. -/

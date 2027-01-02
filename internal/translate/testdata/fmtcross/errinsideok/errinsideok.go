@@ -1,5 +1,6 @@
-// Package errinsideok is errinside with a pure String: it is accepted. The
-// String of depinside.D is pure too, which only the package depinside knows.
+// Package errinsideok is errinside with a pure String, which is no error. The
+// String of depinside.D is pure too, which only the package depinside knows. The Error prints an
+// interface, which can hold an address, so the trusted function cannot give it (issue #1956).
 package errinsideok
 
 import "example.com/fmtcross/depinside"

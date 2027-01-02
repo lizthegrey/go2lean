@@ -240,6 +240,15 @@ abbrev Pt.String.spec : Prop :=
   ∀ (p : Pt),
     ⦃ True ⦄ Pt.String p ⦃ fun _ => True ⦄
 
+/-- `func (l Line) String() string` (input.go:35) -/
+def Line.String (l : Line) : GoM GoString := do
+  return (← Std.fmtSprintf (GoString.ofList [37, 118, 45, 37, 118]) [fmtArg "string" (← Pt.String l.A), fmtArg "string" (← Pt.String l.B)])
+
+/-- The contract of `String`. -/
+abbrev Line.String.spec : Prop :=
+  ∀ (l : Line),
+    ⦃ True ⦄ Line.String l ⦃ fun _ => True ⦄
+
 /-- `func (r Raw) String() string` (input.go:52) -/
 def Raw.String (r : Raw) : GoM GoString := do
   return (← Std.strconvItoa (← Go2Lean.Utf8.RuneCount r.Buf))

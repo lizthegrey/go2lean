@@ -1,0 +1,6 @@
+input.go:11:2: unsupported: range over a shared slice or array (copy it to a variable with slices.Clone first) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:21:2: unsupported: range over a shared slice or array (copy it to a variable with slices.Clone first) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:28:2: unsupported: range over a shared slice or array (copy it to a variable with slices.Clone first) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

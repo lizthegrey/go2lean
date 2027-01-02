@@ -546,7 +546,7 @@ func (c *pairCheck) readLeave() string {
 	switch {
 	case c.lit || f.fd == nil:
 		return "a function literal"
-	case f.fd.Recv != nil && f.t.interfaceMethod(f.fd.Name.Name):
+	case f.fd.Recv != nil && f.t.calledByInterface(f.t.funcObj(f.fd)):
 		return "a method that an interface can call"
 	}
 	return ""

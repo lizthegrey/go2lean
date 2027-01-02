@@ -181,7 +181,7 @@ fmt.Printf	modelled	assumption	Sys.lean:fmtPrintf	Output effects ignored for ext
 fmt.Println	modelled	assumption	Sys.lean:fmtPrintln	Output effects ignored for external sinks
 fmt.Sprint	havoc	havoc	Strings.lean:fmtSprint	Opaque for unsupported formats or values
 fmt.Sprintf	havoc	havoc	Strings.lean:fmtSprintf	Opaque for unsupported formats or values. Exact (not havoc) for plain %v of an error (FmtError.lean:fmtSprintfError), for literal text around %q of a string and %v of an error such as key %q: %v (FmtError.lean:fmtSprintfQuotedError), and for literal text around one plain %d of a *big.Int (BigInt.lean:bigIntFormatD); the Format, GoString, String and Error guards run first. With args...: a new unknown text for each call (FmtArgs.lean:fmtSprintfArgs)
-fmt.Sprintln	not yet	unreviewed	Strings.lean:sprintlnText	Lean helper only, no translator dispatch
+fmt.Sprintln	havoc	havoc	FmtArgs.lean:fmtSprintlnArgs	Only args... with checked formatting methods, fresh unknown bytes followed by a newline
 hash.Hash	not yet	unreviewed	HashState.lean:HashState	Owned standard hashes only, dispatch pending (#449)
 hash.Hash.BlockSize	not yet	unreviewed	HashState.lean:hashBlockSize	Owned standard hashes only, dispatch pending (#449)
 hash.Hash.Reset	not yet	unreviewed	HashState.lean:hashReset	Owned standard hashes only, dispatch pending (#449)
@@ -622,6 +622,7 @@ sort.StringSlice.Sort	modelled	exact	Slices.lean:slicesSort	Direct calls on a fr
 sort.Strings	modelled	exact	Slices.lean:slicesSort	Supported element types in the slice value model, subject to the alias checks
 sort.StringsAreSorted	modelled	exact	SlicesOrd.lean:slicesIsSorted	Supported element types in the slice value model, subject to the alias checks
 strconv.AppendBool	modelled	exact	Runes.lean:strconvAppendBool	Append lowercase boolean, len(dst)+5 fits int under slice sharing restrictions
+strconv.AppendFloat	havoc	havoc	Float.lean:strconvAppendFloat	Append opaque formatted bytes under slice sharing checks, opaque outcome for large destinations or precision after checking bit size
 strconv.AppendInt	modelled	exact	Runes.lean:strconvAppendInt	Append signed digits in bases 2 through 36, len(dst)+66 fits int under slice sharing restrictions
 strconv.AppendQuote	modelled	assumption	Quote.lean:strconvAppendQuote	Appends string literal with invalid bytes escaped, Unicode 17 printable tables differ from Go 1.24
 strconv.AppendQuoteRune	modelled	assumption	Quote.lean:strconvAppendQuoteRune	Appends rune literal, Unicode 17 printable tables differ from Go 1.24
@@ -738,8 +739,8 @@ sync.Map.Swap	rejected	rejected		Unsupported sync.Map operation in internal/tran
 sync.Mutex	modelled	assumption	Sys.lean:Mutex	Sequential model omits lock scheduling and cross-call misuse checks
 sync.Mutex.Lock	modelled	assumption	Sys.lean:mutexLock	Sequential lock discipline, shared state can change
 sync.Mutex.Unlock	modelled	assumption	Sys.lean:mutexUnlock	Sequential lock discipline, shared state can change
-sync.Once	modelled	assumption	Os.lean:Once	Sequential done flag, no recovered panic or competing calls
-sync.Once.Do	modelled	assumption	Os.lean:onceDo	Sequential done flag, no recovered panic or competing calls
+sync.Once	modelled	assumption	Os.lean:Once	A done flag, no recovered panic, and the function of a competing call changes only the struct that holds the Once
+sync.Once.Do	modelled	assumption	Os.lean:onceDo	A done flag, no recovered panic, and the function of a competing call changes only the struct that holds the Once
 sync.Pool.Get	havoc	havoc	Sync.lean:poolGet	Arrays of numbers, unknown contents, and only if no Put of the package gives memory with another name
 sync.Pool.Put	havoc	havoc	Sync.lean:poolGet	No effect, because the table has no other name
 sync.RWMutex	modelled	assumption	Sys.lean:RWMutex	Sequential model omits lock scheduling and cross-call misuse checks

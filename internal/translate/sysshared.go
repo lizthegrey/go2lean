@@ -58,7 +58,7 @@ func (t *translator) sysTarget(c *ast.CallExpr, byObj map[types.Object]*ast.Func
 		}
 	case *ast.SelectorExpr:
 		if f, ok := t.info.Uses[fn.Sel].(*types.Func); ok {
-			if fd, ok := byObj[f]; ok && fd.Recv != nil {
+			if fd, ok := byObj[f]; ok { // a method, or a function of another package
 				return fd
 			}
 		}
@@ -77,7 +77,7 @@ func (t *translator) sysCaptures(lit *ast.FuncLit) []types.Object {
 			return true
 		}
 		v, ok := t.info.Uses[id].(*types.Var)
-		if !ok || v.IsField() || v.Pkg() != t.pkg || v.Parent() == t.pkg.Scope() || seen[v] {
+		if !ok || !sysLocalVar(v) || seen[v] {
 			return true
 		}
 		if lit.Pos() <= v.Pos() && v.Pos() < lit.End() {
@@ -139,6 +139,9 @@ func (t *translator) sysAnalyze(order []*ast.FuncDecl) {
 		ft := fd.Type
 		if lit := t.sysLitOf[fd]; lit != nil {
 			ft = lit.Type
+		}
+		if recv := t.valueRecv(fd); recv != nil {
+			t.sysParamObj[recv] = true
 		}
 		for _, f := range ft.Params.List {
 			for _, id := range f.Names {
@@ -214,16 +217,17 @@ func (t *translator) sysAnalyze(order []*ast.FuncDecl) {
 						assign(n.Args[0])
 					}
 				}
-				// c.M() for a method of *T: the same as (&c).M().
+				// c.M() for a method of *T: the same as (&c).M(). A method with a
+				// value receiver gets a copy (sysvaluerecv.go).
 				if sel, ok := ast.Unparen(n.Fun).(*ast.SelectorExpr); ok {
-					if s, ok := t.info.Selections[sel]; ok && s.Kind() == types.MethodVal && !types.IsInterface(s.Recv()) {
+					if s, ok := t.info.Selections[sel]; ok && s.Kind() == types.MethodVal && !types.IsInterface(s.Recv()) && t.valueRecv(t.sysTarget(n, t.sysByObj)) == nil {
 						if obj := root(sel.X); obj != nil {
 							t.sysFlat[obj] = true
 						}
 					}
 				}
 			case *ast.GoStmt:
-				for _, a := range n.Call.Args {
+				for _, a := range t.copiedArgs(n.Call) {
 					if obj := root(a); obj != nil && sysHasRef(t.info.TypeOf(a)) {
 						t.sysGiven[obj] = true
 					}
@@ -434,7 +438,7 @@ func (sf *sysFunc) obj(id *ast.Ident) types.Object {
 		// A //lean:always condition: a variable of the function gets its
 		// locals here, before the function is translated.
 		o := sf.invInfo.Uses[id]
-		if v, ok := o.(*types.Var); ok && !v.IsField() && v.Pkg() == sf.t.pkg && v.Parent() != sf.t.pkg.Scope() {
+		if v, ok := o.(*types.Var); ok && sysLocalVar(v) {
 			sf.local(v)
 		}
 		return o
@@ -837,7 +841,9 @@ func (sf *sysFunc) args(c *ast.CallExpr, fd *ast.FuncDecl) []string {
 			out = append(out, fmt.Sprintf("(.var %d)", from+k))
 		}
 	}
-	if fd.Recv != nil {
+	if recv := sf.t.valueRecv(fd); recv != nil {
+		out = append(out, sf.recvArgs(c, recv)...)
+	} else if fd.Recv != nil {
 		if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok {
 			var path []int
 			if s := sf.t.info.Selections[sel]; s != nil {

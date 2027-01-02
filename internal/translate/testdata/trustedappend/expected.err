@@ -30,3 +30,7 @@ input.go:39:1: unsupported: the //lean:trusted function Reslice2 can append to i
     Append to a copy (append([]T(nil), s...)), or give the function a pointer to the slice. For a part of the slice, say that it ends at the length: s[:n:len(s)], which panics if n is more.
 input.go:41:38: unsupported: builtin cap
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:57:1: unsupported: the //lean:trusted function Float can append to its parameter s, or use memory after its length: that is memory that a longer slice of the caller has, and that the model of the function does not have (issues #892 and #1516)
+    Append to a copy (append([]T(nil), s...)), or give the function a pointer to the slice. For a part of the slice, say that it ends at the length: s[:n:len(s)], which panics if n is more.
+input.go:57:28: unsupported: the result of strconv.AppendFloat can share memory with its slice argument: assign it to the same variable (v = strconv.AppendFloat(v, …))
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

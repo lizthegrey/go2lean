@@ -61,7 +61,7 @@ def Cache.Get {K V : Type} [Inhabited K] [DecidableEq K] [Inhabited V] [Decidabl
   let mut c_1 := c
   let mut v : V := default
   let mut ok : Bool := false
-  let i : Int64 := (← find ((← Ptr.get c_1).entries) k)
+  let i : Int64 := (← find (K := K) (V := V) ((← Ptr.get c_1).entries) k)
   if i < 0 then
     return (v, false, c_1)
   let v_1 := ((← Ptr.get c_1).clock) + 1
@@ -80,7 +80,7 @@ def Cache.Put {K V : Type} [Inhabited K] [DecidableEq K] [Inhabited V] [Decidabl
   let mut c_1 := c
   let v_1 := ((← Ptr.get c_1).clock) + 1
   c_1 ← Ptr.modify c_1 (fun s0 => pure { s0 with clock := v_1 })
-  let i : Int64 := (← find ((← Ptr.get c_1).entries) k)
+  let i : Int64 := (← find (K := K) (V := V) ((← Ptr.get c_1).entries) k)
   if i ≥ 0 then
     c_1 ← Ptr.modify c_1 (fun s0 => (do return { s0 with entries := (← Slice.modify s0.entries i (fun s2 => pure { s2 with val := v })) }))
     let v_2 := (← Ptr.get c_1).clock

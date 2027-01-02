@@ -31,7 +31,7 @@ abbrev count.spec : Prop :=
 axiom count.trusted : count.spec
 go_spec count.trusted
 
-/-- `func F() (r byte)` (givenok.go:26) -/
+/-- `func F() (r byte)` (givenok.go:25) -/
 def F : GoM UInt8 := do
   let mut r : UInt8 := 0
   let b : (Slice UInt8) := (Slice.ofList [1] : (Slice UInt8))

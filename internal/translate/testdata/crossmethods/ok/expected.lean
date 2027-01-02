@@ -182,7 +182,7 @@ abbrev Quiet.spec : Prop :=
 
 /-- `func Marshal()` (ok.go:26) -/
 def Marshal : GoM Unit := do
-  let _ ← _root_.enc.Do ({} : Pure)
+  let _ ← _root_.enc.Do (T := Pure) ({} : Pure)
   pure ()
 
 /-- The contract of `Marshal`. -/
@@ -191,7 +191,7 @@ abbrev Marshal.spec : Prop :=
 
 /-- `func Count()` (ok.go:28) -/
 def Count : GoM Unit := do
-  let _ ← _root_.enc.Do ({} : Other)
+  let _ ← _root_.enc.Do (T := Other) ({} : Other)
   pure ()
 
 /-- The contract of `Count`. -/
@@ -253,7 +253,7 @@ abbrev Sized.Size.spec : Prop :=
 
 /-- `func Shown() int` (ok.go:45) -/
 def Shown : GoM Int64 := do
-  return (← _root_.enc.Big ({ X := 1 } : Sized))
+  return (← _root_.enc.Big (T := Sized) ({ X := 1 } : Sized))
 
 /-- The contract of `Shown`. -/
 abbrev Shown.spec : Prop :=

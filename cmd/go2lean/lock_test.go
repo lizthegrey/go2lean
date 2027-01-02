@@ -224,15 +224,15 @@ func TestReadLockErrors(t *testing.T) {
 	dir := t.TempDir()
 	for name, content := range map[string]string{
 		"nover": "func . F\n\tsig func F()\n",
-		"newer": "lock 2\n",
-		"junk":  "lock 1\nhello\n",
+		"newer": "lock 3\n",
+		"junk":  "lock 2\nhello\n",
 	} {
 		p := filepath.Join(dir, name)
 		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := readLock(p); err == nil {
-			t.Errorf("%s: no error", name)
+		if _, err := readLock(p); err == nil || name == "newer" && !strings.Contains(err.Error(), "a lock file of a newer go2lean") {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }
@@ -302,7 +302,7 @@ func TestLockLiterals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, got, _ := strings.Cut(string(b), "lock 1\n")
+	_, got, _ := strings.Cut(string(b), "lock 2\n")
 	const want = `
 func . F.add
 	sig func(x int)

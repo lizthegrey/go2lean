@@ -279,6 +279,12 @@ func makeCalls(res *translate.Result, opts Options, only string) (calls []call, 
 			reasons[fn.Name] = "it is a function literal in " + fn.Lifted
 			continue
 		}
+		if fn.NilCopy != "" {
+			// The same for the copy of a function for calls with nil (nilcallback.go).
+			skipped = append(skipped, fn.Name)
+			reasons[fn.Name] = "it is " + fn.NilCopy + " for calls with a nil callback"
+			continue
+		}
 		params := allParams(fn.Obj.Type().(*types.Signature))
 		ok := true
 		for _, p := range params {
@@ -1718,6 +1724,8 @@ partial def go2leanShowAny : GoAny → _root_.String
   | .string v => "string(" ++ goShow v ++ ")"
   | .float64 v => "float64(" ++ goShow v ++ ")"
   | .float32 v => "float32(" ++ goShow v ++ ")"
+  | .named n [.list vs] => (if n.startsWith "[]" then "" else n ++ "{") ++
+      "[" ++ " ".intercalate (vs.map go2leanShowAny) ++ "]" ++ (if n.startsWith "[]" then "" else "}")
   | .named n fs => n ++ "{" ++ " ".intercalate (fs.map go2leanShowAny) ++ "}"
   | .list vs => "[" ++ " ".intercalate (vs.map go2leanShowAny) ++ "]"
   | .ptr v => "&" ++ go2leanShowAny v

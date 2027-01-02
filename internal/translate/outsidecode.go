@@ -402,6 +402,9 @@ func (b *outsideBody) globalOutside(o *types.Var) bool {
 // uses gives the outsideUse of the functions that the call c can call, or nil for a function
 // of the library.
 func (b *outsideBody) uses(c *ast.CallExpr) (out []*outsideUse) {
+	if b.t.treeQuiet(c) {
+		return nil
+	}
 	t := b.t
 	fn := t.callee(c)
 	all := &outsideUse{true, true, true, true}
@@ -457,6 +460,9 @@ func (b *outsideBody) callGives(c *ast.CallExpr) bool {
 
 // callRuns tells if the call c can run a method of the caller.
 func (b *outsideBody) callRuns(c *ast.CallExpr) bool {
+	if b.t.treeQuiet(c) {
+		return false
+	}
 	t := b.t
 	if tv := t.info.Types[c.Fun]; tv.IsType() || tv.IsBuiltin() {
 		return false
@@ -541,7 +547,9 @@ func (t *translator) findOutsideCalls(funcs []*ast.FuncDecl) {
 		b := t.newOutsideBody(fd)
 		b.args = true
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
-			if c, ok := n.(*ast.CallExpr); ok && b.callRuns(c) {
+			if c, ok := n.(*ast.CallExpr); ok && t.acquiresNodes(c) {
+				t.outsideCalls[c], t.inputs[t.funcObj(fd)], inputs = true, true, true
+			} else if ok && b.callRuns(c) {
 				if fn := t.callee(c); fn != nil && fn.Pkg() == t.pkg && t.heapFuncs[fn.Origin()] {
 					return true // the model of the function has it
 				}
@@ -620,6 +628,8 @@ func (t *translator) checkOutsideCalls(fd *ast.FuncDecl) {
 		what, writer, issue := "a call that can run a method of a value of the caller", "method", "1161"
 		if t.unseenCalls[c] {
 			what, writer, issue = "a call of a function value that go2lean does not see", "function", "1566"
+		} else if t.acquiresNodes(c) {
+			what, writer, issue = "a lock or an atomic in a struct that can reach a //lean:heap node", "other goroutine", "1922"
 		}
 		t.unsupportedFix(n, what+in+where, what+in+where+": the "+writer+" can write them, and the model takes them as unknown only after a call in the body (issue #"+issue+")", fix)
 	}
@@ -652,6 +662,31 @@ func (t *translator) checkOutsideCalls(fd *ast.FuncDecl) {
 		}
 		return true
 	})
+}
+
+// acquiresNodes tells if the call c makes a struct new that can reach a node (acquireHavoc): a Lock,
+// an RLock, or an acquire of an atomic in it. Another goroutine can have changed the nodes too, and
+// they are in the state and not in the struct. So all of the state is unknown after the call, as
+// after a method of the caller (issue #1922). A call of a function of another package that acquires
+// counts if it gets a value that can reach a node.
+func (t *translator) acquiresNodes(c *ast.CallExpr) bool {
+	if len(t.markedTypes()) == 0 {
+		return false
+	}
+	if place, _ := t.acquireHavoc(c); place != nil {
+		return t.carriesNode(t.typeOf(place))
+	}
+	// A lib.Box[*node] with a lock: the package lib does not know that it has nodes.
+	fn := t.calledFunc(c)
+	return fn != nil && t.isDep(fn.Pkg()) && slices.ContainsFunc(recvArgs(t, c), func(a ast.Expr) bool { return t.carriesNode(t.typeOf(a)) }) &&
+		t.acquiresGiven(fn) >= guarded
+}
+
+// trustedAcquiresNodes is acquiresNodes for the body of the trusted function fn, and for the
+// functions that it calls: fn can return with the lock.
+func (t *translator) trustedAcquiresNodes(fn *types.Func) bool {
+	return len(t.markedTypes()) > 0 && slices.ContainsFunc(allParams(fn.Signature()), func(p *types.Var) bool { return t.carriesNode(p.Type()) }) &&
+		t.acquiresGiven(fn) >= guarded
 }
 
 // unknownEffect is the effect of code that go2lean does not see: a write of all of the state.

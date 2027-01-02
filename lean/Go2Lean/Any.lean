@@ -41,13 +41,14 @@ inductive GoAny where
   | uint64 (v : UInt64)
   | uintptr (v : UInt64)
   | string (v : GoString)
-  /-- A float, as a field or an element: the translator has no `any(x)` for one yet. -/
+  /-- A float. Two of them have no equality here: a NaN is not equal to itself. -/
   | float64 (v : Float)
   | float32 (v : Float32)
   | err (v : Err)
-  /-- A named type that is not an error type: its import path and name, and its fields. -/
+  /-- A named type that is not an error type: its import path and name, and its fields. A slice
+  of a basic type has one too, with its Go type as the name (`[]int`) and a `list` as the field. -/
   | named (type : String) (fields : List GoAny)
-  /-- A slice or an array, as a field or an element. -/
+  /-- A slice or an array, as a field or an element. It does not say the type of its elements. -/
   | list (vs : List GoAny)
   /-- A pointer that is not nil, as a field or an element. -/
   | ptr (v : GoAny)

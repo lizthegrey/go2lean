@@ -1,6 +1,7 @@
 package translate
 
 import (
+	_ "embed"
 	"go/ast"
 	"go/constant"
 	"go/parser"
@@ -18,28 +19,29 @@ import (
 // go2lean has a model for in GoM, and the code of the program, which stateUses
 // follows.
 
-// sameStd are the packages of the standard library whose functions and
-// variables give the same result for the same arguments, but not the ones
-// after them.
-var sameStd = map[string][]string{
-	"bufio": nil, "bytes": nil, "cmp": nil, "compress/bzip2": nil, "compress/flate": nil, "compress/gzip": nil, "compress/lzw": nil,
-	"compress/zlib": nil, "container/heap": nil, "container/list": nil, "container/ring": nil,
-	"context":    {"Cause", "AfterFunc", "Context.Err", "Context.Done", "Context.Deadline"},
-	"crypto/aes": nil, "crypto/cipher": nil, "crypto/des": nil, "crypto/ed25519": {"GenerateKey"}, "crypto/hmac": nil,
-	"crypto/md5": nil, "crypto/rc4": nil, "crypto/sha1": nil, "crypto/sha256": nil, "crypto/sha512": nil, "crypto/subtle": nil, "embed": nil,
-	"encoding": nil, "encoding/ascii85": nil, "encoding/asn1": nil, "encoding/base32": nil, "encoding/base64": nil, "encoding/binary": nil,
-	"encoding/csv": nil, "encoding/hex": nil, "encoding/json": nil, "encoding/pem": nil, "encoding/xml": nil, "errors": nil, "fmt": nil,
-	"go/ast": nil, "go/constant": nil, "go/format": nil, "go/scanner": nil, "go/token": nil, "hash": nil, "hash/adler32": nil,
-	"hash/crc32": nil, "hash/crc64": nil, "hash/fnv": nil, "html": nil, "html/template": {"ParseFiles", "ParseGlob", "ParseFS", "Template.ParseFiles", "Template.ParseGlob", "Template.ParseFS"},
-	"io": {"Reader.Read", "ReaderAt.ReadAt", "ByteReader.ReadByte", "RuneReader.ReadRune", "Pipe"}, "iter": {"Pull", "Pull2"},
-	"maps": {"All", "Keys", "Values"}, "math": nil, "math/big": {"Int.Rand"}, "math/bits": nil, "math/cmplx": nil,
-	"net/netip": nil, "net/textproto": nil, "net/url": nil, "path": nil,
-	"reflect": {"Select", "Value.MapKeys", "Value.MapRange", "Value.Seq", "Value.Seq2", "Value.Pointer", "Value.UnsafePointer", "Value.UnsafeAddr", "Value.InterfaceData", "Value.Equal", "Value.Recv", "Value.TryRecv", "Value.TrySend"},
-	"regexp":  nil, "regexp/syntax": nil, "slices": nil, "sort": nil, "strconv": nil, "strings": nil,
-	"sync": {"Pool.Get", "Pool.Put", "Mutex.TryLock", "RWMutex.TryLock", "RWMutex.TryRLock", "WaitGroup.Go",
-		"Map.Load", "Map.LoadOrStore", "Map.LoadAndDelete", "Map.Swap", "Map.CompareAndSwap", "Map.CompareAndDelete", "Map.Range"},
-	"text/scanner": nil, "text/tabwriter": nil, "text/template": {"ParseFiles", "ParseGlob", "ParseFS", "Template.ParseFiles", "Template.ParseGlob", "Template.ParseFS"},
-	"text/template/parse": nil, "unicode": nil, "unicode/utf16": nil, "unicode/utf8": nil,
+// sameStd are the packages of the standard library whose functions somebody has looked at. For
+// each function it tells if it gives the same result for the same arguments. The variables of
+// these packages do not change. One that is not in samestd.txt is an input: a new version of Go
+// can add a function that reads one (issue #1938).
+var sameStd = parseSameStd(sameStdText)
+
+//go:embed samestd.txt
+var sameStdText string
+
+func parseSameStd(text string) map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	for line := range strings.Lines(text) {
+		path, names, ok := strings.Cut(line, ":")
+		if !ok || strings.HasPrefix(line, "#") {
+			continue
+		}
+		out[path] = map[string]bool{}
+		for _, name := range strings.Fields(names) {
+			name, varies := strings.CutPrefix(name, "-")
+			out[path][name] = !varies
+		}
+	}
+	return out
 }
 
 // sameStdFuncs are functions like the ones of sameStd in other packages. The
@@ -76,8 +78,19 @@ func (b *bodyFlow) readsUnseen(n ast.Node) bool {
 		if tv := t.info.Types[n.Fun]; tv.IsType() {
 			return isUintptr(tv.Type) && !isUintptr(t.typeOf(n.Args[0])) && isUnsafePointer(t.typeOf(n.Args[0])) // an address
 		}
-		if fn := t.callee(n); fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "fmt" {
+		fn := t.callee(n)
+		if fn == nil || fn.Pkg() == nil {
+			return false
+		}
+		switch fn.Pkg().Path() {
+		case "fmt":
+			if slices.Contains([]string{"Print", "Printf", "Println"}, fn.Name()) {
+				return !b.dropsResults(n) // the text goes only to the output
+			}
 			return b.printsAddress(n)
+		case "text/template", "html/template":
+			// {{printf "%p" .X}} in the text of the template.
+			return (fn.Name() == "Execute" || fn.Name() == "ExecuteTemplate") && holdsReference(t.typeOf(n.Args[len(n.Args)-1]))
 		}
 	case *ast.Ident:
 		switch o := t.info.Uses[n].(type) {
@@ -92,7 +105,7 @@ func (b *bodyFlow) readsUnseen(n ast.Node) bool {
 				return false
 			}
 			_, ok := sameStd[o.Pkg().Path()]
-			return !ok && !(o.Pkg().Path() == "os" && slices.Contains([]string{"Args", "Stdout", "Stderr"}, o.Name())) &&
+			return !ok && !(o.Pkg().Path() == "os" && o.Name() == "Args") &&
 				!(o.Pkg().Path() == "time" && slices.Contains([]string{"UTC", "Local"}, o.Name()))
 		case *types.Func:
 			fn := o.Origin()
@@ -822,8 +835,8 @@ func (t *translator) isSameStd(fn *types.Func) bool {
 	if t.otherModule(fn.Pkg()) {
 		return false
 	}
-	if not, ok := sameStd[path]; ok {
-		return !slices.Contains(not, key)
+	if same, ok := sameStd[path]; ok {
+		return same[key]
 	}
 	if path == "time" && fn.Type().(*types.Signature).Recv() != nil {
 		recv, _, _ := strings.Cut(key, ".")
@@ -1024,11 +1037,45 @@ func (b *bodyFlow) sortsNext(n *ast.RangeStmt, o types.Object) bool {
 	return fn != nil && slices.Contains([]string{"sort.Strings", "sort.Ints", "slices.Sort"}, fn.FullName())
 }
 
-// printsAddress tells if the call c of a function of fmt can print an address:
-// with the verb %p, or a pointer, a channel or a function inside a value.
+// holdsReference tells if a value of type ty can have an address or an interface in it.
+func holdsReference(ty types.Type) (found bool) {
+	typesIn(ty, func(ty types.Type) {
+		switch u := ty.Underlying().(type) {
+		case *types.Pointer, *types.Map, *types.Slice, *types.Chan, *types.Signature, *types.Interface:
+			found = true
+		case *types.Basic:
+			found = found || u.Kind() == types.UnsafePointer
+		}
+	})
+	return found
+}
+
+// dropsResults tells if the body does not use the results of the call c.
+func (b *bodyFlow) dropsResults(c *ast.CallExpr) bool {
+	switch p := b.outer(c).(type) {
+	case *ast.ExprStmt, *ast.DeferStmt:
+		return true
+	case *ast.AssignStmt:
+		return !slices.ContainsFunc(p.Lhs, func(l ast.Expr) bool {
+			id, ok := ast.Unparen(l).(*ast.Ident)
+			return !ok || id.Name != "_"
+		})
+	}
+	return false
+}
+
+// printsAddress tells if the call c of a function of fmt can print an address: with the verb
+// %p, or a pointer, a channel or a function inside a value. The model has no address, so two
+// arguments that are equal in the model can print two texts, also if they are from the caller
+// (issue #1956).
 func (b *bodyFlow) printsAddress(c *ast.CallExpr) bool {
 	t := b.t
-	for _, a := range c.Args {
+	fn := t.callee(c)
+	format := -1
+	if strings.HasSuffix(fn.Name(), "f") {
+		format = fn.Signature().Params().Len() - 2
+	}
+	for i, a := range c.Args {
 		tv := t.info.Types[a]
 		if tv.Value != nil {
 			if strings.Contains(tv.Value.ExactString(), "%") && strings.Contains(tv.Value.ExactString(), "p") && verbP(tv.Value.ExactString()) {
@@ -1036,50 +1083,106 @@ func (b *bodyFlow) printsAddress(c *ast.CallExpr) bool {
 			}
 			continue
 		}
-		if tv.Type == nil || isError(tv.Type) {
-			continue
-		}
-		if t.holdsAny(tv.Type) {
-			if !b.fromCaller(a) {
-				return true // it can have a pointer
+		how := addressPrint{t: t, text: true}
+		if format >= 0 && i > format {
+			v, ok := t.verbOfArg(c, fn, a)
+			if ok && v.verb == 'T' {
+				continue
 			}
-			continue
-		}
-		if t.hasTextMethod(tv.Type) {
-			continue // it prints itself
-		}
-		ty := tv.Type
-		if p, ok := ty.Underlying().(*types.Pointer); ok {
-			ty = p.Elem() // fmt prints &{…}
-			switch ty.Underlying().(type) {
-			case *types.Struct, *types.Array, *types.Slice, *types.Map:
-			default:
-				return true
+			// %w of a value that is not an error is a wrong verb: fmt prints the value, with no method.
+			wraps := fn.Name() == "Errorf" && types.Implements(tv.Type, errorIface())
+			how.text = !c.Ellipsis.IsValid() && ok && (v.printsText(wraps) || strings.ContainsRune("xX", v.verb) && !strings.Contains(v.flags, "#"))
+			if t.info.Types[c.Args[format]].Value == nil {
+				switch tv.Type.Underlying().(type) {
+				case *types.Pointer, *types.Slice, *types.Map:
+					return true // the format can have a %p
+				}
 			}
 		}
-		found := false
-		typesIn(ty, func(ty types.Type) {
-			switch u := ty.Underlying().(type) {
-			case *types.Pointer:
-				found = found || !t.hasTextMethod(ty) && !neverWritten(ty) && !isFixed(ty)
-			case *types.Chan, *types.Signature:
-				found = true
-			case *types.Basic:
-				found = found || u.Kind() == types.UnsafePointer
+		if r, ok := tv.Type.(*types.Tuple); ok { // fmt.Sprint(f())
+			for v := range r.Variables() {
+				if how.top(v.Type()) {
+					return true
+				}
 			}
-		})
-		if found {
+		} else if how.top(tv.Type) {
 			return true
 		}
 	}
 	return false
 }
 
-// fromCaller tells if e is a parameter or a part of one: a pointer in it is one
-// that the caller has.
-func (b *bodyFlow) fromCaller(e ast.Expr) bool {
-	v, _ := b.t.rootObj(e).(*types.Var)
-	return b.inParam(e) && !slices.ContainsFunc(b.uses[v], b.isTarget)
+// addressPrint tells if fmt can print an address for a value of a type.
+type addressPrint struct {
+	t    *translator
+	text bool // the verb prints the text of a String or an Error method
+	seen map[addressPart]bool
+}
+
+// addressPart is a type for which addressPrint.in has an answer, or is at work.
+type addressPart struct {
+	ty     types.Type
+	hidden bool
+}
+
+// top is in for an argument: for a pointer to a struct, fmt prints &{…}.
+func (p *addressPrint) top(ty types.Type) bool {
+	if ptr, ok := ty.Underlying().(*types.Pointer); ok && !p.hasText(ty) {
+		switch ptr.Elem().Underlying().(type) {
+		case *types.Struct, *types.Array, *types.Slice, *types.Map:
+			ty = ptr.Elem()
+			return p.parts(ty, false)
+		}
+	}
+	return p.in(ty, false)
+}
+
+// hasText tells if fmt prints the text that a method of ty gives. It prints what a
+// reflect.Value holds, not the text of its String, and a fmt.Stringer can hold one.
+func (p *addressPrint) hasText(ty types.Type) bool {
+	if types.TypeString(ty, nil) == "reflect.Value" || types.IsInterface(ty) && !isError(ty) {
+		return false
+	}
+	return p.text && (isError(ty) || p.t.hasTextMethod(ty))
+}
+
+// in tells if fmt can print an address for a value of type ty inside an argument. hidden: the
+// value is in a field that is not exported, so fmt calls no method of it.
+func (p *addressPrint) in(ty types.Type, hidden bool) bool {
+	if isTypeParam(ty) {
+		return true
+	}
+	return (hidden || !p.hasText(ty)) && p.parts(ty, hidden)
+}
+
+// parts is in without the methods of ty itself.
+func (p *addressPrint) parts(ty types.Type, hidden bool) bool {
+	if p.seen[addressPart{ty, hidden}] {
+		return false
+	}
+	if p.seen == nil {
+		p.seen = map[addressPart]bool{}
+	}
+	p.seen[addressPart{ty, hidden}] = true
+	switch u := ty.Underlying().(type) {
+	case *types.Pointer, *types.Chan, *types.Signature, *types.Interface:
+		return true
+	case *types.Basic:
+		return u.Kind() == types.UnsafePointer
+	case *types.Slice:
+		return p.in(u.Elem(), hidden)
+	case *types.Array:
+		return p.in(u.Elem(), hidden)
+	case *types.Map:
+		return holdsAddress(u.Key()) || p.in(u.Key(), hidden) || p.in(u.Elem(), hidden) // fmt sorts the keys by address
+	case *types.Struct:
+		for f := range u.Fields() {
+			if p.in(f.Type(), hidden || !f.Exported()) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // inParam tells if e is a parameter or a part of one, and the body gives the
@@ -1395,8 +1498,9 @@ func (t *translator) showsCap(fn *types.Func) (shows bool) {
 }
 
 // unseenInputs gives the trusted functions that read an input that findInputs
-// does not see. A function that gives nothing back and does not change the
-// state is not one: there is no value to equate.
+// does not see. A function that gives nothing back, does not change the
+// state and cannot panic is not one: there is nothing to equate. A caller that
+// recovers can see a panic (issue #1898).
 func (t *translator) unseenInputs(funcs []*ast.FuncDecl) map[*types.Func]bool {
 	out := map[*types.Func]bool{}
 	for _, fd := range funcs {
@@ -1405,7 +1509,7 @@ func (t *translator) unseenInputs(funcs []*ast.FuncDecl) map[*types.Func]bool {
 			continue
 		}
 		fn := t.funcObj(fd)
-		if fn.Type().(*types.Signature).Results().Len() == 0 && len(t.inout[fn]) == 0 && !u.writes() {
+		if fn.Type().(*types.Signature).Results().Len() == 0 && len(t.inout[fn]) == 0 && !u.writes() && !docHas(fd.Doc, "//lean:may_panic") && !docHas(fd.Doc, "//lean:on_panic") {
 			continue
 		}
 		input := u.input

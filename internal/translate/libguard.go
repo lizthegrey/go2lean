@@ -138,6 +138,15 @@ func (t *translator) checkLibElems(c *ast.CallExpr, fn *types.Func) {
 				return
 			}
 		}
+	case name == "cmp.Or":
+		// It compares with the zero value only, so a pointer is fine. An interface
+		// value has no == in the model (issue #1906).
+		for _, p := range t.libTypeParts(c) {
+			if keyHasInterface(types.Unalias(t.substType(p)), map[types.Type]bool{}) {
+				t.unsupported(c, "cmp.Or of values that are or have an interface (the model has no equality of two interface values)")
+				return
+			}
+		}
 	case libShallowFuncs[name]:
 		for _, p := range t.libTypeParts(c) {
 			if t.copyShares(p) {

@@ -101,9 +101,14 @@ def corpus_table(text):
     return out
 
 
+def counts(status):
+    """A row with two proofs can say that it does not count as one of the 20 (golang-lru, #1935)."""
+    return status.startswith("both proved") and "not counted" not in status.lower()
+
+
 proved_at = {}
 for at, text in versions("corpus/README.md"):
-    now = {n for n, (_, _, status) in corpus_table(text).items() if status.startswith("both proved")}
+    now = {n for n, (_, _, status) in corpus_table(text).items() if counts(status)}
     proved_at = {n: proved_at.get(n, at) for n in now}
 corpus = corpus_table((ROOT / "corpus/README.md").read_text())
 if not proved_at:

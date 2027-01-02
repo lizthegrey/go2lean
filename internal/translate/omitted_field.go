@@ -50,8 +50,10 @@ import (
 //
 // A struct keeps being left out as a whole, as before, if the field is embedded, blank, or
 // has a type of sync, sync/atomic, context, a channel, a //lean:heap node or unsafe.Pointer in
-// it, if the struct is such a node, or if it implements error or an interface of the package: the model has a case for
-// each implementation, and == and a type switch see the whole value.
+// it, if the struct is such a node, or if it implements an interface of the package: the model has
+// a case for each struct that does, and == and a type switch see the whole value. A pointer that
+// implements the interface has no case (implsOf), and each place that makes it a value of one is
+// an error. For error, a pointer counts too.
 
 // omitField tells if the model of the struct tn can leave out its field f, whose type does
 // not translate. structDecl handles an embedded and a blank field before.
@@ -59,15 +61,12 @@ func (t *translator) omitField(tn *types.TypeName, f *types.Var) bool {
 	if heapNamed(tn.Type()) != nil || t.opts.Lib || t.depNode(f.Type()) != nil || guardsType(f.Type(), map[types.Type]bool{}) {
 		return false
 	}
-	implements := func(i *types.Interface) bool {
-		return i.NumMethods() > 0 && (types.Implements(tn.Type(), i) || types.Implements(types.NewPointer(tn.Type()), i))
-	}
-	if implements(errorIface()) {
+	if types.Implements(types.NewPointer(tn.Type()), errorIface()) { // also if the struct does
 		return false
 	}
 	for _, name := range t.pkg.Scope().Names() {
 		if o, ok := t.pkg.Scope().Lookup(name).(*types.TypeName); ok && !o.IsAlias() && !isGenericType(o) {
-			if i, ok := o.Type().Underlying().(*types.Interface); ok && i.IsMethodSet() && implements(i) {
+			if i, ok := o.Type().Underlying().(*types.Interface); ok && i.IsMethodSet() && i.NumMethods() > 0 && types.Implements(tn.Type(), i) {
 				return false
 			}
 		}
@@ -144,7 +143,28 @@ func (t *translator) omitNamed(tn *types.TypeName, f *types.Var) bool {
 	if raw, _ := rawField(tn.Type(), f.Name()); raw {
 		return false
 	}
-	return t.selfNamed(f.Type()) != nil && t.omitField(tn, f)
+	return (t.selfNamed(f.Type()) != nil || t.fieldIface(f.Type())) && t.omitField(tn, f)
+}
+
+// fieldIface tells if ty has an interface of the package in it, other than behind the name of another
+// type. leanType refuses it in a struct, so the model leaves out the field, and the struct does not
+// need the declaration of the interface.
+func (t *translator) fieldIface(ty types.Type) bool {
+	ty = types.Unalias(ty)
+	if t.ifaceOf(ty) != nil {
+		return true
+	}
+	switch u := ty.(type) {
+	case *types.Pointer:
+		return t.fieldIface(u.Elem())
+	case *types.Slice:
+		return t.fieldIface(u.Elem())
+	case *types.Array:
+		return t.fieldIface(u.Elem())
+	case *types.Map:
+		return t.fieldIface(u.Key()) || t.fieldIface(u.Elem())
+	}
+	return false
 }
 
 // omittedField tells if omitNamed is true for the fields that the line n of the struct s
@@ -220,6 +240,12 @@ func guardsType(ty types.Type, seen map[types.Type]bool) bool {
 		}
 	}
 	return false
+}
+
+// omitsField tells if the model of the struct type ty leaves out its field.
+func (t *translator) omitsField(ty types.Type, field string) bool {
+	n, ok := types.Unalias(ty).(*types.Named)
+	return ok && t.omittedFields(n)[field] != ""
 }
 
 // omittedFields gives the omitted fields of the struct type n with the reasons, by name: of a

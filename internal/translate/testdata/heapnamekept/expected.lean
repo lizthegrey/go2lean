@@ -236,9 +236,7 @@ opaque locked (p : (Option (Ref P))) (mu : (Option Go2Lean.Mutex)) : (HeapM Mem)
 abbrev locked.spec : Prop :=
   ∀ (p : (Option (Ref P))) (mu : (Option Go2Lean.Mutex)) (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ locked p mu
-    ⦃ fun _ h => True ∧
-        (h.heapP = h0.heapP) ∧
-        (h.heapN = h0.heapN) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `locked` is trusted (//lean:trusted). -/
 axiom locked.trusted : locked.spec

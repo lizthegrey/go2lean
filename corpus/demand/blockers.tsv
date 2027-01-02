@@ -55,7 +55,6 @@ github.com/sirupsen/logrus	Logger.Log	MVP	sync.Pool.Get	2
 github.com/sirupsen/logrus	Logger.Log	MVP	sync.Pool.Put	2
 github.com/spf13/cobra	Command.Execute	MVP	context.Background	1
 github.com/spf13/cobra	Command.Execute	MVP	context.Context	1
-github.com/spf13/cobra	Command.Execute	MVP	fmt.Sprintln	2
 github.com/spf13/cobra	Command.Execute	MVP	io.StringWriter	5
 github.com/spf13/pflag	FlagSet.Parse	GA	encoding.TextUnmarshaler	1
 github.com/spf13/pflag	FlagSet.Parse	GA	encoding.TextUnmarshaler.UnmarshalText	1

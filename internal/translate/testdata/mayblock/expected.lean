@@ -232,7 +232,7 @@ abbrev Until.spec : Prop :=
 
 /-- `func UseUntil() int` (input.go:117) -/
 def UseUntil : GoM Int64 := do
-  return (← Until (Slice.ofList [1, 2] : (Slice Int64)) 2)
+  return (← Until (T := Int64) (Slice.ofList [1, 2] : (Slice Int64)) 2)
 
 /-- The contract of `UseUntil`, if it returns (`//lean:may_block`). -/
 abbrev UseUntil.spec : Prop :=

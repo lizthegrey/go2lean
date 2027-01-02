@@ -78,6 +78,13 @@ func (sf *sysFunc) replacesEntry(m *types.Map) bool {
 		_, field := ast.Unparen(e).(*ast.SelectorExpr)
 		return field && same(e)
 	}
+	return sf.rangeReplacement(replaces, same)
+}
+
+// Check all assignments in the system, including ones in other goroutines.
+// For a map entry, also check calls that remove entries.
+func (sf *sysFunc) rangeReplacement(replaces, sameMap func(ast.Expr) bool) bool {
+	info := sf.t.info
 	for fd := range sf.index {
 		if fd.Body == nil {
 			continue
@@ -95,8 +102,8 @@ func (sf *sysFunc) replacesEntry(m *types.Map) bool {
 					return true
 				}
 			case *ast.CallExpr:
-				if id, ok := ast.Unparen(n.Fun).(*ast.Ident); ok {
-					if b, ok := info.Uses[id].(*types.Builtin); ok && (b.Name() == "delete" || b.Name() == "clear") && same(n.Args[0]) {
+				if id, ok := ast.Unparen(n.Fun).(*ast.Ident); ok && sameMap != nil {
+					if b, ok := info.Uses[id].(*types.Builtin); ok && (b.Name() == "delete" || b.Name() == "clear") && sameMap(n.Args[0]) {
 						return true
 					}
 				}
@@ -104,4 +111,64 @@ func (sf *sysFunc) replacesEntry(m *types.Map) bool {
 		}
 	}
 	return false
+}
+
+// sharedFieldRange saves the cell of a slice such as node.Task.Watch.
+// The first load also checks a nil receiver. Keep the cell even if the
+// loop changes node, and load again only for a value iteration.
+func (sf *sysFunc) sharedFieldRange(s *ast.RangeStmt) (string, func() string) {
+	field, ok := ast.Unparen(s.X).(*ast.SelectorExpr)
+	if !ok {
+		return "", nil
+	}
+	info := sf.t.info
+	slice, ok := info.TypeOf(field).Underlying().(*types.Slice)
+	if !ok || !sysVal(slice) {
+		return "", nil
+	}
+	// Only direct fields of a variable, with no intervening pointer.
+	for f := field; ; {
+		sel := info.Selections[f]
+		if sel == nil || sel.Kind() != types.FieldVal || len(sel.Index()) != 1 {
+			return "", nil
+		}
+		if _, ok := ast.Unparen(f.X).(*ast.Ident); ok {
+			break
+		}
+		f, ok = ast.Unparen(f.X).(*ast.SelectorExpr)
+		if !ok {
+			return "", nil
+		}
+		if _, structField := info.TypeOf(f).Underlying().(*types.Struct); !structField {
+			return "", nil
+		}
+	}
+	addr, ok := sf.addr(field)
+	if !ok || sf.replacesSliceField(slice) {
+		return "", nil
+	}
+	cell := sf.tmp()
+	sf.emit(s, fmt.Sprintf(".assign %d %s", cell, addr))
+	read := func() string { return sf.load(s, fmt.Sprintf("(.var %d)", cell)) }
+	return read(), read
+}
+
+// A field assignment through any alias could detach the original array.
+// Also guard assignments of an enclosing struct. An element write leaves
+// the header alone.
+func (sf *sysFunc) replacesSliceField(slice *types.Slice) bool {
+	info := sf.t.info
+	replaces := func(e ast.Expr) bool {
+		if e == nil || info.TypeOf(e) == nil {
+			return false
+		}
+		switch ast.Unparen(e).(type) {
+		case *ast.SelectorExpr, *ast.StarExpr:
+			ty := info.TypeOf(e)
+			_, st := ty.Underlying().(*types.Struct)
+			return types.Identical(ty.Underlying(), slice) || st && sysHasRef(ty)
+		}
+		return false
+	}
+	return sf.rangeReplacement(replaces, nil)
 }

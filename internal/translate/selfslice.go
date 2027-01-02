@@ -145,13 +145,14 @@ func (t *translator) rawFieldType(ty types.Type, of string, at ast.Node) string 
 	return out
 }
 
-// rawFieldDecl gives the line of the structure for a field of rawFields.
+// rawFieldDecl gives the line of the structure for a field of rawFields. The name of the array is
+// from the root, as the struct or a type parameter can have the name Array (issue #1955).
 func (t *translator) rawFieldDecl(f *types.Var, at ast.Node) string {
 	zero := "#[]"
 	if _, ok := types.Unalias(f.Type()).(*types.Pointer); ok {
 		zero = "none"
 	}
-	return fmt.Sprintf("  %s : %s := %s\n", rawName(f.Name()), t.rawFieldType(f.Type(), "Array", at), zero)
+	return fmt.Sprintf("  %s : %s := %s\n", rawName(f.Name()), t.rawFieldType(f.Type(), "_root_.Array", at), zero)
 }
 
 // rawFieldFuncs gives the functions T.kids for the fields of rawFields. tparams are the binders

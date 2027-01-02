@@ -477,9 +477,9 @@ abbrev Box.Get.spec : Prop :=
 
 /-- `func genericInt(p *P) int` (input.go:157) -/
 def genericInt (p : (Option (Ref P))) : (HeapM Mem) Int64 := do
-  let v := (← ident 3)
+  let v := (← ident (T := Int64) 3)
   Heap.modify p (fun s0 => pure { s0 with n := v })
-  return ((← pick true ((← Heap.load p).n) 2) + (← first (Slice.ofList [1] : (Slice Int64)))) + (← Box.Get ({ v := 1 } : (Box Int64)))
+  return ((← pick (T := Int64) true ((← Heap.load p).n) 2) + (← first (T := Int64) (Slice.ofList [1] : (Slice Int64)))) + (← Box.Get ({ v := 1 } : (Box Int64)))
 
 /-- The contract of `genericInt`. -/
 abbrev genericInt.spec : Prop :=
@@ -492,7 +492,7 @@ abbrev genericInt.spec : Prop :=
 
 /-- `func genericLiteral(p *P) int` (input.go:164) -/
 def genericLiteral (p : (Option (Ref P))) : (HeapM Mem) Int64 := do
-  let h_1 : (Option (Unit → GoM Int64)) := (← ident (some (fun (_ : Unit) => do
+  let h_1 : (Option (Unit → GoM Int64)) := (← ident (T := (Option (Unit → GoM Int64))) (some (fun (_ : Unit) => do
       return 1)))
   return (← GoFunc.call0 h_1) + ((← Heap.load p).n)
 

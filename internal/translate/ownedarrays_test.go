@@ -46,7 +46,7 @@ func TestOwnedArrayChecks(t *testing.T) {
 		{"non-decimal", `import "fmt"
 		type Version byte
 		func (Version) String() string { return "version" }
-		func F(v Version) string { return fmt.Sprintf("%v", v) }`, "argument of fmt.Sprintf of type Version"},
+		func F(v Version) string { return fmt.Sprintf("%x", v) }`, "argument of fmt.Sprintf of type Version"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

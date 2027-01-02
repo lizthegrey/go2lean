@@ -125,7 +125,7 @@ abbrev size.spec : Prop :=
 
 /-- `func All(a int, b int64) int` (input.go:23) -/
 def All (a : Int64) (b : Int64) : (HeapM Mem) Int64 := do
-  return (← Heap.liftPackage _root_.heapgenericargs.Mem.instance1' (size (K := Int64) (V := Int64) (← Heap.liftPackage _root_.heapgenericargs.Mem.instance1' (one (K := Int64) (V := Int64) a b)))) + (← Heap.liftPackage _root_.heapgenericargs.Mem.instance2' (size (← Heap.liftPackage _root_.heapgenericargs.Mem.instance2' (one (K := Int64) (V := Int64) b a))))
+  return (← Heap.liftPackage _root_.heapgenericargs.Mem.instance1' (size (K := Int64) (V := Int64) (← Heap.liftPackage _root_.heapgenericargs.Mem.instance1' (one (K := Int64) (V := Int64) a b)))) + (← Heap.liftPackage _root_.heapgenericargs.Mem.instance2' (size (K := Int64) (V := Int64) (← Heap.liftPackage _root_.heapgenericargs.Mem.instance2' (one (K := Int64) (V := Int64) b a))))
 
 /-- The contract of `All`. -/
 abbrev All.spec : Prop :=
@@ -136,7 +136,7 @@ abbrev All.spec : Prop :=
 
 /-- `func First(a int, s string) int` (input.go:28) -/
 def First (a : Int64) (s : GoString) : (HeapM Mem) Int64 := do
-  return (← Heap.liftPackage _root_.heapgenericargs.Mem.instance3' (size (K := Int64) (← Heap.liftPackage _root_.heapgenericargs.Mem.instance3' (one (K := Int64) a s))))
+  return (← Heap.liftPackage _root_.heapgenericargs.Mem.instance3' (size (K := Int64) (V := GoString) (← Heap.liftPackage _root_.heapgenericargs.Mem.instance3' (one (K := Int64) (V := GoString) a s))))
 
 /-- The contract of `First`. -/
 abbrev First.spec : Prop :=
@@ -147,7 +147,7 @@ abbrev First.spec : Prop :=
 
 /-- `func Paren(a int) int` (input.go:30) -/
 def Paren (a : Int64) : (HeapM Mem) Int64 := do
-  return (← Heap.liftPackage _root_.heapgenericargs.Mem.instance4' (size (← Heap.liftPackage _root_.heapgenericargs.Mem.instance4' (one (K := Int64) (V := Bool) a true))))
+  return (← Heap.liftPackage _root_.heapgenericargs.Mem.instance4' (size (K := Int64) (V := Bool) (← Heap.liftPackage _root_.heapgenericargs.Mem.instance4' (one (K := Int64) (V := Bool) a true))))
 
 /-- The contract of `Paren`. -/
 abbrev Paren.spec : Prop :=
@@ -177,7 +177,7 @@ def Defer (e : (Option (Ref (entry Int64 Int64)))) (f : (Option (Ref (entry Int6
   let d_1 := (1 : Int64)
   let d_2 := f
   let d_3 := (2 : Int64)
-  let rv : Int64 := (← Heap.liftPackage _root_.heapgenericargs.Mem.instance5' (size e))
+  let rv : Int64 := (← Heap.liftPackage _root_.heapgenericargs.Mem.instance5' (size (K := Int64) (V := Int64) e))
   let _ ← Heap.liftPackage _root_.heapgenericargs.Mem.instance1' (set' d_2 d_3)
   let _ ← Heap.liftPackage _root_.heapgenericargs.Mem.instance5' (set' d d_1)
   return rv

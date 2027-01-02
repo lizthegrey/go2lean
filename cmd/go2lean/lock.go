@@ -29,6 +29,7 @@ import (
 //	func <package, from the module root> <name>
 //		sig <signature>
 //		<kind> <text of the line>      (one for each locked //lean: line)
+//		uses <kind> <name> <text>      (one for each definition that they name: lockuses.go)
 //		body sha256:<hash>             (only for //lean:trusted)
 //
 // A function literal with a contract has an entry too (issue #956). Its name is F.v for the
@@ -46,7 +47,7 @@ const lockHeader = `# contracts.lock: the //lean: contracts of this module, made
 # different (a requires or ensures change passes if Lean proves it at least as
 # strong), or made trusted, may_panic or may_block. Only a person runs go2lean lock again and commits the
 # result; an agent must never re-lock its own change (docs/agents.md).
-lock 1
+lock 2
 `
 
 // lockedKinds are the //lean: lines that are part of the promise of a
@@ -61,6 +62,8 @@ var lockedKinds = map[string]bool{
 type lockEntry struct {
 	pkg, name, sig string
 	lines          []string   // "kind text", the spaces normalized
+	uses           []string   // "uses kind name text": the definitions that the lines name
+	noUses         bool       // of a lock of a go2lean that did not write them (lock 1)
 	body           string     // the hash of the body of a //lean:trusted function
 	pos            string     // where it is: the Go position, or the line of the lock file
 	goPkg          *goPackage // the package of a function in the code (nil in a lock)
@@ -88,7 +91,7 @@ func (e *lockEntry) has(kind string) bool {
 
 // scanContracts reads the contracts of the functions of a package, without
 // type-checking it.
-func scanContracts(pkg *goPackage) ([]*lockEntry, error) {
+func scanContracts(pkg *goPackage, all lockPkgs) ([]*lockEntry, error) {
 	names, err := translate.GoFiles(pkg.Dir)
 	if errors.Is(err, translate.ErrNoGoFiles) {
 		return nil, nil
@@ -102,11 +105,17 @@ func scanContracts(pkg *goPackage) ([]*lockEntry, error) {
 	}
 	fset := token.NewFileSet()
 	var out []*lockEntry
+	var files []*ast.File
 	for _, n := range names {
 		f, err := parser.ParseFile(fset, n, nil, parser.ParseComments|parser.SkipObjectResolution)
 		if err != nil {
 			return nil, err
 		}
+		files = append(files, f)
+	}
+	decls := all.add(pkg, rel, fset, files)
+	for _, f := range files {
+		src := &lockSrc{pkg: decls, imports: f.Imports}
 		for _, d := range f.Decls {
 			fd, ok := d.(*ast.FuncDecl)
 			if !ok {
@@ -114,6 +123,8 @@ func scanContracts(pkg *goPackage) ([]*lockEntry, error) {
 			}
 			for _, e := range literalContracts(fset, f, fd) {
 				e.pkg, e.goPkg = rel, pkg
+				// A name of the function around it can have another meaning in the literal.
+				e.uses = all.usesOf(src, e.lines, nil, localConsts(fset, src, fd))
 				out = append(out, e)
 			}
 			if fd.Doc == nil {
@@ -124,6 +135,7 @@ func scanContracts(pkg *goPackage) ([]*lockEntry, error) {
 			if len(e.lines) == 0 {
 				continue
 			}
+			e.uses = all.usesOf(src, e.lines, paramNames(fd), nil)
 			sigDecl := *fd
 			sigDecl.Doc, sigDecl.Body = nil, nil
 			e.sig = printNode(fset, &sigDecl)
@@ -144,13 +156,46 @@ func lockedLines(g *ast.CommentGroup) (out []string) {
 		if !ok {
 			continue
 		}
-		kind, text, _ := strings.Cut(strings.Join(strings.Fields(rest), " "), " ")
+		kind, text, _ := strings.Cut(foldSpaces(rest), " ")
 		// Of the lines of a copy of a called function, those of its loop help the proof.
 		if lockedKinds[kind] && (kind != "callee" || strings.HasPrefix(text, "requires ") || strings.HasPrefix(text, "ensures ")) {
 			out = append(out, strings.TrimSpace(kind+" "+text))
 		}
 	}
 	return out
+}
+
+// foldSpaces puts one space where a contract line has some, but not inside a string or a rune:
+// "a b" and "a  b" are two strings.
+func foldSpaces(s string) string {
+	var b strings.Builder
+	space := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == ' ' || c == '\t' || c == '\r' {
+			space = true
+			continue
+		}
+		if space && b.Len() > 0 {
+			b.WriteByte(' ')
+		}
+		space = false
+		end := i + 1
+		if c == '"' || c == '`' || c == '\'' {
+			for end < len(s) && s[end] != c {
+				if s[end] == '\\' && c != '`' {
+					end++
+				}
+				end++
+			}
+			if end++; end > len(s) {
+				end = i + 1 // not a literal, such as it's in the reason of //lean:may_block
+			}
+		}
+		b.WriteString(s[i:end])
+		i = end - 1
+	}
+	return b.String()
 }
 
 // literalContracts gives the contracts of the function literals in fd: the comments directly
@@ -251,21 +296,22 @@ func isFuncLit(e ast.Expr) bool {
 // printNode prints a node on one line, with the spaces normalized, so that
 // formatting does not change it (comments are not a part of it).
 func printNode(fset *token.FileSet, n ast.Node) string {
+	if _, ok := n.(*ast.BlockStmt); ok {
+		// Not collapsed: a string literal can hold spaces. Without the
+		// positions, the printer lays the code out the same way each time.
+		return rawNode(token.NewFileSet(), n)
+	}
+	return strings.Join(strings.Fields(rawNode(fset, n)), " ")
+}
+
+// rawNode prints a node as gofmt does.
+func rawNode(fset *token.FileSet, n ast.Node) string {
 	var b bytes.Buffer
 	cfg := printer.Config{Mode: printer.UseSpaces, Tabwidth: 8}
 	if err := cfg.Fprint(&b, fset, n); err != nil {
 		return err.Error()
 	}
-	if _, ok := n.(*ast.BlockStmt); ok {
-		// Not collapsed: a string literal can hold spaces. Without the
-		// positions, the printer lays the code out the same way each time.
-		b.Reset()
-		if err := cfg.Fprint(&b, token.NewFileSet(), n); err != nil {
-			return err.Error()
-		}
-		return b.String()
-	}
-	return strings.Join(strings.Fields(b.String()), " ")
+	return b.String()
 }
 
 // funcName is F for a function and T.M for a method.
@@ -307,6 +353,12 @@ func formatLock(entries []*lockEntry) string {
 		for _, l := range e.lines {
 			fmt.Fprintf(&b, "\t%s\n", l)
 		}
+		for _, u := range e.uses {
+			fmt.Fprintf(&b, "\t%s\n", u)
+		}
+		if e.noUses {
+			b.WriteString("\tuses unknown\n")
+		}
 		if e.body != "" {
 			fmt.Fprintf(&b, "\tbody %s\n", e.body)
 		}
@@ -325,7 +377,7 @@ func readLock(path string) ([]*lockEntry, error) {
 	var cur *lockEntry
 	sc := bufio.NewScanner(f)
 	sc.Buffer(nil, 1<<20)
-	versioned := false
+	version := 0
 	for n := 1; sc.Scan(); n++ {
 		line := sc.Text()
 		bad := func() error {
@@ -334,7 +386,9 @@ func readLock(path string) ([]*lockEntry, error) {
 		switch {
 		case line == "" || strings.HasPrefix(line, "#"):
 		case line == "lock 1":
-			versioned = true
+			version = 1
+		case line == "lock 2":
+			version = 2
 		case strings.HasPrefix(line, "lock "):
 			return nil, fmt.Errorf("%s:%d: a lock file of a newer go2lean (%q)", displayPath(path), n, line)
 		case strings.HasPrefix(line, "func "):
@@ -342,7 +396,7 @@ func readLock(path string) ([]*lockEntry, error) {
 			if len(parts) != 3 {
 				return nil, bad()
 			}
-			cur = &lockEntry{pkg: parts[1], name: parts[2], pos: fmt.Sprintf("%s:%d", displayPath(path), n)}
+			cur = &lockEntry{pkg: parts[1], name: parts[2], pos: fmt.Sprintf("%s:%d", displayPath(path), n), noUses: version == 1}
 			out = append(out, cur)
 		case strings.HasPrefix(line, "\t") && cur != nil:
 			kind, text, _ := strings.Cut(line[1:], " ")
@@ -351,6 +405,10 @@ func readLock(path string) ([]*lockEntry, error) {
 				cur.sig = text
 			case kind == "body":
 				cur.body = text
+			case line == "\tuses unknown":
+				cur.noUses = true
+			case kind == "uses" && len(strings.Fields(text)) >= 2:
+				cur.uses = append(cur.uses, line[1:])
 			case lockedKinds[kind]:
 				cur.lines = append(cur.lines, strings.TrimSpace(line))
 			default:
@@ -363,8 +421,8 @@ func readLock(path string) ([]*lockEntry, error) {
 	if err := sc.Err(); err != nil {
 		return nil, err
 	}
-	if !versioned {
-		return nil, fmt.Errorf("%s: no \"lock 1\" line: it is not a lock file of go2lean (run go2lean lock to make it again)", displayPath(path))
+	if version == 0 {
+		return nil, fmt.Errorf("%s: no \"lock 2\" line: it is not a lock file of go2lean (run go2lean lock to make it again)", displayPath(path))
 	}
 	return out, nil
 }
@@ -381,6 +439,7 @@ func lockProblems(lock, code []*lockEntry, scanned func(pkg string) bool) (fails
 		byKey[e.key()] = e
 	}
 	locked := map[string]bool{}
+	noUses := 0
 	for _, old := range lock {
 		locked[old.key()] = true
 		if !scanned(old.pkg) {
@@ -404,6 +463,13 @@ func lockProblems(lock, code []*lockEntry, scanned func(pkg string) bool) (fails
 		}
 		if old.has("trusted") && cur.has("trusted") && old.body != cur.body {
 			why = append(why, "the body of a //lean:trusted function changed: its proofs rest on it")
+		}
+		if !old.noUses {
+			if p := usesProblem(old, cur); p != "" {
+				why = append(why, p)
+			}
+		} else if len(cur.uses) > 0 {
+			noUses++
 		}
 		// The lines that are compared by strength: requires and ensures.
 		// Any other line (always, trusted, slice, may_panic, may_block, weak) must be the
@@ -459,6 +525,9 @@ func lockProblems(lock, code []*lockEntry, scanned func(pkg string) bool) (fails
 		if len(why) > 0 {
 			fails = append(fails, who+" differs from the lock: "+strings.Join(why, "; "))
 		}
+	}
+	if noUses > 0 {
+		notes = append(notes, fmt.Sprintf("%s is from an older go2lean: for %d contracts it does not have the constants and the //lean:def functions that they use, so a change to one of these is not detected (go2lean lock adds them)", lockFile, noUses))
 	}
 	for _, e := range code {
 		if e.lit != "" && !locked[e.key()] && slices.ContainsFunc(lock, func(old *lockEntry) bool {
@@ -516,6 +585,7 @@ func scanModules(args []string) ([]*moduleScan, error) {
 		return nil, err
 	}
 	var out []*moduleScan
+	all := lockPkgs{}
 	byRoot := map[string]*moduleScan{}
 	for _, p := range pkgs {
 		m := byRoot[p.Module.Dir]
@@ -524,7 +594,7 @@ func scanModules(args []string) ([]*moduleScan, error) {
 			byRoot[p.Module.Dir] = m
 			out = append(out, m)
 		}
-		es, err := scanContracts(p)
+		es, err := scanContracts(p, all)
 		if err != nil {
 			return nil, err
 		}

@@ -17,7 +17,7 @@ import (
 // TestCopyNodes checks the copy of the nodes of another package (issue #1850). Run with
 // -update to write the expected files.
 func TestCopyNodes(t *testing.T) {
-	for _, pkg := range []string{"q", "p", "r", "two", "both"} {
+	for _, pkg := range []string{"q", "p", "r", "two", "both", "top"} {
 		t.Run(pkg, func(t *testing.T) {
 			dir := filepath.Join("testdata", "copynodes", pkg)
 			var gen string
@@ -152,7 +152,7 @@ func TestCopyNodesTrusted(t *testing.T) {
 	const f = "//lean:requires n != nil\n//lean:may_panic\n//lean:ensures result == 0\nfunc F(n *lib.Node) int { x := n.V; T(); return n.V - x }\n"
 	const cache = "package mid\n\nimport \"m/lib\"\n\ntype Cache struct{ n *lib.Node }\n\n//lean:may_panic\nfunc New(v int) *Cache { return &Cache{lib.New(v)} }\n\n//lean:requires c != nil\n//lean:may_panic\nfunc (c *Cache) Get() int { return c.n.V }\n\nfunc (c *Cache) Node() *lib.Node { return c.n }\n"
 	const g = "//lean:requires c != nil\n//lean:may_panic\n//lean:ensures result == 0\nfunc G(c *mid.Cache) int { x := c.Get(); T(%s); return c.Get() - x }\n"
-	const variable, uses = "package-level variable", "uses these nodes too"
+	const variable = "package-level variable"
 	for name, test := range map[string]struct {
 		files map[string]string
 		want  string
@@ -182,7 +182,7 @@ func TestCopyNodesTrusted(t *testing.T) {
 			"other": "package other\n\nvar Hook func()\n\nfunc Touch() {\n\tif Hook != nil {\n\t\tHook()\n\t}\n}\n",
 			"use":   "package use\n\nimport (\n\t\"m/lib\"\n\t\"m/other\"\n)\n\n" + call + f}, variable + " Hook of m/other"},
 		"a write of a field (#1876)": {map[string]string{"mid": cache,
-			"use": "package use\n\nimport \"m/mid\"\n\n//lean:trusted\n//lean:ensures true\nfunc T(c *mid.Cache) { c.Node().V++ }\n\n" + strings.Replace(g, "%s", "c", 1)}, uses},
+			"use": "package use\n\nimport \"m/mid\"\n\n//lean:trusted\n//lean:ensures true\nfunc T(c *mid.Cache) { c.Node().V++ }\n\n" + strings.Replace(g, "%s", "c", 1)}, "each have a copy of the //lean:heap nodes of m/lib"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -374,5 +374,18 @@ func F(size int) N { return 0 }
 		if got := c.copies.otherName(c.pkg, e, fd.Body.Rbrace); got != c.want {
 			t.Errorf("%s: otherName(%s) = %q, want %q", c.name, c.expr, got, c.want)
 		}
+	}
+}
+
+// A line of the other package that go2lean does not read is an error in the importer too, which has
+// a copy of the contract without it.
+func TestCopyNodesLostLine(t *testing.T) {
+	t.Parallel()
+	const lib = "package lib\n\n//lean:heap\ntype Node struct{ V int }\n\n// lean:requires v == 1\n//\n//lean:may_panic\nfunc (n *Node) Set(v int) { n.V = v }\n"
+	const use = "package use\n\nimport \"m/lib\"\n\n//lean:requires n != nil\n//lean:may_panic\nfunc F(n *lib.Node) { n.Set(2) }\n"
+	dir := writeFiles(t, map[string]string{"go.mod": "module m\n\ngo 1.24\n", "lib/lib.go": lib, "use/use.go": use})
+	_, err := Dir(filepath.Join(dir, "use"), Options{})
+	if err == nil || strings.Count(err.Error(), "lib.go:6:1: go2lean does not read this line") != 1 {
+		t.Errorf("want one error at lib.go:6:1, got %v", err)
 	}
 }

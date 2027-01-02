@@ -83,7 +83,7 @@ func Both(b []byte) int {
 	i := 0
 	for i < len(b) {
 		i += 2
-		i--
+		i -= 2
 		n++
 	}
 	return n

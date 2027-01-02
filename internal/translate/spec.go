@@ -98,9 +98,13 @@ func (f *funcCtx) contracts() (requires, ensures []string) {
 		if r.Name() == "" {
 			f.resultNames = append(f.resultNames, f.declare(nil, name, i))
 		}
-		if scope.Lookup(name) != nil {
+		if o := scope.Lookup(name); o != nil {
 			// A parameter or a named result has this name; contracts cannot name
-			// the result.
+			// the result. One with no position is ours, from the instance before
+			// this one (monoInstances): its type is the one in the signature.
+			if !o.Pos().IsValid() {
+				resObjs[o] = f.resultNames[i]
+			}
 			continue
 		}
 		v := types.NewVar(token.NoPos, t.pkg, name, r.Type())
@@ -277,15 +281,23 @@ func (f *funcCtx) loopContracts(s ast.Node, pos token.Pos, optionalDec bool) (in
 		}
 	}
 	if dec == "" && !optionalDec && !f.mayBlock {
-		if text := t.defaultMeasure(s); text != "" {
+		if text, abs := t.defaultMeasure(s); text != "" {
 			// A bound that a contract cannot read needs the line of the user.
 			before := len(t.errs)
 			d := f.specExpr(directive{kind: "decreases", text: text, pos: s.Pos()}, pos, nil, true)
+			if abs {
+				d = strings.TrimSuffix(d, ".toNat") + ".natAbs"
+			}
 			if len(t.errs) == before {
 				dec = d
 				f.line(f.loopInd, "-- go2lean supplies the measure of this loop. A //lean:decreases line before it replaces the measure.")
 			}
 			t.errs = t.errs[:before]
+		}
+	}
+	if fs, ok := s.(*ast.ForStmt); ok {
+		if m, ok := t.innerMoves[fs]; ok {
+			invs = append(invs, f.innerInvariant(m, pos)...)
 		}
 	}
 	_, label := s.(*ast.LabeledStmt)
@@ -939,7 +951,7 @@ func (c *specCtx) expr(e ast.Expr) specVal {
 						if it := c.f.t.ifaceOf(c.info.Types[pair[0]].Type); it != nil {
 							nilName = leanName(it.Name()) + ".nil"
 						} else if isAny(c.info.Types[pair[0]].Type) {
-							nilName = "GoAny.nil"
+							nilName = c.f.t.anyNil()
 						}
 						if nilName != "" {
 							v := c.expr(pair[0])
@@ -1309,11 +1321,17 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 		if !ok {
 			return c.errorf("length needs a pointer to a struct type")
 		}
-		if len(selfPointers(named)) == 0 {
+		if !hasLength(named) {
 			return c.errorf("length needs a struct with a field that points to the same struct, and %s has none", named.Obj().Name())
 		}
 		x := c.expr(e.Args[0])
-		return specVal{s: "(" + leanName(named.Obj().Name()) + ".chainLength " + atom(x.s) + " : Int)", kind: kInt}
+		name := leanName(named.Obj().Name())
+		if t := c.f.t; t.isDep(named.Obj().Pkg()) {
+			// The function is in the model of the package of the struct (issue #1955).
+			t.useDep(named.Obj().Pkg())
+			name = t.depModule(named.Obj().Pkg()) + "." + name
+		}
+		return specVal{s: "(" + name + ".chainLength " + atom(x.s) + " : Int)", kind: kInt}
 	case "lean_implies":
 		a, b := c.expr(e.Args[0]), c.expr(e.Args[1])
 		if a.kind != kProp || b.kind != kProp {
@@ -1349,17 +1367,16 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 		}
 		return specVal{s: "(" + c.f.panicking + " = true)", kind: kProp}
 	case "lean_ended":
-		// The binder of the invariant (invariantHead). An invariant that a jump
-		// uses is also a part of the invariant of another loop, whose binder it
-		// would name there.
-		loop, ok := c.f.curLoop.(ast.Stmt)
-		_, label := loop.(*ast.LabeledStmt)
-		if !ok || c.d.kind != "invariant" {
+		// done is the binder of the invariant (invariantHead). If a jump leaves the loop,
+		// the invariant holds only until the jump (jumpInvariants), so done is there an
+		// end of the loop's own. If a jump of an inner loop goes to this one, atTarget
+		// repeats the invariant in the inner loop, and gives ended() its value there.
+		if _, ok := c.f.curLoop.(ast.Stmt); !ok || c.d.kind != "invariant" {
 			c.errorf("ended() is permitted only in an invariant of a loop")
-		} else if label || c.f.t.jumps.leavesOrTarget(loop) {
-			c.errorf("ended() is not permitted in a loop that a goto, or a break or continue of an outer loop, leaves or goes to")
+		} else if _, label := c.f.curLoop.(*ast.LabeledStmt); label {
+			c.errorf("ended() is not permitted at a label that a goto jumps back to")
 		}
-		return specVal{s: "(done = true)", kind: kProp}
+		return specVal{s: endedText, kind: kProp}
 	case "lean_iterations":
 		if c.f.rangeCounter == "" {
 			return c.errorf("iterations() is permitted only in an invariant of a range loop")

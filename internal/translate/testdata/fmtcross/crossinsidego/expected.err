@@ -1,2 +1,4 @@
+crossinsidego.go:15:1: unsupported: the //lean:trusted function New can give error a value of the program whose method depinsidego.inner.Error reads an input: the model of a call of the method has only its result, as a function of the value (issue #905)
+    Change the method so that it only reads its receiver, or do not give the value back.
 crossinsidego.go:22:32: unsupported: an argument of depseesgo.ShowErr of another package has the type error, which can be printed by the GoString method of depseesgo.A, inside a value of type depinsidego.hidden (it has a Format or GoString method). That code can print it with fmt, its fmt guard does not see this type, and the model of the print call does not run the method, so an effect of it (a write of a variable, a panic) is lost (issue #667)
     Make the GoString method pure, or pass a value of a type that has no such method (a string, the fields), or call a function of this package

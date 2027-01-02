@@ -162,3 +162,55 @@ func Body2(m int) int {
 	}
 	return n
 }
+
+// Digits, Halves and Thirds divide a signed number, also a negative one, until it is 0.
+//
+//lean:ensures result == 0
+func Digits(v int64) int64 {
+	for v != 0 {
+		v /= 10
+	}
+	return v
+}
+
+//lean:ensures true
+func Halves(v int) byte {
+	var c byte
+	for n := v; n != 0; n = n / 2 {
+		c++
+	}
+	return c
+}
+
+//lean:ensures result == 0
+func Thirds(v int8) int8 {
+	for v != 0 {
+		v /= 3
+	}
+	return v
+}
+
+//lean:ensures true
+func Hundreds(v int16, w int32) int32 {
+	n := int32(0)
+	for v != 0 {
+		n++
+		v /= 100
+	}
+	for w != 0 && n < 100 {
+		n++
+		w /= 1000
+	}
+	return n
+}
+
+// Name counts with a variable that has the name abs.
+//
+//lean:ensures true
+func Name(n int) int {
+	s := 0
+	for abs := n; abs > 0; abs-- {
+		s = abs
+	}
+	return s
+}

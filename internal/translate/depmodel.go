@@ -114,6 +114,11 @@ type depModel struct {
 	// path and the name, issue #776).
 	consts    map[string]bool
 	sentinels map[string]string
+	// unwritten are the package-level variables that no code can write, also if the
+	// package has no model, and fields gives the field of Mem of each one that is in the
+	// state (hiddenvars.go).
+	unwritten map[string]bool
+	fields    map[string]string
 	// omitted is translator.omitted of the package.
 	omitted map[string]map[string]string
 	// stringErrors are the named string types of the package that its model
@@ -478,7 +483,7 @@ func (t *translator) depFactsOf(p *types.Package) *depFacts {
 func (t *translator) depOptions(p *types.Package) Options {
 	opts := Options{PkgPath: p.Path(), sourcePkgPath: p.Path(), ModulePath: t.opts.modules[p.Path()], Dir: t.opts.goPackages[p.Path()].Dir, Version: t.opts.Version, Imported: true, looks: t.opts.looks, shared: t.opts.shared,
 		exports: t.opts.exports, modules: t.opts.modules, goPackages: t.opts.goPackages, settings: t.opts.settings, depFuncs: t.opts.depFuncs, depDeep: t.opts.depDeep, depGrow: t.opts.depGrow,
-		depRes: t.opts.depRes, depSum: t.opts.depSum, depPairs: t.opts.depPairs, depInputs: t.opts.depInputs, depModels: t.opts.depModels, depFacts: t.opts.depFacts}
+		depRes: t.opts.depRes, depSum: t.opts.depSum, depPairs: t.opts.depPairs, depInputs: t.opts.depInputs, depModels: t.opts.depModels, depFacts: t.opts.depFacts, nodeText: t.opts.nodeText}
 	if opts.rootModule = t.opts.rootModule; opts.rootModule == "" {
 		opts.rootModule = t.opts.ModulePath
 	}
@@ -605,6 +610,8 @@ func (t *translator) depModelOfPkg(p *types.Package) *depModel {
 		m.varWhy[name] = "another package of the module can write it (" + w.what + " at " + w.pos.String() + ", issue #721)"
 	}
 	m.err = err
+	m.unwritten = dt.unwrittenVars()
+	defer dt.findOwnHidden(m)
 	m.forFmt(dt)
 	if err != nil {
 		return m
@@ -631,7 +638,7 @@ func (t *translator) depModelOfPkg(p *types.Package) *depModel {
 			m.stringErrors[tn.Name()] = true
 		}
 	}
-	m.mem, m.slots = res.MemName, dt.packageSlots
+	m.mem, m.slots, m.fields = res.MemName, dt.packageSlots, dt.fieldNames()
 	return m
 }
 

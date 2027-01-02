@@ -1,6 +1,6 @@
 # github.com/hashicorp/golang-lru v2.0.7, the package `simplelru`
 
-`simplelru` is the cache itself, for one goroutine. The package at the root of the module puts a lock around it. **Nothing is proved about the root package**, and nothing about `expirable`.
+`simplelru` is the cache itself, for one goroutine. The package at the root of the module puts a lock around it, and [`corpus/golang-lru-cache`](../golang-lru-cache/README.md) has the theorems about that one. Nothing is proved about `expirable`.
 
 The headline theorems, written in [#1847](https://github.com/kitproj/go2lean/issues/1847) before the proofs. They are about a cache that `NewLRU(size, nil)` made, and then any calls of `Add`, `Get`, `Contains`, `Peek`, `Remove`, `RemoveOldest`, `GetOldest`, `Keys`, `Values`, `Len` and `Resize`, one after the other:
 

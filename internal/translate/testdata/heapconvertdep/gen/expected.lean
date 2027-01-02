@@ -96,9 +96,9 @@ abbrev has.spec : Prop :=
 
 /-- `func Both(p *G[Plain], q *B) bool` (gen.go:21) -/
 def Both (p : (Option (Ref (G Plain)))) (q : (Option (Ref B))) : (HeapM Mem) Bool := do
-  let _ ← Heap.liftPackage _root_.gen.Mem.instance1' (set' p ({ N := 1 } : Plain))
+  let _ ← Heap.liftPackage _root_.gen.Mem.instance1' (set' (T := Plain) p ({ N := 1 } : Plain))
   Heap.modify q (fun s0 => pure { s0 with N := 2 })
-  return (← Heap.liftPackage _root_.gen.Mem.instance1' (has p ({ N := 1 } : Plain)))
+  return (← Heap.liftPackage _root_.gen.Mem.instance1' (has (T := Plain) p ({ N := 1 } : Plain)))
 
 /-- The contract of `Both`. -/
 abbrev Both.spec : Prop :=

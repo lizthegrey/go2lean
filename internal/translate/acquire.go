@@ -341,6 +341,9 @@ func rootOf(info *types.Info, e ast.Expr) *types.Var {
 // acquired gives the mutex, the atomic or the like that the call c of a function of the library
 // acquires, or nil. guards tells if go2lean takes it to guard the struct that holds it.
 func (t *translator) acquired(c *ast.CallExpr) (m ast.Expr, guards bool) {
+	if t.pools != nil && t.pools.acquires[c] != nil {
+		return t.pools.acquires[c], false // rewritePools replaced the Get
+	}
 	fn := t.callee(c)
 	if fn == nil {
 		return nil, false

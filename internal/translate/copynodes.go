@@ -38,7 +38,10 @@ import (
 //
 // The copy has the marked types, all their methods, and the functions that use a marked type
 // and that the importer calls, itself or through a copy. The rest of the package stays where it
-// is. The two programs do the same in Go, as long as nothing sees the identity of the types:
+// is. A package in the middle, which has the nodes of another one in its struct types and marks no
+// type, has a copy of the same kind: of these struct types, their methods and the functions that
+// use them (carriers, #1902). Its code then has the nodes of the other package, and these are
+// copied next. A struct with a node in it has no form in an interface either. The two programs do the same in Go, as long as nothing sees the identity of the types:
 // go2lean has no node as an interface value, and the copy has no reflect, runtime or unsafe.
 //
 // Each name and each expression must mean the same in the new package (same), and a copy that
@@ -51,10 +54,14 @@ type nodeCopies struct {
 	// before are the packages with the code before a copy: the importer, and each package that a
 	// copy is of. Its files have the positions of the new ones.
 	before []*types.Package
+	// carriers are the names of the copied types that have a node in them and are none.
+	carriers []string
 	// from are the paths of the packages that the copies are of.
 	from []string
 	// why says for the path of an imported package why go2lean does not copy its nodes.
 	why map[string]string
+	// through is the text of middle.
+	through map[string]string
 }
 
 // reason gives the end of an error for a node of the package p.
@@ -63,6 +70,15 @@ func (c *nodeCopies) reason(p *types.Package) string {
 		return ""
 	}
 	return "; go2lean cannot copy the nodes of " + p.Path() + " into this package: " + c.why[p.Path()]
+}
+
+// middle gives the end of an error for two copies of the nodes of the package with the path: why a
+// package that has them in its types has no copy here, or "".
+func (c *nodeCopies) middle(path string) string {
+	if c == nil {
+		return ""
+	}
+	return c.through[path]
 }
 
 // copiedTypes has the types that are a copy, as heapMarked has the marked types.
@@ -96,6 +112,71 @@ type nodeCopy struct {
 	why  string
 	// parens are the parentheses of keepEnds.
 	parens map[*ast.ParenExpr]bool
+	// below are the packages whose nodes the types of this one have in them, if it has no marked
+	// type: then marked are these types (carriers).
+	below []*nodeCopy
+}
+
+// carriers sets marked for a package with no marked type: its struct types that have a node of a
+// package of below in them, or a type that has one. The copy of such a package is the one of a
+// package with nodes, and its code then has the nodes of below, which copyNodes copies next
+// (#1902). It tells if there is one.
+func (c *nodeCopy) carriers() bool {
+	structs := map[*types.TypeName]*ast.StructType{}
+	for _, f := range c.files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			if ts, ok := n.(*ast.TypeSpec); ok {
+				tn, _ := c.info.Defs[ts.Name].(*types.TypeName)
+				if st, ok := ts.Type.(*ast.StructType); ok && tn != nil && tn.Parent() == c.from.Scope() {
+					structs[tn] = st
+				}
+			}
+			return true
+		})
+	}
+	c.marked = map[*types.TypeName]*ast.StructType{}
+	for changed := true; changed; {
+		changed = false
+		for tn, st := range structs {
+			if c.marked[tn] != nil {
+				continue
+			}
+			writtenTypes(tn.Type().Underlying(), func(n *types.Named) {
+				if c.marked[tn] == nil && c.hasNode(n.Obj()) {
+					c.marked[tn], changed = st, true
+				}
+			})
+		}
+	}
+	return len(c.marked) > 0
+}
+
+// needed tells if the importer with the types of info needs the copy of a package with carriers. It
+// does for generic code, and if it has the nodes of a package of below itself. A struct of a package
+// in the middle is no reason, unless that package needs a copy. Else its calls run in the state of the
+// package (packagestate.go), and it keeps the contracts that are proved there.
+func (c *nodeCopy) needed(info *types.Info) bool {
+	for _, o := range info.Uses {
+		fn, ok := o.(*types.Func)
+		if ok && fn.Pkg() != nil && fn.Pkg().Path() == c.from.Path() && sigTypeParams(fn.Origin().Signature()).Len() > 0 {
+			return true
+		}
+	}
+	found := false
+	for _, tv := range info.Types {
+		if tv.Type != nil && !found {
+			writtenTypes(tv.Type, func(n *types.Named) {
+				found = found || c.isMarked(n.Obj()) && n.TypeArgs().Len() > 0 ||
+					slices.ContainsFunc(c.below, func(b *nodeCopy) bool { return len(b.below) == 0 && b.isMarked(n.Obj()) })
+			})
+		}
+	}
+	return found || slices.ContainsFunc(c.below, func(b *nodeCopy) bool { return len(b.below) > 0 && b.needed(info) })
+}
+
+// hasNode is isMarked, also for the nodes of the packages of below.
+func (c *nodeCopy) hasNode(tn *types.TypeName) bool {
+	return c.isMarked(tn) || slices.ContainsFunc(c.below, func(b *nodeCopy) bool { return b.hasNode(tn) })
 }
 
 // fail sets the reason.
@@ -160,7 +241,7 @@ func (c *nodeCopy) uses(root ast.Node, info *types.Info) (found bool) {
 				return true
 			}
 			writtenTypes(ty, func(n *types.Named) {
-				found = found || c.isMarked(n.Obj())
+				found = found || c.hasNode(n.Obj())
 			})
 		}
 		return !found
@@ -199,7 +280,7 @@ func (c *nodeCopy) collect(named []*types.Func) {
 		}
 		typesIn(tn.Type(), func(ty types.Type) {
 			writtenTypes(ty, func(n *types.Named) {
-				if c.isMarked(n.Obj()) {
+				if c.hasNode(n.Obj()) {
 					c.fail("its type %s has the node %s in it", name, n.Obj().Name())
 				}
 			})
@@ -246,7 +327,7 @@ func (c *nodeCopy) collect(named []*types.Func) {
 
 // variables fails if a package-level variable of p can have a node in it.
 func (c *nodeCopy) variables(p *types.Package, what string) {
-	if name := nodeVariable(p, c.isMarked); name != "" {
+	if name := nodeVariable(p, c.hasNode); name != "" {
 		c.fail("%s%s can have a node in it", what, name)
 	}
 }
@@ -284,7 +365,7 @@ func (c *nodeCopy) conversions(root ast.Node, info *types.Info) {
 		if p, ok := types.Unalias(ty).(*types.TypeParam); ok {
 			ty = p.Constraint().Underlying()
 		}
-		writtenTypes(ty, func(n *types.Named) { found = found || c.isMarked(n.Obj()) })
+		writtenTypes(ty, func(n *types.Named) { found = found || c.hasNode(n.Obj()) })
 		return found
 	}
 	ast.Inspect(root, func(n ast.Node) bool {
@@ -320,7 +401,7 @@ func (c *nodeCopy) declaration(n ast.Node, what string, add func(*types.Func)) {
 				add(o)
 			}
 		case *types.TypeName:
-			if o.Parent() == c.from.Scope() && c.marked[o] == nil {
+			if o.Parent() == c.from.Scope() && c.marked[o] == nil && !c.plainType(o) {
 				c.fail("%s uses the type %s, which is not //lean:heap", what, o.Name())
 			}
 		default:
@@ -330,6 +411,24 @@ func (c *nodeCopy) declaration(n ast.Node, what string, add func(*types.Func)) {
 		}
 		return true
 	})
+}
+
+// plainType adds the type o with no node in it to the copy, if this is the copy of a package with
+// carriers, o is a function type with no methods, and its declaration names no other type of the
+// package: type EvictCallback[K comparable, V any] func(key K, value V). Such a type has no value
+// that an interface shows, and the type check finds each value that comes from other code.
+func (c *nodeCopy) plainType(o *types.TypeName) bool {
+	n, ok := o.Type().(*types.Named)
+	if c.objs[o] || !ok || len(c.below) == 0 || n.NumMethods() > 0 {
+		return c.objs[o]
+	}
+	if _, ok := n.Underlying().(*types.Signature); !ok {
+		return false
+	}
+	plain := true
+	writtenTypes(n.Underlying(), func(n *types.Named) { plain = plain && n.Obj().Pkg() != c.from })
+	c.objs[o] = plain
+	return plain
 }
 
 // copiedName finds the names in a contract, each with the character before it.
@@ -472,19 +571,19 @@ func (c *nodeCopy) contract(l *ast.Comment, scope *types.Scope) {
 // type-checks files, and load reads the files of a package. It gives the package as it was if
 // there is nothing to copy.
 func copyNodes(fset *token.FileSet, pkg *types.Package, info *types.Info, files []*ast.File, opts *Options, check func(path string, files []*ast.File) (*types.Package, *types.Info, error)) (*types.Package, *types.Info, []*ast.File, *nodeCopies) {
-	out := &nodeCopies{types: map[token.Pos]bool{}, why: map[string]string{}}
+	out := &nodeCopies{types: map[token.Pos]bool{}, why: map[string]string{}, through: map[string]string{}}
 	// The checks of the packages that import the checked one look for the real nodes.
 	if opts.source || opts.noCopies || opts.looks.off {
 		return pkg, info, files, out
 	}
-	for _, p := range pkg.Imports() {
-		if isStdPath(p.Path()) || opts.goPackages == nil || opts.modules[p.Path()] != opts.modules[opts.sourcePkgPath] {
-			continue
-		}
-		c := loadNodes(fset, p.Path(), opts, check)
+	done := map[string]bool{pkg.Path(): true}
+	for {
+		// A package comes before the ones that it imports: its copy can have their nodes.
+		c := nextCopy(fset, pkg, opts, check, done)
 		if c == nil {
-			continue
+			break
 		}
+		p := c.from
 		used := false
 		for _, f := range files {
 			for _, d := range f.Decls {
@@ -494,12 +593,18 @@ func copyNodes(fset *token.FileSet, pkg *types.Package, info *types.Info, files 
 				used = used || c.uses(d, info)
 			}
 		}
-		if !used {
+		if !used || len(c.below) > 0 && !c.needed(info) {
 			continue
 		}
 		npkg, ninfo, nfiles := c.into(pkg, info, files, check)
 		if c.why != "" {
 			out.why[p.Path()] = c.why
+			for _, b := range c.below {
+				if q := b.from.Path(); out.why[q] == "" {
+					out.why[q] = "the package " + p.Path() + " has them in its types, and " + c.why
+					out.through[q] = "; go2lean cannot copy the types of " + p.Path() + " with these nodes into this package: " + c.why
+				}
+			}
 			continue
 		}
 		if out.before == nil {
@@ -509,16 +614,110 @@ func copyNodes(fset *token.FileSet, pkg *types.Package, info *types.Info, files 
 		pkg, info, files = npkg, ninfo, nfiles
 		out.from = append(out.from, p.Path())
 		for tn := range c.marked {
+			if len(c.below) > 0 {
+				out.carriers = append(out.carriers, c.prefix()+tn.Name())
+			}
 			out.types[tn.Pos()] = true
 		}
 	}
 	return pkg, info, files, out
 }
 
+// nextCopy gives the next package to copy the nodes of for pkg, or nil: one that pkg imports, that
+// is not done, and that no other one of these imports.
+func nextCopy(fset *token.FileSet, pkg *types.Package, opts *Options, check func(path string, files []*ast.File) (*types.Package, *types.Info, error), done map[string]bool) *nodeCopy {
+	var paths []string
+	for _, p := range pkg.Imports() {
+		if !done[p.Path()] && !isStdPath(p.Path()) && opts.goPackages != nil && opts.modules[p.Path()] == opts.modules[opts.sourcePkgPath] {
+			paths = append(paths, p.Path())
+		}
+	}
+	slices.SortFunc(paths, func(a, b string) int {
+		switch {
+		case reachesPackage(opts, a, b):
+			return -1
+		case reachesPackage(opts, b, a):
+			return 1
+		}
+		return 0
+	})
+	// The order above is not one for two packages with no import between them.
+	for len(paths) > 0 {
+		i := slices.IndexFunc(paths, func(p string) bool {
+			return !slices.ContainsFunc(paths, func(q string) bool { return q != p && reachesPackage(opts, q, p) })
+		})
+		path := paths[max(i, 0)]
+		paths = slices.Delete(paths, max(i, 0), max(i, 0)+1)
+		done[path] = true
+		if c := loadCopy(fset, path, opts, check); c != nil {
+			return c
+		}
+	}
+	return nil
+}
+
+// reachesPackage tells if the package a imports b, itself or through another one.
+func reachesPackage(opts *Options, a, b string) bool {
+	seen := map[string]bool{}
+	var visit func(string) bool
+	visit = func(p string) bool {
+		if seen[p] {
+			return false
+		}
+		seen[p] = true
+		return slices.ContainsFunc(opts.goPackages[p].Imports, func(q string) bool { return q == b || visit(q) })
+	}
+	return visit(a)
+}
+
+// loadCopy is loadNodes, also for a package with no marked type that has the nodes of another one of
+// the module in its types.
+func loadCopy(fset *token.FileSet, path string, opts *Options, check func(path string, files []*ast.File) (*types.Package, *types.Info, error)) *nodeCopy {
+	if c := loadNodes(fset, path, opts, check); c != nil {
+		return c
+	}
+	var below []*nodeCopy
+	for _, p := range opts.goPackages[path].Imports {
+		if !isStdPath(p) && opts.modules[p] == opts.modules[opts.sourcePkgPath] {
+			if b := loadCopy(fset, p, opts, check); b != nil {
+				below = append(below, b)
+			}
+		}
+	}
+	if len(below) == 0 {
+		return nil
+	}
+	c := readCopy(fset, path, opts, check)
+	if c == nil {
+		return nil
+	}
+	c.below = below
+	if !c.carriers() {
+		return nil
+	}
+	return c
+}
+
 // loadNodes reads and type-checks the package, if it has a marked type.
 func loadNodes(fset *token.FileSet, path string, opts *Options, check func(path string, files []*ast.File) (*types.Package, *types.Info, error)) *nodeCopy {
 	srcs, err := opts.readPackage(path)
 	if err != nil || !slices.ContainsFunc(slices.Collect(maps.Values(srcs)), func(b []byte) bool { return bytes.Contains(b, []byte("//lean:heap")) }) {
+		return nil
+	}
+	c := readCopy(fset, path, opts, check)
+	if c == nil {
+		return nil
+	}
+	if c.marked = markedStructs(c.info, c.files); len(c.marked) == 0 {
+		return nil
+	}
+	return c
+}
+
+// readCopy reads and type-checks the package.
+func readCopy(fset *token.FileSet, path string, opts *Options, check func(path string, files []*ast.File) (*types.Package, *types.Info, error)) *nodeCopy {
+	srcs, err := opts.readPackage(path)
+	if err != nil {
 		return nil
 	}
 	c := &nodeCopy{fset: fset, funcs: map[*types.Func]*ast.FuncDecl{}, objs: map[types.Object]bool{}, parens: map[*ast.ParenExpr]bool{}}
@@ -530,9 +729,6 @@ func loadNodes(fset *token.FileSet, path string, opts *Options, check func(path 
 		c.files = append(c.files, f)
 	}
 	if c.from, c.info, err = check(path, c.files); err != nil {
-		return nil
-	}
-	if c.marked = markedStructs(c.info, c.files); len(c.marked) == 0 {
 		return nil
 	}
 	return c
@@ -830,6 +1026,41 @@ func (t *translator) nodeWorldOf() *nodeWorld {
 	return w
 }
 
+// runsIn tells if the code of the package names a function that runs in a state with a part of the
+// package owner. Without one, a node of this package cannot be in a store of that one: the functions
+// of owner that the code needs are in the copy.
+func (t *translator) runsIn(owner string) bool {
+	states := map[string]bool{}
+	for _, o := range t.info.Uses {
+		fn, ok := o.(*types.Func)
+		if !ok || fn.Pkg() == nil || !t.isDep(fn.Pkg()) {
+			continue
+		}
+		m := t.depModelOfPkg(fn.Pkg())
+		if m.err != nil {
+			if fn.Pkg().Path() == owner {
+				return true
+			}
+			continue
+		}
+		if !m.heap[funcKey(fn.Origin())] {
+			continue
+		}
+		if fn.Pkg().Path() == owner {
+			return true
+		}
+		if !states[fn.Pkg().Path()] {
+			states[fn.Pkg().Path()] = true
+			for slot := range m.slots {
+				if slot.path == owner {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // checkNodeCopies rejects the package if other code can write the nodes of a copy in its model,
 // or in the model of a package that it imports:
 //
@@ -840,14 +1071,19 @@ func (t *translator) nodeWorldOf() *nodeWorld {
 // The package with the copy and the one of the nodes have no variable with a node (collect).
 func (t *translator) checkNodeCopies() {
 	owners := map[string]string{} // the package with the copy, for each package of nodes
+	var others [][2]string        // a second copy that the code of this package cannot reach, and its nodes
 	reject := func(what, msg, fix string) {
 		t.unsupportedFix(t.files[0].Name, what, msg+" (issue #1850)", fix)
 	}
 	add := func(owner string, from []string) {
 		for _, path := range from {
-			if o := owners[path]; o != "" && o != owner {
+			if o := owners[path]; o == t.pkg.Path() && owner != o && !t.runsIn(owner) {
+				// The package in the middle has a copy for its own functions (#1902).
+				others = append(others, [2]string{owner, path})
+				continue
+			} else if o != "" && o != owner {
 				reject("two copies of the nodes of another package",
-					"two copies of the //lean:heap nodes of "+path+": the packages "+o+" and "+owner+" each have a copy of them in the model, and in Go they can share a node",
+					"two copies of the //lean:heap nodes of "+path+": the packages "+o+" and "+owner+" each have a copy of them in the model, and in Go they can share a node"+t.copies.middle(path),
 					"Use the nodes in one of the packages only.")
 			}
 			owners[path] = owner
@@ -871,6 +1107,12 @@ func (t *translator) checkNodeCopies() {
 	}
 	if !trusted {
 		return // only code of the model runs, and values of the caller, whose effect is unknown
+	}
+	for _, o := range others {
+		reject("a //lean:trusted function in a program with two copies of the nodes of another package",
+			"a //lean:trusted function in a program where the packages "+t.pkg.Path()+" and "+o[0]+" each have a copy of the //lean:heap nodes of "+o[1]+": the function can write a node of one of them, and the model does not see it in the other",
+			"Remove the //lean:trusted function, or use the nodes in one package only.")
+		return
 	}
 	for _, from := range slices.Sorted(maps.Keys(owners)) {
 		marked := func(tn *types.TypeName) bool {

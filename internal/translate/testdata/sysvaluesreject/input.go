@@ -67,7 +67,7 @@ func Run() {
 	t := s + "b" // no operation on a string but == and !=
 	u := s < t
 	v := len(s)
-	w := a == nil // an empty slice is the same value as nil
+	w := a == nil // a starts nonempty and only grows
 	var shared []int
 	wg.Add(1)
 	go func() {
