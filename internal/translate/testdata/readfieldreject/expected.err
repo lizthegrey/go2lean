@@ -152,3 +152,5 @@ input.go:509:12: unsupported: a write to memory that has a second name, b.in: in
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:519:18: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in the body of the //lean:trusted function mixTrusted, which can run it
     Remove //lean:trusted from this function, or //lean:reads from the assembly
+input.go:529:15: unsupported: a value with a //lean:reads field in a deferred call: go2lean does not follow the memory of the field there
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

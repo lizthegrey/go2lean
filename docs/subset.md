@@ -585,13 +585,14 @@ func (b *bitReader) init(in []byte) {
 - **Nothing writes them through another name while the field can be read.** `r.init(src); src[0] = 1; r.next()` is an error. After the last read of `r`, a write of `src` is permitted. The caller of `init` has the same check, and so has a copy of the struct, a struct that holds it, and a slice of them.
 - **In a `//lean:trusted` function**, the body can give the field, an address in it, or the struct to assembly. The line is then a promise: no call of the assembly writes the elements. Go code in the body can read an element through such an address, also at an offset (`*(*byte)(unsafe.Add(unsafe.Pointer(&b.in[0]), i))`). A write is an error, and so is a store of the address in a variable.
 
-The field must be a slice of numbers or booleans, with a name that is not exported. go2lean follows it only in its package, so these are errors too:
+The field must be a slice of numbers or booleans, with a name that is not exported. go2lean follows it in its package, and in each package that calls a function that sets it, as `Reset(in)` does: there too, a write of `in` while the field can be read is an error. These are errors too:
 
 - a method that an interface can call, or a function literal that is used as a value, if it puts the memory of a parameter in the field of another one, and an exported function that gives back a value with that memory: make it a method that is not exported, or copy the slice there;
-- a use in another package of an exported function that puts the memory of a parameter in the field of another one, as `Reset(in)` does. Code that go2lean does not translate can use it, but must not call a function that reads the field and writes the same slice through another parameter: no contract holds for two parameters that share memory that the call writes;
-- a value with such a field in an interface, a channel, a `go` or `defer` statement, a function literal, a type argument, a panic, or a call of the library, and a conversion of it to a type with other fields;
+- a value with such a field in an interface, a channel, a `go` or `defer` statement, a function literal, a type argument, a panic, or a call of the library, and a conversion of it to a type with other fields (a `defer` statement or a function literal can use another field of the value, as in `defer w.state.check()`);
 - a variable of the package that shares memory with the field;
-- a package with `//lean:system` or `//lean:heap`.
+- a package with `//lean:system` or `//lean:heap`, also if it only calls a function of another package that sets the field, and such a call if the field is in a struct with no name.
+
+Code that go2lean does not translate can call an exported function that sets the field, but must not call a function that reads the field and writes the same slice through another parameter: no contract holds for two parameters that share memory that the call writes.
 
 A copy of a pointer to the struct (`s.br = br`) has the usual rules: the line is about the elements, and not about the struct.
 

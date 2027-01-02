@@ -34,7 +34,8 @@ import (
 //     a write through the struct, as of b.off, is not a write of the elements
 //     (viaReads).
 
-// isReadField tells if v is a field with //lean:reads of this package.
+// isReadField tells if v is a field with //lean:reads of this package, or of a package
+// that it imports if this one calls a function that sets such a field (depReadFields).
 func (t *translator) isReadField(v *types.Var) bool {
 	if t.readFields == nil {
 		t.findReadFields()
@@ -71,6 +72,87 @@ func (t *translator) findReadFields() {
 			return true
 		})
 	}
+	deps, _ := t.depReadFields()
+	for _, v := range deps {
+		t.readFields[v] = true
+	}
+}
+
+// depReadFields gives the //lean:reads fields of the packages that this one imports, if
+// it uses a function of them that puts the memory of an argument in one. Each such
+// field has its checks in its own package. Here the pairs follow the values that hold
+// one, as in that package. hidden tells that they cannot follow each of these fields.
+// It reports nothing and does not look at the fields of this package: checkReadKeepers
+// runs before dropFailedUnreachable, which would drop an error of findReadFields.
+func (t *translator) depReadFields() (out []*types.Var, hidden bool) {
+	if !slices.ContainsFunc(t.files, func(file *ast.File) bool {
+		found := false
+		ast.Inspect(file, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok && !found {
+				fn, ok := t.info.Uses[id].(*types.Func)
+				found = ok && fn.Pkg() != nil && fn.Pkg() != t.pkg && t.keepsInRead(fn.Origin())
+			}
+			return !found
+		})
+		return found
+	}) {
+		return nil, false
+	}
+	if t.docsHave("//lean:system") || t.docsHave("//lean:heap") {
+		return nil, true // as for a field of this package (readFieldError)
+	}
+	for _, p := range t.importsOf(t.pkg) {
+		if !t.isDep(p) {
+			continue
+		}
+		for _, at := range t.depModelOfPkg(p).readFields {
+			tn, _ := p.Scope().Lookup(at.typ).(*types.TypeName)
+			if tn == nil {
+				hidden = true
+				continue
+			}
+			if st, ok := tn.Type().Underlying().(*types.Struct); ok && at.field < st.NumFields() {
+				out = append(out, st.Field(at.field).Origin())
+			} else {
+				hidden = true
+			}
+		}
+	}
+	return out, hidden
+}
+
+// readFieldAt is a //lean:reads field for the packages that import this one: a type of
+// the package and the number of the field, or "" for a field of another struct.
+type readFieldAt struct {
+	typ   string
+	field int
+}
+
+// ownReadFields gives the //lean:reads fields of this package.
+func (t *translator) ownReadFields() (out []readFieldAt) {
+	found := map[*types.Var]bool{}
+	for _, name := range t.pkg.Scope().Names() {
+		tn, ok := t.pkg.Scope().Lookup(name).(*types.TypeName)
+		if !ok {
+			continue
+		}
+		st, ok := tn.Type().Underlying().(*types.Struct)
+		if !ok {
+			continue
+		}
+		for i := range st.NumFields() {
+			if v := st.Field(i).Origin(); v.Pkg() == t.pkg && t.isReadField(v) {
+				found[v] = true
+				out = append(out, readFieldAt{name, i})
+			}
+		}
+	}
+	for v := range t.readFields {
+		if v.Pkg() == t.pkg && !found[v] {
+			out = append(out, readFieldAt{})
+		}
+	}
+	return out
 }
 
 func (t *translator) readFieldError(g *ast.CommentGroup, field *ast.Field) string {
@@ -454,11 +536,14 @@ func (t *translator) keepsInRead(fn *types.Func) bool {
 }
 
 // checkReadKeepers rejects each use of a function of another package that puts the
-// memory of a parameter in a //lean:reads field: the field has its checks only in
-// its own package, so nothing here would see a write of the memory while the field
-// can be read. Code that go2lean does not translate can use such a function. Each
+// memory of a parameter in a //lean:reads field, if the pairs cannot follow each such
+// field (depReadFields): then nothing here would see a write of the memory while the
+// field can be read. Code that go2lean does not translate can use such a function. Each
 // contract of the package holds for the values that a call of it gets.
 func (t *translator) checkReadKeepers() {
+	if _, hidden := t.depReadFields(); !hidden {
+		return
+	}
 	for _, file := range t.files {
 		ast.Inspect(file, func(n ast.Node) bool {
 			id, ok := n.(*ast.Ident)
@@ -466,7 +551,7 @@ func (t *translator) checkReadKeepers() {
 				return true
 			}
 			if fn, ok := t.info.Uses[id].(*types.Func); ok && fn.Pkg() != nil && fn.Pkg() != t.pkg && t.keepsInRead(fn.Origin()) {
-				t.unsupportedShared(id, fn.Pkg().Name()+"."+funcKey(fn)+", which puts the memory of an argument in a //lean:reads field: only its own package can use it", RuleSummary)
+				t.unsupportedShared(id, fn.Pkg().Name()+"."+funcKey(fn)+", which puts the memory of an argument in a //lean:reads field that go2lean cannot follow here: the package has //lean:system or //lean:heap, or the field is in a struct with no name", RuleSummary)
 			}
 			return true
 		})
@@ -877,6 +962,9 @@ func (r *readUses) confine() {
 	// variables that n does not declare count.
 	within := func(n ast.Node, where string, outside bool) {
 		ast.Inspect(n, func(m ast.Node) bool {
+			if sel, ok := m.(*ast.SelectorExpr); ok && !holds(sel) && !t.readSelector(sel) && t.isFieldPath(sel) {
+				return false // w.state is no such field and holds none: nothing here has the memory
+			}
 			if id, ok := m.(*ast.Ident); ok {
 				if v, ok := t.info.Uses[id].(*types.Var); ok && !v.IsField() && t.hasReadField(v.Type()) && !(outside && in(n, posNode(v.Pos()))) {
 					reject(id, where)
@@ -997,6 +1085,25 @@ func (r *readUses) confine() {
 		}
 		return true
 	})
+}
+
+// isFieldPath tells if e is a field of a variable, such as w.state or w.p.n.
+func (t *translator) isFieldPath(e ast.Expr) bool {
+	for {
+		switch x := ast.Unparen(e).(type) {
+		case *ast.Ident:
+			return true
+		case *ast.StarExpr:
+			e = x.X
+		case *ast.SelectorExpr:
+			if s, ok := t.info.Selections[x]; !ok || s.Kind() != types.FieldVal {
+				return false
+			}
+			e = x.X
+		default:
+			return false
+		}
+	}
 }
 
 // calledExpr gives the function of the call c, with no type arguments.

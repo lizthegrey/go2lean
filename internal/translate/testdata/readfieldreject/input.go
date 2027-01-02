@@ -517,3 +517,14 @@ func MixSource(src []byte) byte {
 //lean:requires b != nil
 //lean:ensures b != nil
 func (b *reader) mixTrusted(q []byte) { mix(b.in, q) }
+
+func sizeOf(in []byte) int { return len(in) }
+
+// A deferred call can use another field of r, but not the one with //lean:reads.
+//
+//lean:ensures true
+func DeferField(src []byte) {
+	var r reader
+	r.init(src)
+	defer sizeOf(r.in)
+}

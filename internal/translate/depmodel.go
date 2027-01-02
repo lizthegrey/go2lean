@@ -101,6 +101,8 @@ type depModel struct {
 	handOut map[string]flow
 	// readKeeps are the functions of keepsInRead, by funcKey.
 	readKeeps map[string]bool
+	// readFields are the //lean:reads fields of the package (ownReadFields).
+	readFields []readFieldAt
 	// codeRuns gives translator.codeRuns, by funcKey.
 	codeRuns map[string]*codeRun
 	// outsideUses gives translator.outsideUses, by funcKey.
@@ -569,6 +571,7 @@ func (t *translator) depModelOfPkg(p *types.Package) *depModel {
 	}
 	m.readKeeps = map[string]bool{}
 	if dt.anyReadField() {
+		m.readFields = dt.ownReadFields()
 		dt.eachFunc(func(_ *ast.FuncDecl, fn *types.Func) {
 			if dt.keepsInRead(fn) {
 				m.readKeeps[funcKey(fn)] = true

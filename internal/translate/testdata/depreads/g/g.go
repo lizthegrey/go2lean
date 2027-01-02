@@ -1,6 +1,6 @@
 // Package g uses the exported method of package f that puts the memory of its argument
-// in a //lean:reads field. Nothing here sees a write of the memory while the field can
-// be read.
+// in a //lean:reads field. A //lean:trusted function cannot: the model does not know that
+// the two share memory.
 package g
 
 import "example.com/depreads/f"
