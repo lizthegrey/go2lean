@@ -1,0 +1,2 @@
+input.go:16:17: unsupported: a call of bump, which changes the package-level variable total, in a statement that reads total (Go does not fix the order of the read and the call: read it in a statement of its own)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134

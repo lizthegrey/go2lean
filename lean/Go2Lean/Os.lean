@@ -36,6 +36,7 @@ buffer and no observable mutations outside that buffer.
 | `io.ReadAll(r)`, `os.ReadFile(name)` | `Std.ioReadAll`, `ioReadAllResult`, `osReadFile` |
 | `os.WriteFile(name, data, perm)` | `Std.osWriteFile` |
 | `os.Stat(name)`, `fi.Name()`, `fi.Size()`, `fi.IsDir()` | `Std.osStat`, `fileInfoName`, `fileInfoSize`, `fileInfoIsDir` |
+| `os.Chdir(dir)` | `Std.osChdir` |
 | `os.Remove(name)`, `os.Mkdir(name, perm)`, `os.MkdirAll(name, perm)` | `Std.osRemove`, `osMkdir`, `osMkdirAll` |
 | `os.Getwd()`, `os.Environ()` | `Std.osGetwd`, `osEnviron` |
 | `os.Getuid()`, `os.Getgid()` | `Std.osGetuid`, `osGetgid` |
@@ -85,6 +86,7 @@ structure FileInfo where
   name : GoString := default
   size : Int64 := 0
   isDir : Bool := false
+  modTime : Time := default
   deriving DecidableEq, Repr, Inhabited
 
 /-- A `sync.Once`: whether `Do` has run its function. -/
@@ -259,15 +261,17 @@ theorem readerRead_run (w : World) (r : Reader) (p : Slice UInt8) :
 @[spec] theorem readerRead_spec (r : Reader) (p : Slice UInt8) :
     ⦃ fun _ => True ⦄ readerRead r p
     ⦃ fun (n, _, p') _ => 0 ≤ n.toInt ∧ n.toInt ≤ p.data.size ∧ p'.data.size = p.data.size ⦄ := by
-  vcgen [readerRead, World.fresh]
-  rename_i w
-  simp only [readAt, readBuffer]
-  have hs := p.size_lt
-  have hn : (Int64.ofNat (min (readerCount w.tick r) p.data.size)).toInt =
-      (min (readerCount w.tick r) p.data.size : Nat) :=
-    toInt_ofNat_small _ (by omega)
-  rw [hn, Array.size_mapIdx]
-  exact ⟨by omega, by exact_mod_cast Nat.min_le_right _ _, rfl⟩
+  vcgen -simp [readerRead, World.fresh]
+  all_goals
+    rename_i w
+    simp only [readAt, readBuffer]
+    have hs := p.size_lt
+    have hn : (Int64.ofNat (min (readerCount w.tick r) p.data.size)).toInt =
+        (min (readerCount w.tick r) p.data.size : Nat) :=
+      toInt_ofNat_small _ (by omega)
+    first
+      | exact Array.size_mapIdx ..
+      | (rw [hn]; first | omega | exact_mod_cast Nat.min_le_right _ _)
 
 /-- Final error of a terminating ReadFull. The input is the error at which
 the reader stopped. A full buffer takes precedence over any error. -/
@@ -312,15 +316,17 @@ theorem readerReadFull_run (w : World) (r : Reader) (p : Slice UInt8) :
     ⦃ fun (n, err, p') _ => 0 ≤ n.toInt ∧ n.toInt ≤ p.data.size ∧ p'.data.size = p.data.size ∧
         (err = none ↔ n.toInt = p.data.size) ∧
         (Err.isSentinel err "io.EOF" = true → n.toInt = 0) ⦄ := by
+  have hn (k : Nat) : min (readerCount k r) p.data.size ≤ p.data.size := Nat.min_le_right _ _
+  have hi (k : Nat) := toInt_ofNat_small _ (Nat.lt_of_le_of_lt (hn k) p.size_lt)
+  have he (k : Nat) := readFullError_spec (min (readerCount k r) p.data.size) p.data.size (readerStop k r)
   vcgen [readerReadFull, World.fresh]
-  · simp_all
-  · rename_i w _
-    let n := min (readerCount w.tick r) p.data.size
-    have hn : n ≤ p.data.size := Nat.min_le_right _ _
-    rw [toInt_ofNat_small n (Nat.lt_of_le_of_lt hn p.size_lt)]
-    have he := readFullError_spec n p.data.size (readerStop w.tick r)
-    exact ⟨by omega, by exact_mod_cast hn, Array.size_mapIdx ..,
-      by exact_mod_cast he.1, fun h => by exact_mod_cast he.2 h⟩
+  case vc1 | vc2 | vc3 | vc4 => simp_all
+  case vc7 => exact Array.size_mapIdx ..
+  all_goals simp +zetaDelta only [hi]
+  case vc5 => omega
+  case vc6 => exact_mod_cast hn _
+  case vc8 => exact_mod_cast (he _).1
+  case vc9 h => exact_mod_cast (he _).2 h
 
 /-- Go `io.ReadAll(r)`.
 [Go 1.24.11, io/io.go:709–726](https://github.com/golang/go/blob/go1.24.11/src/io/io.go#L709-L726) -/
@@ -493,14 +499,38 @@ def fileInfoIsDir (fi : FileInfo) : GoM Bool :=
 @[spec] theorem fileInfoIsDir_spec (fi : FileInfo) : ⦃ fi.present = true ⦄ fileInfoIsDir fi ⦃ fun r => r = fi.isDir ⦄ := by
   vcgen [fileInfoIsDir] <;> simp_all
 
+/-- Go `fi.ModTime()` reads the same snapshot as `fi.Size()`.
+[Go 1.24.11, io/fs/fs.go:158–165](https://github.com/golang/go/blob/go1.24.11/src/io/fs/fs.go#L158-L165) -/
+def fileInfoModTime (fi : FileInfo) : GoM Time :=
+  if fi.present then pure fi.modTime
+  else throw (.panic "invalid memory address or nil pointer dereference")
+
+@[spec] theorem fileInfoModTime_spec (fi : FileInfo) :
+    ⦃ fi.present = true ⦄ fileInfoModTime fi ⦃ fun r => r = fi.modTime ⦄ := by
+  vcgen [fileInfoModTime] <;> simp_all
+
 /-- None of the projections is safe on the nil interface from a failed Stat.
 This holds even if the opaque snapshot happened to contain nonzero fields. -/
 theorem fileInfo_nil (fi : FileInfo) (h : fi.present = false) :
     fileInfoName fi = .error (.panic "invalid memory address or nil pointer dereference") ∧
     fileInfoSize fi = .error (.panic "invalid memory address or nil pointer dereference") ∧
+    fileInfoModTime fi = .error (.panic "invalid memory address or nil pointer dereference") ∧
     fileInfoIsDir fi = .error (.panic "invalid memory address or nil pointer dereference") := by
-  simp [fileInfoName, fileInfoSize, fileInfoIsDir, h]
-  exact ⟨rfl, rfl, rfl⟩
+  simp [fileInfoName, fileInfoSize, fileInfoModTime, fileInfoIsDir, h]
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
+/-- Go `os.Chdir(dir)`. Later working directory and file observations
+use their own inputs, so success implies no particular result for them.
+[Go 1.24.11, os/file.go:341–363](https://github.com/golang/go/blob/go1.24.11/src/os/file.go#L341-L363) -/
+def osChdir (dir : GoString) : GoIO (Option Err) := do
+  return ioError (← World.fresh) (GoString.ofString "chdir") dir
+
+theorem osChdir_run (w : World) (dir : GoString) :
+    (osChdir dir).run w =
+      .ok (ioError w.tick (GoString.ofString "chdir") dir, { tick := w.tick + 1 }) := rfl
+
+@[spec] theorem osChdir_spec (dir : GoString) : ⦃ fun _ => True ⦄ osChdir dir ⦃ fun _ _ => True ⦄ := by
+  vcgen [osChdir, World.fresh]
 
 /-- Go `os.Remove(name)`.
 [Go 1.24.11, os/file_unix.go:375–406](https://github.com/golang/go/blob/go1.24.11/src/os/file_unix.go#L375-L406) -/

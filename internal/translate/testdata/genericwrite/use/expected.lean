@@ -182,7 +182,7 @@ abbrev Generic.spec : Prop :=
 
 /-- `func UseGeneric(a int) int` (use.go:75) -/
 def UseGeneric (a : Int64) : GoM Int64 := do
-  return (← Generic (GoString.ofList [120]) (a % (100 : Int64))) + (← Generic a 3)
+  return (← Generic (T := GoString) (GoString.ofList [120]) (a % (100 : Int64))) + (← Generic (T := Int64) a 3)
 
 /-- The contract of `UseGeneric`. -/
 abbrev UseGeneric.spec : Prop :=

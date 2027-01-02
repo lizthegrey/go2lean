@@ -1,0 +1,7 @@
+input.go:9:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:19:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:29:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:39:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:49:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:59:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:72:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates

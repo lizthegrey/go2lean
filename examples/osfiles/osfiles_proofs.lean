@@ -110,10 +110,10 @@ theorem Cache.Warm.correct : Cache.Warm.spec := by
   go_verify [Cache.Warm]
 go_spec Cache.Warm.correct
 
-theorem Cache.WarmTwice.correct : Cache.WarmTwice.spec := by
-  intro c
-  go_verify [Cache.WarmTwice]
-go_spec Cache.WarmTwice.correct
+theorem WarmLocal.correct : WarmLocal.spec := by
+  intro n
+  go_verify [WarmLocal]
+go_spec WarmLocal.correct
 
 theorem Retry.correct : Retry.spec := by
   intro name
@@ -128,16 +128,19 @@ go_spec ReadN.correct
 theorem FreshFlags.correct : FreshFlags.spec := by
   intro name i
   vcgen [FreshFlags]
-  all_goals simp_all [Std.flagLookup, show (default : Slice (GoString × Flag)).data = #[] from rfl, show (default : Slice GoString).data = #[] from rfl, Slice.size]
+  all_goals go_norm
+  all_goals simp_all [show (default : Slice (GoString × Flag)).data = #[] from rfl, show (default : Slice GoString).data = #[] from rfl]
 go_spec FreshFlags.correct
 
 theorem FlagInfo.correct : FlagInfo.spec := by
   intro fs name i
   cases fs <;> vcgen [FlagInfo]
-  all_goals simp_all [Slice.size]
-  intro h hi
-  rw [Array.getElem?_eq_none (by change _ ≤ i.toInt.toNat; omega)]
-  rfl
+  all_goals go_norm
+  all_goals simp_all
+  split
+  · rfl
+  · rw [Array.getElem?_eq_none (by change _ ≤ i.toInt.toNat; omega)]
+    rfl
 go_spec FlagInfo.correct
 
 theorem FlagArgs.correct : FlagArgs.spec := by
@@ -148,7 +151,8 @@ go_spec FlagArgs.correct
 theorem EmptyFlags.correct : EmptyFlags.spec := by
   intro name
   vcgen [EmptyFlags]
-  all_goals simp_all [Std.flagLookup, show (default : Slice (GoString × Flag)).data = #[] from rfl, show (default : Slice GoString).data = #[] from rfl, Slice.size]
+  all_goals go_norm
+  all_goals simp_all [show (default : Slice (GoString × Flag)).data = #[] from rfl]
 go_spec EmptyFlags.correct
 
 theorem FlagDetails.correct : FlagDetails.spec := by
@@ -159,7 +163,8 @@ go_spec FlagDetails.correct
 theorem FreshLookup.correct : FreshLookup.spec := by
   intro name key
   vcgen [FreshLookup]
-  all_goals simp_all [Std.flagLookup, show (default : Slice (GoString × Flag)).data = #[] from rfl]
+  all_goals go_norm
+  all_goals simp_all [show (default : Slice (GoString × Flag)).data = #[] from rfl]
 go_spec FreshLookup.correct
 
 end examples.osfiles

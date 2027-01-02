@@ -94,7 +94,7 @@ func (t *translator) checkCrossCall(c *ast.CallExpr) {
 	if sig == nil {
 		return
 	}
-	if t.otherModule(pkg) {
+	if noModel := t.callNoModel(c); noModel != nil {
 		// The call does not translate, whatever its arguments are, so that is
 		// the error to give, once.
 		n := len(t.errs)
@@ -103,11 +103,18 @@ func (t *translator) checkCrossCall(c *ast.CallExpr) {
 				return
 			}
 			t.errs = t.errs[:n]
-			t.noModel(c, t.callee(c))
+			noModel()
+			if len(t.errs) == n {
+				return // depLeftOut: the error is there already
+			}
 			if e := t.errs[n]; slices.ContainsFunc(t.errs[:n], func(o *Error) bool { return o.Pos == e.Pos && o.Msg == e.Msg }) {
 				t.errs = t.errs[:n]
 			}
 		}()
+	}
+	var called *types.Func // the function of pkg
+	if pkg != nil {
+		called = t.callee(c)
 	}
 	params := sig.Params()
 	for i, a := range c.Args {
@@ -131,7 +138,7 @@ func (t *translator) checkCrossCall(c *ast.CallExpr) {
 			continue
 		}
 		if at := t.info.Types[a].Type; at != nil {
-			t.checkGiven(a, types.Default(at), what, pkg)
+			t.checkGiven(a, types.Default(at), what, pkg, called)
 		}
 	}
 	// The receiver of a method of another package: its fields can hold a
@@ -141,12 +148,51 @@ func (t *translator) checkCrossCall(c *ast.CallExpr) {
 			if _, isIface := s.Recv().Underlying().(*types.Interface); !isIface {
 				if fn, ok := s.Obj().(*types.Func); ok && fn.Pkg() != nil && fn.Pkg() != t.pkg && !isStdPath(fn.Pkg().Path()) {
 					if opensType(s.Recv(), map[types.Type]bool{}) {
-						t.crossReject(sel.X, s.Recv(), what, "the receiver", pkg)
+						t.crossReject(sel.X, s.Recv(), what, "the receiver", pkg, called)
+					} else {
+						// d.G[Bad] of d.Mk(Bad{}): the code need not write the type.
+						t.crossClosed(sel.X, s.Recv(), what, pkg, called)
 					}
 				}
 			}
 		}
 	}
+}
+
+// allCrossErrors turns off callNoModel for the packages of this module, so that
+// the tests of the guard see its errors also where the callee has no model.
+// Only a test sets it.
+var allCrossErrors = false
+
+// callNoModel gives the function that records the error of the call c, if c does
+// not translate since what it calls has no model: a function of another module,
+// one that the model of its package leaves out (depLeftOut), or a method of an
+// interface of another package. Else it gives nil, also in the body of a function
+// with //lean:trusted: it can have such a call, so there the values are the error.
+func (t *translator) callNoModel(c *ast.CallExpr) func() {
+	fn := t.callee(c)
+	switch {
+	case t.trustedBody || fn == nil || fn.Pkg() == nil || fn.Pkg() == t.pkg || isStdPath(fn.Pkg().Path()):
+		return nil
+	case t.otherModule(fn.Pkg()):
+		return func() { t.noModel(c, fn) }
+	case allCrossErrors:
+		return nil
+	case types.IsInterface(recvType(fn)):
+		return func() { t.unsupportedCall(c) }
+	}
+	if m := t.depModelOf(fn); m.err == nil && m.kept[funcKey(fn.Origin())] {
+		return nil
+	}
+	return func() { t.depLeftOut(c.Fun, fn) }
+}
+
+// recvType gives the type of the receiver of fn, or the type of fn if it has none.
+func recvType(fn *types.Func) types.Type {
+	if r := fn.Type().(*types.Signature).Recv(); r != nil {
+		return r.Type()
+	}
+	return fn.Type()
 }
 
 // checkDeclTypeArgs is checkCrossTypeArgs for d without the bodies of its
@@ -178,12 +224,13 @@ func (t *translator) checkCrossTypeArgs(id *ast.Ident) {
 		return
 	}
 	callee := obj.Pkg().Name() + "." + obj.Name() + " of another package"
+	fn, _ := obj.(*types.Func) // nil for a type: each function of its package
 	for i := 0; i < inst.TypeArgs.Len(); i++ {
 		// The callee can also make a *T, with new(T) or &x, and *T can have
 		// methods that T does not have (issue #869).
 		arg := inst.TypeArgs.At(i)
-		if t.crossReject(id, arg, callee, "a type argument", obj.Pkg()) ||
-			t.crossReject(id, types.NewPointer(arg), callee, "a pointer to a type argument", obj.Pkg()) {
+		if t.crossReject(id, arg, callee, "a type argument", obj.Pkg(), fn) ||
+			t.crossReject(id, types.NewPointer(arg), callee, "a pointer to a type argument", obj.Pkg(), fn) {
 			return
 		}
 	}
@@ -199,7 +246,7 @@ func (t *translator) checkCrossTypeArgs(id *ast.Ident) {
 // program, and so can a value with a method that gives or takes one
 // (Unwrap() error); any other value has only the types that fmt reaches from
 // ty.
-func (t *translator) crossReject(at ast.Node, ty types.Type, callee, what string, pkg *types.Package) bool {
+func (t *translator) crossReject(at ast.Node, ty types.Type, callee, what string, pkg *types.Package, fn *types.Func) bool {
 	var in types.Type
 	var h foundHook
 	visit := func(ty types.Type) bool {
@@ -247,8 +294,8 @@ func (t *translator) crossReject(at ast.Node, ty types.Type, callee, what string
 			}
 		}
 	}
-	if h.name == "" {
-		return false
+	if h.name == "" || t.neverPrints(fn) {
+		return t.crossMethodReject(at, ty, callee, what, pkg, fn)
 	}
 	inside := ""
 	if !types.Identical(in, h.holder) {
@@ -275,22 +322,21 @@ func (t *translator) crossHookOf(ty types.Type) (string, types.Type) {
 	if h := t.fmtHook(ty); h != "" {
 		return h, ty
 	}
-	return t.fmtHookIn(ty, hasTextMethod(ty), map[types.Type]bool{})
+	return t.fmtHookIn(ty, t.hasTextMethod(ty), map[types.Type]bool{})
 }
 
 // hasTextMethod tells if ty has a String or an Error method that fmt calls.
-func hasTextMethod(ty types.Type) bool {
-	return len(textMethods(ty)) > 0
+func (t *translator) hasTextMethod(ty types.Type) bool {
+	return len(t.textMethods(ty)) > 0
 }
 
 // textMethods gives the String and the Error method of ty that fmt calls, as
 // selections of a *types.Func.
-func textMethods(ty types.Type) (out []*types.Selection) {
-	ms := types.NewMethodSet(ty)
-	for i := 0; i < ms.Len(); i++ {
-		fn, ok := ms.At(i).Obj().(*types.Func)
-		if ok && (fn.Name() == "String" || fn.Name() == "Error") && isGoStringMethod(fn) {
-			out = append(out, ms.At(i))
+func (t *translator) textMethods(ty types.Type) (out []*types.Selection) {
+	for _, s := range t.fmtMethods(ty) {
+		fn := s.Obj().(*types.Func)
+		if (fn.Name() == "String" || fn.Name() == "Error") && isGoStringMethod(fn) {
+			out = append(out, s)
 		}
 	}
 	return out

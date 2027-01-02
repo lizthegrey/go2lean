@@ -35,7 +35,7 @@ var unicodeUseRE = regexp.MustCompile(
 		// The parser: a pattern with \p{C} or a category name is accepted and
 		// matched by the tables of the Go that runs it, for a constant or a
 		// nonconstant pattern (#561).
-		`|\bStd\.regexp(?:Compile|MustCompile|MatchStringPat)\b` +
+		`|\bStd\.regexp(?:Compile|MustCompile|MatchStringPat|Const)\b` +
 		// The error texts quote the input with strconv.Quote, which asks
 		// IsPrint (#481 of Codex: strconv, fmt.Errorf %q, net/url errors).
 		`|\bStd\.strconv(?:ParseInt|ParseUint|ParseFloat|ParseBool|Atoi|Unquote\w*)\b` +
@@ -49,7 +49,7 @@ func UnicodeUses(gen string) []string {
 	var out []string
 	for _, m := range unicodeUseRE.FindAllString(gen, -1) {
 		m = strings.TrimPrefix(m, "Go2Lean.")
-		if !seen[m] {
+		if !seen[m] && m != "Std.fmtSprintfArgs" { // its text is not known at all
 			seen[m] = true
 			out = append(out, m)
 		}

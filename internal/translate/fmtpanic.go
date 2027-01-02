@@ -36,7 +36,7 @@ var panicStd = map[string]bool{
 // textPanic gives the String or Error method of ty that can panic if code of
 // the program calls it itself, and why, or "" if none can.
 func (t *translator) textPanic(ty types.Type) (name, why string) {
-	for _, s := range textMethods(ty) {
+	for _, s := range t.textMethods(ty) {
 		fn := s.Obj().(*types.Func)
 		why := ""
 		if embedsNil(s) {
@@ -90,6 +90,13 @@ func (t *translator) methodPanic(fn *types.Func) string {
 	if t.panicFree(fn) {
 		return ""
 	}
+	if r := fn.Signature().Recv(); r != nil && (fn.Name() == "Error" || fn.Name() == "Unwrap") && t.scope != nil {
+		if tn := t.errCondIn(r.Type()); tn != nil {
+			if why := t.errCondProblem(tn); why != "" {
+				return "it has a //lean:requires, and go2lean cannot check each value of the type where it becomes an error: " + why
+			}
+		}
+	}
 	return t.canPanic(fn)
 }
 
@@ -108,12 +115,16 @@ func (t *translator) panicFree(fn *types.Func) bool {
 	if fd.Doc != nil {
 		for _, c := range fd.Doc.List {
 			switch kind, _, _ := cutDirective(c); kind {
-			case "may_panic", "trusted":
+			case "may_panic", "on_panic", "trusted":
 				return false
 			case "requires":
 				// The receiver is trusted not to be nil. Another one can be false.
 				if _, text, _ := cutDirective(c); recv == "" || strings.TrimSpace(text) != recv+" != nil" {
-					return false
+					// The condition is checked for each value of the type
+					// that is an error (errcond.go).
+					if tn := t.errCondIn(fn.Signature().Recv().Type()); tn == nil || fn.Name() != "Error" && fn.Name() != "Unwrap" || t.errCondProblem(tn) != "" {
+						return false
+					}
 				}
 			}
 		}
@@ -258,6 +269,12 @@ func isBuilderMethod(sig *types.Signature) bool {
 func (t *translator) shortPos(pos token.Pos) string {
 	p := t.fset.Position(pos)
 	return filepath.Base(p.Filename) + ":" + strconv.Itoa(p.Line)
+}
+
+// filePos is shortPos with the column. The error of a dependency has the whole path
+// of the file in its position, which differs between two computers.
+func (t *translator) filePos(pos token.Pos) string {
+	return t.shortPos(pos) + ":" + strconv.Itoa(t.fset.Position(pos).Column)
 }
 
 // assignOp gives the operation of an assignment such as x /= y.

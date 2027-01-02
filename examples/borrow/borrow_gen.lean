@@ -22,6 +22,7 @@ structure Counter where
 def fill (a : (Slice Int64)) (v : Int64) : GoM (Slice Int64) := do
   let mut a_1 := a
   let mut i : Int64 := 0
+  -- go2lean supplies the measure of this loop. A //lean:decreases line before it replaces the measure.
   while i < a_1.len
     invariant done =>
       (((0 ≤ i.toInt) ∧ (i.toInt ≤ (a_1.size : Int))) ∧ ((a_1.size : Int) = (a.size : Int))) ∧
@@ -38,7 +39,7 @@ abbrev fill.spec : Prop :=
   ∀ (a : (Slice Int64)) (v : Int64),
     ⦃ True ⦄ fill a v ⦃ fun a' => ((a'.size : Int) = (a.size : Int)) ∧ (∀ (i : Int), ((0 ≤ i) ∧ (i < (a'.size : Int))) → (((a'.at! i.toNat).toInt) = v.toInt)) ⦄
 
-/-- `func FillPart(a []int, i int, j int, v int)` (borrow.go:26) -/
+/-- `func FillPart(a []int, i int, j int, v int)` (borrow.go:25) -/
 def FillPart (a : (Slice Int64)) (i : Int64) (j : Int64) (v : Int64) : GoM (Slice Int64) := do
   let mut a_1 := a
   let r ← fill (← a_1.extract i j) v
@@ -50,7 +51,7 @@ abbrev FillPart.spec : Prop :=
   ∀ (a : (Slice Int64)) (i : Int64) (j : Int64) (v : Int64),
     ⦃ ((0 ≤ i.toInt) ∧ (i.toInt ≤ j.toInt)) ∧ (j.toInt ≤ (a.size : Int)) ⦄ FillPart a i j v ⦃ fun a' => ((a'.size : Int) = (a.size : Int)) ∧ (∀ (k : Int), ((i.toInt ≤ k) ∧ (k < j.toInt)) → (((a'.at! k.toNat).toInt) = v.toInt)) ∧ (∀ (k : Int), (((0 ≤ k) ∧ (k < (a'.size : Int))) ∧ (¬ ((i.toInt ≤ k) ∧ (k < j.toInt)))) → (((a'.at! k.toNat).toInt) = ((a.at! k.toNat).toInt))) ⦄
 
-/-- `func ZeroPrefix(a []int, k int)` (borrow.go:36) -/
+/-- `func ZeroPrefix(a []int, k int)` (borrow.go:35) -/
 def ZeroPrefix (a : (Slice Int64)) (k : Int64) : GoM (Slice Int64) := do
   let mut a_1 := a
   let r ← fill (← a_1.extract 0 k) 0
@@ -62,7 +63,7 @@ abbrev ZeroPrefix.spec : Prop :=
   ∀ (a : (Slice Int64)) (k : Int64),
     ⦃ (0 ≤ k.toInt) ∧ (k.toInt ≤ (a.size : Int)) ⦄ ZeroPrefix a k ⦃ fun a' => ((a'.size : Int) = (a.size : Int)) ∧ (∀ (i : Int), ((0 ≤ i) ∧ (i < k.toInt)) → (((a'.at! i.toNat).toInt) = 0)) ∧ (∀ (i : Int), ((k.toInt ≤ i) ∧ (i < (a'.size : Int))) → (((a'.at! i.toNat).toInt) = ((a.at! i.toNat).toInt))) ⦄
 
-/-- `func NewHist(v int) Hist` (borrow.go:51) -/
+/-- `func NewHist(v int) Hist` (borrow.go:50) -/
 def NewHist (v : Int64) : GoM Hist := do
   let mut h : Hist := ({ Bins := (← (Slice.make 4 : GoM (Slice Int64))), Name := (GoString.ofList [104]) } : Hist)
   let r ← fill h.Bins v
@@ -74,7 +75,7 @@ abbrev NewHist.spec : Prop :=
   ∀ (v : Int64),
     ⦃ True ⦄ NewHist v ⦃ fun result => ((result.Bins.size : Int) = 4) ∧ (∀ (i : Int), ((0 ≤ i) ∧ (i < 4)) → (((result.Bins.at! i.toNat).toInt) = v.toInt)) ⦄
 
-/-- `func FillRow(rows [][]int, i int, v int)` (borrow.go:64) -/
+/-- `func FillRow(rows [][]int, i int, v int)` (borrow.go:63) -/
 def FillRow (rows : (Slice (Slice Int64))) (i : Int64) (v : Int64) : GoM (Slice (Slice Int64)) := do
   let mut rows_1 := rows
   let r ← fill (← rows_1.get i) v
@@ -86,7 +87,7 @@ abbrev FillRow.spec : Prop :=
   ∀ (rows : (Slice (Slice Int64))) (i : Int64) (v : Int64),
     ⦃ (0 ≤ i.toInt) ∧ (i.toInt < (rows.size : Int)) ⦄ FillRow rows i v ⦃ fun rows' => ((rows'.size : Int) = (rows.size : Int)) ∧ (((rows'.at! i.toInt.toNat).size : Int) = ((rows.at! i.toInt.toNat).size : Int)) ∧ (∀ (k : Int), ((0 ≤ k) ∧ (k < ((rows'.at! i.toInt.toNat).size : Int))) → ((((rows'.at! i.toInt.toNat).at! k.toNat).toInt) = v.toInt)) ⦄
 
-/-- `func setTo(p *int, v int)` (borrow.go:72) -/
+/-- `func setTo(p *int, v int)` (borrow.go:71) -/
 def setTo (p : (Option Int64)) (v : Int64) : GoM (Option Int64) := do
   let mut p_1 := p
   p_1 ← Ptr.modify p_1 (fun s0 => pure v)
@@ -97,7 +98,7 @@ abbrev setTo.spec : Prop :=
   ∀ (p : (Option Int64)) (v : Int64),
     ⦃ p ≠ none ⦄ setTo p v ⦃ fun p' => (p' ≠ none) ∧ (((p'.getD default).toInt) = v.toInt) ⦄
 
-/-- `func Set(v int) int` (borrow.go:79) -/
+/-- `func Set(v int) int` (borrow.go:78) -/
 def Set (v : Int64) : GoM Int64 := do
   let mut x : Int64 := 0
   let r ← setTo (some x) v
@@ -109,7 +110,7 @@ abbrev Set.spec : Prop :=
   ∀ (v : Int64),
     ⦃ True ⦄ Set v ⦃ fun result => result.toInt = v.toInt ⦄
 
-/-- `func (c *Counter) Add(d int)` (borrow.go:95) -/
+/-- `func (c *Counter) Add(d int)` (borrow.go:94) -/
 def Counter.Add (c : (Option Counter)) (d : Int64) : GoM (Option Counter) := do
   let mut c_1 := c
   let v := ((← Ptr.get c_1).N) + d
@@ -121,7 +122,7 @@ abbrev Counter.Add.spec : Prop :=
   ∀ (c : (Option Counter)) (d : Int64),
     ⦃ (((c ≠ none) ∧ ((-1000000000) ≤ ((c.getD default).N.toInt))) ∧ (((c.getD default).N.toInt) ≤ 1000000000)) ∧ (((-1000000000) ≤ d.toInt) ∧ (d.toInt ≤ 1000000000)) ⦄ Counter.Add c d ⦃ fun c' => (c' ≠ none) ∧ (((c'.getD default).N.toInt) = (((c.getD default).N.toInt) + d.toInt)) ⦄
 
-/-- `func AddTwice(n int, d int) int` (borrow.go:104) -/
+/-- `func AddTwice(n int, d int) int` (borrow.go:103) -/
 def AddTwice (n : Int64) (d : Int64) : GoM Int64 := do
   let mut c : Counter := ({ N := n } : Counter)
   let r ← Counter.Add (some c) d

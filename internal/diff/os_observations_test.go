@@ -59,8 +59,9 @@ example (k v : GoString) :
 		if err != nil {
 			fmt.Fprintf(&src, "def fi%d : FileInfo := default\n", i)
 		} else {
-			fmt.Fprintf(&src, "def fi%d : FileInfo := { present := true, name := %s, size := %d, isDir := %t }\n",
-				i, lit(fi.Name()), fi.Size(), fi.IsDir())
+			fmt.Fprintf(&src, "def fi%d : FileInfo := { present := true, name := %s, size := %d, isDir := %t, modTime := { ns := %d } }\n",
+				i, lit(fi.Name()), fi.Size(), fi.IsDir(), fi.ModTime().UnixNano())
+			fmt.Fprintf(&src, "#guard ((Std.fileInfoModTime fi%d).toOption.map (fun t => t.ns)) == some (%d : Int)\n", i, fi.ModTime().UnixNano())
 			fmt.Fprintf(&src, "#guard (Std.fileInfoName fi%d).toOption == some %s\n", i, lit(fi.Name()))
 			fmt.Fprintf(&src, "#guard (Std.fileInfoSize fi%d).toOption == some (%d : Int64)\n", i, fi.Size())
 			fmt.Fprintf(&src, "#guard (Std.fileInfoIsDir fi%d).toOption == some %t\n", i, fi.IsDir())
@@ -69,6 +70,7 @@ example (k v : GoString) :
 			method string
 			call   func()
 		}{
+			{"ModTime", func() { fi.ModTime() }},
 			{"Name", func() { fi.Name() }},
 			{"Size", func() { fi.Size() }},
 			{"IsDir", func() { fi.IsDir() }},

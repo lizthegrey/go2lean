@@ -151,3 +151,47 @@ func WriteVarPtr(a []*N) int {
 	}
 	return s
 }
+
+type V struct{ n int }
+
+type S struct{ vs []V }
+
+func (s *S) all() []V { return s.vs }
+
+// Issue #1268: the write is of a field of an element that a later pass reads.
+func ElemField(s *S) int {
+	sum := 0
+	for _, v := range s.vs {
+		if len(s.vs) > 1 {
+			s.vs[1].n = 9
+		}
+		sum += v.n
+	}
+	return sum
+}
+
+// The same through a pointer to the element.
+func ElemPtr(s *S) int {
+	if len(s.vs) < 2 {
+		return 0
+	}
+	p := &s.vs[1]
+	sum := 0
+	for _, v := range s.vs {
+		p.n++
+		sum += v.n
+	}
+	return sum
+}
+
+// The same in a loop over a call that gives the slice.
+func ElemCall(s *S) int {
+	sum := 0
+	for _, v := range s.all() {
+		if len(s.vs) > 1 {
+			s.vs[1].n = 9
+		}
+		sum += v.n
+	}
+	return sum
+}

@@ -1,0 +1,123 @@
+diff --git a/godotenv.go b/godotenv.go
+index 61b0ebb..7b6e8ea 100644
+--- a/godotenv.go
++++ b/godotenv.go
+@@ -106,11 +106,19 @@ func Read(filenames ...string) (envMap map[string]string, err error) {
+ }
+ 
+ // Unmarshal reads an env file from a string, returning a map of keys and values.
++//
++//lean:requires len(str) <= 1<<60
++//lean:requires forall i int :: 0 <= i && i < len(str) ==> str[i] != '$' && str[i] != '\\'
++//lean:ensures envMap != nil
+ func Unmarshal(str string) (envMap map[string]string, err error) {
+ 	return UnmarshalBytes([]byte(str))
+ }
+ 
+ // UnmarshalBytes parses env file from byte slice of chars, returning a map of keys and values.
++//
++//lean:requires len(src) <= 1<<60
++//lean:requires forall i int :: 0 <= i && i < len(src) ==> src[i] != '$' && src[i] != '\\'
++//lean:ensures result0 != nil
+ func UnmarshalBytes(src []byte) (map[string]string, error) {
+ 	out := make(map[string]string)
+ 	err := parseBytes(src, out)
+diff --git a/parser.go b/parser.go
+index cc709af..801ef74 100644
+--- a/parser.go
++++ b/parser.go
+@@ -17,9 +17,14 @@ const (
+ 	exportPrefix = "export"
+ )
+ 
++//lean:requires out != nil && len(out) <= 1<<60
++//lean:requires len(src) <= 1<<60
++//lean:requires forall i int :: 0 <= i && i < len(src) ==> src[i] != '$' && src[i] != '\\'
++//lean:ensures out != nil
+ func parseBytes(src []byte, out map[string]string) error {
+ 	src = bytes.Replace(src, []byte("\r\n"), []byte("\n"), -1)
+ 	cutset := src
++	//lean:decreases len(cutset)
+ 	for {
+ 		cutset = getStatementStart(cutset)
+ 		if cutset == nil {
+@@ -47,6 +52,9 @@ func parseBytes(src []byte, out map[string]string) error {
+ // getStatementPosition returns position of statement begin.
+ //
+ // It skips any comment line or non-whitespace character.
++//
++//lean:decreases len(src)
++//lean:ensures len(result) <= len(src)
+ func getStatementStart(src []byte) []byte {
+ 	pos := indexOfNonSpaceChar(src)
+ 	if pos == -1 {
+@@ -68,6 +76,8 @@ func getStatementStart(src []byte) []byte {
+ }
+ 
+ // locateKeyName locates and parses key name and returns rest of slice
++//
++//lean:weak the proof file shows more (locateKeyName_spec, locateKeyName_line)
+ func locateKeyName(src []byte) (key string, cutset []byte, err error) {
+ 	// trim "export" and space at beginning
+ 	src = bytes.TrimLeftFunc(src, isSpace)
+@@ -117,6 +127,10 @@ loop:
+ }
+ 
+ // extractVarValue extracts variable value and returns rest of slice
++//
++//lean:requires len(src) <= 1<<60
++//lean:requires forall i int :: 0 <= i && i < len(src) ==> src[i] != '$' && src[i] != '\\'
++//lean:weak the proof file shows more (extractVarValue_spec, extractVarValue_line)
+ func extractVarValue(src []byte, vars map[string]string) (value string, rest []byte, err error) {
+ 	quote, hasPrefix := hasQuotePrefix(src)
+ 	if !hasPrefix {
+@@ -143,6 +157,7 @@ func extractVarValue(src []byte, vars map[string]string) (value string, rest []b
+ 
+ 		// Work backwards to check if the line ends in whitespace then
+ 		// a comment (ie asdasd # some comment)
++		//lean:decreases i + 1
+ 		for i := endOfVar - 1; i >= 0; i-- {
+ 			if line[i] == charComment && i > 0 {
+ 				if isSpace(line[i-1]) {
+@@ -158,6 +173,7 @@ func extractVarValue(src []byte, vars map[string]string) (value string, rest []b
+ 	}
+ 
+ 	// lookup quoted string terminator
++	//lean:decreases len(src) - i
+ 	for i := 1; i < len(src); i++ {
+ 		if char := src[i]; char != quote {
+ 			continue
+@@ -189,6 +205,8 @@ func extractVarValue(src []byte, vars map[string]string) (value string, rest []b
+ 	return "", nil, fmt.Errorf("unterminated quoted value %s", src[:valEndIndex])
+ }
+ 
++//lean:requires forall i int :: 0 <= i && i < len(str) ==> str[i] != '\\'
++//lean:ensures result == str
+ func expandEscapes(str string) string {
+ 	out := escapeRegex.ReplaceAllStringFunc(str, func(match string) string {
+ 		c := strings.TrimPrefix(match, `\`)
+@@ -204,6 +222,7 @@ func expandEscapes(str string) string {
+ 	return unescapeCharsRegex.ReplaceAllString(out, "$1")
+ }
+ 
++//lean:ensures -1 <= result && result < len(src)
+ func indexOfNonSpaceChar(src []byte) int {
+ 	return bytes.IndexFunc(src, func(r rune) bool {
+ 		return !unicode.IsSpace(r)
+@@ -241,6 +260,7 @@ func isSpace(r rune) bool {
+ 	return false
+ }
+ 
++//lean:ensures result == (r == 10 || r == 13)
+ func isLineEnd(r rune) bool {
+ 	if r == '\n' || r == '\r' {
+ 		return true
+@@ -254,6 +274,8 @@ var (
+ 	unescapeCharsRegex = regexp.MustCompile(`\\([^$])`)
+ )
+ 
++//lean:requires forall i int :: 0 <= i && i < len(v) ==> v[i] != '$'
++//lean:ensures result == v
+ func expandVariables(v string, m map[string]string) string {
+ 	return expandVarRegex.ReplaceAllStringFunc(v, func(s string) string {
+ 		submatch := expandVarRegex.FindStringSubmatch(s)

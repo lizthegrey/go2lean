@@ -1,6 +1,7 @@
 import Go2Lean.Monad
 import Go2Lean.Int
 import Go2Lean.Ops
+import Go2Lean.Shift
 import Go2Lean.Bounded
 import Go2Lean.GoSpec
 import Go2Lean.Show
@@ -11,15 +12,18 @@ import Go2Lean.Replacer
 import Go2Lean.Reflect
 import Go2Lean.ReflectText
 import Go2Lean.ReflectTag
+import Go2Lean.ReflectTree
 import Go2Lean.Slices
 import Go2Lean.Bytes
 import Go2Lean.Bufio
 import Go2Lean.Scanner
 import Go2Lean.Net
 import Go2Lean.HttpHeader
+import Go2Lean.HttpHandler
 import Go2Lean.NetIP
 import Go2Lean.NetIPText
 import Go2Lean.NetCIDR
+import Go2Lean.NetipValues
 import Go2Lean.CsvRead
 import Go2Lean.CsvWrite
 import Go2Lean.HashState
@@ -40,11 +44,16 @@ import Go2Lean.Runes
 import Go2Lean.Utf16
 import Go2Lean.Binary
 import Go2Lean.Hex
+import Go2Lean.Base64
 import Go2Lean.Errors
+import Go2Lean.Any
+import Go2Lean.AnyMap
+import Go2Lean.FmtArgs
 import Go2Lean.FmtError
 import Go2Lean.ParseLiteral
 import Go2Lean.Sys
 import Go2Lean.Os
+import Go2Lean.Host
 import Go2Lean.NotExist
 import Go2Lean.FilepathAbs
 import Go2Lean.LogInputs
@@ -62,6 +71,7 @@ import Go2Lean.Float
 import Go2Lean.DecimalUnits
 import Go2Lean.Time
 import Go2Lean.Path
+import Go2Lean.FilepathMatch
 import Go2Lean.StringBounds
 import Go2Lean.Conc
 import Go2Lean.Slice
@@ -72,3 +82,5 @@ import Go2Lean.Sub
 import Go2Lean.Ptr
 import Go2Lean.Heap
 import Go2Lean.Tactic
+import Go2Lean.ImportCheck
+import Go2Lean.Recover

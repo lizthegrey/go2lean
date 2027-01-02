@@ -834,4 +834,67 @@ abbrev Classify.spec : Prop :=
   ∀ (n : Int64) (s : GoString),
     ⦃ True ⦄ Classify n s ⦃ fun _ => True ⦄
 
+/-- `func ExitCode(succeeded bool, err error) string` (lib.go:17) -/
+def ExitCode (succeeded : Bool) (err : (Option Go2Lean.Err)) : GoM GoString := do
+  let mut exitCode : GoString := (default : GoString)
+  let mut exitErr : (Option Exec.ExitError) := none
+  if succeeded then
+    exitCode := GoString.ofList [48]
+  else
+    let as ← Std.errorsAsPtr Exec.ExitError err exitErr
+    exitErr := as.2
+    if as.1 then
+      exitCode := (← Std.strconvItoa (← Std.exitErrorExitCode exitErr))
+  return exitCode
+
+/-- The contract of `ExitCode`. -/
+abbrev ExitCode.spec : Prop :=
+  ∀ (succeeded : Bool) (err : (Option Go2Lean.Err)),
+    ⦃ True ⦄ ExitCode succeeded err ⦃ fun result => ((succeeded = true) → (result = (GoString.ofList [48]))) ∧ (((¬ (succeeded = true)) ∧ (err = none)) → (result = (default : GoString))) ⦄
+
+/-- `func Stop(kind int, wrap bool) error` (lib.go:34) -/
+def Stop (kind : Int64) (wrap : Bool) : GoM (Option Go2Lean.Err) := do
+  let mut err : (Option Go2Lean.Err) := none
+  if kind = 0 then
+    err := Std.contextCanceled
+  else if kind = 1 then
+    err := Std.contextDeadlineExceeded
+  else if kind = 2 then
+    err := Std.httpErrServerClosed
+  if err.isSome && wrap then
+    return errorfW (GoString.ofList [115, 116, 111, 112, 58, 32, 37, 119]) [fmtErrArg err] err
+  return err
+
+/-- The contract of `Stop`. -/
+abbrev Stop.spec : Prop :=
+  ∀ (kind : Int64) (wrap : Bool),
+    ⦃ True ⦄ Stop kind wrap ⦃ fun result => ((kind.toInt < 0) ∨ (kind.toInt > 2)) → (result = none) ⦄
+
+/-- `func StopKind(err error) int` (lib.go:56) -/
+def StopKind (err : (Option Go2Lean.Err)) : GoM Int64 := do
+  if (← Std.errorsIs err Std.contextCanceled) then
+    return 0
+  else if (← Std.errorsIs err Std.contextDeadlineExceeded) then
+    return 1
+  else if (← Std.errorsIs err Std.httpErrServerClosed) then
+    return 2
+  return -1
+
+/-- The contract of `StopKind`. -/
+abbrev StopKind.spec : Prop :=
+  ∀ (err : (Option Go2Lean.Err)),
+    ⦃ True ⦄ StopKind err ⦃ fun result => ((err = none) → (result.toInt = (-1))) ∧ ((Err.isSentinel err "context.Canceled" = true) → (result.toInt = 0)) ∧ ((Err.isSentinel err "context.DeadlineExceeded" = true) → (result.toInt = 1)) ∧ ((Err.isSentinel err "net/http.ErrServerClosed" = true) → (result.toInt = 2)) ⦄
+
+/-- `func StopTwice(kind int, wrap bool) (int, string)` (lib.go:71) -/
+def StopTwice (kind : Int64) (wrap : Bool) : GoM (Int64 × GoString) := do
+  let err : (Option Go2Lean.Err) := (← Stop kind wrap)
+  if err.isNone then
+    return ((← StopKind err), (default : GoString))
+  return ((← StopKind err), (← Err.error err))
+
+/-- The contract of `StopTwice`. -/
+abbrev StopTwice.spec : Prop :=
+  ∀ (kind : Int64) (wrap : Bool),
+    ⦃ True ⦄ StopTwice kind wrap ⦃ fun _ => True ⦄
+
 end examples.errs

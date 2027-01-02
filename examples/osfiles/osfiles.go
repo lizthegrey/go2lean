@@ -317,20 +317,22 @@ type Cache struct {
 	n    int
 }
 
-// Warm makes the cache ready the first time, and does nothing after: the
-// count does not change.
+// Warm makes the cache ready the first time, and does nothing after. Another goroutine can have
+// c: then Do can wait for it, and what it wrote is new here. So the contract says nothing of the
+// count (issue #1937).
 //
 //lean:requires c != nil
-//lean:ensures c != nil && c.n == lean_old(c.n)
+//lean:ensures c != nil
 func (c *Cache) Warm() {
 	c.once.Do(func() {})
 }
 
-// WarmTwice calls Warm two times.
+// WarmLocal has a cache of its own: the count does not change.
 //
-//lean:requires c != nil
-//lean:ensures c.n == lean_old(c.n)
-func (c *Cache) WarmTwice() {
-	c.Warm()
-	c.Warm()
+//lean:ensures result == n
+func WarmLocal(n int) int {
+	c := Cache{n: n}
+	c.once.Do(func() {})
+	c.once.Do(func() {})
+	return c.n
 }

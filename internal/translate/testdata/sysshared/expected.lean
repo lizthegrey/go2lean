@@ -12,11 +12,11 @@ def Main.system : Conc.Sys := { main := 0, funcs := [
   { name := "Main", nlocals := 28,
     pos := ["input.go:43", "input.go:43", "input.go:43", "input.go:43", "input.go:43", "input.go:43", "input.go:43", "input.go:43", "input.go:44", "input.go:45", "input.go:45", "input.go:46", "input.go:46", "input.go:47", "input.go:48", "input.go:49", "input.go:50", "input.go:51", "input.go:57", "input.go:58", "input.go:60", "input.go:59", "input.go:60", "input.go:59", "input.go:62", "input.go:62", "input.go:63", "input.go:63", "input.go:63", "input.go:63", "input.go:63", "input.go:63", "input.go:63", "input.go:63", "input.go:63", "input.go:63", "input.go:63", "input.go:63", "input.go:63", "input.go:63", "input.go:64", "input.go:63", "input.go:66", "input.go:67"],
     code := [
+      .makeChan 6 1,
+      .assign 7 (.lit 0),
       .makeMutex 0,
-      .assign 6 (.lit 0),
-      .makeChan 7 1,
       .makeWG 3,
-      .alloc 8 [(.var 6), (.var 7), (.lit 0)],
+      .alloc 8 [(.var 7), (.var 6), (.lit 0)],
       .assign 1 (.add (.var 8) (.lit 0)),
       .assign 2 (.add (.var 8) (.lit 1)),
       .assign 4 (.add (.var 8) (.lit 2)),
@@ -37,7 +37,7 @@ def Main.system : Conc.Sys := { main := 0, funcs := [
       .store (.var 5) (.var 17) false,
       .jmp 24,
       .load 20 (.var 5) false,
-      .store (.var 5) (.add (.var 20) (.lit 1)) false,
+      .store (.var 5) (.wrap 64 true (.add (.var 20) (.lit 1))) false,
       .load 21 (.var 11) false,
       .assign 22 (.not (.not (.var 21))),
       .jz (.var 22) 31,
@@ -61,9 +61,9 @@ def Main.system : Conc.Sys := { main := 0, funcs := [
     code := [
       .lock (.var 0),
       .load 6 (.var 1) false,
-      .store (.var 1) (.add (.var 6) (.var 5)) false,
+      .store (.var 1) (.wrap 64 true (.add (.var 6) (.var 5))) false,
       .unlock (.var 0),
-      .atomicAdd 7 (.var 4) (.lit 1),
+      .atomicAdd 7 (.var 4) (.lit 1) 64,
       .load 8 (.var 2) false,
       .send (.var 8) (.var 5),
       .wgAdd (.var 3) (.lit (-1)),
@@ -74,7 +74,7 @@ def Main.system : Conc.Sys := { main := 0, funcs := [
       .call 3 [(.var 1), (.var 2), (.var 0)] [],
       .assign 6 (.lit 1),
       .store (.var 3) (.var 6) false,
-      .atomicAdd 7 (.var 4) (.lit 1),
+      .atomicAdd 7 (.var 4) (.lit 1) 32,
       .send (.var 5) (.lit 1),
       .ret []] },
   { name := "add", nlocals := 4,
@@ -82,7 +82,7 @@ def Main.system : Conc.Sys := { main := 0, funcs := [
     code := [
       .lock (.var 1),
       .load 3 (.var 0) false,
-      .store (.var 0) (.add (.var 3) (.var 2)) false,
+      .store (.var 0) (.wrap 64 true (.add (.var 3) (.var 2))) false,
       .unlock (.var 1),
       .ret []] }] }
 

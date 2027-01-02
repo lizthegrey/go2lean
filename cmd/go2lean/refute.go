@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/kitproj/go2lean/internal/diff"
+	"github.com/kitproj/go2lean/internal/translate"
 )
 
 // refute runs go2lean refute (issue #115) on the function target, such as
@@ -41,6 +42,9 @@ func refute(target string, args, cells []string, keep bool, stdout io.Writer) (i
 	cmd.Dir = p.dir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return 1, fmt.Errorf("lake build %s: %v\n%s", gen, err, out)
+	}
+	if err := p.checkSources(map[string]string{gen: filepath.Join(pkg.Dir, translate.GenFile(pkg.Name))}); err != nil {
+		return 1, err
 	}
 	r, err := diff.Refute(pkg.Dir, name, args, p.dir, cells...)
 	if err != nil {
