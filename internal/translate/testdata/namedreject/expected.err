@@ -8,11 +8,9 @@ input.go:14:1: unsupported: a function value in a pointer (function values are p
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:14:1: unsupported: a function value in a pointer (function values are permitted as parameters, results, variables, fields of structs, and elements of slices, arrays and maps)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:17:31: unsupported: a value of type Op as an any (go2lean has basic types, errors, structs of the package, and named types of the package that are not functions and have no Error method)
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:17:31: unsupported: a value of type Op as an any: the type is or has in it func(int) int, which has no form in an any
+    Give the any a type without it, or a basic type.
 input.go:19:1: unsupported: methods on types that are not structs
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:28:6: unsupported: the interface Shape in a struct or in a named type (the sum type of an interface has a case for each struct)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:30:6: unsupported: the interface Shape in a struct or in a named type (the sum type of an interface has a case for each struct)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

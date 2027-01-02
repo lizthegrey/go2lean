@@ -54,6 +54,11 @@ A proof cannot infer that a getter returns the value just set.
 - `Writer` gives an opaque output sink. The translator must reject uses that depend on its identity, nil status, dynamic type or aliasing with readable state.
 - `flag.NFlag` counts explicitly set names. Repeating a flag contributes one name. Positional arguments and unset defaults do not contribute.
 
+- `flag.PrintDefaults` uses the same fresh output outcome as `log.Print`.
+  This covers failure and normal return under the [default command line restrictions](subset.md).
+  Go can call a custom writer, `IsBoolFlag` or the zero flag value's `String` method.
+  The translator rejects paths that can install those hooks, including changes through a flag returned by `Lookup` or a visitor.
+
 [The regression test](../internal/diff/loginputs_test.go) checks the sequence of seven input ticks, observed flag words at the 32-bit boundaries and a repeated command-line flag with two positional arguments. It supplies observed values directly to the model, independently of Go translator dispatch.
 
 ## Library helpers and their assumptions

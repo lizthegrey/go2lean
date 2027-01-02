@@ -1,0 +1,12 @@
+input.go:14:1: unsupported: a //lean:trusted function with a parameter, a receiver or a result of type S: the model has it only as a function of its arguments, and the field that is left out is not one of them (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:17:1: unsupported: a //lean:trusted function with a parameter, a receiver or a result of type *S: the model has it only as a function of its arguments, and the field that is left out is not one of them (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:20:1: unsupported: a //lean:trusted function with a parameter, a receiver or a result of type []S: the model has it only as a function of its arguments, and the field that is left out is not one of them (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:23:1: unsupported: a //lean:trusted function with a parameter, a receiver or a result of type S: the model has it only as a function of its arguments, and the field that is left out is not one of them (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:26:1: unsupported: a //lean:trusted function with a parameter, a receiver or a result of type func(S) int: the model has it only as a function of its arguments, and the field that is left out is not one of them (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:35:1: unsupported: a //lean:trusted function with a parameter, a receiver or a result of type Shape: the model has it only as a function of its arguments, and the field that is left out is not one of them (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs

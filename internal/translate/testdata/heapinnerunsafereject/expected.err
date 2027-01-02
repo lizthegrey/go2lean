@@ -1,0 +1,6 @@
+input.go:11:6: unsupported: the field root of the //lean:heap type L: a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (line 5: the package imports unsafe)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:11:6: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:18:29: unsupported: the address of a place in a //lean:heap node as a result (it is a second name for the place, and the model gives a copy)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

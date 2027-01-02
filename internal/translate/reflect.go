@@ -68,7 +68,7 @@ func reflectNamed(ty types.Type) string {
 func reflectTag(ty types.Type) (string, string) {
 	ty = types.Unalias(ty)
 	if _, ok := ty.Underlying().(*types.Interface); ok {
-		return "", "an operand of interface type " + ty.String() + " (its dynamic type is not known to the translator)"
+		return "", "an operand of interface type " + typeString(ty, nil) + " (its dynamic type is not known to the translator)"
 	}
 	if n, ok := ty.(*types.Named); ok {
 		return "", "the defined type " + n.String() + " (the model of reflect supports predeclared types and their unnamed composites, and a direct pointer to a package-scope non-generic named struct or interface of a library package)"
@@ -108,7 +108,7 @@ func reflectTag(ty types.Type) (string, string) {
 		}
 		return "(.map " + k + " " + e + ")", ""
 	case *types.Interface:
-		return "", "an operand of interface type " + ty.String() + " (its dynamic type is not known to the translator)"
+		return "", "an operand of interface type " + typeString(ty, nil) + " (its dynamic type is not known to the translator)"
 	case *types.TypeParam:
 		return "", "an operand of type parameter type " + ty.String() + " (its dynamic type is not known to the translator)"
 	case *types.Chan:
@@ -553,25 +553,4 @@ func holdsReflectValue(ty types.Type) bool {
 		}
 	}
 	return false
-}
-
-// checkReflectSwitch rejects a switch on a reflect.Value (or a value with one
-// in it), and a case of a switch on a reflect.Type that is not a Type or nil.
-func (f *funcCtx) checkReflectSwitch(s *ast.SwitchStmt) {
-	t := f.t
-	tt := t.info.Types[s.Tag].Type
-	if holdsReflectValue(tt) {
-		t.unsupported(s.Tag, "a switch on reflect.Values (Go compares the values that they hold, and the model of a reflect.Value does not preserve its Go identity)")
-		return
-	}
-	if reflectNamed(tt) != "Type" {
-		return
-	}
-	for _, c := range s.Body.List {
-		for _, e := range c.(*ast.CaseClause).List {
-			if !isNil(t.info, e) && reflectNamed(t.info.Types[e].Type) != "Type" {
-				t.unsupported(e, "a case of a switch on a reflect.Type with a value of another type (an interface that can hold another dynamic type)")
-			}
-		}
-	}
 }

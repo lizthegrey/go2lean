@@ -300,7 +300,7 @@ func (t *translator) checkNetNode(root ast.Node, sig *types.Signature) {
 			if id, ok := ast.Unparen(n.Fun).(*ast.Ident); ok {
 				if _, ok := t.info.Uses[id].(*types.Builtin); ok && len(n.Args) > 0 {
 					switch id.Name {
-					case "copy", "append":
+					case "copy", "append", "clear":
 						if at := typ(n.Args[0]); at != nil && isNetBytes(at) {
 							reject(n, id.Name+" into a net.IP or net.IPMask (a write to a slice that the result of To4 can share)")
 						}

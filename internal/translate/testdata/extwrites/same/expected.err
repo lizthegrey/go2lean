@@ -1,0 +1,2 @@
+same.go:6:5: unsupported: the package-level variable Limit, which another package of the module can write (an assignment at same/run.go:7:15). The model of package same would take it as a constant, and a proof about it would not hold for Go (issue #721)
+    Change it only through a function of package same (then it is a variable that changes, issue #134), or make it a constant

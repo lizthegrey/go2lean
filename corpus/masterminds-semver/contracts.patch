@@ -1,0 +1,282 @@
+diff --git a/collection.go b/collection.go
+index a782358..cc2bbee 100644
+--- a/collection.go
++++ b/collection.go
+@@ -13,12 +13,18 @@ func (c Collection) Len() int {
+ 
+ // Less is needed for the sort interface to compare two Version objects on the
+ // slice. If checks if one is less than the other.
++//
++//lean:requires 0 <= i && i < len(c) && 0 <= j && j < len(c)
++//lean:requires c[i] != nil && c[j] != nil
++//lean:requires len(c[i].pre) <= 4611686018427387904 && len(c[j].pre) <= 4611686018427387904
+ func (c Collection) Less(i, j int) bool {
+ 	return c[i].LessThan(c[j])
+ }
+ 
+ // Swap is needed for the sort interface to replace the Version objects
+ // at two different positions in the slice.
++//
++//lean:requires 0 <= i && i < len(c) && 0 <= j && j < len(c)
+ func (c Collection) Swap(i, j int) {
+ 	c[i], c[j] = c[j], c[i]
+ }
+diff --git a/constraints.go b/constraints.go
+index e8353bc..24e49c7 100644
+--- a/constraints.go
++++ b/constraints.go
+@@ -151,6 +151,8 @@ func (cs Constraints) Validate(v *Version) (bool, []error) {
+ 	return false, e
+ }
+ 
++//
++//lean:may_panic
+ func (cs Constraints) String() string {
+ 	buf := make([]string, len(cs.constraints))
+ 	var tmp bytes.Buffer
+@@ -185,6 +187,8 @@ func (cs *Constraints) UnmarshalText(text []byte) error {
+ }
+ 
+ // MarshalText implements the encoding.TextMarshaler interface.
++//
++//lean:may_panic
+ func (cs Constraints) MarshalText() ([]byte, error) {
+ 	return []byte(cs.String()), nil
+ }
+@@ -270,6 +274,8 @@ func (c *constraint) check(v *Version, includePre bool) (bool, error) {
+ }
+ 
+ // String prints an individual constraint into a string
++//
++//lean:may_panic
+ func (c *constraint) string() string {
+ 	return c.origfunc + c.orig
+ }
+diff --git a/version.go b/version.go
+index da42876..ef8e0fb 100644
+--- a/version.go
++++ b/version.go
+@@ -95,6 +95,8 @@ const (
+ // Performs checking that can find errors within the version.
+ // If you want to coerce a version such as 1 or 1.2 and parse it as the 1.x
+ // releases of semver did, use the NewVersion() function.
++//
++//lean:may_panic
+ func StrictNewVersion(v string) (*Version, error) {
+ 	// Parsing here does not use RegEx in order to increase performance and reduce
+ 	// allocations.
+@@ -173,6 +175,8 @@ func StrictNewVersion(v string) (*Version, error) {
+ // an error if unable to parse the version. If the version is SemVer-ish it
+ // attempts to convert it to SemVer. If you want  to validate it was a strict
+ // semantic version at parse time see StrictNewVersion().
++//
++//lean:ensures result1 == nil ==> result0 != nil
+ func NewVersion(v string) (*Version, error) {
+ 	if len(v) > MaxVersionLen {
+ 		return nil, ErrVersionTooLong
+@@ -249,6 +253,8 @@ func NewVersion(v string) (*Version, error) {
+ 	return sv, nil
+ }
+ 
++//
++//lean:requires len(v) <= 4611686018427387904
+ func coerceNewVersion(v string) (*Version, error) {
+ 	m := looseVersionRegex.FindStringSubmatch(v)
+ 	if m == nil {
+@@ -324,6 +330,8 @@ func New(major, minor, patch uint64, pre, metadata string) *Version {
+ }
+ 
+ // MustParse parses a given version and panics on error.
++//
++//lean:may_panic
+ func MustParse(v string) *Version {
+ 	sv, err := NewVersion(v)
+ 	if err != nil {
+@@ -352,6 +360,8 @@ func (v Version) String() string {
+ }
+ 
+ // Original returns the original value passed in to be parsed.
++//
++//lean:requires v != nil
+ func (v *Version) Original() string {
+ 	return v.original
+ }
+@@ -372,6 +382,8 @@ func (v Version) Patch() uint64 {
+ }
+ 
+ // Prerelease returns the pre-release version.
++//
++//lean:ensures result == v.pre
+ func (v Version) Prerelease() string {
+ 	return v.pre
+ }
+@@ -395,6 +407,8 @@ func (v Version) originalVPrefix() string {
+ // it unsets metadata and prerelease values, increments patch number.
+ // If the current version has any of prerelease or metadata information,
+ // it unsets both values and keeps current patch value
++//
++//lean:may_panic
+ func (v Version) IncPatch() Version {
+ 	vNext := v
+ 	// according to http://semver.org/#spec-item-9
+@@ -421,6 +435,8 @@ func (v Version) IncPatch() Version {
+ // Increments minor number.
+ // Unsets metadata.
+ // Unsets prerelease status.
++//
++//lean:may_panic
+ func (v Version) IncMinor() Version {
+ 	vNext := v
+ 	vNext.metadata = ""
+@@ -440,6 +456,8 @@ func (v Version) IncMinor() Version {
+ // Increments major number.
+ // Unsets metadata.
+ // Unsets prerelease status.
++//
++//lean:may_panic
+ func (v Version) IncMajor() Version {
+ 	vNext := v
+ 	vNext.metadata = ""
+@@ -456,6 +474,8 @@ func (v Version) IncMajor() Version {
+ 
+ // SetPrerelease defines the prerelease value.
+ // Value must not include the required 'hyphen' prefix.
++//
++//lean:may_panic
+ func (v Version) SetPrerelease(prerelease string) (Version, error) {
+ 	vNext := v
+ 	if len(prerelease) > 0 {
+@@ -470,6 +490,8 @@ func (v Version) SetPrerelease(prerelease string) (Version, error) {
+ 
+ // SetMetadata defines metadata value.
+ // Value must not include the required 'plus' prefix.
++//
++//lean:may_panic
+ func (v Version) SetMetadata(metadata string) (Version, error) {
+ 	vNext := v
+ 	if len(metadata) > 0 {
+@@ -483,21 +505,33 @@ func (v Version) SetMetadata(metadata string) (Version, error) {
+ }
+ 
+ // LessThan tests if one version is less than another one.
++//
++//lean:requires v != nil && o != nil
++//lean:requires len(v.pre) <= 4611686018427387904 && len(o.pre) <= 4611686018427387904
+ func (v *Version) LessThan(o *Version) bool {
+ 	return v.Compare(o) < 0
+ }
+ 
+ // LessThanEqual tests if one version is less or equal than another one.
++//
++//lean:requires v != nil && o != nil
++//lean:requires len(v.pre) <= 4611686018427387904 && len(o.pre) <= 4611686018427387904
+ func (v *Version) LessThanEqual(o *Version) bool {
+ 	return v.Compare(o) <= 0
+ }
+ 
+ // GreaterThan tests if one version is greater than another one.
++//
++//lean:requires v != nil && o != nil
++//lean:requires len(v.pre) <= 4611686018427387904 && len(o.pre) <= 4611686018427387904
+ func (v *Version) GreaterThan(o *Version) bool {
+ 	return v.Compare(o) > 0
+ }
+ 
+ // GreaterThanEqual tests if one version is greater or equal than another one.
++//
++//lean:requires v != nil && o != nil
++//lean:requires len(v.pre) <= 4611686018427387904 && len(o.pre) <= 4611686018427387904
+ func (v *Version) GreaterThanEqual(o *Version) bool {
+ 	return v.Compare(o) >= 0
+ }
+@@ -522,6 +556,10 @@ func (v *Version) Equal(o *Version) bool {
+ // lower than the version without a prerelease. Compare always takes into account
+ // prereleases. If you want to work with ranges using typical range syntaxes that
+ // skip prereleases if the range is not looking for them use constraints.
++//
++//lean:requires v != nil && o != nil
++//lean:requires len(v.pre) <= 4611686018427387904 && len(o.pre) <= 4611686018427387904
++//lean:ensures result == -1 || result == 0 || result == 1
+ func (v *Version) Compare(o *Version) int {
+ 	// Compare the major, minor, and patch version for differences. If a
+ 	// difference is found return the comparison.
+@@ -572,11 +610,15 @@ func (v *Version) UnmarshalJSON(b []byte) error {
+ }
+ 
+ // MarshalJSON implements JSON.Marshaler interface.
++//
++//lean:may_panic
+ func (v Version) MarshalJSON() ([]byte, error) {
+ 	return json.Marshal(v.String())
+ }
+ 
+ // UnmarshalText implements the encoding.TextUnmarshaler interface.
++//
++//lean:requires v != nil
+ func (v *Version) UnmarshalText(text []byte) error {
+ 	temp, err := NewVersion(string(text))
+ 	if err != nil {
+@@ -624,6 +666,8 @@ func (v Version) Value() (driver.Value, error) {
+ 	return v.String(), nil
+ }
+ 
++//
++//lean:ensures result == -1 || result == 0 || result == 1
+ func compareSegment(v, o uint64) int {
+ 	if v < o {
+ 		return -1
+@@ -635,6 +679,9 @@ func compareSegment(v, o uint64) int {
+ 	return 0
+ }
+ 
++//
++//lean:requires len(v) <= 4611686018427387904 && len(o) <= 4611686018427387904
++//lean:ensures result == -1 || result == 0 || result == 1
+ func comparePrerelease(v, o string) int {
+ 	// split the prelease versions by their part. The separator, per the spec,
+ 	// is a .
+@@ -652,6 +699,8 @@ func comparePrerelease(v, o string) int {
+ 	}
+ 
+ 	// Iterate over each part of the prereleases to compare the differences.
++	//lean:invariant 0 <= i && i <= l
++	//lean:decreases l - i
+ 	for i := 0; i < l; i++ {
+ 		// Since the lentgh of the parts can be different we need to create
+ 		// a placeholder. This is to avoid out of bounds issues.
+@@ -677,6 +726,8 @@ func comparePrerelease(v, o string) int {
+ 	return 0
+ }
+ 
++//
++//lean:ensures result == -1 || result == 0 || result == 1
+ func comparePrePart(s, o string) int {
+ 	// Fastpath if they are equal
+ 	if s == o {
+@@ -740,6 +791,8 @@ func containsOnly(s string, comp string) bool {
+ // ASCII alphanumerics and hyphen [0-9A-Za-z-]. Identifiers MUST NOT be empty.
+ // Numeric identifiers MUST NOT include leading zeroes.". These segments can
+ // be dot separated.
++//
++//lean:requires len(p) <= 4611686018427387904
+ func validatePrerelease(p string) error {
+ 	eparts := strings.Split(p, ".")
+ 	for _, p := range eparts {
+@@ -761,6 +814,8 @@ func validatePrerelease(p string) error {
+ // appending a plus sign and a series of dot separated identifiers immediately
+ // following the patch or pre-release version. Identifiers MUST comprise only
+ // ASCII alphanumerics and hyphen [0-9A-Za-z-]. Identifiers MUST NOT be empty."
++//
++//lean:requires len(m) <= 4611686018427387904
+ func validateMetadata(m string) error {
+ 	eparts := strings.Split(m, ".")
+ 	for _, p := range eparts {
+@@ -774,6 +829,8 @@ func validateMetadata(m string) error {
+ }
+ 
+ // validateVersion checks for common validation issues but may not catch all errors
++//
++//lean:may_panic
+ func validateVersion(m []string) error {
+ 	var err error
+ 	var v string

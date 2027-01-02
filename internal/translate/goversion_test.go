@@ -164,3 +164,69 @@ func TestTargetNewValue(t *testing.T) {
 		}
 	}
 }
+
+// TestTargetNewValueSequential checks new(x) of a value x (Go 1.26) in
+// sequential code (issue #954): an error in translated code, where the model
+// had a pointer to a zero value, and a copy that holds the memory of x in the
+// code that go2lean only reads. new(T) of a type is accepted.
+func TestTargetNewValueSequential(t *testing.T) {
+	if version.Compare(runtime.Version(), "go1.26") < 0 {
+		t.Skipf("new(x) of a value needs Go 1.26, and this is %s", runtime.Version())
+	}
+	const isValue = "new(x) of a value x"
+	for _, tc := range []struct {
+		name, src, wantErr string
+	}{
+		{"variable", "//lean:ensures result == 0\nfunc F(x int) int { p := new(x); return *p }", isValue},
+		{"literal", "type T struct{ n int }\n\nfunc G() int { p := new(T{n: 1}); return p.n }", isValue},
+		{"call", "func two() int { return 2 }\n\nfunc F() int { return *new(two()) }", isValue},
+		{"heap", "//lean:heap\ntype T struct{ n int }\n\nfunc F() int { p := new(T{n: 1}); return p.n }", isValue},
+		{"bigint", "import \"math/big\"\n\nfunc F() string { a := big.NewInt(5); b := new(*a); b.Add(b, b); return a.String() }", isValue},
+		{"type", "type T struct{ n int }\n\nfunc F() int { p, q := new(T), new((int)); return p.n + *q }", ""},
+		{"heap type", "//lean:heap\ntype T struct{ n int }\n\nfunc F() int { p := new(T); return p.n }", ""},
+		{"bigint type", "import \"math/big\"\n\nfunc F() string { b := new(big.Int); b.SetInt64(5); return b.String() }", ""},
+		// The goroutine writes the memory of s after T returns.
+		{"trusted", "//lean:trusted\n//lean:ensures true\nfunc T(s []int) { q := new(s); go func() { (*q)[0] = 7 }() }\n\nfunc F(s []int) { T(s) }", "(issue #906)"},
+		// Logging calls Level, which changes N.
+		{"registered", `import (
+	"io"
+	"log"
+	"log/slog"
+)
+
+var N byte
+
+type lv struct{}
+
+func (lv) Level() slog.Level { N++; return 0 }
+
+func Setup() {
+	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, new(slog.HandlerOptions{Level: lv{}}))))
+}
+
+//lean:may_panic
+func F() byte { N = 0; log.Print("a"); return N }`, "code that the program registers"},
+		// rec recovers t itself, and writes it.
+		{"panic", `var t = []int{1}
+
+//lean:may_panic
+func trig() { panic(*new(any(t))) }
+
+//lean:trusted
+func rec() { defer func() { recover().([]int)[0] = 7 }(); trig() }
+
+//lean:may_panic
+func F() int { rec(); return t[0] }`, "a call that can panic with the memory of a package-level variable"},
+	} {
+		dir := t.TempDir()
+		for name, text := range map[string]string{"go.mod": "module p\n\ngo 1.26\n", "p.go": "package p\n\n" + tc.src + "\n"} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, err := Dir(dir, Options{})
+		if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+			t.Errorf("%s: error = %v, want %q", tc.name, err, tc.wantErr)
+		}
+	}
+}

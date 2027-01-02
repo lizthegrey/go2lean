@@ -3,13 +3,17 @@
 // are the same) is false in Go. The model of an input is an opaque value of
 // a new tick of the world (GoIO), so no proof of these contracts goes
 // through: TestInputsDiffer checks that go_verify, with the models unfolded,
-// fails on each, and proves that each function does not panic.
+// fails on each, even when the writer may panic.
 package inputs
 
 import (
 	"bytes"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime/debug"
+	"sync"
 	"time"
 )
 
@@ -77,6 +81,7 @@ func SameNowCall() bool {
 // SameWriteTo writes the same bytes to w two times (issue #210).
 //
 //lean:ensures result
+//lean:may_panic
 func SameWriteTo(w io.Writer) bool {
 	var b bytes.Buffer
 	b.WriteString("x")
@@ -85,4 +90,85 @@ func SameWriteTo(w io.Writer) bool {
 	c.WriteString("x")
 	n2, _ := c.WriteTo(w)
 	return n1 == n2
+}
+
+// SameNil compares a slice with nil two times (issue #948). The model does
+// not know that an empty slice stays nil or not nil.
+//
+//lean:ensures result
+func SameNil(a []int) bool { return (a == nil) == (a == nil) }
+
+// SameFirst compares two addresses two times (issue #1380). In Go the results are the
+// same, and the model does not know that.
+//
+//lean:ensures result
+func SameFirst(a, b []int) bool {
+	return len(a) == 0 || len(b) == 0 || (&a[0] == &b[0]) == (&a[0] == &b[0])
+}
+
+var tables sync.Pool
+
+// SamePool gets two tables from a pool, and puts both back. The contract is that
+// the pool has two tables or none.
+//
+//lean:ensures result
+func SamePool() bool {
+	a, hasA := tables.Get().(*[8]int)
+	if !hasA {
+		a = new([8]int)
+	}
+	defer tables.Put(a)
+	b, hasB := tables.Get().(*[8]int)
+	if !hasB {
+		b = new([8]int)
+	}
+	defer tables.Put(b)
+	return hasA == hasB
+}
+
+// SameGlob looks for the same files two times (#1475).
+//
+//lean:ensures result
+func SameGlob(pattern string) bool {
+	a, _ := filepath.Glob(pattern)
+	b, _ := filepath.Glob(pattern)
+	return len(a) == len(b)
+}
+
+// SameLookPath looks for a program two times (#1475).
+//
+//lean:ensures result
+func SameLookPath(name string) bool {
+	a, _ := exec.LookPath(name)
+	b, _ := exec.LookPath(name)
+	return a == b
+}
+
+// SameStack reads the stack two times, from two lines (#1475).
+//
+//lean:ensures result
+func SameStack() bool {
+	a := debug.Stack()
+	b := debug.Stack()
+	return string(a) == string(b)
+}
+
+// SameTemp makes two directories, whose names differ in Go (#1475).
+//
+//lean:ensures result
+func SameTemp() bool {
+	a, _ := os.MkdirTemp("", "x")
+	b, _ := os.MkdirTemp("", "x")
+	return a == b
+}
+
+// SameRemoveAll changes the mode of a file, removes it, and does both again (#1475).
+//
+//lean:ensures result
+func SameRemoveAll(name string) bool {
+	e1 := os.Chmod(name, 0o600)
+	e2 := os.RemoveAll(name)
+	e3 := os.Chmod(name, 0o600)
+	e4 := os.RemoveAll(name)
+	return (e1 == nil) == (e3 == nil) && (e2 == nil) == (e4 == nil)
 }

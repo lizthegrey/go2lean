@@ -1,0 +1,23 @@
+input.go:12:6: unsupported: the field Loc of the //lean:heap type L: a pointer to a type that is not //lean:heap (it would share memory with the value model)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:12:6: unsupported: the zero value of *time.Location (nil)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:18:6: unsupported: the field T of the //lean:heap type M: a pointer to a type that is not //lean:heap (it would share memory with the value model)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:18:6: type time.Timer has no model in go2lean dev
+    Until it has one, use the type only in functions with //lean:trusted, whose parameters and results have types that go2lean translates.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=time.Timer, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+time.Timer
+input.go:25:6: unsupported: the field At of the //lean:heap type P: a pointer to a type that is not //lean:heap (it would share memory with the value model)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:30:32: unsupported: comparison of time.Time with a time.Time in it (Go compares the location and the monotonic clock too: use Equal)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:32:36: unsupported: comparison of E with a time.Time in it (Go compares the location and the monotonic clock too: use Equal)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:34:37: unsupported: the address of a place in a //lean:heap node as a result (it is a second name for the place, and the model gives a copy)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:36:43: time.Time.UnmarshalText has no model in go2lean dev
+    Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=time.Time.UnmarshalText, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+time.Time.UnmarshalText
+input.go:38:40: time.Time.Location has no model in go2lean dev
+    Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=time.Time.Location, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+time.Time.Location

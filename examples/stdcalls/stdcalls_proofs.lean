@@ -178,8 +178,8 @@ go_spec SplitPath.correct
 theorem BaseDir.correct : BaseDir.spec := by
   intro p
   vcgen [BaseDir]
-  go_norm
-  exact ⟨by go_auto, Path.isAbs_iff_int p⟩
+  case vc3 => go_norm; exact Path.isAbs_iff_int p
+  all_goals go_auto
 go_spec BaseDir.correct
 
 theorem Extension.correct : Extension.spec := by
@@ -195,9 +195,6 @@ theorem Absolute.correct : Absolute.spec := by
   intro p
   vcgen [Absolute]
   go_norm
-  rename_i b hb
-  subst hb
-  simp only [Int.toNat_zero]
   exact Path.isAbs_iff_int p
 go_spec Absolute.correct
 
@@ -283,8 +280,8 @@ go_spec FileSplit.correct
 theorem FileBaseDir.correct : FileBaseDir.spec := by
   intro p
   vcgen [FileBaseDir]
-  go_norm
-  exact ⟨by go_auto, Path.isAbs_iff_int p⟩
+  case vc3 => go_norm; exact Path.isAbs_iff_int p
+  all_goals go_auto
 go_spec FileBaseDir.correct
 
 theorem FileExt.correct : FileExt.spec := by
@@ -306,11 +303,11 @@ theorem RoundTrip16.correct : RoundTrip16.spec := by
   -- The bytes that Put writes give back v.
   vcgen [RoundTrip16]
   case vc4 =>
-    rename_i b0 hb0 b1 hput r hr
+    rename_i b0 hb0 hput x hr
     rw [hput.2, Binary.valueOf_take_bytesOf] at hr
     have := UInt16.toNat_lt v
     simp only [Nat.reducePow] at hr this
-    have e : r = v := UInt16.toNat_inj.1 (by omega)
+    have e : x = v := UInt16.toNat_inj.1 (by omega)
     subst e
     rfl
   all_goals go_auto
@@ -321,11 +318,11 @@ theorem RoundTrip32.correct : RoundTrip32.spec := by
   -- The bytes that Put writes give back v.
   vcgen [RoundTrip32]
   case vc4 =>
-    rename_i b0 hb0 b1 hput r hr
+    rename_i b0 hb0 hput x hr
     rw [hput.2, Binary.valueOf_take_bytesOf] at hr
     have := UInt32.toNat_lt v
     simp only [Nat.reducePow] at hr this
-    have e : r = v := UInt32.toNat_inj.1 (by omega)
+    have e : x = v := UInt32.toNat_inj.1 (by omega)
     subst e
     rfl
   all_goals go_auto
@@ -336,11 +333,11 @@ theorem RoundTrip64.correct : RoundTrip64.spec := by
   -- The bytes that Put writes give back v.
   vcgen [RoundTrip64]
   case vc4 =>
-    rename_i b0 hb0 b1 hput r hr
+    rename_i b0 hb0 hput x hr
     rw [hput.2, Binary.valueOf_take_bytesOf] at hr
     have := UInt64.toNat_lt v
     simp only [Nat.reducePow] at hr this
-    have e : r = v := UInt64.toNat_inj.1 (by omega)
+    have e : x = v := UInt64.toNat_inj.1 (by omega)
     subst e
     rfl
   all_goals go_auto

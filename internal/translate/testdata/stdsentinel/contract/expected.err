@@ -1,0 +1,2 @@
+contract.go:9:1: unsupported: a contract with io.EOF in a program that can change an error variable of the standard library: the program can have a file of the module that changes io.EOF (lib/lib.go:9:15). The model takes these variables as fixed errors, and a proof about them would not hold for Go (issue #1184)
+    Do not write a variable of the standard library

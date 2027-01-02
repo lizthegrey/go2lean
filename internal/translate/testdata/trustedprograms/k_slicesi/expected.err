@@ -1,4 +1,4 @@
-input.go:9:1: unsupported: the //lean:trusted function Put can keep the memory of its parameter s in its parameter a: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
-    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+input.go:9:1: unsupported: the //lean:trusted function Put can append to its parameter a, or use memory after its length: that is memory that a longer slice of the caller has, and that the model of the function does not have (issues #892 and #1516)
+    Append to a copy (append([]T(nil), a...)), or give the function a pointer to the slice. For a part of the slice, say that it ends at the length: a[:n:len(a)], which panics if n is more.
 input.go:9:36: unsupported: the result of slices.Replace can share memory with its slice argument: assign it to the same variable (v = slices.Replace(v, …))
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

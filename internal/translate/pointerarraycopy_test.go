@@ -9,11 +9,11 @@ func TestPointerArrayCopyGuards(t *testing.T) {
 	tests := []struct {
 		name, src, diagnostic string
 	}{
-		{"pointer part", `
-			func Copy(p *[2]byte, b []byte) { copy(p[1:], b) }
+		{"part with a capacity", `
+			func Copy(p *[2]byte, b []byte) { copy(p[0:1:1], b) }
 		`, "behind a pointer"},
-		{"field part", `
-			type Record struct { A [2]byte }
+		{"part of a pointer field", `
+			type Record struct { A *[2]byte }
 			func Copy(p *Record, b []byte) { copy(p.A[:1], b) }
 		`, "behind a pointer"},
 		{"package pointer", `

@@ -1,0 +1,14 @@
+input.go:23:1: unsupported: the //lean:trusted function pointer converts a pointer to a //lean:heap node, or to one, from or to a type with the same fields: it is a second name for the node, and the model has two values
+    Use one type for the node.
+input.go:28:1: unsupported: the //lean:trusted function inStruct converts a pointer to a //lean:heap node, or to one, from or to a type with the same fields: it is a second name for the node, and the model has two values
+    Use one type for the node.
+input.go:33:1: unsupported: the //lean:trusted function inBody converts a pointer to a //lean:heap node, or to one, from or to a type with the same fields: it is a second name for the node, and the model has two values
+    Use one type for the node.
+input.go:38:1: unsupported: the //lean:trusted function convert converts a pointer to a //lean:heap node, or to one, from or to a type with the same fields: it is a second name for the node, and the model has two values
+    Use one type for the node.
+input.go:45:1: unsupported: the //lean:trusted function method converts a pointer to a //lean:heap node, or to one, from or to a type with the same fields: it is a second name for the node, and the model has two values
+    Use one type for the node.
+input.go:53:1: unsupported: the //lean:trusted function newAt converts a pointer to a //lean:heap node, or to one, from or to a type with the same fields: it is a second name for the node, and the model has two values
+    Use one type for the node.
+input.go:53:1: unsupported: the //lean:trusted function newAt can make a pointer from a number (reflect.NewAt, which can see the memory with each type, at input.go:54): the model does not know which memory has that address, so it does not see a write there (issue #910)
+    Give the function the pointer or the slice. A number that comes from a pointer in the same function is accepted: unsafe.Pointer(uintptr(p) + n). So is memory that has pointers and numbers at the same places in both types, and a type without pointers that the code only reads through.

@@ -1,0 +1,18 @@
+input.go:7:6: unsupported: embedded field error of type error in struct wrap
+    give the field a name, for example `error error`, and go through it where the code uses its promoted methods or fields (`w.error.Error()` for `w.Error()`)
+input.go:9:6: unsupported: type declarations other than structs and the named types of basic types, slices, arrays, maps and functions
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:17:6: unsupported: embedded field point of type *point in struct cond
+    give the field a name, for example `point *point`, and go through it where the code uses its promoted methods or fields (`c.point.Get()` for `c.Get()`)
+input.go:25:6: unsupported: embedded field loud of type *loud in struct panics
+    give the field a name, for example `loud *loud`, and go through it where the code uses its promoted methods or fields (`p.loud.Get()` for `p.Get()`)
+input.go:28:6: unsupported: embedded field self of type *self in struct self
+    give the field a name, for example `self *self`, and go through it where the code uses its promoted methods or fields (`s.self.Get()` for `s.Get()`)
+input.go:36:6: unsupported: embedded field Buffer of type *bytes.Buffer in struct buf
+    give the field a name, for example `buffer *bytes.Buffer`, and go through it where the code uses its promoted methods or fields (`b.buffer.Available()` for `b.Available()`)
+input.go:41:6: unsupported: embedded field getter of type getter in struct iface
+    give the field a name, for example `getter getter`, and go through it where the code uses its promoted methods or fields (`i.getter.Get()` for `i.Get()`)
+input.go:45:9: unsupported: a method with a pointer receiver on a value (it takes the address of the value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:45:19: unsupported: a method with a pointer receiver on a value (it takes the address of the value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
