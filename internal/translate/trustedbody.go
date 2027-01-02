@@ -1215,7 +1215,11 @@ func (b *bodyFlow) into(lhs []ast.Expr, i, n int, st flowState, flow flowTo) (us
 		if id, ok := l.(*ast.Ident); ok && id.Name == "_" {
 			continue
 		}
-		if !holdsKind(t.typeOf(l), kinds) {
+		ty := t.typeOf(l)
+		if id, ok := l.(*ast.Ident); ok {
+			ty = t.substType(t.info.ObjectOf(id).Type()) // typeOf has no type for a name that := defines
+		}
+		if !holdsKind(ty, kinds) {
 			continue
 		}
 		to := st
