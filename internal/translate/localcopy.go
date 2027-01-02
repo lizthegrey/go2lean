@@ -268,7 +268,7 @@ func (lc *localCopies) ruleOfValue(e ast.Expr, at ast.Node) string {
 func (lc *localCopies) ruleOfElem(el ast.Expr, at ast.Node) string {
 	t := lc.f.t
 	ty := t.typeOf(el)
-	if ty == nil || !mayShare(ty) {
+	if ty == nil || !mayShare(ty) || t.isMoved(el) {
 		return ""
 	}
 	switch ty.Underlying().(type) {

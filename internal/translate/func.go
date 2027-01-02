@@ -78,6 +78,7 @@ type funcCtx struct {
 	// nil, each with the Lean variable that keeps its value for the caller
 	// (keepParam).
 	keptParams map[types.Object]string
+	didMove    bool     // the statement of the move of the body is translated (movestruct.go)
 	finalNames []string // names of their final values in //lean:ensures
 
 	loops    int // depth of loops
@@ -496,6 +497,9 @@ func (f *funcCtx) body(stmts []ast.Stmt, ind int, ensures []string) {
 		}
 	}
 	f.block(stmts, ind)
+	if t.moveOf(fd.Body) != nil && !f.didMove {
+		t.unsupported(fd, "a parameter in a local struct (go2lean did not see the struct being made)")
+	}
 	if f.sig.Results().Len() == 0 && !terminates(fd.Body.List) {
 		f.runDeferred(ind)
 	}
@@ -1331,6 +1335,7 @@ func (f *funcCtx) stmt(s ast.Stmt, ind int) {
 		f.hoistAcquire(ind, lhs, append(reads, s.Rhs...)...)
 		f.hoistInout(ind, direct, lhs, append(reads, s.Rhs...)...)
 		f.assignStmt(s, ind)
+		f.moved(s)
 	case *ast.IncDecStmt:
 		op := token.ADD
 		if s.Tok == token.DEC {
@@ -2757,6 +2762,9 @@ func (f *funcCtx) checkAliasing() {
 			}
 			// A literal in the literal holds copies too (issue #87).
 			checkLit(e, nil)
+			if t.isMoved(e) {
+				continue // the parameter has no other name after it
+			}
 			// A move or a copy that is not written (issue #87):
 			// localCopies, sharedCopies and checkStores follow the copy.
 			if isSliceVar(e) && !(f.storesParam(e) && f.inParam(moved) && f.pairsFollowCopy(at)) {

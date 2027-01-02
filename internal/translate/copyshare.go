@@ -1206,7 +1206,7 @@ func (sc *sharedCopies) origins(e ast.Expr, res int) []copyFrom {
 			if kv, ok := el.(*ast.KeyValueExpr); ok {
 				el = kv.Value
 			}
-			if et := t.typeOf(el); et != nil && shareType(et) {
+			if et := t.typeOf(el); et != nil && shareType(et) && !t.isMoved(el) {
 				out = append(out, sc.origins(el, 0)...)
 			}
 		}

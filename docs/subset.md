@@ -377,6 +377,24 @@ The check is in one place, `internal/translate/liveness.go`, and the checks of #
 These are still errors: a move of a parameter, a field, an element or a variable of the package (the place lives on, so it is not a move); a part of a slice that is returned, unless it is a part of a local that owns new memory (`b := make([]int, n); …; return b[:k]`); and the moves of pointers where the first name lives on (`q := p`).
 A return of a pointer (`return &x`) translates since issue #88 (see below).
 
+**Parameters in a local struct (issue #1985).** Code that is split into methods often puts its parameters in a struct that lives as long as the call:
+
+```go
+func (t *table) Compress(src, dst []byte) int {
+	h := ctx{t: t, src: src, dst: dst}
+	t.n++
+	return h.run() // writes h.t.hash and h.dst
+}
+```
+
+In Go `h.t` and `t` are one pointer, and `h.dst` and `dst` are one slice. In the model the parameter moves into `h`: after the literal `t.n` reads and writes `h.t.n`, and the function gives the caller `h.t` and `h.dst`. A parameter that nothing writes, as `src`, is not given back.
+
+The rules make sure that `h` is the only other name for the memory:
+
+- `h := T{…}` is a statement of the body itself, not of a branch or a loop, and the function has no `defer`, `go` or `goto`;
+- `h` and the parameters are used only as a place that is read or written (`h.t.n`, `dst[i]`), or as an argument or a receiver of a call that does not keep it and gives back no memory of it. A function literal that uses one of them, a copy `g := h`, a second name such as `o := t.opt` before or after the literal, and one parameter in two fields are errors;
+- `h`, the field and the parameter get no new value, in the function or in one that it calls with `h`. So `h.dst = h.dst[1:]` is an error, also in a method, and so is `dst = nil`. go2lean looks for an assignment to a place of the type of the field, as for `n := l.head` and a call (see "Aliases" below).
+
 **Return of an append to a slice that the caller gets back (issue #987).**
 `return append((*p)[i:], v)` translates in a function that writes its parameter `p` of type `*[]T`.
 A function literal that go2lean makes a function of (issue #928) has this form for `return append(stack[i:], v)` when it changes the variable `stack` around it.

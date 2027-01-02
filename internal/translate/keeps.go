@@ -622,8 +622,9 @@ func (t *translator) keptByCall(c *ast.CallExpr, fl *shareFlow, addr bool, sink 
 		if b, ok := t.info.Uses[id].(*types.Builtin); ok {
 			switch b.Name() {
 			case "copy":
-				// copy(dst, src) stores the elements of src in dst.
-				if len(c.Args) == 2 {
+				// copy(dst, src) stores the elements of src in dst. They have no memory
+				// of src if they are numbers, or structs of numbers.
+				if len(c.Args) == 2 && elemsHold(t.typeOf(c.Args[1])) {
 					sink(c.Args[1])
 				}
 			case "panic":
@@ -661,6 +662,18 @@ func (t *translator) keptByCall(c *ast.CallExpr, fl *shareFlow, addr bool, sink 
 		}
 		sink(a)
 	}
+}
+
+// elemsHold tells if an element of a slice or a string of type ty can hold memory. For a
+// type parameter it is true.
+func elemsHold(ty types.Type) bool {
+	switch u := ty.Underlying().(type) {
+	case *types.Slice:
+		return mayHold(u.Elem())
+	case *types.Basic:
+		return false
+	}
+	return true
 }
 
 // resultDropped tells whether the program reads only the length of the result of

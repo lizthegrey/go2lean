@@ -282,6 +282,17 @@ func growSl(t *T) {
 	t.sl = append(t.sl, 6)
 }
 
+// Ctx holds the parameters of a function (issue #1985).
+type Ctx struct {
+	t *T
+	n *N
+}
+
+func (h *Ctx) set(v int) {
+	h.n.x = v
+	h.t.sl[1] = v + 1
+}
+
 func at1(s []int) int {
 	if len(s) < 2 {
 		return 0
@@ -584,6 +595,12 @@ var placeSources = []placeSource{
 		rW: func(v string) string { return "setDeep(t, " + v + ")" }, rR: "t.pt.x + 3*t.sl[1]",
 		call: func(v string) string { return "setN(n, " + v + ")\n\tb[1]++" },
 		mids: map[string]string{"root": "newPt(t)", "index": "newSl(t)", "grow": "growSl(t)", "place": "setDeep(t, 6)"}},
+	{name: "moved", params: ", a *N", arg: "&N{x: 1}", dig: "ptx(a)", def: "h := Ctx{t: t, n: a}",
+		aW: func(v string) string { return "h.set(" + v + ")" }, aR: "h.n.x + 3*h.t.sl[1]",
+		rW: func(v string) string { return "a.x = " + v + "\n\tt.sl[1] = " + v + " + 1" }, rR: "a.x + 3*t.sl[1]",
+		call: func(v string) string { return "setN(h.n, " + v + ")\n\tsetDeep(h.t, " + v + ")" },
+		mids: map[string]string{"root": "a = &N{x: 5}", "index": "newSl(t)", "grow": "h.t.sl = append(h.t.sl, 6)",
+			"place": "h.n = &N{x: 5}"}},
 	{name: "partparam", params: ", a []int", arg: "mk()", dig: "at(a) + 10*at1(a)", pre: "\ti := 1\n", def: "b := a[i:]",
 		aW: func(v string) string { return "b[0] = " + v }, aR: "b[0] + 10*len(b)",
 		rW: func(v string) string { return "a[1] = " + v }, rR: "a[1]",

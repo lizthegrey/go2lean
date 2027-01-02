@@ -260,6 +260,9 @@ func (fl *pairFlow) writeTo(p sharePlace, w writeAt, s shareState, later bool) {
 			if w.appends && !r.bLong {
 				continue // only a longer slice sees an append
 			}
+			if fl.t.moveOf(fl.body).onlyRead(r.a, fl.inout) {
+				continue // no code writes the memory of this field
+			}
 			if fl.viaReads(r, p) {
 				continue // the write of b.off does not write the elements of b.in
 			}
