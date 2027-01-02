@@ -283,7 +283,18 @@ func (fl *pairFlow) writeTo(p sharePlace, w writeAt, s shareState, later bool) {
 			case isCall && in(w.at, call) && fl.callHas(w.at, call, u):
 				// The call can read it.
 			case u.Pos() == token.NoPos:
-				if !fl.laterPass(r.b) {
+				if !fl.laterPass(r, p) {
+					continue
+				}
+				// A call that writes only fields, as p.a = v, writes no element of the slice or the
+				// map of the loop, unless an element holds the struct or the loop goes over an
+				// array of it. checkRanges has this rule too.
+				if over := u.Type(); (!w.elem || w.array && !fl.inArray(r.a)) && noPointers(over) && !t.inElem(w.e, over) && (isPlaceWrite(w) || !holdsTarget(over, t.typeOf(w.e))) {
+					continue
+				}
+				// An append of a called function writes past the length of its slice, and the
+				// loop reads elements before it, unless a slice was cut, as in checkRanges.
+				if w.call && w.appends && fl.overLoop[u].place && !t.bodyShrinks(fl.body) {
 					continue
 				}
 			case fl.storesAbove(w, r):
@@ -524,22 +535,54 @@ func (fl *pairFlow) resultHolds(c *ast.CallExpr) bool {
 	return ty != nil && fl.holds(ty)
 }
 
-// laterPass tells whether a later pass of a range loop over a value with no
-// name, such as the result of a call, can read p, a place in that value (issue
-// #966). It does not read the element of this pass or of an earlier one again.
-// checkRanges and checkRangeValue have the loops over a place.
-func (fl *pairFlow) laterPass(p sharePlace) bool {
-	n, ok := fl.noName[p.v]
-	if !ok {
+// laterPass tells whether a later pass of a range loop can read what a write of the place p
+// writes, where r is a pair of a place that p is in, or that is in p, and a place in the value
+// that the loop goes over. The loop holds that value until it ends, also if nothing else has a
+// name for it (issues #966 and #2027). It does not read the element of this pass or of an earlier
+// one again. checkRanges has the writes that name the place of the loop.
+func (fl *pairFlow) laterPass(r sharePair, p sharePlace) bool {
+	lp, ok := fl.overLoop[r.b.v]
+	if !ok || lp.live != nil && lp.live == p.v {
 		return false
 	}
-	for _, s := range p.path {
+	path := r.b.path
+	if r.exact && len(p.path) > len(r.a.path) {
+		path = slices.Concat(path, p.path[len(r.a.path):])
+	}
+	for _, s := range path {
 		if isIndexStep(s) {
 			k := s[2 : len(s)-1]
-			return k != "@"+strconv.Itoa(n) && k != "<"+strconv.Itoa(n)
+			return k != "@"+strconv.Itoa(lp.n) && k != "<"+strconv.Itoa(lp.n)
 		}
 	}
 	return true
+}
+
+// inArray tells whether p is an array, or in one.
+func (fl *pairFlow) inArray(p sharePlace) bool {
+	for i := range len(p.path) + 1 {
+		ty := fl.typeAt(sharePlace{v: p.v, path: p.path[:i]})
+		if ty == nil {
+			return true // not known
+		}
+		if _, ok := ty.Underlying().(*types.Array); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// holdsTarget tells if a value of type ty can have in it what a call writes through an argument of
+// type arg, a struct or a pointer to one.
+func holdsTarget(ty, arg types.Type) (found bool) {
+	if arg == nil {
+		return true
+	}
+	if p, ok := arg.Underlying().(*types.Pointer); ok {
+		arg = p.Elem()
+	}
+	typesIn(ty, func(in types.Type) { found = found || types.Identical(in, arg) })
+	return found
 }
 
 // isPlaceWrite: the write is that of the assignment, and not of a call in it, as

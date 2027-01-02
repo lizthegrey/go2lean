@@ -72,6 +72,9 @@ type writeAt struct {
 	at    ast.Node
 	level int
 	elem  bool
+	// array: a call has elem only because the struct that it writes has an array in it, whose
+	// memory a slice can share.
+	array bool
 	// appends: the write is append(e, …): it writes the memory past the
 	// length of e, which only a longer slice of that memory sees. An append
 	// to x[:i] writes the elements of x from i too (truncated), so it is
@@ -103,19 +106,19 @@ func (f *funcCtx) readParam(v *types.Var) bool {
 }
 
 // writesFields tells whether the call writes only fields of the struct that its
-// in-out argument a gives: no element of a slice or a map, and no array, whose
-// memory a slice can share. The struct is not an element itself: another name of
+// in-out argument a gives: no element of a slice or a map. array: the struct has an array in it,
+// whose memory a slice can share. The struct is not an element itself: another name of
 // the slice has its fields too, as a range over it does.
-func (t *translator) writesFields(call *ast.CallExpr, a ast.Expr) bool {
+func (t *translator) writesFields(call *ast.CallExpr, a ast.Expr) (fields, array bool) {
 	if t.argLevel(call, a) >= deepLevels || hasIndex(a) {
-		return false
+		return false, false
 	}
 	ty := t.typeOf(a)
 	if p, ok := ty.Underlying().(*types.Pointer); ok {
 		ty = p.Elem()
 	}
 	st, ok := ty.Underlying().(*types.Struct)
-	return ok && !hasArray(st)
+	return ok, ok && hasArray(st)
 }
 
 // hasIndex tells whether the expression has an index expression in it.
@@ -260,7 +263,11 @@ func (f *funcCtx) checkSharedCopies(lc *localCopies) {
 				return true
 			}
 			for _, a := range t.inoutArgs(n) {
-				addWrite(a, a, stmt(), t.argLevel(n, a), !t.writesFields(n, a))
+				fields, array := t.writesFields(n, a)
+				addWrite(a, a, stmt(), t.argLevel(n, a), !fields || array)
+				if array && f.rootVar(a) != nil {
+					writes[len(writes)-1].array = true
+				}
 			}
 			for _, a := range t.callGrowth(n) {
 				if e := t.inoutArg(a.e); a.appends {
@@ -835,47 +842,6 @@ func (sc *sharedCopies) rangeOrigins(r *ast.RangeStmt) []copyFrom {
 	return cs
 }
 
-// movedIn adds to cs, the places of the memory that a range loop reads, the places that
-// the assignments of several values in its body give that memory (issue #2018): after
-// t.a, t.b = t.b, t.a, a write of t.a[1] is one of the memory that was t.b. It does not
-// look at the order of the statements. The other rules reject a store of such a value
-// that leaves it in its old place too.
-func (sc *sharedCopies) movedIn(body *ast.BlockStmt, cs []copyFrom) []copyFrom {
-	const limit = 64 // a swap in a tree can add longer paths each time
-	for i := 0; i < len(cs) && len(cs) < limit; i++ {
-		c := cs[i]
-		ast.Inspect(body, func(n ast.Node) bool {
-			as, ok := n.(*ast.AssignStmt)
-			if !ok || len(as.Rhs) < 2 || len(as.Lhs) != len(as.Rhs) {
-				return true
-			}
-			for k, e := range as.Rhs {
-				for _, from := range sc.place(e) {
-					if from.root != c.root || from.level > c.level || len(from.path) > len(c.path) || !overlaps(from.path, c.path) {
-						continue
-					}
-					for _, to := range sc.place(as.Lhs[k]) {
-						to.path = slices.Concat(to.path, c.path[len(from.path):])
-						to.level += c.level - from.level
-						if !slices.ContainsFunc(cs, func(o copyFrom) bool {
-							return o.root == to.root && o.level == to.level && slices.Equal(o.path, to.path)
-						}) {
-							cs = append(cs, to)
-						}
-					}
-				}
-			}
-			return true
-		})
-	}
-	if len(cs) >= limit {
-		for _, c := range cs {
-			cs = append(cs, copyFrom{root: c.root}) // any place of it
-		}
-	}
-	return cs
-}
-
 // checkRangeValue checks the value of a range loop whose elements can
 // share memory with another place (issues #68 and #131): a range over a
 // call whose result can share memory with an argument, or over a place. In
@@ -1096,7 +1062,6 @@ func (sc *sharedCopies) checkRanges(writes []writeAt, seen map[token.Position]bo
 				}
 			}
 		}
-		cs = sc.movedIn(r.Body, cs)
 		msg, rule := "a write in the body of a range loop over a call, to memory that the result of the call can share: in Go the loop reads the elements from that memory, and the model reads them from the value of the call", RuleSummary
 		if !call {
 			msg, rule = "a write in the body of a range loop to the memory of its elements: in Go the loop reads the elements from that memory at each pass, and the model reads them from a copy before the loop (write after the loop, or range over the indexes)", RuleAlias

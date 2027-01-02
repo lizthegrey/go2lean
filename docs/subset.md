@@ -1678,7 +1678,7 @@ A copy of a slice in the model does not see a write to its memory, so these are 
   A read through the value (`v.x`, `get(v)`) is not an error.
   A struct, a slice or a map value has the rules of "Copies that share memory" above.
 
-Write the element through its index instead (`for i := range t.ptrs { t.ptrs[i].x = 1 }`), or write after the loop. A swap in the body gives the memory of the loop another place, so after `t.a, t.b = t.b, t.a` in a loop over `t.a`, a write of an element of `t.b` is an error too, wherever it is in the body (issue #2018). The check is in `checkRanges` (`internal/translate/copyshare.go`).
+Write the element through its index instead (`for i := range t.ptrs { t.ptrs[i].x = 1 }`), or write after the loop. The loop holds that memory until it ends, also if the body gives it another place: after `t.a, t.b = t.b, t.a` in a loop over `t.a`, or after `x := t.a; t.a = nil`, or after `t.l = t.l.next` in a loop over `t.l.next.xs`, a write of an element through the new place is an error, unless it is the element of this pass (issues #2018 and #2027). The checks are in `checkRanges` (`internal/translate/copyshare.go`), for a write that names the place of the loop, and in `laterPass` (`internal/translate/paircheck.go`).
 
 **Range over a function** (`iter.Seq`, `iter.Seq2`, and `func(yield func(…) bool)` of Go 1.23) has a model only for the iterators of the standard library that loop over a value (issue #45):
 `slices.All(s)`, `slices.Backward(s)`, `slices.Values(s)`, `maps.All(m)`, `maps.Keys(m)`, `maps.Values(m)`, `strings.SplitSeq(s, sep)`, `strings.SplitAfterSeq(s, sep)`, `strings.FieldsSeq(s)` and `strings.FieldsFuncSeq(s, f)`.
