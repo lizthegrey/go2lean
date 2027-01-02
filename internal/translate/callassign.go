@@ -115,8 +115,7 @@ func (t *translator) callAssigns(fn *types.Func, ty types.Type) bool {
 			case *ast.Ident:
 				switch o := t.info.Uses[n].(type) {
 				case *types.Func:
-					r := o.Type().(*types.Signature).Recv()
-					found = found || r != nil && types.IsInterface(r.Type()) || visit(o)
+					found = found || visit(o) // true for a method of an interface (leadsTo)
 				case *types.PkgName:
 					found = found || o.Imported() == types.Unsafe && !trusted
 				}
