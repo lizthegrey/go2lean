@@ -38,3 +38,27 @@ func TestIsqrt(t *testing.T) {
 		}
 	}
 }
+
+func TestSumMax(t *testing.T) {
+	for _, tc := range []struct {
+		xs   []uint8
+		want int
+	}{{nil, 0}, {[]uint8{1, 2}, 3}, {[]uint8{250, 250, 250, 250}, 1000}, {[]uint8{255, 255, 255, 255, 1}, 1000}} {
+		if got := SumMax(tc.xs); got != tc.want {
+			t.Errorf("SumMax(%v) = %d, want %d", tc.xs, got, tc.want)
+		}
+	}
+}
+
+func TestLookup(t *testing.T) {
+	xs := []uint8{5, 6, 7}
+	for _, tc := range []struct {
+		idx  []int
+		x    uint8
+		want int
+	}{{nil, 5, -1}, {[]int{2, 1, 1}, 6, 1}, {[]int{2, 0}, 5, 1}, {[]int{2, 1}, 5, -1}} {
+		if got := Lookup(xs, tc.idx, tc.x); got != tc.want {
+			t.Errorf("Lookup(xs, %v, %d) = %d, want %d", tc.idx, tc.x, got, tc.want)
+		}
+	}
+}

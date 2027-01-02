@@ -1,0 +1,26 @@
+input.go:9:8: unsupported: a deferred function literal that calls recover, and uses a variable that is not a named result and that changes or holds a slice, a map or a pointer
+    Set only named results in it, and read only values that hold no slice, map or pointer and do not change.
+input.go:21:8: unsupported: a deferred function literal that calls recover, and uses a variable that is not a named result and that changes or holds a slice, a map or a pointer
+    Set only named results in it, and read only values that hold no slice, map or pointer and do not change.
+input.go:34:2: unsupported: defer of a function literal (put the code before each return, or in a function of its own)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:44:2: unsupported: defer of a function literal (put the code before each return, or in a function of its own)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:52:16: unsupported: this call of a function value (go2lean translates a call of a variable, of a function literal and of the result of a call)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:53:2: unsupported: defer of a call of the function value f (call it before each return)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:62:2: unsupported: a deferred function literal that calls recover: the defer is not the first statement of the function
+    Make it the first statement, or put the code after it in a function of its own. Only constants and statements if c { return x } can be before it.
+input.go:69:2: unsupported: a deferred function literal that calls recover: the defer is not the first statement of the function
+    Make it the first statement, or put the code after it in a function of its own. Only constants and statements if c { return x } can be before it.
+input.go:79:2: unsupported: a deferred function literal that calls recover: the defer is not the first statement of the function
+    Make it the first statement, or put the code after it in a function of its own. Only constants and statements if c { return x } can be before it.
+input.go:88:2: unsupported: a deferred function literal that calls recover: the defer is not the first statement of the function
+    Make it the first statement, or put the code after it in a function of its own. Only constants and statements if c { return x } can be before it.
+input.go:97:2: unsupported: a deferred function literal that calls recover: the defer is not the first statement of the function
+    Make it the first statement, or put the code after it in a function of its own. Only constants and statements if c { return x } can be before it.
+input.go:106:2: unsupported: a deferred function literal that calls recover: the defer is not the first statement of the function
+    Make it the first statement, or put the code after it in a function of its own. Only constants and statements if c { return x } can be before it.
+input.go:120:2: unsupported: a deferred function literal that calls recover: the defer is not the first statement of the function
+    Make it the first statement, or put the code after it in a function of its own. Only constants and statements if c { return x } can be before it.

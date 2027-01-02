@@ -21,14 +21,18 @@ variables that a function changes, with their values after the init
 functions. -/
 structure Mem where
   world : World := {}
-  rander : Go2Lean.Reader := (GoM.valueD initVars ((default : Go2Lean.Reader), 0)).1
-  count : Int64 := (GoM.valueD initVars ((default : Go2Lean.Reader), 0)).2
+  rander : Go2Lean.Reader := (GoM.valueD initVars (GoM.initFailed "pkgstatereader")).1
+  count : Int64 := (GoM.valueD initVars (GoM.initFailed "pkgstatereader")).2
   deriving Inhabited
 
 instance : HasWorld Mem := ⟨Mem.world, fun h w => { h with world := w }, fun _ _ => rfl⟩
 @[simp, go_simp, heap_simp] theorem Mem.world_eq (h : Mem) : HasWorld.world h = h.world := rfl
 @[simp, go_simp, heap_simp] theorem Mem.setWorld_eq (h : Mem) (w : World) :
     HasWorld.setWorld h w = { h with world := w } := rfl
+
+/-- The state after a method of a value of the caller ran, for the tick of the call (issue
+#1161): the method can write all of it, and go2lean does not know what. -/
+opaque Mem.unknown (tick : Nat) (h : Mem) : Mem := h
 
 /-- `func SetRand(r io.Reader)` (input.go:20) -/
 def SetRand (r : Go2Lean.Reader) : (HeapM Mem) Unit := do
@@ -73,7 +77,7 @@ abbrev Count.spec : Prop :=
 /-- `func Fill() int` (input.go:44) -/
 def Fill : (HeapM Mem) Int64 := do
   let mut b : (Slice UInt8) := Slice.ofList (List.replicate 8 0)
-  let r ← Std.readerReadFullResult ((← get).rander) (← b.extract 0 b.len)
+  let r ← Heap.outside Mem.unknown (do return (← Std.readerReadFullResult ((← get).rander) (← b.extract 0 b.len)))
   b := (← b.splice 0 b.len r.2.2)
   let k : Int64 := r.1
   let err : (Option Go2Lean.Err) := r.2.1
@@ -87,12 +91,11 @@ def Fill : (HeapM Mem) Int64 := do
 abbrev Fill.spec : Prop :=
   ∀ (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ Fill
-    ⦃ fun _ h => True ∧
-        (h.rander = h0.rander); fun _ => True ⦄
+    ⦃ fun _ h => True ∧ True; fun _ => True ⦄
 
 /-- `func All() int` (input.go:58) -/
 def All : (HeapM Mem) Int64 := do
-  let r ← Std.ioReadAllResult ((← get).rander)
+  let r ← Heap.outside Mem.unknown (do return (← Std.ioReadAllResult ((← get).rander)))
   let b : (Slice UInt8) := r.1
   let err : (Option Go2Lean.Err) := r.2
   if err.isSome then
@@ -103,9 +106,7 @@ def All : (HeapM Mem) Int64 := do
 abbrev All.spec : Prop :=
   ∀ (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ All
-    ⦃ fun _ h => True ∧
-        (h.rander = h0.rander) ∧
-        (h.count = h0.count); fun _ => True ⦄
+    ⦃ fun _ h => True ∧ True; fun _ => True ⦄
 
 /-- `func fillFrom(r io.Reader) int` (input.go:67) -/
 def fillFrom (r : Go2Lean.Reader) : GoIO Int64 := do
@@ -125,14 +126,12 @@ abbrev fillFrom.spec : Prop :=
 
 /-- `func Via() int` (input.go:80) -/
 def Via : (HeapM Mem) Int64 := do
-  return (← fillFrom ((← get).rander))
+  return (← Heap.outside Mem.unknown (do return (← fillFrom ((← get).rander))))
 
 /-- The contract of `Via`. -/
 abbrev Via.spec : Prop :=
   ∀ (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ Via
-    ⦃ fun _ h => True ∧
-        (h.rander = h0.rander) ∧
-        (h.count = h0.count); fun _ => True ⦄
+    ⦃ fun _ h => True ∧ True; fun _ => True ⦄
 
 end pkgstatereader

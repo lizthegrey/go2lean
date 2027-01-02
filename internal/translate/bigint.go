@@ -97,8 +97,8 @@ func (t *translator) bigFresh(e ast.Expr) bool {
 			return true
 		}
 		if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok {
-			if b, ok := t.info.Uses[id].(*types.Builtin); ok && b.Name() == "new" && len(x.Args) == 1 {
-				return isBigInt(t.info.Types[x.Args[0]].Type)
+			if _, ok := t.info.Uses[id].(*types.Builtin); ok {
+				return isNewOfType(t.info, x) && isBigInt(t.info.Types[x.Args[0]].Type)
 			}
 		}
 		if name, sel, ok := t.bigMethod(x); ok {
@@ -316,7 +316,6 @@ func containsBigInt(ty types.Type, seen map[types.Type]bool) bool {
 			return false
 		}
 		seen[u] = true
-		defer delete(seen, u)
 		return containsBigInt(u.Underlying(), seen)
 	case *types.Struct:
 		for i := 0; i < u.NumFields(); i++ {

@@ -22,7 +22,6 @@ input.go:25:10: encoding/csv.Reader.Read has no model in go2lean dev
 input.go:30:7: encoding/csv.NewReader has no model in go2lean dev
     Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=encoding%2Fcsv.NewReader, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+encoding%2Fcsv.NewReader
-input.go:32:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
 input.go:33:11: unsupported: a Read of a csv.Reader in a loop or a function literal that does not make the reader (the model gives the first record only)
     The model of encoding/csv is of two idioms only: the first Read of csv.NewReader on a new strings.Reader (the error compared with nil and io.EOF only), and Write and Flush of a csv.Writer on a local bytes.Buffer (issue #609)
 input.go:33:11: encoding/csv.Reader.Read has no model in go2lean dev

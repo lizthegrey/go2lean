@@ -1,0 +1,22 @@
+input.go:21:5: unsupported: package-level variables that a function changes, or with no value or a call in the value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/61
+input.go:23:5: unsupported: package-level variables that a function changes, or with no value or a call in the value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/61
+input.go:25:5: unsupported: package-level variables that a function changes, or with no value or a call in the value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/61
+input.go:27:5: unsupported: package-level variables that a function changes, or with no value or a call in the value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/61
+input.go:29:5: unsupported: package-level variables that a function changes, or with no value or a call in the value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/61
+input.go:31:5: unsupported: package-level variables that a function changes, or with no value or a call in the value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/61
+input.go:33:5: unsupported: package-level variables that a function changes, or with no value or a call in the value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/61
+input.go:35:5: unsupported: package-level variables that a function changes, or with no value or a call in the value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/61
+input.go:37:5: unsupported: package-level variables that a function changes, or with no value or a call in the value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/61
+input.go:39:5: unsupported: package-level variables that a function changes, or with no value or a call in the value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/61
+input.go:41:5: unsupported: package-level variables that a function changes, or with no value or a call in the value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/61

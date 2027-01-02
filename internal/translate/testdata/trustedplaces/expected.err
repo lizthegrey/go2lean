@@ -26,6 +26,8 @@ input.go:43:49: unsupported: a copy of a slice or map shares its memory
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:48:1: unsupported: the //lean:trusted function Func can write the memory of its parameter q after it returns, in a goroutine or through a value that the standard library keeps: the model of a call has no effect after its return (issue #906)
     Wait for the goroutine: go2lean sees it for a local sync.WaitGroup w, with w.Add(1) before the go statement, defer w.Done() first in the goroutine, and w.Wait() as a statement of the function body.
+input.go:48:29: unsupported: the //lean:trusted function Func can give the translated code a function with a state, because of a function literal that can write q, or give its memory away: a function value of the model gives the same result for the same arguments (issue #1077)
+    Give the values, not a function, or keep the state in a struct that the caller has, and give a function that gets a pointer to it.
 input.go:50:6: unsupported: type unsafe.Pointer
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:50:6: unsupported: zero value of unsafe.Pointer
@@ -36,6 +38,8 @@ input.go:58:1: unsupported: the //lean:trusted function Uintptr can keep the mem
     Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
 input.go:61:1: unsupported: the //lean:trusted function ParamPlace can keep the memory of its parameter x in its parameter q: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
     Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+input.go:61:41: unsupported: the //lean:trusted function ParamPlace can give the translated code a function with a state, because of a function literal that can write q, or give its memory away: a function value of the model gives the same result for the same arguments (issue #1077)
+    Give the values, not a function, or keep the state in a struct that the caller has, and give a function that gets a pointer to it.
 input.go:64:1: unsupported: the //lean:trusted function ParamMemory can write the memory in its parameter x of type T: go2lean does not know that each use of the parameter in the body only reads it, and the model gives back the final value only of a slice, a map or a pointer (issue #892)
     Give the function the slice, the map or a pointer, or the parts that it needs (numbers and strings).
 input.go:67:1: unsupported: the //lean:trusted function ParamElement can keep the memory of its parameter x in its parameter q: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)

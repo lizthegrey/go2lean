@@ -38,10 +38,10 @@ functions. -/
 structure Mem where
   world : World := {}
   heapNode : Store Node := default
-  calls : Int64 := (GoM.valueD initVars (0, default, default, none)).1
-  doubles : (GoMap Int64 Int64) := (GoM.valueD initVars (0, default, default, none)).2.1
-  limits : (GoMap GoString Int64) := (GoM.valueD initVars (0, default, default, none)).2.2.1
-  top : (Option (Ref Node)) := (GoM.valueD initVars (0, default, default, none)).2.2.2
+  calls : Int64 := (GoM.valueD initVars (GoM.initFailed "github.com/kitproj/go2lean/examples/counters")).1
+  doubles : (GoMap Int64 Int64) := (GoM.valueD initVars (GoM.initFailed "github.com/kitproj/go2lean/examples/counters")).2.1
+  limits : (GoMap GoString Int64) := (GoM.valueD initVars (GoM.initFailed "github.com/kitproj/go2lean/examples/counters")).2.2.1
+  top : (Option (Ref Node)) := (GoM.valueD initVars (GoM.initFailed "github.com/kitproj/go2lean/examples/counters")).2.2.2
   deriving Inhabited
 
 instance : HasWorld Mem := ⟨Mem.world, fun h w => { h with world := w }, fun _ _ => rfl⟩

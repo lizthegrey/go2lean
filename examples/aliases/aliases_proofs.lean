@@ -30,37 +30,32 @@ theorem Fill.correct : Fill.spec := by
   vcgen [Fill]
   all_goals (try go_fn_inst)
   all_goals (try (go_norm <;> omega))
+  all_goals go_norm
+  all_goals go_nowrap
+  all_goals try omega
+  all_goals rename Int => t
   -- The loop is done: k is j - i, so the invariant covers the window.
-  case vc6 hinv t ht =>
-    go_norm
-    obtain ⟨⟨⟨_, _⟩, _⟩, hin, _, _⟩ := hinv
-    exact hin t ⟨ht.1, by omega⟩
-  case vc7 hinv t ht =>
-    go_norm
-    obtain ⟨⟨⟨_, _⟩, _⟩, _, hout, _⟩ := hinv
-    exact hout t ⟨ht.1, by omega⟩
+  case vc8 =>
+    obtain ⟨_, hin, _, _⟩ := ‹(_ ∧ _) ∧ _ ∧ _ ∧ _›
+    exact hin t (by omega)
+  case vc9 =>
+    obtain ⟨_, _, hout, _⟩ := ‹(_ ∧ _) ∧ _ ∧ _ ∧ _›
+    exact hout t (by omega)
+  all_goals obtain ⟨_, _, hin, hout⟩ := ‹_ = _ ∧ (_ ∧ _) ∧ _ ∧ _›
+  case vc26 => exact hin t (by omega)
+  case vc27 => exact hout t (by omega)
   -- The loop step: w[k] is a[i + k], which is now v, and no other element
   -- changed.
-  case vc15 hinv hlt hi1 b hb =>
-    go_norm
-    have hk1 : (k.toInt + 1).bmod (2 ^ 64) = k.toInt + 1 :=
-      Int.bmod_eq_of_le (by omega) (by omega)
-    rw [hk1]
-    obtain ⟨hmb, ⟨⟨hk0, hkj⟩, hsz⟩, hin, hout⟩ := hinv
-    obtain ⟨hbs, hbe⟩ := hb
-    refine ⟨by omega, ⟨⟨by omega, by omega⟩, by omega⟩, ?_, ?_⟩
-    · intro t ht
-      rw [hbe]
-      by_cases h : t.toNat = i_1.toInt.toNat
-      · simp [h]
-      · simp only [h, ite_false]
-        exact hin t ⟨ht.1, by omega⟩
-    · intro t ht
-      rw [hbe]
-      have h : t.toNat ≠ i_1.toInt.toNat := by omega
-      simp only [h, ite_false]
-      exact hout t ⟨⟨ht.1.1, by omega⟩, by omega⟩
-  all_goals (go_norm <;> grind)
+  all_goals
+    rename _ ∧ ∀ k : Nat, _ => hb
+    rw [hb.2]
+    by_cases h : t.toNat = i_1.toInt.toNat
+  · simp [h]
+  · simp only [h, ite_false]
+    exact hin t (by omega)
+  · omega
+  · simp only [h, ite_false]
+    exact hout t (by omega)
 go_spec Fill.correct
 
 end examples.aliases

@@ -52,7 +52,7 @@ As built: `examples/pipeline` has the conditions `got + len(in) + len(out) <= 3`
 
 Exit test: a worker pool with cancellation. The harness cancels at a point that `select` chooses, and `S.safe` proves that no schedule and no cancellation point deadlocks.
 
-As built: `examples/cancel`, with a `done` channel in place of a `context`. `select` and calls with results are done, and a function that calls itself is an error in place of a depth limit. Concurrent `sync.RWMutex` has a checked example in `examples/rwmutex` (#711). Left: `ctx.Done()` and `cancel()` (#358) and timers (#710).
+As built: `examples/cancel`, with a `done` channel in place of a `context`. `select` and calls with results are done, and a function that calls itself is an error in place of a depth limit. Concurrent `sync.RWMutex` has a checked example in `examples/rwmutex` (#711). `context.WithCancel`, `ctx.Done()`, `ctx.Err()` and `cancel()` are done (#358), with a checked example in `examples/shutdown`: a cancel is one step for each context, so another goroutine can see the parent cancelled and the child not. Left: timers (#710).
 
 ### Step 3: shared memory and data races (G3). Medium to large. Done
 
@@ -64,7 +64,7 @@ As built: `examples/cancel`, with a `done` channel in place of a `context`. `sel
 
 Exit test: a counter with a mutex is proved race free, with `//lean:always` on its value. The same counter with no mutex gives a race trace from `explore`. Two-phase commit with shared state for the resource managers is proved consistent.
 
-As built: `examples/shared` is the counter (181 states), `internal/explore/testdata/counterbad` is the counter with no lock, and `examples/twophase` is two-phase commit (662 states, with a failure that can come at each moment). The step also has `go func() { … }()`, methods with a pointer receiver and `sync/atomic`, because shared memory in Go code comes with them. An atomic operation and a plain write of the same variable are a race: the first draft of this plan said that they are not. Variables of the package are not cells yet (issue #134). The cost in states is as expected: two-phase commit takes about a minute for its three proofs, so step 5 comes before larger examples.
+As built: `examples/shared` is the counter (181 states), `internal/explore/testdata/counterbad` is the counter with no lock, and `examples/twophase` is two-phase commit (662 states, with a failure that can come at each moment). The step also has `go func() { … }()`, methods with a pointer receiver and `sync/atomic`, because shared memory in Go code comes with them. An atomic operation and a plain write of the same variable are a race: the first draft of this plan said that they are not. Variables of the package are not cells yet (issue #134). The cost in states is as expected: two-phase commit takes about half a minute for its three proofs, so step 5 comes before larger examples.
 
 ### Step 4: values (G5, the second half). Medium
 
@@ -82,15 +82,16 @@ As built: the model has nested values (`Conc.Val`: an integer or a list of value
 Not as planned:
 
 - There is no bound and no error state for `append`. A slice grows as an integer does, and the search stops at its limit of states if the program has no bound of its own.
-- The proofs of `examples/replog` are for a log of 1 entry (544 states, about 2 minutes for the four proofs). With 2 entries the program has 6029 states: `explore` checks them in 2.5 minutes, and the kernel proof was not tried. The exit test asked for 3. This is the limit that step 5 is for.
+- The proofs of `examples/replog` are for a log of 1 entry (544 states, about 1 minute for the four proofs). With 2 entries the program has 6029 states: `explore` checks them in 2.5 minutes, and the kernel proof was not tried. The exit test asked for 3. This is the limit that step 5 is for.
 - Slices and maps have one owner: the translator rejects each copy, and `slices.Clone` and `maps.Clone` are the way to copy. A shared slice is one cell, so the race check is coarser than Go's for elements.
-- Not done: sets as a type (a `map[K]bool` does the job), `range` over a map, `cap`, `copy`, `append(a, b...)`, string operations other than `==`, and a struct value with a method that has a value receiver.
+- Not done: sets as a type (a `map[K]bool` does the job), `cap`, `copy`, `append(a, b...)`, string operations other than `==`, and a struct value with a method that has a value receiver.
 
 ### Step 5: scale (G5, the first half). Large
 
 Known numbers: the mutex example has 250 states and takes about 3 seconds, and the pool has 228 states. TLC users expect millions.
 
 1. **Measure first.** Find where `decide +kernel` spends its time on a certificate of 10,000 states. `List` lookups by index are the likely cost, and a certificate in order (each entry lists the successors by index, checked with a binary tree or `Array` literals) is the likely fix.
+   *As built:* the certificate is a tree (`Conc.Cert`), and compiled code computes it with a hash map. The two were the squares in the cost. The kernel now takes about 0.02 seconds for each state (2,465 states: 46 seconds for the steps of one theorem), and most of that is the computation of the successors. Each theorem checks the certificate again.
 2. **`explore` for the large runs.** It is compiled code, so it can go far past the kernel. Give it a hash set for the visited states and a `-depth` flag. Its answer is "no bug found in N states", and the output says plainly that this is a test and not a proof.
 3. **Reductions that are proved once.** Symmetry: goroutines that run the same function with the same arguments can be swapped, so the certificate holds one state for each class. A theorem in `Conc.lean` proves that a property that does not name a goroutine holds for all states if it holds for the classes.
 4. **Proofs for all sizes.** A model checker proves three workers. For "any number of workers", the user writes an inductive invariant (`Init → Inv`, `Inv ∧ Next → Inv'`), as PLAN section 5 says. Generate the stub and the two goals. TLC cannot do this at all. TLAPS can.
@@ -118,6 +119,8 @@ Exit test: a server loop that never ends, with a client goroutine. `//lean:leads
 Each step changes the interpreter in `Conc.lean`, and the interpreter is trusted: a wrong `select` rule proves wrong things. Two checks, both in `make test`:
 
 - **A differential test for schedules.** Run each system example in Go many times with `-race` and random `runtime.Gosched` points. Each final state must be one that the model reaches, and Go must not report a race or a deadlock that the model says cannot happen. This is `run-diff` for concurrent programs.
+
+  As built (#986): `go2lean run-diff` does this for each `//lean:system` function, and `TestSystems` for all the examples and test programs. The delays are at each statement, and one or two statements of the run can be slow (each pair in turn). Go does not find a deadlock when the race detector is on, so half of the runs have it off. On its first day the test found that a `range` whose body changes the loop variable, a `range` over a string, `i, xs[i] = …`, `_ = <-ch` and integer overflow were wrong in the model.
 - **Seeded defects.** For each new property kind, an example with the bug put in on purpose (as `examples/pooldeadlock` is for deadlocks) must fail, with the trace in a golden file.
 
 ## 5. What this does not replace

@@ -61,7 +61,7 @@ functions. -/
 structure Mem where
   world : World := {}
   heapNode : Store Node := default
-  N : Int64 := (GoM.valueD initVars 0)
+  N : Int64 := (GoM.valueD initVars (GoM.initFailed "trustedstate"))
   deriving Inhabited
 
 instance : HasWorld Mem := ⟨Mem.world, fun h w => { h with world := w }, fun _ _ => rfl⟩
@@ -178,8 +178,7 @@ abbrev Reflect.spec : Prop :=
   ∀ (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ Reflect
     ⦃ fun _ h => True ∧
-        (h.world = h0.world) ∧
-        (h.heapNode = h0.heapNode) ⦄
+        (h.world = h0.world) ⦄
 
 /-- The contract of `Reflect` is trusted (//lean:trusted). -/
 axiom Reflect.trusted : Reflect.spec
@@ -193,8 +192,7 @@ opaque Hidden : (HeapM Mem) Unit :=
 abbrev Hidden.spec : Prop :=
   ∀ (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ Hidden
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `Hidden` is trusted (//lean:trusted). -/
 axiom Hidden.trusted : Hidden.spec
@@ -222,8 +220,7 @@ opaque New : (HeapM Mem) Unit :=
 abbrev New.spec : Prop :=
   ∀ (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ New
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `New` is trusted (//lean:trusted). -/
 axiom New.trusted : New.spec

@@ -392,3 +392,13 @@ func AgesSorted(people []Person) bool {
 func FindAt(a []int, x int) (int, bool) {
 	return sort.Find(len(a), func(i int) int { return cmp.Compare(x, a[i]) })
 }
+
+// SortByQuotient sorts with a less function that panics for two equal
+// elements. Go calls it only on some pairs, so a proof does not know if the
+// sort panics (issue #668). If it returns, the result is a permutation.
+//
+//lean:may_panic
+//lean:ensures len(a) == len(old(a))
+func SortByQuotient(a []int) {
+	sort.Slice(a, func(i, j int) bool { return 10/(a[i]-a[j]) < 0 })
+}

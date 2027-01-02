@@ -1,6 +1,7 @@
 package aliasok
 
 import (
+	"io"
 	"sort"
 	"strings"
 )
@@ -119,4 +120,111 @@ func InIf(l *List) int {
 func Views(a []int, bs []byte, parts []string) (int, string, string) {
 	a[0] = len(a[1:])
 	return a[1:][0], string(bs[1:]), strings.Join(parts[1:], ",")
+}
+
+type Buf struct {
+	out       []byte
+	head      [4]int
+	tail      [4]int
+	n         int
+	limited   bool
+	firstPart *P
+}
+
+// FieldSlice: b is the place h.out, a slice in a field (issue #1943).
+func (h *Buf) FieldSlice(src []byte, i int) int {
+	b := h.out
+	if h.limited && i >= len(b) {
+		return -1
+	}
+	b[i] = 1
+	h.out[i]++
+	sum8(b[i:])
+	return i + copy(b[i:], src)
+}
+
+func sum8(b []byte) { b[0] += b[1] }
+
+// TwoNames: two names and a value in one statement, and a write through each one in a
+// loop.
+func (h *Buf) TwoNames(k int) int {
+	head, tail, n := &h.head, &h.tail, h.n
+	//lean:decreases 4 - i
+	for i := 0; i < 4; i++ {
+		tail[i] = head[i]
+		head[i] = n
+		n++
+	}
+	h.n = n
+	return tail[k]
+}
+
+// Chain: q is the place of a name.
+func (h *Buf) Chain() int {
+	p := h.firstPart
+	q := &p.y
+	p.x = 2
+	*q = 3
+	return h.firstPart.x + h.firstPart.y
+}
+
+// step writes through h.firstPart and h.out, and leaves both as they are.
+func (h *Buf) step(i int) {
+	h.firstPart.x = i
+	h.out[i]++
+	h.n++
+}
+
+// OverCall: p and b are the places h.firstPart and h.out after the call too, also in a
+// function with a goto (issue #1969).
+func (h *Buf) OverCall(i int) int {
+	p, b := h.firstPart, h.out
+	h.step(i)
+	if p.x > 3 {
+		goto end
+	}
+	p.y = 1
+end:
+	return p.x + int(b[i]) + h.n
+}
+
+func setAll(b []int, v int) {
+	for i := range b {
+		b[i] = v
+	}
+}
+
+func total(b []int) int {
+	n := 0
+	for _, v := range b {
+		n += v
+	}
+	return n
+}
+
+type Tab struct{ p *Parts }
+
+type Parts struct {
+	hash [16]int
+	n    int
+}
+
+// ArrayParts: lo and hi are parts of the array in t.p, also in the function literal, and
+// as the argument of a call (issue #1975).
+func (t *Tab) ArrayParts(i, v int) int {
+	lo, hi := t.p.hash[:8], t.p.hash[8:]
+	put := func(i, v int) { hi[i] = v }
+	lo[i] = v
+	put(i, lo[i]+1)
+	setAll(t.p.hash[2:4], v)
+	setAll(hi, len(lo))
+	return total(hi) + t.p.hash[i]
+}
+
+// ArrayKept: t is a place in a, also after a call writes a.
+func ArrayKept(r io.Reader) byte {
+	var a [4]byte
+	t := a[1:]
+	io.ReadFull(r, a[:])
+	return t[0]
 }

@@ -166,6 +166,93 @@ func TestUseWeights(t *testing.T) {
 	}
 }
 
+// TestMultiWriterRestricted counts io.MultiWriter(a, b), and not
+// io.MultiWriter(ws...).
+func TestMultiWriterRestricted(t *testing.T) {
+	dir := t.TempDir()
+	for path, src := range map[string]string{
+		"go.mod": "module example.org/calls\n\ngo 1.24\n",
+		"calls.go": `package calls
+ import "io"
+ func check(a, b io.Writer, ws []io.Writer) (io.Writer, io.Writer) { return io.MultiWriter(a, b), io.MultiWriter(ws...) }`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, path), []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := &row{Package: "io", Status: "modelled", Fidelity: "assumption"}
+	if err := calls(dir, map[string]*row{"io.MultiWriter": r}, true); err != nil {
+		t.Fatal(err)
+	}
+	if r.Survey != 2 || r.SurveyRestricted != 1 {
+		t.Fatalf("unexpected counts %+v", r)
+	}
+}
+
+// TestExitCodeRestricted counts ExitCode of an *exec.ExitError, and not of
+// another *os.ProcessState.
+func TestExitCodeRestricted(t *testing.T) {
+	dir := t.TempDir()
+	for path, src := range map[string]string{
+		"go.mod": "module example.org/calls\n\ngo 1.24\n",
+		"calls.go": `package calls
+ import "os/exec"
+ func check(e *exec.ExitError) (int, int) { return e.ExitCode(), e.ProcessState.ExitCode() }`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, path), []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := &row{Package: "os", Status: "modelled", Fidelity: "assumption"}
+	if err := calls(dir, map[string]*row{"os.ProcessState.ExitCode": r}, true); err != nil {
+		t.Fatal(err)
+	}
+	if r.Survey != 2 || r.SurveyRestricted != 1 {
+		t.Fatalf("unexpected counts %+v", r)
+	}
+}
+
+func TestValueReceiverRestrictions(t *testing.T) {
+	dir := t.TempDir()
+	for name, source := range map[string]string{
+		"go.mod": "module p\n\ngo 1.24\n",
+		"netip.go": `package p
+import "net/netip"
+import "encoding/json"
+type NumberWrapper struct { json.Number }
+func Parse(n json.Number, p *json.Number, w NumberWrapper) {
+	n.Int64()
+	p.Int64()
+	w.Int64()
+	json.Number.Int64(n)
+}
+type Wrapper struct { netip.Addr }
+func Check(a netip.Addr, p *netip.Addr, w Wrapper) {
+	a.IsValid()
+	p.IsValid()
+	w.IsValid()
+	netip.Addr.IsValid(a)
+}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := &row{Package: "net/netip", Status: "modelled", Fidelity: "exact"}
+	rows := map[string]*row{
+		"net/netip.Addr.IsValid":     r,
+		"encoding/json.Number.Int64": {Package: "encoding/json", Status: "modelled", Fidelity: "assumption"},
+	}
+	if err := calls(dir, rows, true); err != nil {
+		t.Fatal(err)
+	}
+	for key, row := range rows {
+		if row.Survey != 4 || row.SurveyRestricted != 3 {
+			t.Fatalf("%s: unexpected counts %+v", key, row)
+		}
+	}
+}
+
 func TestStatusValidation(t *testing.T) {
 	const good = "a.F\tmodelled\texact\tA.lean:f\twithin preconditions\n"
 	for _, data := range []string{good + good, strings.Replace(good, "a.F", "b.G", 1), strings.Replace(good, "exact", "maybe", 1), "a.F\trejected\trejected\t\t\n"} {
@@ -300,5 +387,122 @@ func f(x any) {
 	c := summarize(rows, false).Total
 	if c.Survey != 12 || c.SurveyRestricted != 5 || c.SurveyExact != 7 {
 		t.Fatalf("unexpected counts %+v", c)
+	}
+}
+
+func TestBase64Restricted(t *testing.T) {
+	dir := t.TempDir()
+	for path, src := range map[string]string{
+		"go.mod": "module example.org/calls\n\ngo 1.24\n",
+		"calls.go": `package calls
+import b "encoding/base64"
+func f(d []byte, s string) {
+ b.StdEncoding.Encode(d, []byte(s))
+ b.StdEncoding.Encode(d,d[:1])
+ b.RawStdEncoding.Encode(d,[]byte(s))
+ b.StdEncoding.DecodeString(s)
+ b.URLEncoding.DecodeString(s)
+}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, path), []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	enc := &row{Package: "encoding/base64", Status: "modelled", Fidelity: "exact"}
+	dec := &row{Package: "encoding/base64", Status: "modelled", Fidelity: "exact"}
+	if err := calls(dir, map[string]*row{"encoding/base64.Encoding.Encode": enc, "encoding/base64.Encoding.DecodeString": dec}, true); err != nil {
+		t.Fatal(err)
+	}
+	if enc.Survey != 3 || enc.SurveyRestricted != 2 || dec.Survey != 2 || dec.SurveyRestricted != 1 {
+		t.Fatalf("unexpected counts %+v %+v", enc, dec)
+	}
+}
+
+func TestStatModTimeRestricted(t *testing.T) {
+	dir := t.TempDir()
+	for name, source := range map[string]string{
+		"go.mod": "module p\n\ngo 1.24\n",
+		"p.go": `package p
+import "os"
+func F(other os.FileInfo) {
+	fi, _ := os.Stat("file")
+	fi.ModTime()
+	other.ModTime()
+	x, _ := os.Stat("file")
+	x = other
+	x.ModTime()
+	os.FileInfo.ModTime(other)
+	d, _ := os.Stat("missing")
+	defer d.ModTime()
+	l, _ := os.Lstat("file")
+	l.ModTime()
+}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := &row{Package: "io/fs", Status: "havoc", Fidelity: "havoc"}
+	if err := calls(dir, map[string]*row{"io/fs.FileInfo.ModTime": r}, true); err != nil {
+		t.Fatal(err)
+	}
+	if r.Survey != 6 || r.SurveyRestricted != 5 {
+		t.Fatalf("unexpected counts %+v", r)
+	}
+}
+
+func TestStringSliceSortRestricted(t *testing.T) {
+	dir := t.TempDir()
+	for name, source := range map[string]string{
+		"go.mod": "module p\n\ngo 1.24\n",
+		"p.go": `package p
+import "sort"
+func F(p sort.StringSlice) {
+	x := make(sort.StringSlice, 3)
+	x.Sort()
+	y := make(sort.StringSlice, 2)
+	z := y
+	y.Sort()
+	_ = z
+	p.Sort()
+	sort.StringSlice.Sort(p)
+}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := &row{Package: "sort", Status: "modelled", Fidelity: "exact"}
+	if err := calls(dir, map[string]*row{"sort.StringSlice.Sort": r}, true); err != nil {
+		t.Fatal(err)
+	}
+	if r.Survey != 4 || r.SurveyRestricted != 3 {
+		t.Fatalf("unexpected counts %+v", r)
+	}
+}
+
+func TestSprintlnRestricted(t *testing.T) {
+	dir := t.TempDir()
+	for name, source := range map[string]string{
+		"go.mod": "module p\n\ngo 1.24\n",
+		"p.go": `package p
+import "fmt"
+func F(args []any) {
+	_ = fmt.Sprintln(args...)
+	_ = fmt.Sprintln(nil...)
+	_ = fmt.Sprintln("x")
+	_ = fmt.Sprintln()
+}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := &row{Package: "fmt", Status: "havoc", Fidelity: "havoc"}
+	if err := calls(dir, map[string]*row{"fmt.Sprintln": r}, true); err != nil {
+		t.Fatal(err)
+	}
+	if r.Survey != 4 || r.SurveyRestricted != 3 {
+		t.Fatalf("unexpected counts %+v", r)
 	}
 }

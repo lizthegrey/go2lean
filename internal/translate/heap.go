@@ -64,6 +64,8 @@ func (t *translator) markHeapTypes() {
 					}
 					if obj, ok := t.info.Defs[ts.Name].(*types.TypeName); ok {
 						heapMarked.Store(obj, true)
+						t.inner.mark(obj)
+						t.copies.mark(obj)
 					}
 				}
 			}
@@ -131,10 +133,7 @@ func (t *translator) checkHeapType(s *ast.TypeSpec) {
 		t.heapNeeds(s, "//lean:heap on a type that is not a struct")
 		return
 	}
-	if s.TypeParams != nil {
-		t.heapNeeds(s, "//lean:heap on a generic type")
-		return
-	}
+	t.checkHeapParams(s, obj)
 	if zeroSized(obj.Type()) {
 		// Go may give two zero-sized variables the same address, and
 		// comparing the pointers is unspecified. The heap gives each node a
@@ -149,29 +148,72 @@ func (t *translator) checkHeapType(s *ast.TypeSpec) {
 			continue // structDecl gives the error
 		}
 		if why := heapFieldWhy(f.Type(), true); why != "" {
+			if t.inner != nil && t.inner.why[s.Name.Name] != "" && heapNamed(f.Type()) != nil {
+				why = "a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (" + t.inner.why[s.Name.Name] + ")"
+			}
 			t.heapNeeds(s, fmt.Sprintf("the field %s of the //lean:heap type %s: %s", f.Name(), s.Name.Name, why))
+		}
+	}
+}
+
+// heapTagged tells if the addresses of the marked type obj have a tag of their
+// own (heapTag): the type reaches itself in another way than by a field *T. That
+// is a slice, a map or a struct with a pointer to it (edges []edge, where edge has
+// a field *T), or another marked type that points back. Lean has no structure that
+// contains itself in these ways, and in the model it does not have to: a pointer is
+// an address, and the type in Ref only tells the addresses of two types apart.
+func heapTagged(obj *types.TypeName) bool {
+	st, ok := obj.Type().Underlying().(*types.Struct)
+	if !ok || heapNamed(obj.Type()) == nil {
+		return false
+	}
+	for i := 0; i < st.NumFields(); i++ {
+		ty := st.Field(i).Type()
+		if n := heapPtrElem(ty); n != nil && n.Obj() == obj {
 			continue
 		}
-		if !isHeapPtr(f.Type()) && heapPointsTo(f.Type(), obj) {
-			// Slice (Option (Ref T)) in the structure T is a nested
-			// inductive type that Lean rejects.
-			t.heapNeeds(s, fmt.Sprintf("the field %s of the //lean:heap type %s: a slice, a map or a struct that holds a pointer to %s itself (Lean cannot nest the structure in itself; a field *%s can)", f.Name(), s.Name.Name, s.Name.Name, s.Name.Name))
+		if heapPointsTo(ty, obj) {
+			return true
 		}
 	}
-	// Two marked types that point to each other: Lean needs each structure
-	// before the structures that name it.
-	for _, other := range heapReach(obj.Type(), map[types.Type]bool{}) {
-		if other != obj && heapPointsTo(other.Type(), obj) {
-			t.heapNeeds(s, fmt.Sprintf("the //lean:heap types %s and %s point to each other (a cycle of two types; a type can point to itself)", obj.Name(), other.Name()))
-			return
-		}
+	return false
+}
+
+// HeapTag is what follows the Lean name of a marked type in Ref: Ref node.Tag',
+// or Ref node if it has no tag of its own. A Go name has no '.
+func HeapTag(obj *types.TypeName) string {
+	if heapTagged(obj) {
+		return ".Tag'"
 	}
+	return ""
+}
+
+// heapRef is the Lean type of an address of the marked type obj.
+func (t *translator) heapRef(n *types.Named, at ast.Node) string {
+	return "Ref " + t.heapTagOf(n, at)
+}
+
+// heapTagOf is the argument of Ref for an address of the marked type n: node, node.Tag', or
+// (node T) and (node.Tag' T) for a generic type.
+func (t *translator) heapTagOf(n *types.Named, at ast.Node) string {
+	name := t.typeRef(n.Obj().Name()) + HeapTag(n.Obj())
+	if n.TypeArgs().Len() == 0 {
+		return name
+	}
+	t.checkTypeArgs(n, at)
+	for a := range n.TypeArgs().Types() {
+		name += " " + atom(t.leanType(a, at))
+	}
+	return "(" + name + ")"
 }
 
 // zeroSized tells if a value of type ty has size zero in Go: a struct with
 // no fields or with only fields of size zero, or an array of length zero or
 // of elements of size zero.
 func zeroSized(ty types.Type) bool {
+	if isTypeParam(ty) {
+		return true // the type argument can be struct{}
+	}
 	switch u := ty.Underlying().(type) {
 	case *types.Struct:
 		for i := 0; i < u.NumFields(); i++ {
@@ -193,12 +235,23 @@ func heapFieldWhy(ty types.Type, top bool) string {
 	if isHeapPtr(ty) {
 		return ""
 	}
+	if isTypeParam(ty) {
+		return "" // see heapgeneric.go for a type argument that holds memory
+	}
 	if heapNamed(ty) != nil {
 		return "a value of a //lean:heap type (use a pointer)"
 	}
 	if n, ok := types.Unalias(ty).(*types.Named); ok && n.Obj().Pkg() != nil {
 		switch n.Obj().Pkg().Path() {
-		case "sync", "sync/atomic", "time", "os", "io", "bytes", "strings":
+		case "time":
+			switch n.Obj().Name() {
+			case "Time", "Duration", "Month", "Weekday":
+				// Plain values in the model: a Time is a number of nanoseconds, and
+				// not its *Location, which no code can write through it.
+				return ""
+			}
+			return "a type of the package time that is not Time, Duration, Month or Weekday"
+		case "sync", "sync/atomic", "os", "io", "bytes", "strings":
 			return "a type of the package " + n.Obj().Pkg().Path()
 		}
 	}
@@ -219,6 +272,9 @@ func heapFieldWhy(ty types.Type, top bool) string {
 		if !top {
 			return "a map in a slice, a map or a struct (shared memory)"
 		}
+		if holdsAny(u.Key()) {
+			return "a map with an any in its key"
+		}
 		if why := heapFieldWhy(u.Key(), false); why != "" {
 			return why
 		}
@@ -235,6 +291,9 @@ func heapFieldWhy(ty types.Type, top bool) string {
 	case *types.Signature:
 		return "a function value"
 	case *types.Interface:
+		if isAny(ty) {
+			return "" // heapany.go has the rules for what it holds
+		}
 		return "an interface"
 	case *types.Chan:
 		return "a channel"
@@ -255,6 +314,10 @@ func heapReach(ty types.Type, seen map[types.Type]bool) []*types.TypeName {
 	}
 	var out []*types.TypeName
 	switch u := ty.Underlying().(type) {
+	case *types.Pointer:
+		out = heapReach(u.Elem(), seen) // a pointer to a type that is not marked
+	case *types.Chan:
+		out = heapReach(u.Elem(), seen)
 	case *types.Slice:
 		out = heapReach(u.Elem(), seen)
 	case *types.Array:
@@ -263,6 +326,10 @@ func heapReach(ty types.Type, seen map[types.Type]bool) []*types.TypeName {
 		out = append(heapReach(u.Key(), seen), heapReach(u.Elem(), seen)...)
 	case *types.Struct:
 		for i := 0; i < u.NumFields(); i++ {
+			if n := heapNamed(u.Field(i).Type()); n != nil {
+				// A node in a node, as another package sees it: a pointer in the model (innernode.go).
+				out = append(out, n.Obj())
+			}
 			out = append(out, heapReach(u.Field(i).Type(), seen)...)
 		}
 	}
@@ -293,6 +360,20 @@ func storeField(tn *types.TypeName) string {
 	return "heap" + tn.Name()
 }
 
+// HeapStoreArgs are the arguments of Store for the marked type tn with the Lean name
+// n: the tag of its addresses, and its values if that is another type.
+func HeapStoreArgs(n string, tn *types.TypeName) string {
+	return heapStoreArgs(n, tn, func(n string) string { return n })
+}
+
+// heapStoreArgs is HeapStoreArgs, with full to add the type arguments to a name.
+func heapStoreArgs(n string, tn *types.TypeName, full func(string) string) string {
+	if tag := HeapTag(tn); tag != "" {
+		return full(n+tag) + " " + full(n)
+	}
+	return full(n)
+}
+
 // memDecl gives the heap of the package: a structure with the world of the
 // inputs, one store for each marked type, and one field for each
 // package-level variable that a function changes (issue #134), whose default
@@ -309,26 +390,34 @@ func (t *translator) memDecl(heaps []*types.TypeName, vars []types.Object) strin
 	for _, tn := range heaps {
 		fld := storeField(tn)
 		own[packageSlot{path, fld}] = fld
-		fmt.Fprintf(&b, "  %s : Store %s := default\n", fld, t.typeRef(tn.Name()))
+		fmt.Fprintf(&b, "  %s : Store %s := default\n", fld, HeapStoreArgs(t.typeRef(tn.Name()), tn))
 	}
+	b.WriteString(t.instFields(own))
 	for _, o := range vars {
 		// stateInit has the type and the initial value: "T := v".
 		fld := t.stateVars[o]
 		own[packageSlot{path, fld}] = fld
 		fmt.Fprintf(&b, "  %s : %s\n", fld, t.stateInit[o])
 	}
+	if t.tree() {
+		b.WriteString("  reflect : Go2Lean.ReflectTree.St := default\n")
+	}
 	t.packageFields(&b, own)
 	b.WriteString("  deriving Inhabited\n\n")
-	fmt.Fprintf(&b, "instance : HasWorld %s := ⟨%s.world, fun h w => { h with world := w }, fun _ _ => rfl⟩\n", mem, mem)
-	fmt.Fprintf(&b, "@[simp, go_simp, heap_simp] theorem %s.world_eq (h : %s) : HasWorld.world h = h.world := rfl\n", mem, mem)
-	fmt.Fprintf(&b, "@[simp, go_simp, heap_simp] theorem %s.setWorld_eq (h : %s) (w : World) :\n    HasWorld.setWorld h w = { h with world := w } := rfl\n", mem, mem)
-	for _, tn := range heaps {
-		n, fld := t.typeRef(tn.Name()), storeField(tn)
-		fmt.Fprintf(&b, "\ninstance : HasStore %s %s := ⟨%s.%s, fun h s => { h with %s := s }, fun _ _ => rfl⟩\n", mem, n, mem, fld, fld)
-		fmt.Fprintf(&b, "@[simp, go_simp, heap_simp] theorem %s.store_%s (h : %s) : HasStore.store (α := %s) h = h.%s := rfl\n", mem, tn.Name(), mem, n, fld)
-		fmt.Fprintf(&b, "@[simp, go_simp, heap_simp] theorem %s.setStore_%s (h : %s) (s : Store %s) :\n    HasStore.setStore h s = { h with %s := s } := rfl\n", mem, tn.Name(), mem, n, fld)
+	b.WriteString(memInstances(mem, "", mem))
+	if t.tree() {
+		fmt.Fprintf(&b, "\ninstance : Go2Lean.ReflectTree.HasTree %s := ⟨%s.reflect, fun h t => { h with reflect := t }, fun _ _ => rfl⟩\n", mem, mem)
+		fmt.Fprintf(&b, "@[simp, go_simp, heap_simp] theorem %s.tree_eq (h : %s) : Go2Lean.ReflectTree.HasTree.tree h = h.reflect := rfl\n", mem, mem)
+		fmt.Fprintf(&b, "@[simp, go_simp, heap_simp] theorem %s.setTree_eq (h : %s) (t : Go2Lean.ReflectTree.St) :\n    Go2Lean.ReflectTree.HasTree.setTree h t = { h with reflect := t } := rfl\n", mem, mem)
 	}
+	for _, tn := range heaps {
+		b.WriteString(storeInstances(t.typeRef(tn.Name()), tn, mem, "", mem, func(n string) string { return n }))
+	}
+	b.WriteString(t.instViews())
 	t.packageProjections(&b)
+	if len(t.outsideCalls) > 0 {
+		fmt.Fprintf(&b, "\n/-- The state after a method of a value of the caller ran, for the tick of the call (issue\n#1161): the method can write all of it, and go2lean does not know what. -/\nopaque %s.unknown (tick : Nat) (h : %s) : %s := h\n", mem, mem, mem)
+	}
 	return b.String()
 }
 
@@ -354,6 +443,9 @@ func (t *translator) heapDirect(n ast.Node) bool {
 			}
 		}
 	case *ast.CallExpr:
+		if state, _ := t.treeStep(n); state {
+			return true
+		}
 		if id, ok := ast.Unparen(n.Fun).(*ast.Ident); ok && len(n.Args) == 1 {
 			if b, ok := t.info.Uses[id].(*types.Builtin); ok && b.Name() == "new" {
 				return heapNamed(t.info.Types[n.Args[0]].Type) != nil
@@ -368,14 +460,17 @@ func (t *translator) heapDirect(n ast.Node) bool {
 // findInputs).
 func (t *translator) findHeap(funcs []*ast.FuncDecl) {
 	t.heapFuncs = map[*types.Func]bool{}
-	if t.opts.Imported || t.hasTrusted() {
+	t.findCodeRuns()
+	t.findOutsideUses()
+	if t.opts.Imported || t.hasTrusted() || t.registers() || len(t.registeringDeps()) > 0 || t.givesMethods() || len(t.registeringImporters()) > 0 {
 		t.findStateUses()
 	} else {
 		t.stateUses = map[*types.Func]*stateUse{}
 	}
 	t.findInputs(funcs, t.unseenInputs(funcs))
 	for _, fd := range funcs {
-		if u := t.trustedState(fd); u != nil && u.uses {
+		if u := t.trustedState(fd); u != nil && (u.uses || t.trustedAcquiresNodes(t.funcObj(fd))) {
+			t.openState(t.funcObj(fd), u)
 			t.heapFuncs[t.funcObj(fd)] = true // also by a call that the loop below misses
 		}
 	}
@@ -391,6 +486,9 @@ func (t *translator) findHeap(funcs []*ast.FuncDecl) {
 				if found {
 					return false
 				}
+				if t.heapSearchLit(n) != nil {
+					found = true
+				}
 				if _, ok := n.(*ast.FuncLit); ok {
 					return false // checkHeapUses rejects it
 				}
@@ -398,6 +496,7 @@ func (t *translator) findHeap(funcs []*ast.FuncDecl) {
 					found = true
 				}
 				if c, ok := n.(*ast.CallExpr); ok {
+					found = found || t.acquiresNodes(c)
 					if callee := t.calledFunc(c); callee != nil && t.usesHeap(callee) {
 						found = true
 					}
@@ -410,24 +509,70 @@ func (t *translator) findHeap(funcs []*ast.FuncDecl) {
 			}
 		}
 	}
+	for _, fd := range funcs {
+		// The loop can find a trusted function that does not use the state itself: it calls a
+		// function of another package with a state (issue #1885).
+		if u := t.trustedState(fd); u != nil && !u.uses && t.heapFuncs[t.funcObj(fd)] {
+			t.openState(t.funcObj(fd), u)
+		}
+	}
+	t.findOutsideCalls(funcs)
+	t.findGenericHeap(funcs)
 }
 
 // A map compares keys using Go equality, including fields and array
 // elements. Only heap pointers retain their address in the model (#336).
 func (t *translator) keyNeedsPointerIdentity(ty types.Type) bool {
+	return t.needsPointerIdentity(ty, true)
+}
+
+// hasNonHeapPointer reports whether comparing values of ty with == or !=
+// would compare a pointer that is not to a //lean:heap type (issue #1177).
+// Unlike keyNeedsPointerIdentity, it does not reject an uninstantiated type
+// parameter (#1122).
+func (t *translator) hasNonHeapPointer(ty types.Type) bool {
+	return t.needsPointerIdentity(ty, false)
+}
+
+func (t *translator) needsPointerIdentity(ty types.Type, typeParam bool) bool {
 	ty = t.substType(ty)
-	if _, ok := types.Unalias(ty).(*types.TypeParam); ok {
-		// A comparable type parameter can be instantiated with a pointer.
-		return true
+	if typeParam {
+		if _, ok := types.Unalias(ty).(*types.TypeParam); ok {
+			// A comparable type parameter can be instantiated with a pointer.
+			return true
+		}
 	}
 	switch u := ty.Underlying().(type) {
 	case *types.Pointer:
 		return !isHeapPtr(ty)
 	case *types.Array:
-		return u.Len() != 0 && t.keyNeedsPointerIdentity(u.Elem())
+		return u.Len() != 0 && t.needsPointerIdentity(u.Elem(), typeParam)
 	case *types.Struct:
 		for i := 0; i < u.NumFields(); i++ {
-			if t.keyNeedsPointerIdentity(u.Field(i).Type()) {
+			if t.needsPointerIdentity(u.Field(i).Type(), typeParam) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// comparesInterface tells if == on ty compares an interface value: ty is an
+// interface, or an array or a struct with one in it. A type parameter is not
+// one.
+func (t *translator) comparesInterface(ty types.Type) bool {
+	ty = types.Unalias(t.substType(ty))
+	if isTypeParam(ty) {
+		return false
+	}
+	switch u := ty.Underlying().(type) {
+	case *types.Interface:
+		return true
+	case *types.Array:
+		return u.Len() != 0 && t.comparesInterface(u.Elem())
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if t.comparesInterface(u.Field(i).Type()) {
 				return true
 			}
 		}
@@ -447,7 +592,10 @@ func (t *translator) checkHeapUses(fd *ast.FuncDecl) {
 	ast.Inspect(fd, func(n ast.Node) bool {
 		if e, ok := n.(ast.Expr); ok && !reportedKey {
 			ty := t.typeOf(e)
-			if isMap(ty) && t.keyNeedsPointerIdentity(ty.Underlying().(*types.Map).Key()) {
+			// A key with a type parameter in it is permitted: checkTypeArg refuses a type
+			// argument whose == compares other things in the model, for a comparable
+			// type parameter, at each place that gives one.
+			if isMap(ty) && t.hasNonHeapPointer(ty.Underlying().(*types.Map).Key()) {
 				t.unsupportedShared(e, "a map key that may require pointer identity (the value model stores only the pointed-to value)", RuleHeap)
 				reportedKey = true
 			}
@@ -466,13 +614,16 @@ func (t *translator) checkHeapUses(fd *ast.FuncDecl) {
 		}
 		return true
 	})
+	searches, inSearch := t.heapSearchLits(fd.Body), false
 	var walk func(n ast.Node, inLit bool)
 	walk = func(n ast.Node, inLit bool) {
 		ast.Inspect(n, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.FuncLit:
 				if n != nil && !inLit {
+					inSearch = searches[n]
 					walk(n.Body, true)
+					inSearch = false
 					return false
 				}
 			case *ast.Ident:
@@ -491,7 +642,7 @@ func (t *translator) checkHeapUses(fd *ast.FuncDecl) {
 					t.unsupportedIn(n, "a package-level variable that a function changes, in a function literal (the literal does not run in the state of the package)", issuePkgState)
 					return false
 				}
-				if t.heapDirect(n) {
+				if t.heapDirect(n) && !inSearch {
 					t.heapNeeds(n, "a read or a write of the heap in a function literal")
 					return false
 				}
@@ -507,6 +658,12 @@ func (t *translator) checkHeapUses(fd *ast.FuncDecl) {
 	}
 	walk(fd.Body, false)
 	t.checkNodeContainers(fd.Body)
+	if !docHas(fd.Doc, "//lean:trusted") { // the model has no loop of a trusted body
+		t.checkNodeRanges(fd.Body)
+	}
+	t.checkUnseenCode(fd)
+	t.checkOutsideCalls(fd)
+	t.checkUnseenMemory(fd)
 }
 
 // nodeContainer tells if e is a slice or a map in a node of the heap: a
@@ -528,6 +685,14 @@ func (t *translator) nodeContainer(e ast.Expr) bool {
 // range, or `p.s = append(p.s, …)`. A copy of it would share the memory of
 // the node, and the model would copy it.
 func (t *translator) checkNodeContainers(body ast.Node) {
+	t.nodeContainerUses(body, true, func(at ast.Expr, what string) { t.heapNeeds(at, what) })
+}
+
+// nodeContainerUses calls report for each use that checkNodeContainers rejects. translated
+// tells that go2lean translates the body. Only then are the uses of a part of the slice
+// permitted (p.s = p.s[:k], copy, the elements of an append): a body that it does not
+// translate could make the slice longer again, and read elements that the model has not.
+func (t *translator) nodeContainerUses(body ast.Node, translated bool, report func(at ast.Expr, what string)) {
 	ok := map[ast.Expr]bool{}
 	ast.Inspect(body, func(n ast.Node) bool {
 		switch n := n.(type) {
@@ -539,6 +704,18 @@ func (t *translator) checkNodeContainers(body ast.Node) {
 					switch b.Name() {
 					case "len", "cap", "delete":
 						ok[ast.Unparen(n.Args[0])] = true
+					case "append":
+						// The append copies the elements of p.s, or of a part of it.
+						if translated && n.Ellipsis.IsValid() && len(n.Args) == 2 {
+							ok[t.slicedNode(n.Args[1])] = true
+						}
+					case "copy":
+						if !translated {
+							break
+						}
+						for _, a := range n.Args {
+							ok[t.slicedNode(a)] = true
+						}
 					}
 				}
 			}
@@ -546,12 +723,16 @@ func (t *translator) checkNodeContainers(body ast.Node) {
 			// p.s = append(p.s, v): the node gets the new slice; nothing
 			// else has the old one.
 			if len(n.Lhs) == 1 && len(n.Rhs) == 1 {
-				if c, isC := ast.Unparen(n.Rhs[0]).(*ast.CallExpr); isC && len(c.Args) > 0 && !c.Ellipsis.IsValid() {
+				if c, isC := ast.Unparen(n.Rhs[0]).(*ast.CallExpr); isC && len(c.Args) > 0 && (translated || !c.Ellipsis.IsValid()) {
 					if id, isID := ast.Unparen(c.Fun).(*ast.Ident); isID {
 						if b, isB := t.info.Uses[id].(*types.Builtin); isB && b.Name() == "append" && sameExpr(n.Lhs[0], c.Args[0]) {
 							ok[ast.Unparen(c.Args[0])] = true
 						}
 					}
+				}
+				// p.s = p.s[a:b]: the node keeps a part of its own slice.
+				if se, isSlice := ast.Unparen(n.Rhs[0]).(*ast.SliceExpr); isSlice && translated && sameExpr(n.Lhs[0], se.X) {
+					ok[t.slicedNode(se)] = true
 				}
 			}
 			for _, l := range n.Lhs {
@@ -577,7 +758,7 @@ func (t *translator) checkNodeContainers(body ast.Node) {
 			return true
 		}
 		if !ok[ast.Unparen(e)] {
-			t.heapNeeds(e, "a slice or a map of a //lean:heap node used other than by an index, len, delete, a range, a comparison with nil or an append to itself (a copy would share the memory of the node)")
+			report(e, "a slice or a map of a //lean:heap node used other than by an index, len, delete, a range, a comparison with nil or an append to itself (a copy would share the memory of the node)")
 		}
 		return true
 	})
@@ -588,8 +769,8 @@ func (t *translator) checkNodeContainers(body ast.Node) {
 			return true
 		}
 		for i, l := range as.Lhs {
-			if t.nodeContainer(l) && !t.freshContainer(as.Rhs[i], l) {
-				t.heapNeeds(as.Rhs[i], "a slice or a map that is not new, written to a //lean:heap node (it would share memory with the node)")
+			if t.nodeContainer(l) && !t.freshContainer(as.Rhs[i], l) && !(translated && t.freshPart(as.Rhs[i], l)) {
+				report(as.Rhs[i], "a slice or a map that is not new, written to a //lean:heap node (it would share memory with the node)")
 			}
 		}
 		return true
@@ -621,6 +802,31 @@ func (t *translator) freshContainer(e, place ast.Expr) bool {
 	return false
 }
 
+// freshPart tells if the value of a slice of a node, in code that go2lean translates, is a part
+// of the same slice (p.s = p.s[:k]), or an append to new memory, where the elements hold none.
+func (t *translator) freshPart(e, place ast.Expr) bool {
+	switch x := ast.Unparen(e).(type) {
+	case *ast.SliceExpr:
+		return place != nil && !x.Slice3 && sameExpr(x.X, place)
+	case *ast.CallExpr:
+		if !isBuiltinCall(t.info, x, "append") || len(x.Args) == 0 {
+			return false
+		}
+		s, ok := t.typeOf(x).Underlying().(*types.Slice)
+		return ok && newSlice(t, x.Args[0]) && !mayShare(s.Elem())
+	}
+	return false
+}
+
+// slicedNode gives x if e is a part x[a:b] of a slice, and else e: what has the memory of e.
+func (t *translator) slicedNode(e ast.Expr) ast.Expr {
+	e = ast.Unparen(e)
+	if se, ok := e.(*ast.SliceExpr); ok && !se.Slice3 {
+		return ast.Unparen(se.X)
+	}
+	return e
+}
+
 // sameExpr tells if two expressions are the same text: a variable and its
 // fields.
 func sameExpr(a, b ast.Expr) bool {
@@ -645,7 +851,7 @@ func (t *translator) checkHeapLit(lit *ast.CompositeLit) {
 		}
 		switch t.typeOf(v).Underlying().(type) {
 		case *types.Slice, *types.Map:
-			if !t.freshContainer(v, nil) {
+			if !t.freshContainer(v, nil) && !t.freshPart(v, nil) {
 				t.heapNeeds(v, "a slice or a map that is not new, in a //lean:heap node (it would share memory with the node)")
 			}
 		}
@@ -658,6 +864,9 @@ func (t *translator) checkHeapLit(lit *ast.CompositeLit) {
 func (f *funcCtx) heapLoad(p string) string {
 	if f.pure {
 		return "(Heap.at! _h " + atom(p) + ")"
+	}
+	if f.heapNow != "" {
+		return "(← Heap.loadAt " + f.heapNow + " " + atom(p) + ")"
 	}
 	return "(← Heap.load " + atom(p) + ")"
 }
@@ -677,6 +886,9 @@ func (f *funcCtx) heapNew(lit *ast.CompositeLit, ty types.Type, at ast.Node) str
 	if lit != nil {
 		t.checkHeapLit(lit)
 		v = f.compositeLit(lit)
+	}
+	if tn := heapNamed(ty); tn != nil && heapTagged(tn.Obj()) {
+		return "(← Heap.newAt " + t.heapTagOf(tn, at) + " " + atom(v) + ")"
 	}
 	return "(← Heap.new " + atom(v) + ")"
 }
@@ -735,7 +947,7 @@ func (f *funcCtx) heapAssign(l ast.Expr, value string, ind int) bool {
 				t.heapNeeds(x, "a write through a pointer that is not //lean:heap in a //lean:heap node")
 				return true
 			}
-			steps = append(steps, step{kind: 'f', name: leanField(x.Sel.Name)})
+			steps = append(steps, step{kind: 'f', name: x.Sel.Name, owner: t.typeOf(x.X), at: x})
 		case *ast.StarExpr:
 			// *p = v: the whole node.
 		case *ast.IndexExpr:
@@ -745,11 +957,11 @@ func (f *funcCtx) heapAssign(l ast.Expr, value string, ind int) bool {
 				f.line(ind, fmt.Sprintf("let %s := %s", tn, strip(i)))
 				i = tn
 			}
-			kind := byte('i')
 			if isMap(t.typeOf(x.X)) {
-				kind = 'm'
+				steps = append(steps, step{kind: 'm', index: atom(i)})
+			} else {
+				steps = append(steps, step{kind: 'i', index: f.toIndex(x.Index, atom(i))})
 			}
-			steps = append(steps, step{kind: kind, index: atom(i)})
 		}
 	}
 	if strings.Contains(value, "(←") {
@@ -767,7 +979,8 @@ func (f *funcCtx) heapAssign(l ast.Expr, value string, ind int) bool {
 		f.line(ind, fmt.Sprintf("Heap.store %s %s", atom(p), atom(strip(value))))
 		return true
 	}
-	f.line(ind, fmt.Sprintf("Heap.modify %s (fun s0 => %s)", atom(p), update("s0", steps, value, 1)))
+	s0 := f.t.lambdaName(0)
+	f.line(ind, fmt.Sprintf("Heap.modify %s (fun %s => %s)", atom(p), s0, f.t.update(s0, steps, value, 1)))
 	return true
 }
 
@@ -815,32 +1028,85 @@ func (t *translator) callsHeap(es []ast.Expr) bool {
 // heapMeasure gives the measure of a loop that walks a list of nodes, for
 // `//lean:decreases length(p)` in a function in HeapM: the number of nodes
 // from p along the field that the loop steps by (p = p.next), in the heap
-// _h at each iteration (Store.length).
+// _h at each iteration (Store.length). The measure of a recursive function is
+// the same, along the field of the recursive calls (F(p.next)).
 func (f *funcCtx) heapMeasure(obj types.Object, tn *types.Named, at ast.Node) (string, bool) {
 	t := f.t
 	n, ok := f.names[obj]
-	if !ok || f.curLoop == nil {
+	if !ok {
 		return "", false
 	}
 	field := ""
-	ast.Inspect(f.curLoop, func(nd ast.Node) bool {
-		as, ok := nd.(*ast.AssignStmt)
-		if !ok || len(as.Lhs) != 1 || len(as.Rhs) != 1 {
-			return true
-		}
-		if l, ok := ast.Unparen(as.Lhs[0]).(*ast.Ident); ok && t.info.Uses[l] == obj {
-			if sel, ok := ast.Unparen(as.Rhs[0]).(*ast.SelectorExpr); ok {
-				if x, ok := ast.Unparen(sel.X).(*ast.Ident); ok && t.info.Uses[x] == obj {
-					field = sel.Sel.Name
+	if f.curLoop == nil {
+		field = f.recField(obj)
+	} else {
+		ast.Inspect(f.curLoop, func(nd ast.Node) bool {
+			as, ok := nd.(*ast.AssignStmt)
+			if !ok || len(as.Lhs) != 1 || len(as.Rhs) != 1 {
+				return true
+			}
+			if l, ok := ast.Unparen(as.Lhs[0]).(*ast.Ident); ok && t.info.Uses[l] == obj {
+				r := as.Rhs[0]
+				if id, ok := r.(*ast.Ident); ok && t.kept[t.info.Uses[id]] != nil {
+					r = t.kept[t.info.Uses[id]] // prev, p.next, p = p, prev, p.next
+				}
+				if x := t.fieldOf(r, obj); x != "" {
+					field = x
 				}
 			}
-		}
-		return true
-	})
+			return true
+		})
+	}
 	if field == "" {
 		return "", false
 	}
 	return fmt.Sprintf("((_h.%s.length %s.%s %s : Nat) : Int)", storeField(tn.Obj()), t.typeRef(tn.Obj().Name()), leanField(field), n), true
+}
+
+// fieldOf gives the name of the field f if e is obj.f, or "".
+func (t *translator) fieldOf(e ast.Expr, obj types.Object) string {
+	if sel, ok := ast.Unparen(e).(*ast.SelectorExpr); ok {
+		if x, ok := ast.Unparen(sel.X).(*ast.Ident); ok && t.info.Uses[x] == obj {
+			return sel.Sel.Name
+		}
+	}
+	return ""
+}
+
+// recField gives the one field f of the parameter obj that the recursive calls of the
+// function pass (F(obj.f), obj.f.M()), or "". Another field than the one that the recursion
+// follows would only make the proof fail.
+func (f *funcCtx) recField(obj types.Object) string {
+	t := f.t
+	found := map[string]bool{}
+	ast.Inspect(f.fd.Body, func(n ast.Node) bool {
+		c, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		fn := t.calledFunc(c)
+		if fn == nil || t.rec[t.funcObj(f.fd)] == nil || t.rec[fn.Origin()] != t.rec[t.funcObj(f.fd)] {
+			return true
+		}
+		args := c.Args
+		if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok {
+			args = append([]ast.Expr{sel.X}, args...)
+		}
+		for _, a := range args {
+			// p.f goes to a node of the same store as p.
+			if x := t.fieldOf(a, obj); x != "" && types.Identical(t.typeOf(a), obj.Type()) {
+				found[x] = true
+			}
+		}
+		return true
+	})
+	if len(found) != 1 {
+		return ""
+	}
+	for x := range found {
+		return x
+	}
+	return ""
 }
 
 // throughHeap tells if a place is in the heap: its path reads a node
@@ -922,6 +1188,11 @@ type heapEffect struct {
 	vars map[types.Object]bool
 	// imports records a call that uses an imported package view.
 	imports bool
+	// open: it runs code that go2lean does not see (unknownEffect), which can write all of
+	// the state, also what the function itself cannot name (liftInstance).
+	open bool
+	// tree: it writes the value of the caller through a reflect.Value (reflecttree.go).
+	tree bool
 }
 
 func newHeapEffect() *heapEffect {
@@ -930,8 +1201,9 @@ func newHeapEffect() *heapEffect {
 
 // add adds the effect o to e, and tells if e changed.
 func (e *heapEffect) add(o *heapEffect) bool {
-	changed := o.imports && !e.imports
-	e.imports = e.imports || o.imports
+	changed := o.imports && !e.imports || o.open && !e.open || o.tree && !e.tree
+	e.tree = e.tree || o.tree
+	e.imports, e.open = e.imports || o.imports, e.open || o.open
 	for tn, fs := range o.writes {
 		for f := range fs {
 			changed = e.write(tn, f) || changed
@@ -983,6 +1255,8 @@ func (t *translator) heapWriteTarget(l ast.Expr) (*types.TypeName, string) {
 			}
 			e = ast.Unparen(x.X)
 		case *ast.IndexExpr:
+			e = ast.Unparen(x.X)
+		case *ast.SliceExpr:
 			e = ast.Unparen(x.X)
 		case *ast.StarExpr:
 			if tn := heapPtrElem(t.typeOf(x.X)); tn != nil {
@@ -1058,11 +1332,22 @@ func (t *translator) bodyEffect(n ast.Node, lits bool) *heapEffect {
 					}
 				}
 			}
+			// The call writes a place of the heap that it gets the address of: set(&p.n),
+			// p.c.hit() (issue #1031).
+			for _, a := range t.inoutArgs(n) {
+				if u, ok := ast.Unparen(a).(*ast.UnaryExpr); ok && u.Op == token.AND {
+					a = u.X
+				}
+				target(a)
+			}
+			if _, write := t.treeStep(n); write {
+				e.tree = true
+			}
 			if callee := t.calledFunc(n); callee != nil {
 				e.imports = e.imports || t.depHeap(callee) != nil
-				if o := t.heapEff[callee.Origin()]; o != nil {
-					e.add(o)
-				}
+			}
+			if o := t.callEffect(n); o != nil {
+				e.add(o)
 			}
 		}
 		return true
@@ -1109,13 +1394,17 @@ func (t *translator) findHeapEffects(funcs []*ast.FuncDecl) {
 // The world of the inputs is the same if the function reads no input, and
 // each package-level variable that changes and that the function does not
 // write is the same (issue #134).
-func (t *translator) frameText(eff *heapEffect, io bool, now, old string) []string {
+func (t *translator) frameText(fn *types.Func, eff *heapEffect, io bool, now, old string) []string {
 	var out []string
 	if !io {
 		out = append(out, fmt.Sprintf("%s.world = %s.world", now, old))
 	}
-	for _, tn := range t.heapStores {
-		fld := storeField(tn)
+	if t.tree() && !eff.tree {
+		out = append(out, fmt.Sprintf("%s.reflect = %s.reflect", now, old))
+	}
+	stores, vars := t.storesOf(fn)
+	for _, st := range stores {
+		tn, fld := st.tn, st.field
 		if !eff.touches(tn) {
 			out = append(out, fmt.Sprintf("%s.%s = %s.%s", now, fld, old, fld))
 			continue
@@ -1140,7 +1429,7 @@ func (t *translator) frameText(eff *heapEffect, io bool, now, old string) []stri
 			out = append(out, "(∀ r, "+strings.Join(same, " ∧ ")+")")
 		}
 	}
-	for _, v := range t.stateFields() {
+	for _, v := range vars {
 		if !eff.vars[v] {
 			fld := t.stateVars[v]
 			out = append(out, fmt.Sprintf("%s.%s = %s.%s", now, fld, old, fld))
@@ -1154,7 +1443,9 @@ func (t *translator) frameText(eff *heapEffect, io bool, now, old string) []stri
 // allocates are the same as at the start of the loop (the heap entry, which
 // the model gets before the loop), and so is the world if the function
 // reads no input, and each package-level variable that the loop does not
-// write. If nothing of the heap changes, it is _h = entry.
+// write. The state of the imported packages is the same if the loop calls no
+// function of another package that uses it. If nothing of the heap changes, it
+// is _h = entry.
 func (f *funcCtx) loopFrame(entry string, parts ...ast.Node) []string {
 	t := f.t
 	eff := newHeapEffect()
@@ -1170,20 +1461,38 @@ func (f *funcCtx) loopFrame(entry string, parts ...ast.Node) []string {
 	} else {
 		out = append(out, fmt.Sprintf("_h.world = %s.world", entry))
 	}
-	for _, tn := range t.heapStores {
-		if eff.touches(tn) {
+	if t.tree() {
+		if eff.tree {
+			all = false
+		} else {
+			out = append(out, fmt.Sprintf("_h.reflect = %s.reflect", entry))
+		}
+	}
+	stores, vars := t.storesOf(t.funcObj(f.fd))
+	for _, st := range stores {
+		if eff.touches(st.tn) {
 			all = false
 			continue
 		}
-		out = append(out, fmt.Sprintf("_h.%s = %s.%s", storeField(tn), entry, storeField(tn)))
+		out = append(out, fmt.Sprintf("_h.%s = %s.%s", st.field, entry, st.field))
 	}
-	for _, v := range t.stateFields() {
+	for _, v := range vars {
 		if eff.vars[v] {
 			all = false
 			continue
 		}
 		fld := t.stateVars[v]
 		out = append(out, fmt.Sprintf("_h.%s = %s.%s", fld, entry, fld))
+	}
+	if eff.imports {
+		all = false // a call of another package can change its part of the state
+	} else {
+		for _, slot := range sortedPackageSlots(t.packageSlots) {
+			if slot.path != t.opts.PkgPath {
+				fld := t.packageSlots[slot]
+				out = append(out, fmt.Sprintf("_h.%s = %s.%s", fld, entry, fld))
+			}
+		}
 	}
 	if all {
 		return []string{"_h = " + entry}

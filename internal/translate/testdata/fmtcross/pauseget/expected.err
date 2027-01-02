@@ -1,0 +1,2 @@
+pauseget.go:18:1: unsupported: the function Same has the parameter g, which can reach shared memory, and it can run code that the program registers in the standard library (flag.Func at pauseget.go:10:20), which can acquire a mutex or an atomic, or wait for another goroutine: another goroutine can change that memory during the call, with no data race, and the model of the call keeps it (issue #1640)
+    Register code that acquires nothing that the program has, or read the shared memory in a function that does not call the library.

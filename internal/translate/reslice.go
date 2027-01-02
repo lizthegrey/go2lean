@@ -3,42 +3,122 @@ package translate
 import (
 	"go/ast"
 	"go/types"
+	"maps"
+	"slices"
 )
 
-// checkReslice rejects, in a function with //lean:may_panic, a slice
-// expression on a slice whose upper bound is not the length (issue #400).
+// A slice expression can have an upper bound that is more than the length.
 //
-// Go allows s[:n] with len(s) < n <= cap(s) and the model has no capacity,
-// so the model panics where Go returns a slice. A panic is permitted by
-// //lean:may_panic, and then the postcondition is proved for the returns
-// only: a contract could prove "result == 99" about a function that returns
-// 3. Without //lean:may_panic the proof must show that the model does not
-// panic, and then Go does not panic either, so the contract is sound.
+// Go allows s[:n] with len(s) < n <= cap(s) and the model has no capacity, so
+// the model does not know if Go returns a slice or panics. It stops with
+// GoError.pastLen, which is not a panic: no contract permits it and no
+// recover() catches it, so each proof shows that n <= len(s), also in a
+// function with //lean:may_panic (GoError.mayPanic). If the model panicked
+// there, a contract with //lean:may_panic could prove "result == 99" about a
+// function that returns 3 (issues #400 and #407).
+//
+// That needs a model that passes the error on. A direct call of a function or
+// of a method does. A function value or a method that the standard library
+// calls does not always (GoM.valueD, sortBy), and go2lean does not follow
+// where a function value or an interface goes, so these stay errors
+// (hiddenReslices).
+
+// checkReslice rejects, in a function whose contract or whose deferred
+// recover permits a panic, a use of a slice expression whose error the model
+// can lose.
 func (f *funcCtx) checkReslice() {
-	if !docHas(f.fd.Doc, "//lean:may_panic") || f.fd.Body == nil {
+	t := f.t
+	reads := f.checkReads()
+	why := t.toleratesPanic(f.fd)
+	if why == "" {
 		return
 	}
-	t := f.t
-	for _, se := range t.badReslices(f.fd.Body) {
-		t.unsupportedFix(se, "a slice expression with an upper bound that can be more than the length, in a function with //lean:may_panic",
-			"Go allows an upper bound up to cap(s) and the model has no capacity, so the model panics where Go returns, and //lean:may_panic would let a contract prove a false postcondition (issue #400)",
-			"Move the slice expression into a function without //lean:may_panic, with a //lean:requires line that bounds it by len(s), or use len(s) as the upper bound")
-	}
-	// A call of a function that reaches such an expression is the same
-	// (issue #407): the callee can have //lean:requires that bound it, and
-	// the call in the model still panics where Go returns.
 	t.capTainted()
-	ast.Inspect(f.fd.Body, func(n ast.Node) bool {
-		for _, u := range t.capUsesIn(n) {
-			if t.capReaches(u) {
-				t.unsupportedFix(n, "a use of "+u.Name()+" in a function with //lean:may_panic, which reaches a slice expression with an upper bound that can be more than the length",
-					u.Name()+" (or a function that it uses) slices a slice up to a bound that Go allows up to cap(s); the model has no capacity, so the call panics in the model where Go returns, and //lean:may_panic would let a contract prove a false postcondition (issue #407)",
-					"Do not use it in a function with //lean:may_panic, or change it to use len(s) as the upper bound")
-				break
-			}
+	bad := t.hiddenReslices(f.fd.Body, func(u types.Object) bool { return t.capHidden[u] || t.capDepHidden(u) })
+	for _, h := range bad {
+		if reads[h.node] {
+			continue
 		}
-		return true
-	})
+		if h.obj == nil && t.anyMapOp(h.node) {
+			t.unsupportedFix(h.node, "an operation on a map with an any key, in a function literal or a goroutine of a function with "+why,
+				"an operation on a map with an any key can stop with an outcome that no contract permits (issue #340); the model can lose it in a function value, so "+why+" would let a contract prove a false postcondition",
+				"Put the operation in a function that is called directly")
+			continue
+		}
+		if h.obj == nil {
+			t.unsupportedFix(h.node, "a slice expression with an upper bound that can be more than the length, in a function literal or a goroutine of a function with "+why,
+				"Go allows an upper bound up to cap(s) and the model has no capacity; the model can lose the error of a function value, so "+why+" would let a contract prove a false postcondition (issue #400)",
+				"Put the slice expression in a function that is called directly, or use len(s) as the upper bound")
+			continue
+		}
+		t.unsupportedFix(h.node, "a use of "+h.obj.Name()+" in a function with "+why+", which reaches a slice expression with an upper bound that can be more than the length, or an operation on a map with an any key",
+			h.obj.Name()+" (or a function that it uses) slices a slice up to a bound that Go allows up to cap(s), and the model has no capacity, or it uses a map[any]V (issue #340) or calls a method of an error as an interface (issue #1630); the model can lose the error of a function value and of a method that an interface or the standard library calls, so "+why+" would let a contract prove a false postcondition (issue #407)",
+			"Call the function with the slice expression directly, or change it to use len(s) as the upper bound")
+	}
+}
+
+// hiddenReslice is a use of a slice expression that badReslices finds, or of
+// obj, which reaches one, where the model can lose its error.
+type hiddenReslice struct {
+	node ast.Node
+	obj  types.Object // nil for the slice expression itself
+}
+
+// hiddenReslices gives the uses in n that are not a slice expression or a
+// direct call in the statements of n: those in a function literal or a go
+// statement, a function as a value, a package-level variable, a call of an
+// interface method, and a call of the standard library that calls a method. It also gives each use of an
+// object for which reaches is true.
+func (t *translator) hiddenReslices(n ast.Node, reaches func(types.Object) bool) []hiddenReslice {
+	var out []hiddenReslice
+	var walk func(n ast.Node, inside bool)
+	walk = func(n ast.Node, inside bool) {
+		called := map[ast.Node]bool{} // the names of the functions that a call calls
+		ast.Inspect(n, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.FuncLit:
+				if !inside {
+					walk(n.Body, true)
+					return false
+				}
+			case *ast.GoStmt:
+				if !inside {
+					walk(n.Call, true)
+					return false
+				}
+			case *ast.SliceExpr:
+				if inside && t.badReslice(n) {
+					out = append(out, hiddenReslice{node: n})
+				}
+			}
+			if inside && n != nil && t.anyMapOp(n) {
+				out = append(out, hiddenReslice{node: n})
+			}
+			switch n := n.(type) {
+			case *ast.CallExpr:
+				fun := ast.Unparen(n.Fun)
+				switch x := fun.(type) {
+				case *ast.IndexExpr:
+					fun = x.X
+				case *ast.IndexListExpr:
+					fun = x.X
+				}
+				if id := identOf(fun); id != nil && !inside {
+					fn, ok := t.info.Uses[id].(*types.Func)
+					called[id] = ok && (fn.Signature().Recv() == nil || !types.IsInterface(fn.Signature().Recv().Type()))
+				}
+			}
+			for _, u := range t.capUsesIn(n) {
+				if reaches(u) || !called[n] && t.capReaches(u) {
+					out = append(out, hiddenReslice{n, u})
+					break
+				}
+			}
+			return true
+		})
+	}
+	walk(n, false)
+	return out
 }
 
 // badReslices gives the slice expressions in n on a slice whose upper bound
@@ -46,33 +126,171 @@ func (f *funcCtx) checkReslice() {
 func (t *translator) badReslices(n ast.Node) []*ast.SliceExpr {
 	var out []*ast.SliceExpr
 	ast.Inspect(n, func(n ast.Node) bool {
-		se, ok := n.(*ast.SliceExpr)
-		if !ok {
-			return true
+		if se, ok := n.(*ast.SliceExpr); ok && t.badReslice(se) {
+			out = append(out, se)
 		}
-		if _, ok := t.typeOf(se.X).Underlying().(*types.Slice); !ok {
-			return true // a string or an array: the capacity is the length
-		}
-		bound := se.High
-		if se.Slice3 {
-			bound = se.Max
-		}
-		if bound == nil || t.isLenOf(bound, se.X) || t.isZeroConst(bound) {
-			return true
-		}
-		out = append(out, se)
 		return true
 	})
 	return out
 }
 
+// badReslice tells if the upper bound of se, a slice expression on a slice, is
+// not len of the slice, 0 or absent.
+func (t *translator) badReslice(se *ast.SliceExpr) bool {
+	if _, ok := t.typeOf(se.X).Underlying().(*types.Slice); !ok {
+		return false // a string or an array: the capacity is the length
+	}
+	bound := se.High
+	if se.Slice3 {
+		bound = se.Max
+	}
+	return bound != nil && !t.isLenOf(bound, se.X) && !t.isZeroConst(bound)
+}
+
 // capTainted computes, once, the functions of the package that reach a slice
-// expression that badReslices finds (see taintFrom).
+// expression that badReslices finds, an operation on a map[any]V (anymap.go), or assembly with a //lean:reads line
+// (capTaint), and those that reach one where the model can lose its error
+// (capHidden, see taintFrom).
 func (t *translator) capTainted() {
 	if t.capTaint != nil {
 		return
 	}
-	t.capTaint = t.taintFrom(func(n ast.Node) bool { return len(t.badReslices(n)) > 0 }, t.capDepTainted)
+	t.findReadTaint()
+	t.capTaint = t.taintFrom(func(n ast.Node) bool {
+		return len(t.badReslices(n)) > 0 || t.makesErrCond(n) || t.hasAnyMapOp(n) || t.asserts.stops(n)
+	}, t.capDepTainted)
+	maps.Copy(t.capTaint, t.readTaint)
+	none := func(types.Object) bool { return false }
+	t.capHidden = t.taintFrom(func(n ast.Node) bool { return len(t.hiddenReslices(n, none)) > 0 }, t.capDepHidden)
+}
+
+// findReadTaint computes readTaint: the functions that reach assembly with a
+// //lean:reads line. A call that breaks the requires lines of the assembly can
+// write the parameter, and the model of it does not say so. It can be
+// GoError.pastLen (lowerAsm), so a proof must show that there is no such call, also
+// with //lean:may_panic. checkReads rejects the calls that have no proof.
+func (t *translator) findReadTaint() {
+	asm := map[types.Object]bool{}
+	t.eachFunc(func(fd *ast.FuncDecl, fn *types.Func) {
+		asm[fn] = len(namesIn(fd, "reads")) > 0
+	})
+	reaches := func(u types.Object) bool { return asm[u] || u.Pkg() != t.pkg && t.reachesReads(u) }
+	t.readTaint = t.taintFrom(func(n ast.Node) bool { return t.usesOne(n, reaches) }, reaches)
+	for fn, ok := range asm {
+		if ok {
+			t.readTaint[fn] = true
+		}
+	}
+}
+
+// usesOne tells if the code n uses a declaration for which is is true.
+func (t *translator) usesOne(n ast.Node, is func(types.Object) bool) (found bool) {
+	ast.Inspect(n, func(n ast.Node) bool {
+		found = found || slices.ContainsFunc(t.capUsesIn(n), is)
+		return !found
+	})
+	return found
+}
+
+// checkReads rejects code that can run assembly with a //lean:reads line where no
+// proof shows that the call keeps to its requires lines: the body of a
+// //lean:trusted function, and a function value, which such a body can call. It gives
+// the uses that it rejects.
+func (f *funcCtx) checkReads() map[ast.Node]bool {
+	t := f.t
+	bad := map[ast.Node]bool{}
+	const why = "//lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none "
+	if u := t.trustedState(f.fd); u != nil {
+		if u.reads && len(namesIn(f.fd, "reads")) == 0 {
+			t.unsupportedFix(f.fd.Name, "the //lean:trusted function "+f.fd.Name.Name+", which can run assembly with a //lean:reads line",
+				why+"in the body of the //lean:trusted function "+f.fd.Name.Name+", which can run it",
+				"Remove //lean:trusted from this function, or //lean:reads from the assembly")
+		}
+		return bad
+	}
+	t.capTainted()
+	for _, h := range t.hiddenReslices(f.fd.Body, func(types.Object) bool { return false }) {
+		if h.obj != nil && slices.ContainsFunc(t.capUsesIn(h.node), t.reachesReads) {
+			bad[h.node] = true
+			t.unsupportedFix(h.node, "a use of "+h.obj.Name()+" in a function value, a goroutine or a call through an interface, which can run assembly with a //lean:reads line",
+				why+"in a function value, a goroutine or a call through an interface, and "+h.obj.Name()+" can run it there",
+				"Call the function directly")
+		}
+	}
+	return bad
+}
+
+// checkReadVars rejects the package-level variables of which a function that can run
+// assembly with a //lean:reads line, or code that it names, can give the memory away. Code
+// that has no proof can call the function too, with an argument that breaks its requires
+// lines: code that is left out of the model, or of a package that imports this one. The
+// assembly could then write the variable, and the model has one value for it.
+func (t *translator) checkReadVars(decls []*ast.GenDecl) {
+	t.findReadTaint()
+	// These can only read the variable, if they do not keep it (mayExposeStorage).
+	reads := map[types.Object]bool{}
+	t.eachFunc(func(_ *ast.FuncDecl, fn *types.Func) { reads[fn] = !t.reachesReads(fn) })
+	given := map[types.Object]string{}
+	named := t.namedFrom(func(d scopeDecl) bool { return t.usesOne(d.node, t.reachesReads) })
+	for _, d := range t.scope.decls {
+		if !named[d.obj] {
+			continue
+		}
+		var stack []ast.Node
+		ast.Inspect(d.node, func(n ast.Node) bool {
+			if n == nil {
+				stack = stack[:len(stack)-1]
+				return true
+			}
+			if id, ok := n.(*ast.Ident); ok {
+				if v, ok := t.info.Uses[id].(*types.Var); ok && isGlobalVar(v) && given[v] == "" && t.mayExposeStorage(id, stack, reads, nil) {
+					given[v] = d.obj.Name()
+				}
+			}
+			stack = append(stack, n)
+			return true
+		})
+	}
+	for _, d := range decls {
+		for _, s := range d.Specs {
+			vs := s.(*ast.ValueSpec)
+			for _, id := range vs.Names {
+				if by := given[t.info.Defs[id]]; by != "" && !t.stateRejected[vs] {
+					t.unsupportedFix(vs, "a package-level variable that assembly with a //lean:reads line can get",
+						"the package-level variable "+id.Name+", whose memory "+by+" can give to assembly with a //lean:reads line: a call with no proof can break the requires lines, and then the assembly can write it",
+						"Give the assembly a copy in a local variable")
+					t.stateRejected[vs] = true
+				}
+			}
+		}
+	}
+}
+
+// checkFirstReads rejects init functions and first values of package-level variables that
+// can run assembly with a //lean:reads line. No proof covers them (checkReads). The error
+// is for the package: the write of such a call can reach a variable in any way.
+func (t *translator) checkFirstReads() {
+	for _, d := range t.scope.decls {
+		if isInit(d) && t.usesOne(d.node, t.reachesReads) {
+			what := "the first value of " + d.obj.Name()
+			if _, ok := d.node.(*ast.FuncDecl); ok {
+				what = "an init function"
+			}
+			t.unsupportedFix(d.node, "assembly with a //lean:reads line in an init function or a first value",
+				"//lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in "+what+", which can run it",
+				"Remove //lean:reads from the assembly, or call it later")
+		}
+	}
+}
+
+// reachesReads tells if the declaration u, of this package or another one of the
+// program, is in readTaint.
+func (t *translator) reachesReads(u types.Object) bool {
+	if u.Pkg() != nil && u.Pkg() != t.pkg {
+		m := t.capDepModel(u)
+		return m != nil && m.readTaint[funcKey(u.(*types.Func))]
+	}
+	return t.readTaint[u]
 }
 
 // declGraph computes, once, the declarations of the package (functions,
@@ -86,7 +304,6 @@ func (t *translator) declGraph() {
 		return
 	}
 	nodes := map[types.Object]ast.Node{}
-	byName := map[string][]types.Object{} // method name -> methods of the package
 	typeMethods := map[types.Object][]types.Object{}
 	for _, f := range t.files {
 		if t.fset.Position(f.Pos()).Filename == builtinsFile {
@@ -101,7 +318,6 @@ func (t *translator) declGraph() {
 				}
 				nodes[obj] = d
 				if d.Recv != nil {
-					byName[d.Name.Name] = append(byName[d.Name.Name], obj)
 					if sig, ok := obj.Type().(*types.Signature); ok && sig.Recv() != nil {
 						rt := sig.Recv().Type()
 						if p, ok := rt.(*types.Pointer); ok {
@@ -125,7 +341,7 @@ func (t *translator) declGraph() {
 			}
 		}
 	}
-	t.capByName, t.capTypeMethods = byName, typeMethods
+	t.capTypeMethods = typeMethods
 	users := map[types.Object][]types.Object{}   // used -> the declarations that use it
 	depUses := map[types.Object][]types.Object{} // declaration -> the functions of other packages that it uses
 	for obj, node := range nodes {
@@ -182,40 +398,6 @@ func (t *translator) taintFrom(seed func(ast.Node) bool, dep func(types.Object) 
 	return taint
 }
 
-// depErrorMethods gives the Error methods of the types of the other packages
-// of the program that the package imports, also through another package.
-func (t *translator) depErrorMethods() []types.Object {
-	var out []types.Object
-	seen := map[*types.Package]bool{}
-	var walk func(p *types.Package)
-	walk = func(p *types.Package) {
-		for _, im := range p.Imports() {
-			if seen[im] || !t.isDep(im) {
-				continue
-			}
-			seen[im] = true
-			walk(im)
-			for _, name := range im.Scope().Names() {
-				tn, ok := im.Scope().Lookup(name).(*types.TypeName)
-				if !ok || tn.IsAlias() {
-					continue
-				}
-				named, ok := tn.Type().(*types.Named)
-				if !ok {
-					continue
-				}
-				for i := range named.NumMethods() {
-					if m := named.Method(i); m.Name() == "Error" {
-						out = append(out, m)
-					}
-				}
-			}
-		}
-	}
-	walk(t.pkg)
-	return out
-}
-
 // stdCalled are the methods that a function of the standard library can call
 // on a value that it is given.
 var stdCalled = map[string]bool{"Less": true, "Swap": true, "Len": true, "Error": true, "String": true,
@@ -223,26 +405,22 @@ var stdCalled = map[string]bool{"Less": true, "Swap": true, "Len": true, "Error"
 	"WriteByte": true, "WriteString": true, "Format": true}
 
 // capUses gives the declarations of the package that the identifier id uses:
-// a function, a method (each method of that name for an interface), or a
-// variable; or a function of another package of the program. A use of the
-// Error method of the type error is a use of each Error method of the program.
+// a function, a method, or a variable; or a function of another package of the
+// program. A use of a method of an interface of the package is a use of each
+// method of that name in the package. With an interface of another package, it is
+// one of each in the program: other packages can have the types of its values.
+// So is a use of the Error method of the type error.
 func (t *translator) capUses(id *ast.Ident) []types.Object {
 	switch u := t.info.Uses[id].(type) {
 	case *types.Func:
 		u = u.Origin()
-		if u.Pkg() != t.pkg {
-			if t.isDep(u.Pkg()) {
-				return []types.Object{u}
-			}
-			if u.Pkg() == nil && u.Name() == "Error" {
-				return append(t.depErrorMethods(), t.capByName["Error"]...)
-			}
-			return nil
+		own := u.Pkg() == t.pkg || t.isDep(u.Pkg())
+		if recv := u.Signature().Recv(); recv != nil && types.IsInterface(recv.Type()) && (own || u.Pkg() == nil) {
+			return t.interfaceMethods(u.Name(), u.Pkg() == t.pkg)
 		}
-		if sig, ok := u.Type().(*types.Signature); ok && sig.Recv() != nil && types.IsInterface(sig.Recv().Type()) {
-			return t.capByName[u.Name()]
+		if own {
+			return []types.Object{u}
 		}
-		return []types.Object{u}
 	case *types.Var:
 		if u.Pkg() == t.pkg {
 			return []types.Object{u.Origin()}
@@ -251,8 +429,22 @@ func (t *translator) capUses(id *ast.Ident) []types.Object {
 	return nil
 }
 
-// capUsesIn is capUses for a node of a body: an identifier, or a call of a
-// function of the standard library, which can call the methods that the
+// interfaceMethods gives the methods of the program that a call of the method with
+// the name of an interface can run. With own the interface is one of this package:
+// only a struct of the package can be a value of it.
+func (t *translator) interfaceMethods(name string, own bool) (out []types.Object) {
+	for _, m := range t.namedMethods(name) {
+		if m.Pkg() == t.pkg || !own && t.isDep(m.Pkg()) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// capUsesIn is capUses for a node of a body: an identifier; a method that an
+// interface of the program has from one of the standard library, as in
+// interface{ fmt.Stringer }; or a call of a function of the standard library,
+// which can call the methods that the
 // standard library calls (stdCalled) on its arguments: sort.Sort(byLen(x))
 // calls Less, fmt.Sprintf("%v", x) calls String, and json.Marshal(x) calls
 // MarshalText.
@@ -260,6 +452,16 @@ func (t *translator) capUsesIn(n ast.Node) []types.Object {
 	switch n := n.(type) {
 	case *ast.Ident:
 		return t.capUses(n)
+	case *ast.SelectorExpr:
+		m, ok := t.info.Uses[n.Sel].(*types.Func)
+		if !ok || m.Pkg() == nil || m.Pkg() == t.pkg || t.isDep(m.Pkg()) || m.Signature().Recv() == nil || !types.IsInterface(m.Signature().Recv().Type()) {
+			return nil
+		}
+		nm, ok := types.Unalias(t.typeOf(n.X)).(*types.Named)
+		if ok && nm.Obj().Pkg() != t.pkg && !t.isDep(nm.Obj().Pkg()) {
+			return nil // the model has no methods for a value of an interface of the library
+		}
+		return t.interfaceMethods(m.Name(), ok && nm.Obj().Pkg() == t.pkg && types.IsInterface(nm))
 	case *ast.CallExpr:
 		fn := t.callee(n)
 		if fn == nil || fn.Pkg() == nil || fn.Pkg() == t.pkg || t.isDep(fn.Pkg()) {
@@ -298,20 +500,34 @@ func (t *translator) capReaches(u types.Object) bool {
 // capDepTainted tells whether u, a function of another package of the
 // program, reaches a slice expression that badReslices finds.
 func (t *translator) capDepTainted(u types.Object) bool {
-	f, ok := u.(*types.Func)
-	if !ok || !t.isDep(u.Pkg()) {
-		return false
-	}
-	m := t.depModelOf(f)
-	return m.err == nil && m.capTaint[funcKey(f)]
+	m := t.capDepModel(u)
+	return m != nil && m.capTaint[funcKey(u.(*types.Func))]
 }
 
-// capTaintNames gives the functions of the package that reach a slice
-// expression, by funcKey, for the packages that use it (see depModel).
-func (t *translator) capTaintNames() map[string]bool {
-	t.capTainted()
+// capDepHidden is capDepTainted for one where the model can lose the error.
+func (t *translator) capDepHidden(u types.Object) bool {
+	m := t.capDepModel(u)
+	return m != nil && m.capHidden[funcKey(u.(*types.Func))]
+}
+
+// capDepModel gives the model of the other package of the program that has the
+// function u, or nil.
+func (t *translator) capDepModel(u types.Object) *depModel {
+	f, ok := u.(*types.Func)
+	if !ok || !t.isDep(u.Pkg()) {
+		return nil
+	}
+	if m := t.depModelOf(f); m.err == nil {
+		return m
+	}
+	return nil
+}
+
+// taintNames gives the functions of a set of taintFrom by funcKey, for the
+// packages that use this one (see depModel).
+func taintNames(taint map[types.Object]bool) map[string]bool {
 	out := map[string]bool{}
-	for obj := range t.capTaint {
+	for obj := range taint {
 		if f, ok := obj.(*types.Func); ok {
 			out[funcKey(f)] = true
 		}

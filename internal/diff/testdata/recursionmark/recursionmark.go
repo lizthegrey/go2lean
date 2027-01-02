@@ -13,11 +13,13 @@ func Text(n int) string { return "panic go2lean: F.notDecreasing" }
 
 func MarkText(n int) string { return "panic go2lean:\x01 F.notDecreasing" }
 
-// Differs has a slice past its length: the model stops and Go returns (#400).
+// Differs panics in the model if the translator has the defect lt-as-le.
 func Differs(n int) int {
-	x := make([]int, 1, 9)
-	x = x[:4]
-	return len(x)
+	x := 4
+	if x < 4 {
+		panic("Differs")
+	}
+	return x
 }
 
 // MarkReturns panics with the mark for one n that is not an input.

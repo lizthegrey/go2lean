@@ -87,4 +87,58 @@ abbrev Field.spec : Prop :=
   ∀ (s : (Option S)) (src : (Slice Int64)),
     ⦃ True ⦄ Field s src ⦃ fun _ => True ⦄
 
+/-- `func Parts(dst []byte, src []byte, di int, an int) int` (input.go:56) -/
+def Parts (dst : (Slice UInt8)) (src : (Slice UInt8)) (di : Int64) (an : Int64) : GoM (Int64 × (Slice UInt8)) := do
+  let mut dst_1 := dst
+  let r ← Go2Lean.Slice.copyInto (← dst_1.extract di dst_1.len) (← src.slice an src.len)
+  dst_1 := (← dst_1.splice di dst_1.len r.2)
+  let n : Int64 := r.1
+  return ((di + n), dst_1)
+
+/-- The contract of `Parts`. -/
+abbrev Parts.spec : Prop :=
+  ∀ (dst : (Slice UInt8)) (src : (Slice UInt8)) (di : Int64) (an : Int64),
+    ⦃ (((0 ≤ di.toInt) ∧ (di.toInt ≤ (dst.size : Int))) ∧ (0 ≤ an.toInt)) ∧ (an.toInt ≤ (src.size : Int)) ⦄ Parts dst src di an ⦃ fun (result, dst') => ((di.toInt ≤ result.toInt) ∧ (result.toInt ≤ (dst'.size : Int))) ∧ ((dst'.size : Int) = (dst.size : Int)) ⦄
+
+/-- `func Add(dst []byte, src []byte, di int) int` (input.go:62) -/
+def Add (dst : (Slice UInt8)) (src : (Slice UInt8)) (di : Int64) : GoM (Int64 × (Slice UInt8)) := do
+  let mut dst_1 := dst
+  let mut di_1 := di
+  let r ← Go2Lean.Slice.copyInto (← dst_1.extract di_1 dst_1.len) src
+  dst_1 := (← dst_1.splice di_1 dst_1.len r.2)
+  di_1 := di_1 + r.1
+  let r_1 ← Go2Lean.Slice.copyInto (← dst_1.extract di_1 dst_1.len) (← src.slice 1 3)
+  dst_1 := (← dst_1.splice di_1 dst_1.len r_1.2)
+  di_1 := di_1 + r_1.1
+  return (di_1, dst_1)
+
+/-- The contract of `Add`. -/
+abbrev Add.spec : Prop :=
+  ∀ (dst : (Slice UInt8)) (src : (Slice UInt8)) (di : Int64),
+    ⦃ True ⦄ Add dst src di ⦃ fun _ => True ⦄
+
+/-- `func Ret(dst []byte, src []byte, di int, an int) int` (input.go:69) -/
+def Ret (dst : (Slice UInt8)) (src : (Slice UInt8)) (di : Int64) (an : Int64) : GoM (Int64 × (Slice UInt8)) := do
+  let mut dst_1 := dst
+  let r ← Go2Lean.Slice.copyInto (← dst_1.extract di dst_1.len) (← src.slice an src.len)
+  dst_1 := (← dst_1.splice di dst_1.len r.2)
+  return (r.1, dst_1)
+
+/-- The contract of `Ret`. -/
+abbrev Ret.spec : Prop :=
+  ∀ (dst : (Slice UInt8)) (src : (Slice UInt8)) (di : Int64) (an : Int64),
+    ⦃ True ⦄ Ret dst src di an ⦃ fun _ => True ⦄
+
+/-- `func Overlap(xs []byte, i int, j int, k int) int` (input.go:74) -/
+def Overlap (xs : (Slice UInt8)) (i : Int64) (j : Int64) (k : Int64) : GoM (Int64 × (Slice UInt8)) := do
+  let mut xs_1 := xs
+  let r ← Go2Lean.Slice.copyInto (← xs_1.extract i xs_1.len) (← xs_1.slice j k)
+  xs_1 := (← xs_1.splice i xs_1.len r.2)
+  return (r.1, xs_1)
+
+/-- The contract of `Overlap`. -/
+abbrev Overlap.spec : Prop :=
+  ∀ (xs : (Slice UInt8)) (i : Int64) (j : Int64) (k : Int64),
+    ⦃ True ⦄ Overlap xs i j k ⦃ fun _ => True ⦄
+
 end copybuiltin

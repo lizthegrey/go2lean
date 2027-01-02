@@ -1,0 +1,2 @@
+giventab.go:9:1: unsupported: the //lean:trusted function count reads an input (or which empty slice it has), and it can give a function value that does: a function value of the model gives the same result for the same arguments
+    Give the values, not a function, or make the function value in code that go2lean translates.
