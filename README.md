@@ -282,7 +282,7 @@ Still to do:
 
   - another package gives a function a value of its own type for an interface that the package of the function declares ([an assumption](docs/trust.md))
 
-  - a `//lean:trusted` function that prints an address with `%#v` or from a `reflect.Value`, or that gives the error of `fmt.Println`: the model gives one value for the whole run ([#1956](https://github.com/kitproj/go2lean/issues/1956))
+  - a `//lean:trusted` function that writes memory of its caller through a result of another package, when the variable for the result has another type than the result, a `return` converts the result, or `:=` or `var` defines an error ([#2011](https://github.com/kitproj/go2lean/issues/2011), [#2013](https://github.com/kitproj/go2lean/issues/2013))
 
 ### Errors
 
@@ -315,6 +315,8 @@ Still to do:
   - an error so deep that a print of it, or `errors.Is`, overflows the stack of Go ([an assumption](docs/trust.md))
 
   - a function that gives the pointer in a package-level error variable as its result, when the caller writes through it ([#1962](https://github.com/kitproj/go2lean/issues/1962))
+
+  - a function that writes through `reflect`, when it gets the pointer in a package-level error variable ([#2038](https://github.com/kitproj/go2lean/issues/2038))
 
 ### Functions as values
 

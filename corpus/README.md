@@ -38,6 +38,8 @@ The rules are those of #255: the library's code is not changed; `//lean:trusted`
 
 ## Status
 
+The [progress site](https://kitproj.github.io/go2lean/) counts a module as proved if its status starts with "both proved". Write "Not counted" in the status if it must not count yet. For a module with two rows, the site reads only the last one.
+
 | Module | Version | Headline theorems | Status |
 |---|---|---|---|
 | [`google/uuid`](google-uuid/README.md) | v1.6.0 | `Parse` never panics: **proved**. `Parse(u.String()) == u`: **proved** with nil error | both proved |
