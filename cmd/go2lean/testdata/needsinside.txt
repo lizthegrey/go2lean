@@ -1,0 +1,222 @@
+Library code with no model: 13, at 23 places
+
+    8  os/exec.Command
+       no issue: search https://github.com/kitproj/go2lean/issues?q=os%2Fexec.Command or open https://github.com/kitproj/go2lean/issues/new?title=Model+for+os%2Fexec.Command
+       at: inside.go:25:3, inside.go:29:32, inside.go:31:25, inside.go:54:2, inside.go:61:22 and 3 more
+
+    4  net.Dial
+       no issue: search https://github.com/kitproj/go2lean/issues?q=net.Dial or open https://github.com/kitproj/go2lean/issues/new?title=Model+for+net.Dial
+       at: inside.go:23:3, inside.go:47:3, inside.go:68:3, inside.go:77:9
+
+    1  context.Context
+       no issue: search https://github.com/kitproj/go2lean/issues?q=context.Context or open https://github.com/kitproj/go2lean/issues/new?title=Model+for+context.Context
+       and 2 uses of the names it sets, not counted
+       at: inside.go:19:1
+
+    1  context.Context.Done
+       no issue: search https://github.com/kitproj/go2lean/issues?q=context.Context.Done or open https://github.com/kitproj/go2lean/issues/new?title=Model+for+context.Context.Done
+       at: inside.go:22:9
+
+    1  net/http.DefaultClient
+       no issue: search https://github.com/kitproj/go2lean/issues?q=net%2Fhttp.DefaultClient or open https://github.com/kitproj/go2lean/issues/new?title=Model+for+net%2Fhttp.DefaultClient
+       at: inside.go:59:9
+
+    1  net/http.Head
+       no issue: search https://github.com/kitproj/go2lean/issues?q=net%2Fhttp.Head or open https://github.com/kitproj/go2lean/issues/new?title=Model+for+net%2Fhttp.Head
+       at: inside.go:84:3
+
+    1  net/http.ListenAndServe
+       no issue: search https://github.com/kitproj/go2lean/issues?q=net%2Fhttp.ListenAndServe or open https://github.com/kitproj/go2lean/issues/new?title=Model+for+net%2Fhttp.ListenAndServe
+       at: inside.go:49:5
+
+    1  net/http.StatusText
+       no issue: search https://github.com/kitproj/go2lean/issues?q=net%2Fhttp.StatusText or open https://github.com/kitproj/go2lean/issues/new?title=Model+for+net%2Fhttp.StatusText
+       at: inside.go:24:14
+
+    1  strings.ToTitle
+       no issue: search https://github.com/kitproj/go2lean/issues?q=strings.ToTitle or open https://github.com/kitproj/go2lean/issues/new?title=Model+for+strings.ToTitle
+       at: inside.go:48:4
+
+    1  sync.WaitGroup
+       no issue: search https://github.com/kitproj/go2lean/issues?q=sync.WaitGroup or open https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync.WaitGroup
+       at: inside.go:44:1
+
+    1  sync.WaitGroup.Done
+       no issue: search https://github.com/kitproj/go2lean/issues?q=sync.WaitGroup.Done or open https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync.WaitGroup.Done
+       at: inside.go:46:9
+
+    1  time.NewTimer
+       no issue: search https://github.com/kitproj/go2lean/issues?q=time.NewTimer or open https://github.com/kitproj/go2lean/issues/new?title=Model+for+time.NewTimer
+       at: inside.go:20:11
+
+    1  time.Timer
+       no issue: search https://github.com/kitproj/go2lean/issues?q=time.Timer or open https://github.com/kitproj/go2lean/issues/new?title=Model+for+time.Timer
+       at: inside.go:20:2
+
+Unsupported constructs: 51, at 90 places
+
+   12  channels
+       at: inside.go:19:1, inside.go:21:2, inside.go:29:14, inside.go:31:7, inside.go:58:1 and 7 more
+
+    6  a call of net/http.Head in a concurrent program
+       at: inside.go:120:3, inside.go:124:18, inside.go:134:3, inside.go:141:3, inside.go:145:3 and 1 more
+
+    5  nil of the type chan int
+       at: inside.go:29:61, inside.go:31:54, inside.go:61:51, inside.go:62:49, inside.go:70:60
+
+    4  a call of net/http.StatusText in a concurrent program
+       at: inside.go:112:14, inside.go:112:38, inside.go:114:3, system.go:20:24
+
+    4  this expression in a concurrent program
+       at: inside.go:112:34, inside.go:140:13, system.go:20:20, system.go:104:6
+
+    3  a deferred call in a loop (the model has no unbounded defer stack) in a concurrent program
+       at: inside.go:124:3, system.go:50:3, system.go:57:3
+
+    3  go statements
+       at: inside.go:45:2, inside.go:49:2, inside.go:50:2
+
+    3  the statement *ast.TypeSwitchStmt in a concurrent program
+       at: inside.go:118:2, system.go:25:2, system.go:29:2
+
+    2  a call of os.Getenv in a concurrent program
+       at: system.go:34:27, system.go:104:10
+
+    2  a call of os.Getpid in a concurrent program
+       at: system.go:20:7, system.go:64:3
+
+    2  a call of os.Getppid in a concurrent program
+       at: system.go:33:44, system.go:73:3
+
+    2  a call of os.Getuid in a concurrent program
+       at: system.go:36:27, system.go:80:3
+
+    2  range over a shared slice or array (copy it to a variable with slices.Clone first) in a concurrent program
+       at: system.go:34:2, system.go:93:2
+
+    2  range over this type in a concurrent program
+       at: inside.go:133:2, system.go:53:2
+
+    2  the variable v of the type any in a concurrent program
+       at: inside.go:117:6, system.go:24:6
+
+    1  a //lean:system function with parameters or results
+       and 4 uses of the names it sets, not counted
+       at: system.go:44:1
+
+    1  a call of (time.Time).Add in a concurrent program
+       at: system.go:33:2
+
+    1  a call of (time.Time).Unix in a concurrent program
+       at: system.go:33:2
+
+    1  a call of net.Dial in a concurrent program
+       at: inside.go:103:4
+
+    1  a call of net/http.Get in a concurrent program
+       at: inside.go:147:5
+
+    1  a call of os.Exit in a concurrent program
+       at: system.go:27:3
+
+    1  a call of os.Getegid in a concurrent program
+       at: system.go:107:3
+
+    1  a call of os.Geteuid in a concurrent program
+       at: system.go:94:3
+
+    1  a call of os.Getgid in a concurrent program
+       at: system.go:88:3
+
+    1  a call of os.Getpagesize in a concurrent program
+       at: system.go:115:3
+
+    1  a call of os.Setenv in a concurrent program
+       at: system.go:31:2
+
+    1  a call of sort.Slice in a concurrent program
+       at: inside.go:136:2
+
+    1  a call of strings.Fields in a concurrent program
+       at: system.go:34:12
+
+    1  a call of strings.Repeat in a concurrent program
+       at: system.go:32:44
+
+    1  a call of strings.Title in a concurrent program
+       at: system.go:31:38
+
+    1  a call of strings.ToTitle in a concurrent program
+       at: system.go:103:12
+
+    1  a call of time.Unix in a concurrent program
+       at: system.go:33:2
+
+    1  a call of time.Until in a concurrent program
+       at: system.go:33:66
+
+    1  a function of time.AfterFunc that is not a function literal (write func() { f() }) in a concurrent program
+       at: inside.go:132:26
+
+    1  a loop variable that is a copy of a slice or a map (use the index) in a concurrent program
+       at: system.go:76:2
+
+    1  a range over slices.Backward in a system function in a concurrent program
+       at: system.go:60:2
+
+    1  a slice, a map or a pointer that shares memory with another place, stored in a field, an element, a map, an append, a variable of the package or a channel: in Go a write through one place is seen through the other, and the model has two copies (use one name, or store a new value)
+       shared memory, by rule: level-2 1
+       at: inside.go:59:9
+
+    1  defer in a function with goto or in a function literal (put the code in a function of its own)
+       at: inside.go:46:3
+
+    1  defer of a function literal (put the code before each return, or in a function of its own)
+       at: inside.go:79:2
+
+    1  defer of a function literal in a concurrent program
+       and 2 uses of the names it sets, not counted
+       at: inside.go:102:3
+
+    1  defer of net.Dial, which has no model as a deferred call
+       at: inside.go:77:3
+
+    1  len of this type
+       at: inside.go:36:10
+
+    1  make of this type
+       at: inside.go:60:4
+
+    1  range over a string in a concurrent program
+       at: system.go:103:2
+
+    1  range over chan int
+       at: inside.go:70:12
+
+    1  range over chan string
+       at: inside.go:67:17
+
+    1  range over xs, which the loop changes (use a loop with an index) in a concurrent program
+       at: system.go:68:2
+
+    1  range with = (use :=) in a concurrent program
+       at: system.go:84:2
+
+    1  range with = and a target that is not a variable in a concurrent program
+       at: system.go:111:2
+
+    1  the statement *ast.LabeledStmt in a concurrent program
+       at: inside.go:122:1
+
+    1  this continue in a concurrent program
+       at: inside.go:129:4
+
+Shared memory, by the rule of docs/design/shared-memory.md that would accept the use: 1 places
+
+    1  level-2: two names that live on or that the program chooses at run time: a heap (design 4)
+          1  a slice, a map or a pointer that shares memory with another place, stored in a field, an element, a map, an append, a variable of the package or a channel: in Go a write through one place is seen through the other, and the model has two copies (use one name, or store a new value)
+       at: inside.go:59:9
+
+Other errors: 1
+
+inside.go:33:3: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates

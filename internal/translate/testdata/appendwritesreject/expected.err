@@ -4,8 +4,6 @@ input.go:26:2: unsupported: append to a slice parameter: the result can share me
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:34:7: unsupported: a copy of a slice or map shares its memory
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:43:8: unsupported: a copy of a slice or map shares its memory
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:52:2: unsupported: append to a slice parameter: the result can share memory with the caller's slice
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:52:6: unsupported: append to the slice parameter of an append function other than in a return
@@ -26,5 +24,5 @@ input.go:101:5: type sync.Pool has no model in go2lean dev
 input.go:101:17: type sync.Pool has no model in go2lean dev
     Until it has one, use the type only in functions with //lean:trusted, whose parameters and results have types that go2lean translates.
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=sync.Pool, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync.Pool
-input.go:102:35: unsupported: a value of type *state as an any (go2lean has basic types, errors, structs of the package, and named types of the package that are not functions and have no Error method)
+input.go:102:35: unsupported: a value of type *state as an any (go2lean has basic types, errors, structs, and named types that are not functions and have no Error method)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

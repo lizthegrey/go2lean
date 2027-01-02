@@ -1,0 +1,2 @@
+depiface.go:8:1: unsupported: //lean:system on main, with init functions or package-level variables that can wait, panic or start a goroutine: in the package example.com/sysstartup/printer (printer.go:18), it calls fmt.Sprint with an argument of type Name, which can hold a value of a type that its package does not see. Go runs them before main, and the model starts at main, so a proof would not hold for the program (issue #1424)
+    Do this in main. Or put //lean:system on a function that main calls: its proof is about the program from that function on

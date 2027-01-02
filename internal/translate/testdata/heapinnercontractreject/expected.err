@@ -1,0 +1,3 @@
+input.go:15:17: //lean:requires: a use of root that is not its address and not a field of it, which a contract cannot have
+input.go:18:17: //lean:requires: invalid operation: l.root != nil (mismatched types N and untyped nil)
+input.go:22:16: //lean:ensures: a use of root that is not its address and not a field of it, which a contract cannot have

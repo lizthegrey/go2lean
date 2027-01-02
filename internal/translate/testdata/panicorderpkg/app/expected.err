@@ -1,0 +1,8 @@
+app.go:7:33: unsupported: the operand s[0] can panic, and the call in lib.Stop() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+app.go:10:40: unsupported: First (or a function that it uses) has such an operand: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    In the function with the operand, put the operand or the call in a statement of its own before that one
+app.go:16:36: unsupported: the operand s[0] can panic, and the call in lib.Trusted(1) need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+app.go:22:36: unsupported: the operand s[0] can panic, and the call in wrap() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one

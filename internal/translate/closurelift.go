@@ -44,7 +44,8 @@ import (
 // other one is passed by its address.
 //
 // A literal that is a value (passed, stored, returned, compared, or the call
-// of a defer or a go statement) stays as it is, and checkClosure decides.
+// of a defer or a go statement) stays as it is, and checkClosure decides. The
+// call of a defer is lifted if it calls recover (deferredRecover).
 // Only literals that checkClosure would reject are lifted, so the code that
 // go2lean translates without this keeps its translation.
 
@@ -80,6 +81,8 @@ type lifter struct {
 	byVar  map[*types.Var]*liftedLit
 	byLit  map[*ast.FuncLit]*liftedLit
 	ptr    map[*types.Var]bool // the variables that go by their address
+	// keepSync: a call of a method of sync does not make a literal needed.
+	keepSync bool
 }
 
 // liftedFunc says where a lifted function comes from.
@@ -167,7 +170,8 @@ func liftClosures(fset *token.FileSet, pkg *types.Package, info *types.Info, fil
 // parameters of each lifted function have the types that the captured
 // variables and the parameters of the literal had, and each name that the
 // rewrite copied is still the name of the same thing: a name can mean another
-// type, constant or function outside the function.
+// type, constant or function outside the function. A true, a false or a nil that the rewrite
+// wrote must be the predeclared one.
 func (res *liftResult) sameLifted(fset *token.FileSet, pkg *types.Package, info *types.Info, oldPkg *types.Package, oldInfo *types.Info) bool {
 	for name, l := range res.funcs {
 		fn, ok := pkg.Scope().Lookup(name).(*types.Func)
@@ -210,7 +214,13 @@ func (res *liftResult) sameLifted(fset *token.FileSet, pkg *types.Package, info 
 			}
 			at := oldPos(id.Pos())
 			if !at.IsValid() {
-				return true
+				// The rewrite wrote the name: a true is the one of the language, and not one that the
+				// program declares (issue #1821).
+				switch id.Name {
+				case "true", "false", "nil":
+					same = info.Uses[id] == types.Universe.Lookup(id.Name)
+				}
+				return same
 			}
 			same = sameObject(info.Defs[id], pkg, defs[at], oldPkg, oldPos) &&
 				sameObject(info.Uses[id], pkg, uses[at], oldPkg, oldPos)
@@ -238,6 +248,9 @@ func sameObject(o types.Object, pkg *types.Package, old types.Object, oldPkg *ty
 	if a, ok := o.(*types.PkgName); ok {
 		b, ok := old.(*types.PkgName)
 		return ok && a.Imported() == b.Imported()
+	}
+	if old.Pkg() != oldPkg && o.Pkg() != old.Pkg() {
+		return false // import . of another package, in another file
 	}
 	// A declaration that the rewrite copied is the same declaration. One that
 	// it wrote is a parameter of the new function.
@@ -513,9 +526,9 @@ func paramWriters(info *types.Info, files []*ast.File) map[*types.Func]map[int]b
 	return out
 }
 
-// plan finds the literals of the function to lift, and tells if there is one.
-func (l *lifter) plan() bool {
-	hasGoto := false
+// parents computes the parent of each node of the body, and tells if the body
+// has a goto.
+func (l *lifter) parents() (hasGoto bool) {
 	l.parent = map[ast.Node]ast.Node{}
 	var stack []ast.Node
 	ast.Inspect(l.fd.Body, func(n ast.Node) bool {
@@ -528,12 +541,17 @@ func (l *lifter) plan() bool {
 		}
 		stack = append(stack, n)
 		if b, ok := n.(*ast.BranchStmt); ok && b.Tok == token.GOTO {
-			hasGoto = true // it can pass over the statement that sets the variable
+			hasGoto = true
 		}
 		return true
 	})
-	if hasGoto {
-		return false
+	return hasGoto
+}
+
+// plan finds the literals of the function to lift, and tells if there is one.
+func (l *lifter) plan() bool {
+	if l.parents() {
+		return false // a goto can pass over the statement that sets the variable
 	}
 	l.candidates()
 	for len(l.lits) > 0 {
@@ -643,7 +661,7 @@ func (l *lifter) candidates() {
 		switch n := n.(type) {
 		case *ast.CallExpr:
 			// func(…) { … }(…)
-			if lit, ok := ast.Unparen(n.Fun).(*ast.FuncLit); ok && !l.started(n) {
+			if lit, ok := ast.Unparen(n.Fun).(*ast.FuncLit); ok && (!l.started(n) || l.deferredRecover(n)) {
 				add(&liftedLit{lit: lit, calls: []*ast.CallExpr{n}})
 			}
 		case *ast.AssignStmt:
@@ -740,6 +758,16 @@ func (l *lifter) started(c *ast.CallExpr) bool {
 	return false
 }
 
+// deferredRecover tells if c is the call of defer func(…) { … }(…), and the literal
+// calls recover itself. The lifted function is the deferred one too, so its recover has
+// the same value. A variable that is written goes by its address, and each other one has
+// the same value at the defer and when the literal runs.
+func (l *lifter) deferredRecover(c *ast.CallExpr) bool {
+	lit, ok := ast.Unparen(c.Fun).(*ast.FuncLit)
+	_, deferred := l.parent[c].(*ast.DeferStmt)
+	return ok && deferred && len(recoverCalls(l.info, lit.Body)) > 0
+}
+
 // varDecl gives s if it is var v, w func(…): one spec with no values that
 // declares v.
 func varDecl(info *types.Info, s ast.Stmt, v *types.Var) *ast.DeclStmt {
@@ -802,24 +830,38 @@ func (l *lifter) setBeforeCalled(id *ast.Ident, c *liftedLit) bool {
 }
 
 // docOf gives the //lean: comment directly before the statement that sets the
-// literal, or before its var statement: the contract of the function.
+// literal, before its var statement, or before the defer: the contract of the function.
 func (l *lifter) docOf(c *liftedLit) *ast.CommentGroup {
-	if c.bind == nil {
-		return nil
+	var before []ast.Node
+	if c.bind != nil {
+		before = append(before, c.bind)
+	} else if d, ok := l.parent[c.calls[0]].(*ast.DeferStmt); ok {
+		before = append(before, d)
 	}
-	before := []ast.Node{c.bind}
 	if c.decl != nil {
 		before = append(before, c.decl)
 	}
 	for _, n := range before {
+		// The last one: two copies of a function have the same lines (closurearg.go).
+		var last *ast.CommentGroup
 		for _, g := range l.file.Comments {
-			if hasDirective(g) && within(l.fd.Body, g.Pos()) &&
-				l.fset.Position(g.End()).Line == l.fset.Position(n.Pos()).Line-1 {
-				return g
+			if g.End() <= n.Pos() && hasDirective(g) && within(l.fd.Body, g.Pos()) &&
+				directlyBefore(l.fset, g.End(), n.Pos()) {
+				last = g
 			}
+		}
+		if last != nil {
+			return last
 		}
 	}
 	return nil
+}
+
+// directlyBefore tells if the place at is on the line after end. A file can have
+// parts of other files (closurearg.go).
+func directlyBefore(fset *token.FileSet, end, at token.Pos) bool {
+	a, b := fset.Position(end), fset.Position(at)
+	return a.Filename == b.Filename && a.Line == b.Line-1
 }
 
 // owns tells if the object is declared in the literal.
@@ -1357,9 +1399,13 @@ func (l *lifter) keepNeeded() {
 
 // needed tells if checkClosure rejects the literal: it writes a captured
 // variable or memory behind one, a captured variable changes after the
-// literal is made, it calls itself, or it has named results.
+// literal is made, it calls itself, or it has named results. A deferred literal
+// that calls recover is an error too.
 func (l *lifter) needed(c *liftedLit) bool {
 	info := l.info
+	if c.v == nil && len(c.calls) > 0 && l.deferredRecover(c.calls[0]) {
+		return true
+	}
 	if r := info.TypeOf(c.lit).(*types.Signature).Results(); r.Len() > 0 && r.At(0).Name() != "" {
 		return true
 	}
@@ -1398,7 +1444,12 @@ func (l *lifter) needed(c *liftedLit) bool {
 					}
 				}
 				if fn != nil && fn.Pkg() != l.pkg && fn.Type().(*types.Signature).Recv() != nil && len(args) > 0 {
-					// A method of another package with a pointer receiver.
+					// A method of another package with a pointer receiver. The model
+					// of a literal that is a value can lock a mutex around it, so
+					// this alone is no reason for a copy of a function (closurearg.go).
+					if l.keepSync && fn.Pkg() != nil && fn.Pkg().Path() == "sync" { // the Error of error has no package
+						return true
+					}
 					if _, ok := fn.Type().(*types.Signature).Recv().Type().Underlying().(*types.Pointer); ok {
 						if v := directRoot(info, args[0]); v != nil && l.ptr[v] {
 							mark(args[0])
@@ -1459,8 +1510,11 @@ func (l *lifter) sigTypes(c *liftedLit) []string {
 // liftText is the new text of a file, with the place in the old file of each
 // part, so that the errors and the comments of loops have their lines.
 type liftText struct {
-	src  []byte
-	tf   *token.File
+	src []byte
+	tf  *token.File
+	// from finds the file and the text of a part from another file of the
+	// package. It is nil if there is none.
+	from func(token.Pos) (*token.File, []byte)
 	out  strings.Builder
 	segs []liftSeg
 }
@@ -1468,11 +1522,21 @@ type liftText struct {
 type liftSeg struct {
 	offset int // in the new text
 	pos    token.Pos
-	copied int // the length of the part, if it is the text at pos
+	copied int  // the length of the part, if it is the text at pos
+	above  bool // the part is on the line before pos
+}
+
+// text gives the file of pos, and its text.
+func (w *liftText) text(pos token.Pos) (*token.File, []byte) {
+	if w.from != nil && (int(pos) < w.tf.Base() || int(pos) > w.tf.Base()+w.tf.Size()) {
+		return w.from(pos)
+	}
+	return w.tf, w.src
 }
 
 func (w *liftText) copy(from, to token.Pos) {
-	if s := string(w.src[w.tf.Offset(from):w.tf.Offset(to)]); s != "" {
+	tf, src := w.text(from)
+	if s := string(src[tf.Offset(from):tf.Offset(to)]); s != "" {
 		w.write(s, from)
 		w.segs[len(w.segs)-1].copied = len(s)
 	}
@@ -1486,6 +1550,13 @@ func (w *liftText) write(s string, at token.Pos) {
 	}
 }
 
+// writeAbove adds text for the line before the place at, as a comment that
+// belongs to the statement there.
+func (w *liftText) writeAbove(s string, at token.Pos) {
+	w.write(s, at)
+	w.segs[len(w.segs)-1].above = true
+}
+
 // blank adds the line breaks of a part that is left out.
 func (w *liftText) blank(from, to token.Pos) {
 	w.write(strings.Repeat("\n", strings.Count(string(w.src[w.tf.Offset(from):w.tf.Offset(to)]), "\n")), from)
@@ -1497,8 +1568,26 @@ func (w *liftText) mapLines(tf *token.File) {
 		if s.offset >= tf.Size() {
 			continue
 		}
-		p := w.tf.Position(s.pos)
+		from, src := w.text(s.pos)
+		p := from.Position(s.pos)
+		if s.above {
+			p.Line, p.Column = max(p.Line-1, 1), 1
+		}
 		tf.AddLineColumnInfo(s.offset, p.Filename, p.Line, p.Column)
+		// The text can be the result of another pass, with parts of its own in the
+		// copied part: each of them starts where a position does not follow the
+		// one before it.
+		for i := 1; i < s.copied; i++ {
+			next := from.Position(s.pos + token.Pos(i))
+			follows := next.Line == p.Line && next.Column == p.Column+1
+			if src[from.Offset(s.pos)+i-1] == '\n' {
+				follows = next.Line == p.Line+1 && next.Column == 1
+			}
+			if !follows || next.Filename != p.Filename {
+				tf.AddLineColumnInfo(s.offset+i, next.Filename, next.Line, next.Column)
+			}
+			p = next
+		}
 	}
 }
 
@@ -1539,6 +1628,10 @@ func (l *lifter) render(w *liftText, n ast.Node, cur *liftedLit) {
 					blank(n.Pos(), n.End())
 					return false
 				}
+			}
+		case *ast.DeferStmt:
+			if c := l.called(n.Call); c != nil && c.doc != nil {
+				blank(c.doc.Pos(), c.doc.End())
 			}
 		case *ast.CallExpr:
 			c := l.called(n)

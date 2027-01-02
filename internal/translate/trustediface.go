@@ -22,8 +22,9 @@ import (
 type flow uint8
 
 const (
-	gives flow = 1 << iota // it gives one to the translated code
-	takes                  // it gets one from there
+	gives  flow = 1 << iota // it gives one to the translated code
+	takes                   // it gets one from there
+	writes                  // it can give a function that writes its argument (trustedgive.go)
 )
 
 // flowOf gives the flow of a value that the trusted code gives (out), or gets.
@@ -34,7 +35,7 @@ func flowOf(out bool) flow {
 	return takes
 }
 
-// walkFlow calls visit for each interface and type parameter in a value of
+// walkFlow calls visit for each interface, function and type parameter in a value of
 // type ty that a trusted function gives (out is true: a result) or gets (out
 // is false: a parameter, whose own parameters it gives), with the direction of
 // that part. It stops if visit gives true.
@@ -74,7 +75,7 @@ func walkFlow(ty types.Type, out bool, visit func(ty types.Type, out bool) bool)
 				}
 			}
 		case *types.Signature:
-			return walk(u.Params(), !out) || walk(u.Results(), out)
+			return visit(ty, out) || walk(u.Params(), !out) || walk(u.Results(), out)
 		case *types.Tuple:
 			for i := 0; i < u.Len(); i++ {
 				if walk(u.At(i).Type(), out) {
@@ -91,7 +92,7 @@ func walkFlow(ty types.Type, out bool, visit func(ty types.Type, out bool) bool)
 // gives through a value of type ty (see walkFlow), or gives nil.
 func (t *translator) handsOut(ty types.Type, out bool) (h types.Type) {
 	walkFlow(ty, out, func(ty types.Type, out bool) bool {
-		if out && !isTypeParam(ty) && t.closedSum(ty) {
+		if out && types.IsInterface(ty) && !isTypeParam(ty) && t.closedSum(ty) {
 			h = ty
 		}
 		return h != nil
@@ -148,10 +149,31 @@ func (f *funcCtx) checkTrustedResult() {
 	if h != nil {
 		t.closedReject(f.fd, h, "the //lean:trusted function "+f.fd.Name.Name)
 	}
+	// A function value of the model is in GoM: it gives one result for the same
+	// arguments. The body can put a literal in it that reads an input (issue #988).
+	u := t.trustedState(f.fd)
+	if u == nil || !u.input && !t.showsCap(t.funcObj(f.fd)) {
+		return
+	}
+	gives := false
+	t.trustedValues(t.funcObj(f.fd), func(ty types.Type, out bool) {
+		if res, ok := ty.(*types.Tuple); ok {
+			for v := range res.Variables() {
+				gives = gives || holdsFunc(v.Type())
+			}
+			return
+		}
+		gives = gives || out && holdsFunc(ty)
+	})
+	if gives {
+		t.unsupportedFix(f.fd, "a //lean:trusted function that reads an input and gives a function value",
+			"the //lean:trusted function "+f.fd.Name.Name+" reads an input (or which empty slice it has), and it can give a function value that does: a function value of the model gives the same result for the same arguments",
+			"Give the values, not a function, or make the function value in code that go2lean translates.")
+	}
 }
 
 func (t *translator) closedReject(at ast.Node, h types.Type, who string) {
-	what := who + " can give a value of the interface " + types.TypeString(h, t.qualifier) + " to the translated code"
+	what := who + " can give a value of the interface " + typeString(h, t.qualifier) + " to the translated code"
 	t.unsupportedFix(at, what,
 		what+", and the model of the interface has no case for a value such as a pointer, a generic struct or a type of another package, which the body can put in it (issue #867)",
 		"Give the struct itself, and convert it to the interface in code that go2lean translates.")
@@ -171,8 +193,17 @@ func (t *translator) findHandOut(funcs []*ast.FuncDecl) {
 			var fl flow
 			if docHas(fd.Doc, "//lean:trusted") {
 				t.trustedValues(fn, func(ty types.Type, out bool) { fl |= paramFlow(ty, out) })
+				if fl&gives != 0 && t.writesThroughT(fd) {
+					fl |= writes
+				}
 			} else {
-				t.handOutUses(fd.Body, func(_ *ast.Ident, arg types.Type, out bool) { fl |= paramFlow(arg, out) })
+				t.handOutUses(fd.Body, func(_ *ast.Ident, arg types.Type, dir flow) {
+					if dir != writes {
+						fl |= paramFlow(arg, dir == gives)
+					} else if holdsTypeParam(arg) || holdsFuncOnly(arg) {
+						fl |= writes
+					}
+				})
 			}
 			if fl != t.handOut[fn] {
 				t.handOut[fn], changed = fl, true
@@ -184,7 +215,7 @@ func (t *translator) findHandOut(funcs []*ast.FuncDecl) {
 // handOutUses calls use for each type argument of each function in n that
 // findHandOut finds, of the package or of another one of the program, for each
 // direction of its flow.
-func (t *translator) handOutUses(n ast.Node, use func(id *ast.Ident, arg types.Type, out bool)) {
+func (t *translator) handOutUses(n ast.Node, use func(id *ast.Ident, arg types.Type, dir flow)) {
 	ast.Inspect(n, func(n ast.Node) bool {
 		id, ok := n.(*ast.Ident)
 		if !ok {
@@ -213,9 +244,9 @@ func (t *translator) handOutUses(n ast.Node, use func(id *ast.Ident, arg types.T
 			fl = t.depModelOf(fn).handOut[funcKey(fn)]
 		}
 		for i := 0; i < args.Len(); i++ {
-			for _, out := range []bool{true, false} {
-				if fl&flowOf(out) != 0 {
-					use(id, args.At(i), out)
+			for _, dir := range []flow{gives, takes, writes} {
+				if fl&dir != 0 {
+					use(id, args.At(i), dir)
 				}
 			}
 		}
@@ -225,10 +256,14 @@ func (t *translator) handOutUses(n ast.Node, use func(id *ast.Ident, arg types.T
 
 // checkHandOut rejects the uses in n of the functions of findHandOut with a
 // type argument through which the trusted function gives an interface with a
-// closed sum type.
+// closed sum type, or a function that writes its argument.
 func (t *translator) checkHandOut(n ast.Node) {
-	t.handOutUses(n, func(id *ast.Ident, arg types.Type, out bool) {
-		if h := t.handsOut(arg, out); h != nil {
+	t.handOutUses(n, func(id *ast.Ident, arg types.Type, dir flow) {
+		if dir == writes {
+			if holdsWriter(arg, false) {
+				t.writerReject(id, id.Name+" with this type argument (it uses a //lean:trusted function) can give the translated code a function that can write its argument")
+			}
+		} else if h := t.handsOut(arg, dir == gives); h != nil {
 			t.closedReject(id, h, id.Name+" with this type argument (it uses a //lean:trusted function)")
 		}
 	})

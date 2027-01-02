@@ -206,7 +206,8 @@ def Retry (name : GoString) : GoIO Int64 := do
   let mut i : Int64 := 0
   while i < 3
     invariant done _w =>
-      ((0 ≤ i.toInt) ∧ (i.toInt ≤ 3)) ∧
+      (ret = none → ((0 ≤ i.toInt) ∧ (i.toInt ≤ 3))) ∧
+        (¬ done → ret = none) ∧
         (match ret with | none => True | some result => (0 ≤ result.toInt) ∧ (result.toInt ≤ 3)) ∧
         (done → ret = none → ¬ (i < 3))
     decreasing (3 - i.toInt).toNat

@@ -142,3 +142,12 @@ func TestSortedFuncs(t *testing.T) {
 		t.Errorf("Descending = %v", got)
 	}
 }
+
+func TestMaxKey(t *testing.T) {
+	if k, ok := MaxKey(map[int]string{-1: "a", 3: "b", 2: "c"}); k != 3 || !ok {
+		t.Errorf("MaxKey = %d, %t", k, ok)
+	}
+	if _, ok := MaxKey(nil); ok {
+		t.Error("MaxKey of nil")
+	}
+}

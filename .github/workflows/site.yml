@@ -1,0 +1,77 @@
+# Builds the progress site from the issues and the git history, and publishes
+# it to GitHub Pages. It commits nothing, and it is not a required check.
+#
+# To turn the site on: Settings > Pages > Source: GitHub Actions. Until then,
+# the build runs and the deploy is skipped.
+name: site
+on:
+  schedule:
+    - cron: "43 4 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["site/**", ".github/workflows/site.yml"]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: ["site/**", ".github/workflows/site.yml"]
+permissions: {}
+concurrency:
+  group: site-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  build:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      actions: read
+      pages: read
+    outputs:
+      pages: ${{ steps.pages.outputs.on }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the page reads the history of two files
+          persist-credentials: false
+      - name: Build the site
+        # On a pull request, a failure is a warning only: the data comes from
+        # issues that anyone can edit at any time, and not from the pull request.
+        run: |
+          if ! { site/fetch.sh "$RUNNER_TEMP/data" && python3 -I site/build.py "$RUNNER_TEMP/data" "$RUNNER_TEMP/site"; }; then
+            [ "$GITHUB_EVENT_NAME" = pull_request ] || exit 1
+            echo "::warning::The site did not build. See the log of this step."
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Is GitHub Pages on?
+        id: pages
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)" = workflow ]; then
+            echo "on=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::The site is not published. Turn it on in Settings > Pages > Source: GitHub Actions."
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.pages.outputs.on == 'true'
+        with:
+          path: ${{ runner.temp }}/site
+  deploy:
+    needs: build
+    if: needs.build.outputs.pages == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

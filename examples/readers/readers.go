@@ -154,10 +154,11 @@ func Slurp(b *bytes.Buffer) ([]byte, error) {
 	return io.ReadAll(b)
 }
 
-// Send writes the unread bytes of b to w, and empties b.
+// Send writes the unread bytes of b to w. The writer can panic or return a short count.
 //
 //lean:requires b != nil
-//lean:ensures true
+//lean:ensures result0 >= 0
+//lean:may_panic
 func Send(w io.Writer, b *bytes.Buffer) (int64, error) {
 	return io.Copy(w, b)
 }
@@ -165,7 +166,8 @@ func Send(w io.Writer, b *bytes.Buffer) (int64, error) {
 // SendTo is Send with the method of the buffer.
 //
 //lean:requires b != nil
-//lean:ensures true
+//lean:ensures result0 >= 0
+//lean:may_panic
 func SendTo(w io.Writer, b *bytes.Buffer) (int64, error) {
 	return b.WriteTo(w)
 }
@@ -228,6 +230,7 @@ func Replay(s string, ops string) (string, int) {
 // then the error is not nil, and the bytes not written stay in the buffer.
 //
 //lean:ensures result0 >= 0 && int(result0) + result1 == len(s) && (result2 != nil || result1 == 0)
+//lean:may_panic
 func Flush(w io.Writer, s string) (int64, int, error) {
 	var b bytes.Buffer
 	b.WriteString(s)
@@ -331,6 +334,7 @@ func ReplayBytes(s string, ops string) (string, int, string) {
 // left of it. It gives the count of ReadAt, its error, and the count of the copy.
 //
 //lean:ensures result0 >= 0 && result0 <= int(n) && result2 >= 0 && result2 <= int64(len(s))
+//lean:may_panic
 func Window(w io.Writer, s string, off int64, n uint8, t string) (int, error, int64, int) {
 	r := strings.NewReader(s)
 	p := make([]byte, n)
@@ -344,13 +348,16 @@ func Window(w io.Writer, s string, off int64, n uint8, t string) (int, error, in
 // WriteTo to w. It gives the bytes read, the error of ReadAt, and the count of WriteTo.
 //
 //lean:ensures result2 >= 0 && result2 <= int64(len(s))
+//lean:may_panic
 func ReadAtBytes(w io.Writer, s string, off int64, n uint8) ([]byte, error, int64) {
 	r := bytes.NewReader(nil)
 	r.Reset([]byte(s))
 	p := make([]byte, n)
 	k, err := r.ReadAt(p, off)
 	m, _ := r.WriteTo(w)
-	return p[:k], err, m
+	// The capacity is len(p) from make. Give the bound explicitly so the
+	// proof only needs to allow a panic from the writer.
+	return p[:k:len(p)], err, m
 }
 
 // At reads up to n bytes of s from off with ReadAt, on a strings.Reader or, after a Reset, on

@@ -1,0 +1,33 @@
+input.go:21:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:28:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:34:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:40:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:46:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:52:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:59:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:60:3: unsupported: range with = (use :=)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:66:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:72:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:77:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:82:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:87:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:93:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:99:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:104:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:111:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:117:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:124:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:130:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:135:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:136:3: unsupported: an assignment to a pointer, slice or map parameter that the function writes: in Go the caller keeps its own value, and the model gives the caller the value of the new one (use a new variable)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:142:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:150:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:161:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:171:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:179:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:185:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:193:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:206:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:214:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
