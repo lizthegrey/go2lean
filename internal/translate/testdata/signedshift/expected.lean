@@ -54,4 +54,25 @@ abbrev Panics.spec : Prop :=
   ∀ (x : UInt64) (n : Int64),
     ⦃ True ⦄ Panics x n ⦃ fun _ => True; GoError.onPanic (n.toInt < 0) ⦄
 
+/-- `func Width(x uint32) int` (input.go:29) -/
+def Width (x : UInt32) : GoM Int64 := do
+  let mut n : Int64 := 0
+  while true
+    invariant done =>
+      ((0 ≤ n.toInt) ∧ (n.toInt ≤ 32)) ∧
+        (done → ¬ ((n < 32) ∧ ((if n.toInt.toNat < 32 then (x >>> UInt32.ofNat n.toInt.toNat) else 0) ≠ 0)))
+    decreasing (32 - n.toInt).toNat
+  do
+    if ¬ (← if (n < 32) then (do return decide (((fun x n => (if n < 32 then (x >>> UInt32.ofNat n) else 0)) x (← goShiftCount n.toInt)) ≠ 0)) else pure false) then
+      break
+    n := n + 1
+  if (← if (n < 32) then (do return decide (((fun x n => (if n < 32 then (x >>> UInt32.ofNat n) else 0)) x (← goShiftCount n.toInt)) ≠ 0)) else pure false) then
+    return -1
+  return n
+
+/-- The contract of `Width`. -/
+abbrev Width.spec : Prop :=
+  ∀ (x : UInt32),
+    ⦃ True ⦄ Width x ⦃ fun result => (0 ≤ result.toInt) ∧ (result.toInt ≤ 32) ⦄
+
 end signedshift
