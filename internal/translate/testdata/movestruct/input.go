@@ -79,3 +79,18 @@ func Sum(t *table, src []byte) int {
 
 //lean:may_panic
 func (h *ctx) sum() int { return int(h.src[0]) + h.t.n }
+
+// A copy of bytes in a called method moves no memory, so h.t and h.dst stay apart.
+//
+//lean:may_panic
+func Put(t *table, src, dst []byte) int {
+	h := ctx{t: t, src: src, dst: dst}
+	h.t.n++
+	return h.put()
+}
+
+//lean:may_panic
+func (h *ctx) put() int {
+	h.t.opt[0] = 1
+	return copy(h.dst[1:], h.src)
+}

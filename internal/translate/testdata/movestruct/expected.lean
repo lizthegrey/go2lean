@@ -139,4 +139,34 @@ abbrev Sum.spec : Prop :=
   ∀ (t : (Option table)) (src : (Slice UInt8)),
     ⦃ True ⦄ Sum t src ⦃ fun _ => True; fun _ => True ⦄
 
+/-- `func (h *ctx) put() int` (input.go:93) -/
+def ctx.put (h : (Option ctx)) : GoM (Int64 × (Option ctx)) := do
+  let mut h_1 := h
+  h_1 ← Ptr.modify h_1 (fun s0 => (do return { s0 with t := (← Ptr.modify s0.t (fun s2 => (do return { s2 with opt := (← s2.opt.set 0 1) }))) }))
+  let r ← Go2Lean.Slice.copyInto (← do let sliceBase := ((← Ptr.get h_1).dst); pure (← sliceBase.extract 1 sliceBase.len)) ((← Ptr.get h_1).src)
+  let v := (← ((← Ptr.get h_1).dst).splice 1 ((← Ptr.get h_1).dst).len r.2)
+  h_1 ← Ptr.modify h_1 (fun s0 => pure { s0 with dst := v })
+  return (r.1, h_1)
+
+/-- The contract of `put`. -/
+abbrev ctx.put.spec : Prop :=
+  ∀ (h : (Option ctx)),
+    ⦃ True ⦄ ctx.put h ⦃ fun _ => True; fun _ => True ⦄
+
+/-- `func Put(t *table, src []byte, dst []byte) int` (input.go:86) -/
+def Put (t : (Option table)) (src : (Slice UInt8)) (dst : (Slice UInt8)) : GoM (Int64 × (Option table) × (Slice UInt8)) := do
+  let mut t_1 := t
+  let mut dst_1 := dst
+  let mut h : ctx := ({ t := t_1, src := src, dst := dst_1 } : ctx)
+  let v := ((← Ptr.get h.t).n) + 1
+  h ← (do return { h with t := (← Ptr.modify h.t (fun s1 => pure { s1 with n := v })) })
+  let r ← ctx.put (some h)
+  h := r.2.getD default
+  return (r.1, h.t, h.dst)
+
+/-- The contract of `Put`. -/
+abbrev Put.spec : Prop :=
+  ∀ (t : (Option table)) (src : (Slice UInt8)) (dst : (Slice UInt8)),
+    ⦃ True ⦄ Put t src dst ⦃ fun _ => True; fun _ => True ⦄
+
 end movestruct

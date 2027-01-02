@@ -2011,6 +2011,9 @@ type argMove struct {
 // argument that is no place here, and for a trusted function, whose body can have moves that
 // the flow does not follow.
 func (fl *pairFlow) argMoves(c *ast.CallExpr) (ms []argMove, known, all bool) {
+	if info := fl.t.info; isBuiltinCall(info, c, "clear") || isBuiltinCall(info, c, "copy") && !elemsHold(fl.t.typeOf(c.Args[1])) {
+		return nil, true, true // the elements get values with no memory
+	}
 	fn := fl.t.callee(c)
 	if fn == nil {
 		return nil, false, false
