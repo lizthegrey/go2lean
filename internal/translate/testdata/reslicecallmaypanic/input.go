@@ -1,11 +1,16 @@
 package reslicecallmaypanic
 
-import "sort"
+import (
+	"fmt"
+	"io"
+	"sort"
+)
 
 // Issue #407: Take is fine without //lean:may_panic (its proof shows that
-// n <= len(s), and then Go does not panic either), but a //lean:may_panic
-// function that calls it proves a false postcondition: Go returns 3, and
-// the model panics (it has no capacity). The translator rejects the call.
+// n <= len(s), and then Go does not panic either). In a //lean:may_panic
+// function, a direct call of it needs a proof of n <= len(s) too. The model
+// can lose the error of a function value and of a method that the standard
+// library calls, so the translator rejects these.
 
 //lean:requires 0 <= n && n <= len(s)
 //lean:ensures result == n
@@ -52,6 +57,33 @@ func (b byLen) Len() int           { return len(b) }
 func (b byLen) Swap(i, j int)      { b[i], b[j] = b[j], b[i] }
 func (b byLen) Less(i, j int) bool { return len(b[i][:2]) < len(b[j][:2]) }
 
+// A function literal, and a function as a value.
+
+//lean:may_panic
+func Literal(s []int, n int) int {
+	f := func() int { return len(s[:n]) }
+	return f()
+}
+
+//lean:may_panic
+func Value(s []int, n int) int {
+	f := Take
+	return f(s, n)
+}
+
+func UsesLiteral(s []int, n int) int {
+	f := func() int { return Take(s, n) }
+	return f()
+}
+
+//lean:may_panic
+func ViaUsesLiteral(s []int, n int) int { return UsesLiteral(s, n) }
+
+// A direct call of a method.
+//
+//lean:may_panic
+func Direct(t T, n int) int { return t.Cut(n) }
+
 //lean:may_panic
 func Sorted(x [][]int) { sort.Sort(byLen(x)) }
 
@@ -81,3 +113,34 @@ func SortAll(x [][]int) { sort.Sort(byLen(x)) }
 
 //lean:may_panic
 func ViaSortAll(x [][]int) { SortAll(x) }
+
+// named has its method from an interface of the standard library.
+type named interface{ fmt.Stringer }
+
+type part struct{ n int }
+
+//lean:requires 0 <= p.n && p.n <= 1
+func (p part) String() string {
+	s := make([]byte, 1, 4)
+	return string(s[:p.n])
+}
+
+func newNamed() named { return part{3} }
+
+// Go returns 3.
+//
+//lean:may_panic
+//lean:ensures result == 99
+func CallsStringer() int { return len(newNamed().String()) }
+
+// Write does not run in CallsWriter: the model of an io.Writer has no type of
+// the program.
+//
+//lean:requires 0 <= p.n && p.n <= len(b)
+func (p part) Write(b []byte) (int, error) { return len(b[:p.n]), nil }
+
+//lean:may_panic
+func CallsWriter(w io.Writer, b []byte) int {
+	n, _ := w.Write(b)
+	return n
+}

@@ -3,6 +3,8 @@
 package p
 
 import (
+	"iter"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -821,4 +823,803 @@ func C73(a, b int, s []int) (int, []int) { // an array and a struct are not shar
 	}
 	f(b)
 	return c.n*10 + arr[0] + arr[1], nil
+}
+
+// Literals that are an argument of a call (issue #1750).
+
+type liftList struct {
+	xs   []int
+	sum  int
+	next *liftList
+}
+
+func (l liftList) each(f func(int)) {
+	for _, x := range l.xs {
+		f(x)
+	}
+}
+func (l *liftList) until(from int, f func(i, x int) bool, to int) (n int) {
+	for i := from; i < len(l.xs) && i < to; i++ {
+		l.sum += l.xs[i]
+		n++
+		if !f(i, l.xs[i]) {
+			return
+		}
+	}
+	return -n
+}
+func (l *liftList) walk(f func(*liftList) bool) bool {
+	if l == nil {
+		return false
+	}
+	return f(l) || l.next.walk(f)
+}
+func (l liftList) all(f func(int))   { l.each(f); liftTwice(f, l.sum) }
+func liftTwice(f func(int), x int)   { f(x); f(x + 1) }
+func liftKeep(f func(int)) func(int) { return f }
+func liftSet(f func(int), x int)     { f = func(int) {}; f(x) }
+func liftNil(f func(int), x int) {
+	if f != nil {
+		f(x)
+	}
+}
+func liftDefer(f func(int), x int)       { defer f(x) }
+func liftUnused(_ int, f func())         {}
+func liftTwo(f, g func(int), x int)      { f(x); g(x) }
+func liftSum(f func(int) int, n int) int { return f(n) + f(n+1) }
+func liftNames(s []int, f func(int)) bool {
+	n := 0
+	for _, x := range s {
+		n += x
+		f(n)
+	}
+	return n > 0
+}
+
+func C74(a, b int, s []int) (int, []int) { // a method that calls its parameter
+	n, out := a, []int(nil)
+	liftList{xs: s}.each(func(x int) { n += x; out = append(out, n) })
+	return n, out
+}
+func C75(a, b int, s []int) (int, []int) { // a pointer receiver, other arguments and a result
+	n := 0
+	l := liftList{xs: s}
+	r := l.until(b, func(i, x int) bool { n += i * x; return x < a }, a+4)
+	return n*100 + r + l.sum, l.xs
+}
+func C76(a, b int, s []int) (int, []int) { // a function that calls itself
+	n := 0
+	l := &liftList{s, 1, &liftList{nil, a, &liftList{s, b, nil}}}
+	if l.walk(func(m *liftList) bool { n += m.sum; return m.sum == b }) {
+		n = -n
+	}
+	return n, nil
+}
+func C77(a, b int, s []int) (int, []int) { // a function that gives the parameter to others
+	var out []int
+	liftList{s, a, nil}.all(func(x int) { out = append(out, x) })
+	return len(out), out
+}
+func C78(a, b int, s []int) (int, []int) { // the function has variables with the names n, x and s
+	n, x := 0, b
+	ok := liftNames(s, func(d int) { n += d * x; s[0]++ })
+	if ok {
+		n++
+	}
+	return n, s
+}
+func C79(a, b int, s []int) (int, []int) { // in a condition of a loop, in a loop, with a label
+	n := 0
+outer:
+	for i := 0; liftSum(func(k int) int { n += k; return n }, i) < a*10 && i < 9; i++ {
+		for j := range 3 {
+			if liftSum(func(k int) int { n++; return k + j }, i) > 5 {
+				continue outer
+			}
+		}
+	}
+	return n, nil
+}
+func C80(a, b int, s []int) (int, []int) { // a panic in the literal and in the function
+	n := 0
+	defer func() {
+		if r := recover(); r != nil {
+			s = append(s, n)
+			s[0] = n
+			panic(r)
+		}
+	}()
+	p := &liftList{xs: s}
+	if a < 0 {
+		p = nil
+	}
+	p.each(func(x int) { n++; n += a / x })
+	return n, s
+}
+func C81(a, b int, s []int) (int, []int) { // the order of the arguments
+	n := a
+	get := func(d int) int { n = n*3 + d; return n }
+	mk := func() *liftList { n = n*3 + 7; return &liftList{xs: s} }
+	r := mk().until(get(1)%3, func(i, x int) bool { n += i; return true }, get(2))
+	return n*10 + r, nil
+}
+func C82(a, b int, s []int) (int, []int) { // a literal in a literal, and two calls
+	n := 0
+	liftTwice(func(x int) {
+		n += x
+		liftTwice(func(y int) { n += x * y }, x)
+	}, a)
+	liftTwice(func(x int) { n -= x }, b)
+	return n, nil
+}
+func C83(a, b int, s []int) (int, []int) { // the variable of a statement: kept in the condition of the loop
+	m := 0
+	if n := a; true {
+		liftTwice(func(x int) { n += x }, b)
+		m = n
+	}
+	for n := a; liftSum(func(x int) int { n += 2; return n }, b) < 20; n++ {
+		m += n
+	}
+	return m, nil
+}
+func C84(a, b int, s []int) (int, []int) { // stored: kept
+	n := 0
+	f := liftKeep(func(x int) { n += x })
+	f(a)
+	f(b)
+	return n, nil
+}
+func C85(a, b int, s []int) (int, []int) { // set: kept
+	n := 0
+	liftSet(func(x int) { n += x }, a)
+	return n, nil
+}
+func C86(a, b int, s []int) (int, []int) { // compared: kept
+	n := 0
+	liftNil(func(x int) { n += x }, a)
+	return n, nil
+}
+func C87(a, b int, s []int) (int, []int) { // deferred: kept
+	n := 0
+	liftDefer(func(x int) { n += x }, a)
+	return n, nil
+}
+func C88(a, b int, s []int) (int, []int) { // two literals: kept
+	n := 0
+	liftTwo(func(x int) { n += x }, func(x int) { n *= x }, a)
+	return n, nil
+}
+func C89(a, b int, s []int) (int, []int) { // a name of the package that the function hides: kept
+	liftTwice, n := 5, 0
+	liftList{s, a, nil}.all(func(x int) { n += x })
+	return n + liftTwice, nil
+}
+func C90(a, b int, s []int) (int, []int) { // never called
+	n := a
+	liftUnused(b, func() { n++ })
+	return n, nil
+}
+
+func liftSwap(f, g func(int), n int) {
+	f(n)
+	if n > 0 {
+		liftSwap(g, f, n-1)
+	}
+}
+func liftBoth(f, g func(int), n int) { f(n); g(n + 1) }
+func liftCross(f func(int), n int)   { liftBoth(f, liftNone, n); liftBoth(liftNone, f, n) }
+func liftNone(int)                   {}
+
+type liftOuter struct {
+	k int
+	liftList
+}
+
+func liftMany(f func(int), xs ...int) {
+	for _, x := range xs {
+		f(x)
+	}
+}
+func liftSwitch(v any, f func(int)) {
+	switch n := v.(type) {
+	case int:
+		f(n)
+	case string:
+		f(len(n))
+	}
+}
+func (l liftList) from(d int, f func(int)) { f(d + l.sum) }
+
+func C91(a, b int, s []int) (int, []int) { // the function calls itself with the parameter at another place: kept
+	n := 1
+	liftSwap(func(x int) { n = n*2 + x }, liftNone, a%5)
+	return n, nil
+}
+func C92(a, b int, s []int) (int, []int) { // the parameter at two places of another function: kept
+	n := 1
+	liftCross(func(x int) { n = n*2 + x }, a)
+	return n, nil
+}
+func C93(a, b int, s []int) (int, []int) { // *p can panic, and an argument has an effect: kept
+	n := 0
+	p := &liftList{xs: s, sum: b}
+	p.from(len(append(s, a)), func(x int) { n += x })
+	p.from(liftOne(&n), func(x int) { n += x })
+	return n, nil
+}
+func liftOne(p *int) int { *p++; return *p }
+func C94(a, b int, s []int) (int, []int) { // a promoted method: kept
+	n := 0
+	liftOuter{a, liftList{xs: s}}.each(func(x int) { n += x })
+	return n, nil
+}
+func C95(a, b int, s []int) (int, []int) { // variadic: kept
+	n := 0
+	liftMany(func(x int) { n += x }, a, b)
+	liftMany(func(x int) { n += x }, s...)
+	return n, nil
+}
+func C96(a, b int, s []int) (int, []int) { // the variable of a type switch has the name of a captured one: kept
+	n := b
+	liftSwitch(a, func(x int) { n += x })
+	return n, nil
+}
+func C97(a, b int, s []int) (int, []int) { // a type of the function hides the one of the parameter: kept
+	type liftList int
+	n := int(liftList(b))
+	liftPair(liftMake(s), func(x int) { n += x })
+	return n, nil
+}
+func liftMake(s []int) liftList        { return liftList{xs: s} }
+func liftPair(l liftList, f func(int)) { f(len(l.xs)) }
+
+// Ranges over an iterator of the program (issue #1750).
+
+func (l liftList) Each(from int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := max(from, 0); i < len(l.xs); i++ {
+			if !yield(l.xs[i]) {
+				return
+			}
+		}
+	}
+}
+func (l *liftList) Pairs() func(yield func(int, int) bool) {
+	return func(yield func(int, int) bool) {
+		for i, x := range l.xs {
+			l.sum++
+			if !yield(i, x) {
+				return
+			}
+		}
+		yield(-1, l.sum)
+	}
+}
+func (l *liftList) Down(yield func(int) bool) {
+	for l != nil {
+		if !yield(l.sum) {
+			return
+		}
+		l = l.next
+	}
+}
+func liftCount(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := 0; i < n && i < 9; i++ {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+func liftDeaf(n int) iter.Seq[int] { // it does not stop
+	return func(yield func(int) bool) {
+		for i := 0; i < n && i < 9; i++ {
+			yield(i)
+		}
+	}
+}
+func liftTicks(n int) func(yield func() bool) {
+	return func(yield func() bool) {
+		for i := 0; i < n && i < 9; i++ {
+			if !yield() {
+				return
+			}
+		}
+	}
+}
+func (l *liftList) Tree(yield func(int) bool) {
+	if l == nil {
+		return
+	}
+	l.next.Tree(yield)
+	yield(l.sum)
+}
+func liftDeferSeq(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		defer func() { _ = recover() }()
+		yield(n)
+	}
+}
+
+func C98(a, b int, s []int) (int, []int) { // a method, and a body that changes variables
+	n, out := 0, []int(nil)
+	for x := range (liftList{xs: s}).Each(b) {
+		n += x
+		out = append(out, n)
+	}
+	return n, out
+}
+func C99(a, b int, s []int) (int, []int) { // break and continue, also in a switch and in a loop
+	n := 0
+	for x := range liftCount(a) {
+		if x == 1 {
+			continue
+		}
+		switch {
+		case x == 2:
+			n += 100
+			break
+		case x == 3:
+			n++
+			continue
+		}
+		for i := range 5 {
+			if i == x {
+				break
+			}
+			if i == 2 {
+				continue
+			}
+			n += i
+		}
+		if x > b {
+			break
+		}
+		n += 10
+	}
+	return n, nil
+}
+func C100(a, b int, s []int) (int, []int) { // return, with two values
+	l := liftList{xs: s}
+	for i, x := range l.Pairs() {
+		if x == a || x == b {
+			return i*100 + l.sum, append(s, l.sum)
+		}
+	}
+	return -l.sum, l.xs
+}
+func C101(a, b int, s []int) (int, []int) { // the method is the iterator
+	n := 0
+	l := &liftList{s, 1, &liftList{nil, a, &liftList{s, b, nil}}}
+	for x := range l.Down {
+		n = n*3 + x
+		if n > 20 {
+			return liftPairOf(n, s)
+		}
+	}
+	return n + l.sum, nil
+}
+func liftPairOf(n int, s []int) (int, []int) { return n, s }
+func C102(a, b int, s []int) (int, []int) { // a loop in a loop, and two loops over one iterator
+	n := 0
+	for x := range liftCount(a) {
+		for y := range liftCount(b) {
+			if y == x {
+				break
+			}
+			n += x*y + 1
+		}
+		if n > 30 {
+			return n, nil
+		}
+	}
+	for x := range liftCount(b) {
+		n += x
+	}
+	return n, nil
+}
+func C103(a, b int, s []int) (int, []int) { // an iterator that does not stop, and a body that does not either
+	n := 0
+	for x := range liftDeaf(a) {
+		if x == 2 {
+			continue
+		}
+		n += x
+	}
+	return n, nil
+}
+func C104(a, b int, s []int) (int, []int) { // it does not stop after break, and Go panics: kept
+	n := 0
+	for x := range liftDeaf(a) {
+		n += x
+		if x == 1 {
+			break
+		}
+	}
+	return n, nil
+}
+func C105(a, b int, s []int) (int, []int) { // no variables, and a name again in the body
+	n := 0
+	for range liftTicks(a) {
+		n += b
+	}
+	for i, x := range (&liftList{xs: s}).Pairs() {
+		x := x + i
+		n += x
+	}
+	for i := range (&liftList{xs: s}).Pairs() {
+		n -= i
+	}
+	for _, x := range (&liftList{xs: s}).Pairs() {
+		n += x
+	}
+	return n, nil
+}
+func C106(a, b int, s []int) (int, []int) { // an iterator that gives yield to itself
+	n := 0
+	l := &liftList{s, 1, &liftList{nil, a, &liftList{s, b, nil}}}
+	for x := range l.Tree {
+		n = n*3 + x
+	}
+	return n, nil
+}
+func C107(a, b int, s []int) (int, []int) { // a panic in the body
+	n := 0
+	for x := range (liftList{xs: s}).Each(0) {
+		s[0] = n
+		n += a / x
+	}
+	return n, s
+}
+func C108(a, b int, s []int) (int, []int) { // the iterator has a defer: kept
+	n := 0
+	for x := range liftDeferSeq(a) {
+		n += x
+	}
+	return n, nil
+}
+func C109(a, b int, s []int) (r int, _ []int) { // named results, a label, a defer, and = : kept
+	for x := range liftCount(a) {
+		if x == b {
+			return x, nil
+		}
+	}
+outer:
+	for x := range liftCount(a) {
+		for range 3 {
+			if x == 2 {
+				continue outer
+			}
+			r++
+		}
+	}
+	for x := range liftCount(a) {
+		defer func() { r += x }()
+	}
+	x := 0
+	for x = range liftCount(a) {
+		r++
+	}
+	return r + x, nil
+}
+func C110(a, b int, s []int) (int, []int) { // an iterator in a variable: kept
+	n := 0
+	it := liftCount(a)
+	for x := range it {
+		n += x
+	}
+	return n, nil
+}
+func C111(a, b int, s []int) (int, []int) { // a return and a break in a loop in a loop
+	n := 0
+	for x := range liftCount(a) {
+		for y := range liftCount(b + 3) {
+			if x*y > 5 {
+				return x*100 + y, append(s, n)
+			}
+			if y > x {
+				break
+			}
+			for _, z := range (&liftList{xs: s}).Pairs() {
+				if z == x {
+					continue
+				}
+				n += z
+				if n > 50 {
+					return n, nil
+				}
+			}
+		}
+		n++
+	}
+	return n, s
+}
+
+// liftHides has a parameter with the name of the parameter of its literal.
+func liftHides(yield int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		if !yield(1) {
+			return
+		}
+	}
+}
+func liftIgnores(n int) iter.Seq[int] { // it asks, and goes on
+	return func(yield func(int) bool) {
+		for i := 0; i < n && i < 9; i++ {
+			if !yield(i) {
+			}
+		}
+	}
+}
+
+type liftEmbeds struct{ *liftList }
+
+func C112(a, b int, s []int) (int, []int) { // yield hides a parameter: kept
+	n := 0
+	for x := range liftHides(a) {
+		n += x
+	}
+	return n, nil
+}
+func C113(a, b int, s []int) (int, []int) { // a jump to a loop around it: kept
+	n := 0
+outer:
+	for i := range 4 {
+		for x := range liftCount(a) {
+			n += x
+			if x == i {
+				continue outer
+			}
+			if n > 20 {
+				break outer
+			}
+		}
+		n += 100
+	}
+	return n, nil
+}
+func liftRecover(n int, r *int) { // recover in the body: kept
+	for range liftTicks(1) {
+		if recover() != nil {
+			*r = n
+		}
+	}
+}
+func C114(a, b int, s []int) (r int, _ []int) { // the deferred function has the loop
+	defer liftRecover(7, &r)
+	return a / b, nil
+}
+func C115(a, b int, s []int) (int, []int) { // the iterator goes on after break, and Go panics: kept
+	n := 0
+	for x := range liftIgnores(a) {
+		n += x
+		if x == 1 {
+			break
+		}
+	}
+	return n, nil
+}
+func C116(a, b int, s []int) (int, []int) { // as C115, with calls of itself: kept
+	n := 0
+	l := &liftList{s, 1, &liftList{nil, a, &liftList{s, b, nil}}}
+	for x := range l.Tree {
+		n += x
+		if x == a {
+			break
+		}
+	}
+	return n, nil
+}
+func C117(a, b int, s []int) (int, []int) { // a method of an embedded field, which can be nil: kept
+	n := 0
+	w := liftEmbeds{&liftList{s, 1, &liftList{nil, a, nil}}}
+	for x := range w.Down {
+		n = n*3 + x
+	}
+	for i, x := range w.Pairs() {
+		n += i * x
+	}
+	if a == 2 {
+		w.liftList = nil
+	}
+	for x := range w.Pairs() {
+		n += x
+	}
+	return n, nil
+}
+
+// liftText has lines that are empty, and ends with and without a line break.
+func liftText(a, b int) string {
+	parts := []string{"", "\n", "x", "ab\n", "\n\n", "é\xff\n", "\r\n"}
+	return parts[(a%7+7)%7] + parts[(b%7+7)%7] + parts[((a+b)%7+7)%7]
+}
+
+func C118(a, b int, s []int) (int, []int) { // strings.Lines, with continue
+	n := 0
+	var out []int
+	for line := range strings.Lines(liftText(a, b)) {
+		if line == "\n" {
+			n += 100
+			continue
+		}
+		n++
+		out = append(out, len(line))
+	}
+	return n, out
+}
+func C119(a, b int, s []int) (int, []int) { // break, return, a label, and no variable
+	n := 0
+outer:
+	for line := range strings.Lines(liftText(a, b)) {
+		for range strings.Lines(line + "y") {
+			n++
+			if n == a {
+				continue outer
+			}
+			if n == b+3 {
+				break outer
+			}
+		}
+		if len(line) == 3 {
+			return n, []int{len(line)}
+		}
+	}
+	for _ = range strings.Lines(liftText(b, a)) {
+		n *= 2
+	}
+	return n, nil
+}
+func C120(a, b int, s []int) (n int, _ []int) { // a defer in the body: kept
+	for line := range strings.Lines(liftText(a, b)) {
+		defer func() { n = n*3 + len(line) }()
+	}
+	return 1, nil
+}
+func C127(a, b int, s []int) (int, []int) { // a name again in the body
+	n := 0
+	for line := range strings.Lines(liftText(a, b)) {
+		line := line + "!"
+		n = n*3 + len(line)
+	}
+	return n, nil
+}
+func C121(a, b int, s []int) (int, []int) { // slices.Chunk, which panics if b < 1
+	n := 0
+	var out []int
+	for c := range slices.Chunk(s, b) {
+		if len(c) == a {
+			continue
+		}
+		n = n*10 + c[0]
+		out = append(out, len(c), cap(c))
+	}
+	return n, out
+}
+func C122(a, b int, s []int) (int, []int) { // the chunks are memory of s, and append copies
+	for c := range slices.Chunk(s, 2) {
+		c[0] += a
+		c = append(c, b)
+		c[len(c)-1]++
+		c[0]++
+	}
+	return 0, s
+}
+func C123(a, b int, s []int) (int, []int) { // s and n are evaluated once
+	n, size := 0, 2
+	calls := func() int { n += 1000; return size }
+	for c := range slices.Chunk(s, calls()) {
+		s, size = nil, 1
+		c := c[len(c)-1]
+		n += c
+	}
+	return n, s
+}
+func C124(a, b int, s []int) (int, []int) { // chunks of chunks, with return and break
+	n := 0 // a comment after code
+	for c := range slices.Chunk(s, 3) {
+		for d := range slices.Chunk[[]int](c, 2) {
+			if d[0] == a {
+				return n, d
+			}
+			if d[0] == b {
+				break
+			}
+			n += len(d)
+		}
+		for range slices.Chunk(c, 1) {
+			n += 10
+		}
+	}
+	return n, nil
+}
+func C125(a, b int, s []int) (int, []int) { // a large size
+	n := 0
+	for c := range slices.Chunk(s, 1<<63-1) {
+		n += len(c)
+	}
+	for c := range slices.Chunk(s, 'b'-'a') {
+		n += len(c) * 10
+	}
+	return n, nil
+}
+func C126(a, b int, s []int) (int, []int) { // = , a label on Chunk, and len is another function: kept
+	n := 0
+	line := "z"
+	for line = range strings.Lines(liftText(a, b)) {
+		n++
+	}
+	n += len(line)
+outer:
+	for c := range slices.Chunk(s, 2) {
+		for _, x := range c {
+			if x == a {
+				continue outer
+			}
+			n += x
+		}
+	}
+	{
+		len := func(s []int) int { return 1 }
+		for c := range slices.Chunk(s, 2) {
+			n += len(c)
+		}
+	}
+	return n, nil
+}
+func liftChunkArgs(s []int, n int) ([]int, int) { return s, n }
+func C128(a, b int, s []int) (int, []int) { // one call gives both arguments: kept
+	n := 0
+	for c := range slices.Chunk(liftChunkArgs(s, 2)) {
+		n += c[0]
+	}
+	return n, nil
+}
+func C135(a, b int, s []int) (int, []int) { // functions of another file, with imports that this one has not
+	n := 0
+	otherBits(s, func(x int) { n = n*10 + x })
+	all := otherText(a, func(t string) bool { n += len(t); return t != "CCC" || b > 0 })
+	if all {
+		n = -n
+	}
+	return n, nil
+}
+func C129(a, b int, s []int) (int, []int) { // a name is another package in the other file: kept
+	n, _ := strconv.Atoi("12")
+	otherName(func(x int) { n += x })
+	return n, nil
+}
+func C130(a, b int, s []int) (int, []int) { // a name of a package is a variable here: kept
+	n, bits := 0, a
+	otherBits(s, func(x int) { n += x * bits })
+	return n, nil
+}
+func C131(a, b int, s []int) (int, []int) { // an iterator of another file
+	n := 0
+	for i, t := range otherCount(a) {
+		if i == b {
+			break
+		}
+		for _, u := range otherCount(i) {
+			n += len(u)
+		}
+		n += len(t) * 10
+	}
+	return n, nil
+}
+func C132(a, b int, s []int) (int, []int) { // a method of another file that calls itself, and a chain over two files
+	n := 0
+	l := &liftList{s, 1, &liftList{nil, a, &liftList{s, b, nil}}}
+	if l.otherWalk(func(x int) bool { n = n*3 + x; return x != 4 }) {
+		n++
+	}
+	otherBack(func(x int) { n += x }, b)
+	return n, nil
+}
+func C134(a, b int, s []int) (int, []int) { // two files need one name for two packages: one call is kept
+	n := 0
+	otherBits(s, func(x int) { n += x })
+	thirdRune(func(x int) { n += x * 100 })
+	return n, nil
 }

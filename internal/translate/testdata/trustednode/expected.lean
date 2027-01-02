@@ -111,7 +111,9 @@ abbrev Embedded.spec : Prop :=
   ∀ (p : (Option (Ref Node))) (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ Embedded p
     ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+        (h.world = h0.world) ∧
+        (h.heapNode.next = h0.heapNode.next) ∧
+        (∀ r, (h.heapNode.read r).Y = (h0.heapNode.read r).Y ∧ (h.heapNode.read r).Next = (h0.heapNode.read r).Next) ⦄
 
 /-- The contract of `Embedded` is trusted (//lean:trusted). -/
 axiom Embedded.trusted : Embedded.spec

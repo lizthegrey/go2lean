@@ -1,0 +1,58 @@
+input.go:22:86: unsupported: a read or a write of the heap in a function literal
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:23:92: unsupported: a read or a write of the heap in a function literal
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:24:69: unsupported: a read or a write of the heap in a function literal
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:24:69: unsupported: a function literal that changes the variable p of the code around it: Go shares the variable, and the model gives the literal a copy (return the new value, or write the loop in the function)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:25:81: unsupported: a call of a function that uses the heap in a function literal
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:27:41: unsupported: a function literal that changes the variable p of the code around it: Go shares the variable, and the model gives the literal a copy (return the new value, or write the loop in the function)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:27:48: unsupported: a read or a write of the heap in a function literal
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:27:69: unsupported: a read or a write of the heap in a function literal
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:31:38: unsupported: a read or a write of the heap in a function literal
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:31:38: unsupported: the variable p is used by a function literal, and the code changes it after the literal is made (line 32): Go gives the new value to the literal, and the model gives the old value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:36:81: unsupported: a call of a function that uses the heap in a function literal
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:38:56: unsupported: a read or a write of the heap in a function literal
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:41:77: unsupported: a read or a write of the heap in a function literal
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:42:78: unsupported: a read or a write of the heap in a function literal
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:42:78: unsupported: the variable p is used by a function literal, and the code changes it after the literal is made (line 42): Go gives the new value to the literal, and the model gives the old value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:43:77: unsupported: a read or a write of the heap in a function literal
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:46:41: unsupported: a function literal that changes the variable q of the code around it: Go shares the variable, and the model gives the literal a copy (return the new value, or write the loop in the function)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:46:45: unsupported: a read or a write of the heap in a function literal
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:46:65: unsupported: a read or a write of the heap in a function literal
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:50:53: unsupported: a read or a write of the heap in a function literal
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:50:60: unsupported: a call of a function that uses the heap in a function literal
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:53:83: unsupported: a package-level variable that a function changes, in a function literal (the literal does not run in the state of the package)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
+input.go:54:87: unsupported: a read or a write of the heap in a function literal
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:56:2: unsupported: a deferred call of Search with a slice, a map, a pointer or another value that can hold one, in a function that writes such memory after the defer (line 57): in Go the deferred call sees the write, and the model gives it the memory as it is at the defer (issue #971)
+    Make the call before each return in place of the defer, or defer a call with only numbers and strings.
+input.go:56:54: unsupported: a read or a write of the heap in a function literal
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:60:80: unsupported: a read or a write of the heap in a function literal
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:63:77: unsupported: the variable k is used by a function literal, and the code changes it after the literal is made (line 63): Go gives the new value to the literal, and the model gives the old value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:67:55: unsupported: the address of a variable (two names for one value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:67:56: unsupported: a read or a write of the heap in a function literal
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90

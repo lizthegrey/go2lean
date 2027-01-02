@@ -153,6 +153,14 @@ theorem logOutput_run (action : LogAction) (w : World) :
 @[spec] def loggerPanicfResult (_l : Logger) (_format : GoString) (_args : List FmtArg) : GoIO Unit :=
   logOutput .panic
 
+/-- Go `flag.PrintDefaults()` on the original command line with built-in
+flag values and the default writer. As for log output, discard the text
+and ordinary write errors. Allow a fresh failure at each call. The
+translator rejects programs that could install callbacks or writers.
+Status: assumption.
+[Go 1.24.11, flag/flag.go](https://github.com/golang/go/blob/go1.24.11/src/flag/flag.go#L607-L681) -/
+@[spec] def flagPrintDefaults : GoIO Unit := logOutput .print
+
 @[spec] def logPrintResult (_args : List FmtArg) : GoIO Unit :=
   logOutput .print
 @[spec] def logPrintlnResult (_args : List FmtArg) : GoIO Unit :=

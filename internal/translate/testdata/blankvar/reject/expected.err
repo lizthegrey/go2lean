@@ -1,0 +1,50 @@
+reject.go:22:1: unsupported: type lib.Q
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+reject.go:22:30: unsupported: nil of the type lib.Q
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+reject.go:24:5: unsupported: package-level variables that a function changes, or with no value or a call in the value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/61
+reject.go:28:5: unsupported: package-level variables that a function changes, or with no value or a call in the value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/61
+reject.go:28:5: unsupported: the initial value of a variable that is left out of the model, and that can write the variable N, which a function with a contract uses: Go runs this code first, and the model has the value from before it (issue #1321)
+    Write the variable in an init function that go2lean can translate, or in its declaration.
+reject.go:30:9: unsupported: conversion from []int to [1]int
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+reject.go:32:5: unsupported: the first value of _ reaches an operation on a map with an any key (issue #340): the model does not know the result for each key, and no proof shows there that the keys are plain
+    Fill the map in a function that the program calls later
+reject.go:32:9: unsupported: a literal with entries, in the first value of a package-level variable or in a loop condition, of a map with an any key (issue #340): the model has only a literal, m[k], v, ok := m[k], m[k] = v, delete, len, a comparison with nil and range
+    Use a map with a key of one type, or do this in a function with //lean:trusted
+reject.go:36:5: unsupported: package-level variables that a function changes, or with no value or a call in the value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/61
+reject.go:36:5: unsupported: the initial value of a variable that is left out of the model, and that can write the variable N, which a function with a contract uses: Go runs this code first, and the model has the value from before it (issue #1321)
+    Write the variable in an init function that go2lean can translate, or in its declaration.
+reject.go:38:5: unsupported: package-level variables that a function changes, or with no value or a call in the value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/61
+reject.go:43:5: unsupported: type lib.Q
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+reject.go:43:19: unsupported: conversion from untyped nil to *T
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+reject.go:43:19: unsupported: a value of the type *T as the interface lib.Q of another package
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+reject.go:45:1: unsupported: type lib.Q
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+reject.go:45:34: unsupported: a call of lib.Q.Len, a method of an interface of another package: that package has the method in its model only if a function of the model calls it through Q
+    Add a function to the package lib that calls the method, and call that function.
+reject.go:49:6: unsupported: zero value of lib.Q
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+reject.go:49:6: unsupported: type lib.Q
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+reject.go:49:16: unsupported: a value of the type *T as the interface lib.Q of another package
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+reject.go:50:2: unsupported: a call of lib.Q.Add, a method of an interface of another package: that package has the method in its model only if a function of the model calls it through Q
+    Add a function to the package lib that calls the method, and call that function.
+reject.go:54:12: unsupported: type lib.Q
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+reject.go:54:19: unsupported: conversion from untyped nil to lib.Q
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+reject.go:58:5: unsupported: package-level variables that a function changes, or with no value or a call in the value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/61
+reject.go:58:5: unsupported: the initial value of a variable that is left out of the model, and that can write the variable N, which a function with a contract uses: Go runs this code first, and the model has the value from before it (issue #1321)
+    Write the variable in an init function that go2lean can translate, or in its declaration.
+reject.go:61:9: unsupported: conversion from []int to [1]int
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

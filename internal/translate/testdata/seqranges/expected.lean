@@ -80,13 +80,13 @@ abbrev FirstNeg.spec : Prop :=
     ⦃ True ⦄ FirstNeg a ⦃ fun _ => True ⦄
 
 /-- `func KeySum(m map[string]int) int` (input.go:34) -/
-def KeySum (m : (GoMap GoString Int64)) : GoM Int64 := do
+def KeySum (m : (GoMap GoString Int64)) : GoIO Int64 := do
   let mut s : Int64 := 0
-  let xs := m.orderSlice
+  let xs ← m.rangeSlice
   let n := xs.len
   let mut i : Int64 := 0
   while i < n
-    invariant done =>
+    invariant done _w =>
       (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
         ((xs.size : Int) = n.toInt) ∧
         (done → ¬ i < n)
@@ -96,11 +96,11 @@ def KeySum (m : (GoMap GoString Int64)) : GoM Int64 := do
     let v : Int64 := e.2
     i := i + 1
     s := s + v
-  let xs_1 := m.orderSlice
+  let xs_1 ← m.rangeSlice
   let n_1 := xs_1.len
   let mut i_1 : Int64 := 0
   while i_1 < n_1
-    invariant done =>
+    invariant done _w =>
       (0 ≤ i_1.toInt ∧ i_1.toInt ≤ n_1.toInt) ∧
         ((xs_1.size : Int) = n_1.toInt) ∧
         (done → ¬ i_1 < n_1)
@@ -115,16 +115,16 @@ def KeySum (m : (GoMap GoString Int64)) : GoM Int64 := do
 /-- The contract of `KeySum`. -/
 abbrev KeySum.spec : Prop :=
   ∀ (m : (GoMap GoString Int64)),
-    ⦃ True ⦄ KeySum m ⦃ fun _ => True ⦄
+    ⦃ fun _ => True ⦄ KeySum m ⦃ fun _ _ => True ⦄
 
 /-- `func Count(m map[string]int) int` (input.go:45) -/
-def Count (m : (GoMap GoString Int64)) : GoM Int64 := do
+def Count (m : (GoMap GoString Int64)) : GoIO Int64 := do
   let mut n : Int64 := 0
-  let xs := m.orderSlice
+  let xs ← m.rangeSlice
   let n_1 := xs.len
   let mut i : Int64 := 0
   while i < n_1
-    invariant done =>
+    invariant done _w =>
       (0 ≤ i.toInt ∧ i.toInt ≤ n_1.toInt) ∧
         ((xs.size : Int) = n_1.toInt) ∧
         (done → ¬ i < n_1)
@@ -137,16 +137,16 @@ def Count (m : (GoMap GoString Int64)) : GoM Int64 := do
 /-- The contract of `Count`. -/
 abbrev Count.spec : Prop :=
   ∀ (m : (GoMap GoString Int64)),
-    ⦃ True ⦄ Count m ⦃ fun _ => True ⦄
+    ⦃ fun _ => True ⦄ Count m ⦃ fun _ _ => True ⦄
 
 /-- `func Longest(m map[string]int) int` (input.go:53) -/
-def Longest (m : (GoMap GoString Int64)) : GoM Int64 := do
+def Longest (m : (GoMap GoString Int64)) : GoIO Int64 := do
   let mut n : Int64 := 0
-  let xs := m.orderSlice
+  let xs ← m.rangeSlice
   let n_1 := xs.len
   let mut i : Int64 := 0
   while i < n_1
-    invariant done =>
+    invariant done _w =>
       (0 ≤ i.toInt ∧ i.toInt ≤ n_1.toInt) ∧
         ((xs.size : Int) = n_1.toInt) ∧
         (done → ¬ i < n_1)
@@ -162,7 +162,7 @@ def Longest (m : (GoMap GoString Int64)) : GoM Int64 := do
 /-- The contract of `Longest`. -/
 abbrev Longest.spec : Prop :=
   ∀ (m : (GoMap GoString Int64)),
-    ⦃ True ⦄ Longest m ⦃ fun _ => True ⦄
+    ⦃ fun _ => True ⦄ Longest m ⦃ fun _ _ => True ⦄
 
 /-- `func Pieces(s string) int` (input.go:63) -/
 def Pieces (s : GoString) : GoM Int64 := do

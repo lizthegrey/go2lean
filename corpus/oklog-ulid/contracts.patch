@@ -1,0 +1,120 @@
+diff --git a/ulid.go b/ulid.go
+index e07e1a6..c4983b0 100644
+--- a/ulid.go
++++ b/ulid.go
+@@ -172,6 +172,10 @@ func ParseStrict(ulid string) (id ULID, err error) {
+ 	return id, parse([]byte(ulid), true, &id)
+ }
+ 
++//lean:requires id != nil
++//lean:requires len(*id) == 16
++//lean:ensures id != nil
++//lean:ensures len(*id) == 16
+ func parse(v []byte, strict bool, id *ULID) error {
+ 	// Check if a base32 encoded ULID is the right length.
+ 	if len(v) != EncodedSize {
+@@ -273,6 +277,9 @@ func (id ULID) Bytes() []byte {
+ // String returns a lexicographically sortable string encoded ULID
+ // (26 characters, non-standard base 32) e.g. 01AN4Z07BY79KA1307SR9X4MV3.
+ // Format: tttttttttteeeeeeeeeeeeeeee where t is time and e is entropy.
++//
++//lean:requires len(id) == 16
++//lean:ensures len(result) == 26
+ func (id ULID) String() string {
+ 	ulid := make([]byte, EncodedSize)
+ 	_ = id.MarshalTextTo(ulid)
+@@ -300,6 +307,11 @@ func (id ULID) MarshalBinaryTo(dst []byte) error {
+ // UnmarshalBinary implements the encoding.BinaryUnmarshaler interface by
+ // copying the passed data and converting it to a ULID. ErrDataSize is
+ // returned if the data length is different from ULID length.
++//
++//lean:requires id != nil
++//lean:requires len(*id) == 16
++//lean:ensures id != nil
++//lean:ensures len(*id) == 16
+ func (id *ULID) UnmarshalBinary(data []byte) error {
+ 	if len(data) != len(*id) {
+ 		return ErrDataSize
+@@ -321,6 +333,9 @@ func (id ULID) MarshalText() ([]byte, error) {
+ 
+ // MarshalTextTo writes the ULID as a string to the given buffer.
+ // ErrBufferSize is returned when the len(dst) != 26.
++//
++//lean:requires len(id) == 16
++//lean:ensures len(dst) == len(old(dst))
+ func (id ULID) MarshalTextTo(dst []byte) error {
+ 	// Optimized unrolled loop ahead.
+ 	// From https://github.com/RobThree/NUlid
+@@ -401,6 +416,11 @@ const EncodedSize = 26
+ //
+ // ErrDataSize is returned if the len(v) is different from an encoded
+ // ULID's length. Invalid encodings produce undefined ULIDs.
++//
++//lean:requires id != nil
++//lean:requires len(*id) == 16
++//lean:ensures id != nil
++//lean:ensures len(*id) == 16
+ func (id *ULID) UnmarshalText(v []byte) error {
+ 	return parse(v, false, id)
+ }
+@@ -408,6 +428,8 @@ func (id *ULID) UnmarshalText(v []byte) error {
+ // Time returns the Unix time in milliseconds encoded in the ULID.
+ // Use the top level Time function to convert the returned value to
+ // a time.Time.
++//
++//lean:requires len(id) == 16
+ func (id ULID) Time() uint64 {
+ 	return uint64(id[5]) | uint64(id[4])<<8 |
+ 		uint64(id[3])<<16 | uint64(id[2])<<24 |
+@@ -415,6 +437,8 @@ func (id ULID) Time() uint64 {
+ }
+ 
+ // Timestamp returns the time encoded in the ULID as a time.Time.
++//
++//lean:requires len(id) == 16
+ func (id ULID) Timestamp() time.Time {
+ 	return Time(id.Time())
+ }
+@@ -473,6 +497,8 @@ func (id *ULID) SetTime(ms uint64) error {
+ }
+ 
+ // Entropy returns the entropy from the ULID.
++//
++//lean:requires len(id) == 16
+ func (id ULID) Entropy() []byte {
+ 	e := make([]byte, 10)
+ 	copy(e, id[6:])
+@@ -481,6 +507,11 @@ func (id ULID) Entropy() []byte {
+ 
+ // SetEntropy sets the ULID entropy to the passed byte slice.
+ // ErrDataSize is returned if len(e) != 10.
++//
++//lean:requires id != nil
++//lean:requires len(*id) == 16
++//lean:ensures id != nil
++//lean:ensures len(*id) == 16
+ func (id *ULID) SetEntropy(e []byte) error {
+ 	if len(e) != 10 {
+ 		return ErrDataSize
+@@ -699,16 +730,21 @@ type uint80 struct {
+ 	Lo uint64
+ }
+ 
++//lean:requires u != nil
++//lean:requires len(bs) == 10
+ func (u *uint80) SetBytes(bs []byte) {
+ 	u.Hi = binary.BigEndian.Uint16(bs[:2])
+ 	u.Lo = binary.BigEndian.Uint64(bs[2:])
+ }
+ 
++//lean:requires u != nil
++//lean:requires len(bs) == 10
+ func (u *uint80) AppendTo(bs []byte) {
+ 	binary.BigEndian.PutUint16(bs[:2], u.Hi)
+ 	binary.BigEndian.PutUint64(bs[2:], u.Lo)
+ }
+ 
++//lean:requires u != nil
+ func (u *uint80) Add(n uint64) (overflow bool) {
+ 	lo, hi := u.Lo, u.Hi
+ 	if u.Lo += n; u.Lo < lo {

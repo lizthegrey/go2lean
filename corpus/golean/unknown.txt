@@ -4,3 +4,4 @@ builtins/float-bits/float32
 builtins/float-bits/nan-arith-payload-refused
 builtins/float-bits/nan-semantics
 builtins/float-bits/neg-canonical-refused
+slices/full-slice-bounds

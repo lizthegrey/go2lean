@@ -1,0 +1,2 @@
+input.go:17:33: unsupported: a value of type *w as the interface texter, with a //lean:requires on its Error or Unwrap method (go2lean checks the condition only where a value becomes an error)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

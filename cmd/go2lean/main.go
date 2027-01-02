@@ -34,10 +34,10 @@ Usage:
   go2lean version                print the version
 
 lock writes contracts.lock next to go.mod: the text of each //lean:requires,
-ensures, always, may_panic, trusted and weak line, the signature of each
-function that has one, and the body of each //lean:trusted function. check
+ensures, always, may_panic, may_block, trusted, slice and weak line, the signature of
+each function that has one, and the body of each //lean:trusted function. check
 fails when the code differs from it (a contract removed, a function made
-trusted or may_panic, a changed signature), and lists each change with its Go
+trusted, may_panic or may_block, a changed signature), and lists each change with its Go
 position. A changed requires or ensures line passes if Lean proves that the
 new contract is at least as strong as the locked one (old.requires implies
 new.requires, and old.requires and new.ensures imply old.ensures), and fails
@@ -62,6 +62,12 @@ memory by the rule of docs/design/shared-memory.md that would accept them.
 Its flags:
   -all    look at all the code of the packages, with or without contracts
   -json   print JSON
+
+run-diff also runs each concurrent program (//lean:system) in Go, -runs times,
+in different schedules and with the race detector for half of the runs. Each
+outcome (a panic, a deadlock, a data race, the variables at the end) must be
+one that the model has. It samples schedules: it can show that a model is
+wrong, not that it is right.
 
 run-diff calls each function of the package with inputs that it makes, in Go
 and in the Lean model, and compares the results and the panics. A parameter
@@ -170,6 +176,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		leanDir := fs.String("lean", "", leanHelp+", with Go2Lean built")
 		cases := fs.Int("cases", 40, "inputs for each function")
 		seed := fs.Int64("seed", 1, "the seed of the random inputs")
+		runs := fs.Int("runs", 200, "run-diff: runs in Go of each concurrent program (//lean:system); 0 for none")
 		coverage := fs.Bool("coverage", false, "run-diff: print for each model of the library the calls that reached it and the calls that compared a result with Go")
 		baseline := fs.String("coverage-baseline", "", "run-diff: a file of models that must have a compared call; fail if one has none (see -coverage-write)")
 		write := fs.String("coverage-write", "", "run-diff: write the models that have a compared call to this file")
@@ -189,7 +196,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		code := 0
 		for _, dir := range dirs {
-			rep, err := diff.Run(dir, diff.Options{LeanDir: *leanDir, Cases: *cases, Seed: *seed, RequireTargetGo: *requireTarget})
+			if *runs <= 0 {
+				*runs = -1 // 0 is the default in diff.Options
+			}
+			rep, err := diff.Run(dir, diff.Options{LeanDir: *leanDir, Cases: *cases, Seed: *seed, Runs: *runs, RequireTargetGo: *requireTarget})
 			if err != nil {
 				fmt.Fprintf(stderr, "%s: %v\n", dir, err)
 				code = 1
@@ -229,7 +239,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 					code = 1
 				}
 			}
-			if len(rep.Mismatches) > 0 || len(rep.Failed) > 0 {
+			if len(rep.Mismatches) > 0 || len(rep.Failed) > 0 || rep.SystemsDiffer() {
 				code = 1
 			}
 		}

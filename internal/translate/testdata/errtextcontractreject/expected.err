@@ -1,0 +1,11 @@
+input.go:14:16: //lean:ensures: Error() of an error can run the Error method of Count: it writes the variable calls, which is not local (input.go:10), which the model does not run
+input.go:14:16: //lean:ensures: len needs a slice, a string or a map
+input.go:14:16: //lean:ensures: >= needs integers or strings
+input.go:14:16: //lean:ensures: || needs conditions
+input.go:14:16: //lean:ensures needs a condition
+input.go:22:16: //lean:ensures: contracts cannot call functions
+input.go:22:16: //lean:ensures: == needs two values of the same kind
+input.go:22:16: //lean:ensures needs a condition
+input.go:25:16: //lean:ensures: contracts cannot call functions
+input.go:25:16: //lean:ensures: == needs two values of the same kind
+input.go:25:16: //lean:ensures needs a condition

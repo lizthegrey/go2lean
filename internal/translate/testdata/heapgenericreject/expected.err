@@ -1,0 +1,50 @@
+input.go:17:6: unsupported: the generic //lean:heap types node and xOther with different type parameters (one heap has the nodes of both)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:20:6: unsupported: //lean:heap on a generic type with a union constraint
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:25:6: unsupported: the //lean:heap type xZero has size zero (no fields, or only fields of size zero, or an array of length zero): Go may give two allocations of it the same address, so a comparison of two pointers to it is unspecified, and the model has distinct addresses; add a field, or do not use a pointer to it (issue #450)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:37:4: unsupported: a call of Push, which uses a generic //lean:heap type, with the type argument []int, which can hold memory (the nodes would share it with the caller, and the heap does not follow it)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:43:4: unsupported: a call of Push, which uses a generic //lean:heap type, with the type argument S, which can hold memory (the nodes would share it with the caller, and the heap does not follow it)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:43:11: unsupported: a slice in a struct or a slice shares its memory
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:50:4: unsupported: a call of Push, which uses a generic //lean:heap type, with the type argument A, which can hold memory (the nodes would share it with the caller, and the heap does not follow it)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:55:4: unsupported: a call of Push, which uses a generic //lean:heap type, with the type argument *int, which can hold memory (the nodes would share it with the caller, and the heap does not follow it)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:60:4: unsupported: a call of Push, which uses a generic //lean:heap type, with the type argument *plain, which can hold memory (the nodes would share it with the caller, and the heap does not follow it)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:65:4: unsupported: a call of Push, which uses a generic //lean:heap type, with the type argument any, which can hold memory (the nodes would share it with the caller, and the heap does not follow it)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:70:4: unsupported: a call of Push, which uses a generic //lean:heap type, with the type argument error, which can hold memory (the nodes would share it with the caller, and the heap does not follow it)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:74:38: unsupported: a read, a write or a new node of a generic //lean:heap type in a function with no type parameters (call a function or a method that has them)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:76:28: unsupported: a read, a write or a new node of a generic //lean:heap type in a function with no type parameters (call a function or a method that has them)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:78:33: unsupported: a read, a write or a new node of a generic //lean:heap type in a function with no type parameters (call a function or a method that has them)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:80:36: unsupported: a read, a write or a new node of a generic //lean:heap type in a function with no type parameters (call a function or a method that has them)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:90:2: unsupported: the //lean:heap type node[int] in a function that uses the generic //lean:heap type node at its own type parameters (its heap has only the nodes at these)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:96:2: unsupported: the //lean:heap type node[[]T] in a function that uses the generic //lean:heap type node at its own type parameters (its heap has only the nodes at these)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:100:6: unsupported: a function that uses the generic //lean:heap type node and has other type parameters than it (they must have the same constraints and the same order)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:105:6: unsupported: a function that uses the generic //lean:heap type node and has other type parameters than it (they must have the same constraints and the same order)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:109:2: unsupported: the package-level variable total, which a function changes, in a function that uses the generic //lean:heap type node at its own type parameters (its heap has only the nodes at these)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:116:2: unsupported: the function reset of another heap in a function that uses the generic //lean:heap type node at its own type parameters (its heap has only the nodes at these)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:119:36: unsupported: the //lean:heap type plain in a function that uses the generic //lean:heap type node at its own type parameters (its heap has only the nodes at these)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:125:7: unsupported: a method that uses the heap as a function value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:125:7: unsupported: the method value l.Push of a method with a pointer receiver: the method can change the value through the pointer, and the model gives the function a copy (use a function literal, or a value receiver)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:125:9: unsupported: a function that uses the heap as a function value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90

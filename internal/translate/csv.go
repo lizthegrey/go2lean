@@ -385,7 +385,7 @@ func (t *translator) csvWriter(c *ast.CallExpr, fd *ast.FuncDecl, parent map[ast
 		case *ast.CompositeLit:
 			fresh = len(r.Elts) == 0
 		case *ast.CallExpr:
-			fresh = isBuiltinCall(t.info, r, "new")
+			fresh = isNewOfType(t.info, r)
 		default:
 			fresh = false
 		}
@@ -503,4 +503,11 @@ func isBuiltinCall(info *types.Info, c *ast.CallExpr, name string) bool {
 	}
 	_, isB := info.Uses[id].(*types.Builtin)
 	return isB && id.Name == name
+}
+
+// isNewOfType tells if c is new(T) for a type T: a pointer to a zero value.
+// From Go 1.26, new(x) for a value x is a pointer to a copy of x, which holds
+// the memory that x holds (issue #954).
+func isNewOfType(info *types.Info, c *ast.CallExpr) bool {
+	return isBuiltinCall(info, c, "new") && len(c.Args) == 1 && info.Types[c.Args[0]].IsType()
 }

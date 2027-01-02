@@ -1,6 +1,6 @@
-// Package waitgroup has a program for each rule of sync.WaitGroup (issue
-// #933). The end of the name says what the search must find: OK, Race (an Add
-// in a race with a Wait) or Panic. In Go, the ones with Panic panic, and the
+// Package waitgroup has a program for each rule of sync.WaitGroup (issues #933
+// and #952). The end of the name says what the search must find: OK, Race (an
+// Add in a race with a Wait) or Panic. In Go, the ones with Panic panic, and the
 // ones with OK never do. For a Race, some schedule panics in Go, or the race
 // detector reports the Add and the Wait.
 package waitgroup
@@ -172,4 +172,112 @@ func LargestCounterOK() {
 	wg.Add(1<<31 - 1)
 	wg.Add(-(1<<31 - 1))
 	wg.Wait()
+}
+
+// The counter is never 0 with the Add of the goroutine and the Wait both
+// there, but that Add can be the first one, and nothing orders it before the
+// Wait (issue #952). Go does not panic: the race detector reports it.
+//
+//lean:system
+func FirstAddRace() {
+	var wg sync.WaitGroup
+	sig := make(chan int, 1)
+	go func() { wg.Add(1); sig <- 1; wg.Done() }()
+	wg.Add(1)
+	go func() { <-sig; wg.Done() }()
+	wg.Wait()
+}
+
+// Main knows that one of the two Adds has run, and not the other one.
+//
+//lean:system
+func OneOfTwoAddsRace() {
+	var wg sync.WaitGroup
+	a, b := make(chan int, 1), make(chan int, 1)
+	go func() { wg.Add(1); a <- 1; wg.Done() }()
+	go func() { wg.Add(1); b <- 1; <-a; wg.Done() }()
+	<-b
+	wg.Wait()
+}
+
+// The same in the second use of the WaitGroup.
+//
+//lean:system
+func SecondUseRace() {
+	var wg sync.WaitGroup
+	wg.Add(1)
+	wg.Done()
+	wg.Wait()
+	sig := make(chan int, 1)
+	go func() { wg.Add(1); sig <- 1; wg.Done() }()
+	wg.Add(1)
+	go func() { <-sig; wg.Done() }()
+	wg.Wait()
+}
+
+func (s *server) signal(sig chan int) {
+	s.wg.Add(2)
+	sig <- 1
+	s.wg.Add(-2)
+}
+
+//lean:system
+func FirstAddFieldRace() {
+	s := server{}
+	sig := make(chan int, 1)
+	go s.signal(sig)
+	s.wg.Add(1)
+	go func() { <-sig; s.wg.Done() }()
+	s.wg.Wait()
+}
+
+// The Wait comes after both Adds. The second Add of the first goroutine is
+// never the first one.
+//
+//lean:system
+func BothAddsSeenOK() {
+	var wg sync.WaitGroup
+	sig := make(chan int, 2)
+	go func() { wg.Add(1); sig <- 1; wg.Add(1); wg.Done(); wg.Done() }()
+	go func() { wg.Add(1); sig <- 1; wg.Done() }()
+	<-sig
+	<-sig
+	wg.Wait()
+}
+
+// As FirstAddRace, but with an Add(0): the race detector looks only at an Add
+// of a positive number, and Go cannot panic, as the Add(0) is before the Done.
+//
+//lean:system
+func FirstAddZeroOK() {
+	var wg sync.WaitGroup
+	sig := make(chan int, 1)
+	go func() { wg.Add(0); sig <- 1 }()
+	wg.Add(1)
+	go func() { <-sig; wg.Done() }()
+	wg.Wait()
+}
+
+// The counter is 1 or more when the goroutine starts, and main adds again.
+//
+//lean:system
+func AddAgainOK() {
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() { wg.Add(1); wg.Done(); wg.Done() }()
+	wg.Add(1)
+	go func() { wg.Done() }()
+	wg.Wait()
+}
+
+// The first Add of b says nothing about the Add of a.
+//
+//lean:system
+func FirstAddOfOtherOK() {
+	var a, b sync.WaitGroup
+	a.Add(1)
+	go func() { a.Add(1); a.Done(); a.Done() }()
+	b.Add(1)
+	b.Done()
+	a.Wait()
 }

@@ -1,3 +1,5 @@
+handout.go:8:6: unsupported: the interface I: code that is left out of the model makes a value of it from a any, at handout.go:16:17, and the model has a case only for the struct types of the package that implement it with value receivers (issue #1768)
+    Give the interface only such structs, or make the code translate, or use a struct with function fields.
 handout.go:16:17: unsupported: Get with this type argument (it uses a //lean:trusted function) can give a value of the interface I to the translated code, and the model of the interface has no case for a value such as a pointer, a generic struct or a type of another package, which the body can put in it (issue #867)
     Give the struct itself, and convert it to the interface in code that go2lean translates.
 handout.go:17:17: unsupported: Via with this type argument (it uses a //lean:trusted function) can give a value of the interface I to the translated code, and the model of the interface has no case for a value such as a pointer, a generic struct or a type of another package, which the body can put in it (issue #867)

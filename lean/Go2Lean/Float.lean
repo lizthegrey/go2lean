@@ -4,7 +4,7 @@ and `float32` is `Float32`, and the models of `math` and `strconv` functions
 on them.
 
 `vcgen` and `simp` do not unfold Lean's `Float` operations: a proof with them
-knows no value and no order of a float (the kernel of Lean 4.36 can compute one,
+knows no value and no order of a float (the kernel of Lean 4.37 can compute one,
 `Float.Model`, so `decide` can show a value for one input). What a proof about a
 function with floats shows is:
 
@@ -571,7 +571,7 @@ def mathMin (x y : Float) : GoM Float := pure (floatMin x y)
 @[spec] theorem mathMin_spec (x y : Float) : ⦃ True ⦄ mathMin x y ⦃ fun r => r = floatMin x y ⦄ := by
   vcgen [mathMin]
 
-/-! Lean 4.36 canonicalizes NaNs, so a proof cannot recover their Go
+/-! Lean 4.37 canonicalizes NaNs, so a proof cannot recover their Go
 sign and payload from a Float. Each observation needs a fresh input (#337).
 The pure entry points remain for older generated code and use tick zero.
 Only the GoIO entry points distinguish multiple observations. -/

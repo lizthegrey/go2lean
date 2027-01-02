@@ -35,6 +35,19 @@ func ShiftR(x int32) int32 { return x >> 3 }
 // ShiftL drops the high bits.
 func ShiftL(x uint16) uint16 { return x << 5 }
 
+// ShiftRBy panics for a negative count, and gives 0 or -1 for a count of 32 or more.
+//
+//lean:requires 0 <= n
+//lean:ensures n >= 32 && x >= 0 ==> result == 0
+//lean:ensures n >= 32 && x < 0 ==> result == -1
+func ShiftRBy(x int32, n int8) int32 { return x >> n }
+
+// ShiftLBy panics for a negative count, and gives 0 for a count of 16 or more.
+//
+//lean:requires 0 <= n
+//lean:ensures n >= 16 ==> result == 0
+func ShiftLBy(x uint16, n int) uint16 { return x << n }
+
 // ToInt8 truncates.
 func ToInt8(x int64) int8 { return int8(x) }
 

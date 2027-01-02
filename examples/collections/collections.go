@@ -427,3 +427,17 @@ func ValuesDesc(m map[int]int) []int {
 func Descending(a []int) []int {
 	return slices.SortedStableFunc(slices.Values(a), func(x, y int) int { return cmp.Compare(y, x) })
 }
+
+// MaxKey is a loop over a map. Go gives each run of the loop another order, and
+// the proof is for each of them: the result is a key of the map.
+//
+//lean:ensures !ok || has(m, best)
+func MaxKey(m map[int]string) (best int, ok bool) {
+	//lean:invariant !ok || has(m, best)
+	for k := range m {
+		if !ok || k > best {
+			best, ok = k, true
+		}
+	}
+	return best, ok
+}
