@@ -109,9 +109,9 @@ type flowState struct {
 	direct bool // the value is a part of the parameter, with the type that it has there
 	opaque bool // the memory comes from an opaque part of the parameter
 	whole  bool // the memory can be the memory of the parameter itself, and not of an element or a field
-	// kinds tells which results of a call that gives more than one can have
-	// the memory: usedResult and usedHidden, or 0 if each one can.
-	kinds memUse
+	// results tells which results of a call that gives more than one can have the
+	// memory (resultBits), or is 0 if each one can.
+	results uint64
 	// from is the type of the memory if the value is an unsafe.Pointer or a uintptr
 	// that a pointer to it gave, and other tells that the value has another type for
 	// the memory: (*byte)(unsafe.Pointer(&s.n)).
@@ -578,13 +578,30 @@ func hiding(ty types.Type, errs func() bool) (found bool) {
 }
 
 // holdsKind tells if a result of type ty can have the memory that the uses kinds
-// (usedResult, usedHidden) say: 0 is each one.
+// (usedResult, usedHidden) say.
 func holdsKind(ty types.Type, kinds memUse) bool {
-	if kinds == 0 {
-		return holdsVisible(ty)
-	}
 	return kinds&usedResult != 0 && !opaque(ty) || kinds&usedHidden != 0 && hiding(ty, func() bool { return true })
 }
+
+// resultBits gives a bit for each result of the call c, which gives more than one, that
+// can have the memory that kinds says. The types that count are those of the results, and
+// not those of the places that take them: an error can go to an any. For a generic function,
+// kinds comes from its body, where a result has the type T, and for the call T can be an
+// error (issue #2013).
+func (t *translator) resultBits(c *ast.CallExpr, kinds memUse) (bits uint64) {
+	ty, decl := t.typeOf(c), t.typeOf(c)
+	if fn := t.callee(c); fn != nil && fn.Pkg() != nil {
+		decl = fn.Origin().Signature().Results()
+	}
+	for i := range resultCount(ty) {
+		if holdsKind(resultType(ty, i), kinds) || holdsKind(resultType(decl, i), kinds) {
+			bits |= resultBit(i)
+		}
+	}
+	return bits
+}
+
+func resultBit(i int) uint64 { return 1 << min(i, 63) }
 
 // resultKinds gives usedResult and usedHidden for a value of type ty.
 func resultKinds(ty types.Type) (kinds memUse) {
@@ -1063,7 +1080,7 @@ func (b *bodyFlow) use(e ast.Expr, st flowState, flow flowTo) (use memUse) {
 				toOpaque()
 			}
 			if resultCount(t.typeOf(p)) > 1 {
-				st.kinds = result
+				st.results = t.resultBits(p, result)
 			}
 			if !t.info.Types[p.Fun].IsType() {
 				st = st.result(t, p)
@@ -1082,9 +1099,9 @@ func (b *bodyFlow) use(e ast.Expr, st flowState, flow flowTo) (use memUse) {
 				return use | resultKinds(res.At(i).Type())
 			}
 			for i := 0; i < res.Len(); i++ {
-				if holdsKind(res.At(i).Type(), st.kinds) {
+				if ty := res.At(i).Type(); st.results == 0 && holdsVisible(ty) || st.results&resultBit(i) != 0 {
 					flow(res.At(i), to)
-					use |= resultKinds(res.At(i).Type())
+					use |= resultKinds(ty)
 				}
 			}
 			return use
@@ -1205,21 +1222,17 @@ func (b *bodyFlow) localAddr(e ast.Expr) ast.Expr {
 // a local variable takes it, or a field of one. Any other place keeps it.
 func (b *bodyFlow) into(lhs []ast.Expr, i, n int, st flowState, flow flowTo) (use memUse) {
 	t := b.t
-	kinds := st.kinds
-	if st.kinds = 0; len(lhs) == n {
-		lhs, kinds = lhs[i:i+1], 0
+	results := st.results
+	if st.results = 0; len(lhs) == n {
+		lhs, results = lhs[i:i+1], 0
 	} else {
 		st.direct = false
 	}
-	for _, l := range lhs {
+	for i, l := range lhs {
 		if id, ok := l.(*ast.Ident); ok && id.Name == "_" {
 			continue
 		}
-		ty := t.typeOf(l)
-		if id, ok := l.(*ast.Ident); ok {
-			ty = t.substType(t.info.ObjectOf(id).Type()) // typeOf has no type for a name that := defines
-		}
-		if !holdsKind(ty, kinds) {
+		if results == 0 && !holdsVisible(t.typeOf(l)) || results != 0 && results&resultBit(i) == 0 {
 			continue
 		}
 		to := st
@@ -1291,7 +1304,7 @@ func (b *bodyFlow) method(sel *ast.SelectorExpr, e ast.Expr, st flowState, flow 
 	if result != 0 && use&usedKeep == 0 {
 		to := flowState{shared: true, opaque: st.opaque, whole: st.whole, from: st.from, other: st.other}
 		if resultCount(b.t.typeOf(c)) > 1 {
-			to.kinds = result
+			to.results = b.t.resultBits(c, result)
 		}
 		use |= b.use(c, to.result(b.t, c), flow)
 	}
