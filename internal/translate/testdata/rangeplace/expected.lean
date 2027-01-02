@@ -14,13 +14,13 @@ structure Entry where
   deriving Repr, Inhabited
 
 /-- `func Sum(e Entry) int` (input.go:11) -/
-def Sum (e : Entry) : GoM Int64 := do
+def Sum (e : Entry) : GoIO Int64 := do
   let mut n : Int64 := 0
-  let xs := e.Data.orderSlice
+  let xs ← e.Data.rangeSlice
   let n_1 := xs.len
   let mut i : Int64 := 0
   while i < n_1
-    invariant done =>
+    invariant done _w =>
       (0 ≤ i.toInt ∧ i.toInt ≤ n_1.toInt) ∧
         ((xs.size : Int) = n_1.toInt) ∧
         (done → ¬ i < n_1)
@@ -35,7 +35,7 @@ def Sum (e : Entry) : GoM Int64 := do
 /-- The contract of `Sum`. -/
 abbrev Sum.spec : Prop :=
   ∀ (e : Entry),
-    ⦃ True ⦄ Sum e ⦃ fun _ => True ⦄
+    ⦃ fun _ => True ⦄ Sum e ⦃ fun _ _ => True ⦄
 
 /-- `func Count(e Entry, ks []string) int` (input.go:22) -/
 def Count (e : Entry) (ks : (Slice GoString)) : GoM Int64 := do
@@ -85,14 +85,14 @@ abbrev Count.spec : Prop :=
     ⦃ True ⦄ Count e ks ⦃ fun _ => True ⦄
 
 /-- `func Reset(e *Entry) int` (input.go:41) -/
-def Reset (e : (Option Entry)) : GoM (Int64 × (Option Entry)) := do
+def Reset (e : (Option Entry)) : GoIO (Int64 × (Option Entry)) := do
   let mut e_1 := e
   let mut n : Int64 := 0
-  let xs := ((← Ptr.get e_1).Data).orderSlice
+  let xs ← ((← Ptr.get e_1).Data).rangeSlice
   let n_1 := xs.len
   let mut i : Int64 := 0
   while i < n_1
-    invariant done =>
+    invariant done _w =>
       (0 ≤ i.toInt ∧ i.toInt ≤ n_1.toInt) ∧
         ((xs.size : Int) = n_1.toInt) ∧
         (done → ¬ i < n_1)
@@ -108,6 +108,6 @@ def Reset (e : (Option Entry)) : GoM (Int64 × (Option Entry)) := do
 /-- The contract of `Reset`. -/
 abbrev Reset.spec : Prop :=
   ∀ (e : (Option Entry)),
-    ⦃ True ⦄ Reset e ⦃ fun _ => True ⦄
+    ⦃ fun _ => True ⦄ Reset e ⦃ fun _ _ => True ⦄
 
 end rangeplace

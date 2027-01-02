@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 	"strings"
 )
 
@@ -71,6 +72,9 @@ type writeAt struct {
 	at    ast.Node
 	level int
 	elem  bool
+	// array: a call has elem only because the struct that it writes has an array in it, whose
+	// memory a slice can share.
+	array bool
 	// appends: the write is append(e, …): it writes the memory past the
 	// length of e, which only a longer slice of that memory sees. An append
 	// to x[:i] writes the elements of x from i too (truncated), so it is
@@ -79,6 +83,52 @@ type writeAt struct {
 	// grows: the write is append(e, …) or a call of an append function
 	// (slices.Insert, slices.Delete), which can also move the elements.
 	grows bool
+	// call: the write is an append in a function that the statement calls
+	// (issue #980). checkPairs knows which names of the memory can be longer.
+	call bool
+}
+
+// readParam tells whether v is a slice or a map parameter of the function, whose
+// memory the function does not write: a new value of v is a value of the
+// function alone, as that of a local is.
+func (f *funcCtx) readParam(v *types.Var) bool {
+	if f.lit != nil || f.fd == nil {
+		return false
+	}
+	switch v.Type().Underlying().(type) {
+	case *types.Slice, *types.Map:
+	default:
+		return false
+	}
+	fn := f.t.funcObj(f.fd)
+	i := slices.Index(allParams(fn.Type().(*types.Signature)), v)
+	return i >= 0 && !slices.Contains(f.t.inoutOf(fn), i) && f.appendParam() != v
+}
+
+// writesFields tells whether the call writes only fields of the struct that its
+// in-out argument a gives: no element of a slice or a map. array: the struct has an array in it,
+// whose memory a slice can share. The struct is not an element itself: another name of
+// the slice has its fields too, as a range over it does.
+func (t *translator) writesFields(call *ast.CallExpr, a ast.Expr) (fields, array bool) {
+	if t.argLevel(call, a) >= deepLevels || hasIndex(a) {
+		return false, false
+	}
+	ty := t.typeOf(a)
+	if p, ok := ty.Underlying().(*types.Pointer); ok {
+		ty = p.Elem()
+	}
+	st, ok := ty.Underlying().(*types.Struct)
+	return ok, ok && hasArray(st)
+}
+
+// hasIndex tells whether the expression has an index expression in it.
+func hasIndex(e ast.Expr) (has bool) {
+	ast.Inspect(e, func(n ast.Node) bool {
+		_, ok := n.(*ast.IndexExpr)
+		has = has || ok
+		return !has
+	})
+	return has
 }
 
 // shareType: a type whose copies share memory past the value, and that this
@@ -130,7 +180,7 @@ func (f *funcCtx) checkSharedCopies(lc *localCopies) {
 		if !ok {
 			v, _ = t.info.Uses[id].(*types.Var)
 		}
-		if v == nil || lits > 0 || !lc.declared(v) || !shareType(v.Type()) {
+		if v == nil || lits > 0 || !lc.declared(v) && !f.readParam(v) || !shareType(v.Type()) {
 			return nil
 		}
 		return v
@@ -213,7 +263,16 @@ func (f *funcCtx) checkSharedCopies(lc *localCopies) {
 				return true
 			}
 			for _, a := range t.inoutArgs(n) {
-				addWrite(a, a, stmt(), t.argLevel(n, a), true)
+				fields, array := t.writesFields(n, a)
+				addWrite(a, a, stmt(), t.argLevel(n, a), !fields || array)
+				if array && f.rootVar(a) != nil {
+					writes[len(writes)-1].array = true
+				}
+			}
+			for _, a := range t.callGrowth(n) {
+				if e := t.inoutArg(a.e); a.appends {
+					writes = append(writes, writeAt{n: e, e: e, at: stmt(), level: t.levels(e) + deepLevels, elem: true, appends: !a.shrinks, grows: true, call: true})
+				}
 			}
 			// append(a, …) writes the memory of a past its length, which
 			// a longer slice of the same memory can see (issue #87).
@@ -327,6 +386,12 @@ func (sc *sharedCopies) checkStores(writes []writeAt, seen map[token.Position]bo
 		if ty == nil || types.IsInterface(ty) || !shareType(ty) && !isRefType(ty) {
 			return
 		}
+		if !always && f.fd != nil && sc.lc.body == f.fd.Body && f.pairsFollowCopy(at) && f.storesParam(e) {
+			return // the pairs follow it (checkLeave)
+		}
+		if !always && f.fd != nil && sc.lc.body == f.fd.Body && f.pairsFollowCopy(at) && sc.inNew(dst) && f.isPointerParam(e) {
+			return // as in a literal, v := &T{f: p}: the pairs follow it
+		}
 		rule := sc.storeRule(e, res, at, dst, outer)
 		pos := t.fset.Position(e.Pos())
 		if rule == "" || seen[pos] {
@@ -344,10 +409,11 @@ func (sc *sharedCopies) checkStores(writes []writeAt, seen map[token.Position]bo
 		}
 		if id, ok := ast.Unparen(l).(*ast.Ident); ok {
 			v, _ := t.info.Uses[id].(*types.Var)
-			if v == nil || sc.lc.declared(v) || f.isNamedResult(v) {
+			if v == nil || sc.lc.declared(v) || f.isNamedResult(v) || f.readParam(v) {
 				// A new or a local variable, or a named result, which
 				// the function returns: its callers know what it
-				// shares (findResShares).
+				// shares (findResShares). A parameter that the function
+				// only reads is a variable of its own too.
 				return false, false
 			}
 			return true, isGlobalVar(v)
@@ -373,7 +439,7 @@ func (sc *sharedCopies) checkStores(writes []writeAt, seen map[token.Position]bo
 			if lits > 0 || n.Tok != token.ASSIGN && n.Tok != token.DEFINE {
 				break
 			}
-			if permutes(n) {
+			if t.permutes(n) {
 				break // a[i], a[j] = a[j], a[i]
 			}
 			for i, l := range n.Lhs {
@@ -382,6 +448,8 @@ func (sc *sharedCopies) checkStores(writes []writeAt, seen map[token.Position]bo
 					continue
 				}
 				switch {
+				case len(n.Lhs) == len(n.Rhs) && t.readStore(l, n.Rhs[i]):
+					// The pairs follow it (readfield.go).
 				case len(n.Lhs) == len(n.Rhs):
 					store(n.Rhs[i], 0, n, l, nil, global)
 				case len(n.Rhs) == 1:
@@ -477,12 +545,19 @@ func (sc *sharedCopies) selfStore(e ast.Expr, at ast.Node, own *types.Var) bool 
 // permutes tells whether the assignment a permutes places, as a swap
 // a[i], a[j] = a[j], a[i] does: the places on the right are the places on
 // the left. No memory gets a second name.
-func permutes(a *ast.AssignStmt) bool {
+//
+// It is false for the entries of a map that hold slices, maps or pointers: a
+// store of an entry in another entry is an error. It is also false for
+// s[k()], s[k()] = s[k()], s[k()] if k changes the program: four elements.
+func (t *translator) permutes(a *ast.AssignStmt) bool {
 	if a.Tok != token.ASSIGN || len(a.Lhs) < 2 || len(a.Lhs) != len(a.Rhs) {
 		return false
 	}
 	count := map[string]int{}
 	for _, l := range a.Lhs {
+		if t.inMapEntry(l) || t.twoValues(l) {
+			return false
+		}
 		count[types.ExprString(l)]++
 	}
 	for _, r := range a.Rhs {
@@ -493,6 +568,35 @@ func permutes(a *ast.AssignStmt) bool {
 		count[k]--
 	}
 	return true
+}
+
+// inNew tells whether the target dst of an assignment is a field of a local that
+// holds new memory: v.f.
+func (sc *sharedCopies) inNew(dst ast.Expr) bool {
+	sel, ok := dst.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	v, _ := sc.lc.f.t.info.Uses[id].(*types.Var)
+	if v == nil || sc.lc.params[v] || sc.lc.f.isParamVar(v) || !sc.lc.declared(v) {
+		return false
+	}
+	ok, _ = sc.newLocal(v)
+	return ok
+}
+
+// isPointerParam tells whether e is a parameter that is a pointer.
+func (f *funcCtx) isPointerParam(e ast.Expr) bool {
+	id, ok := e.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	v, _ := f.t.info.Uses[id].(*types.Var)
+	return v != nil && f.isParamVar(v) && isPointerType(v.Type())
 }
 
 // newLocal tells whether the local v of the body holds new memory: its
@@ -579,8 +683,8 @@ func (sc *sharedCopies) storeRule(e ast.Expr, res int, at ast.Node, dst, outer a
 		// A move such as l.head = l.head.next, or l.head = &Node{Next:
 		// l.head}: the old value of the place has no other name after the
 		// store.
-		if dst != nil && strings.HasPrefix(types.ExprString(x), types.ExprString(dst)+".") ||
-			outer != nil && types.ExprString(x) == types.ExprString(outer) {
+		if dst != nil && strings.HasPrefix(types.ExprString(x), types.ExprString(dst)+".") && !t.twoValues(dst) ||
+			outer != nil && t.sameValue(x, outer) {
 			return ""
 		}
 		r := f.rootVar(x)
@@ -600,7 +704,7 @@ func (sc *sharedCopies) storeRule(e ast.Expr, res int, at ast.Node, dst, outer a
 		if _, ok := t.typeOf(x.X).Underlying().(*types.Slice); !ok {
 			return RuleAlias // a part of an array: checkAliasing rejects it
 		}
-		if dst != nil && types.ExprString(x.X) == types.ExprString(dst) {
+		if dst != nil && types.ExprString(ast.Unparen(x.X)) == types.ExprString(ast.Unparen(dst)) {
 			return ""
 		}
 		return sc.storeRule(x.X, 0, at, nil, outer)
@@ -615,7 +719,7 @@ func (sc *sharedCopies) storeRule(e ast.Expr, res int, at ast.Node, dst, outer a
 		if t.isBuiltinAppend(x) && len(x.Args) > 0 {
 			// The result can share the memory of the first argument.
 			// a = append(a[:i], …) moves the old value of a.
-			if dst != nil && types.ExprString(unslice(x.Args[0])) == types.ExprString(dst) {
+			if dst != nil && t.sameValue(unslice(x.Args[0]), dst) {
 				return ""
 			}
 			return sc.storeRule(x.Args[0], 0, at, nil, nil)
@@ -643,7 +747,7 @@ func (sc *sharedCopies) storeRule(e ast.Expr, res int, at ast.Node, dst, outer a
 			}
 			// s = f(s), s = f(s[1:]), n = n.next(): the old value of the
 			// place has no other name after the store.
-			if dst != nil && types.ExprString(unslice(a)) == types.ExprString(dst) {
+			if dst != nil && t.sameValue(unslice(a), dst) {
 				continue
 			}
 			if sc.storeRule(a, 0, at, dst, nil) != "" {
@@ -895,6 +999,7 @@ func isPartOf(p, m ast.Expr) bool {
 func (sc *sharedCopies) checkRanges(writes []writeAt, seen map[token.Position]bool) {
 	f := sc.lc.f
 	t := f.t
+	shrinks := t.bodyShrinks(sc.lc.body)
 	ast.Inspect(sc.lc.body, func(n ast.Node) bool {
 		r, ok := n.(*ast.RangeStmt)
 		if !ok {
@@ -969,9 +1074,18 @@ func (sc *sharedCopies) checkRanges(writes []writeAt, seen map[token.Position]bo
 			if seen[pos] || !in(r.Body, w.at) {
 				continue
 			}
+			// An append of a called function writes past the length of its
+			// slice, and the loop reads elements before it, unless the
+			// slice was cut (issue #980).
+			if w.call && w.appends && !shrinks {
+				continue
+			}
+			if c, ok := w.n.(*ast.CallExpr); ok && f.returnedAppend(c) {
+				continue // it leaves the loop
+			}
 			// A result with no pointer in it shares only the elements of
 			// its slices and maps.
-			if !w.elem && noPointers(ty) {
+			if !w.elem && noPointers(ty) && !t.inElem(w.e, ty) {
 				continue
 			}
 			root := f.rootVar(w.e)
@@ -980,7 +1094,9 @@ func (sc *sharedCopies) checkRanges(writes []writeAt, seen map[token.Position]bo
 			}
 			path := t.placePath(w.e)
 			for _, c := range cs {
-				if c.root != root || w.level <= c.level || !overlaps(c.path, path) {
+				// The argument of a call that appends can be a literal or a
+				// result, with the memory in it.
+				if lit := w.call && root == nil; !lit && (c.root != root || w.level <= c.level || !overlaps(c.path, path)) {
 					continue
 				}
 				// x[i] = … and x[i].f = … at the index of this pass: Go
@@ -1005,7 +1121,11 @@ func (sc *sharedCopies) checkRanges(writes []writeAt, seen map[token.Position]bo
 // r at the index of the pass, or a field of it: x[i] or x[i].f, with x the
 // range expression and i the key of r, which the body does not change.
 func (sc *sharedCopies) thisElem(r *ast.RangeStmt, e ast.Expr) bool {
-	t := sc.lc.f.t
+	return sc.lc.f.t.rangeElem(r, e)
+}
+
+// rangeElem is thisElem.
+func (t *translator) rangeElem(r *ast.RangeStmt, e ast.Expr) bool {
 	key, ok := r.Key.(*ast.Ident)
 	if !ok || key.Name == "_" {
 		return false
@@ -1093,7 +1213,7 @@ func (sc *sharedCopies) origins(e ast.Expr, res int) []copyFrom {
 			if kv, ok := el.(*ast.KeyValueExpr); ok {
 				el = kv.Value
 			}
-			if et := t.typeOf(el); et != nil && shareType(et) {
+			if et := t.typeOf(el); et != nil && shareType(et) && !t.isMoved(el) {
 				out = append(out, sc.origins(el, 0)...)
 			}
 		}
@@ -1135,7 +1255,11 @@ func (sc *sharedCopies) origins(e ast.Expr, res int) []copyFrom {
 			if u, ok := a.(*ast.UnaryExpr); ok && u.Op == token.AND {
 				a, addr = u.X, true
 			}
-			for _, c := range sc.place(a) {
+			cs := sc.place(a)
+			if len(cs) == 0 {
+				cs = sc.origins(a, 0) // f([][]int{x, y}), f(g(x))
+			}
+			for _, c := range cs {
 				if addr {
 					c.level-- // &x: the result can point to x itself
 				}
@@ -1283,7 +1407,7 @@ func newValue(t *translator, e ast.Expr) bool {
 	case *ast.CallExpr:
 		if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok {
 			if b, ok := t.info.Uses[id].(*types.Builtin); ok {
-				return b.Name() == "make" || b.Name() == "new"
+				return b.Name() == "make" || isNewOfType(t.info, x)
 			}
 		}
 	}
@@ -1354,6 +1478,9 @@ func (sc *sharedCopies) killed(v *types.Var, at ast.Node, w writeAt) bool {
 // shares and the model and Go can differ, else "". through: the write is
 // through the copy.
 func (sc *sharedCopies) check(w writeAt) (rule string, through bool) {
+	if w.call && w.appends {
+		return "", false // only a longer name sees it: checkPairs
+	}
 	f := sc.lc.f
 	t := f.t
 	root := f.rootVar(w.e)
@@ -1367,6 +1494,9 @@ func (sc *sharedCopies) check(w writeAt) (rule string, through bool) {
 		for _, c := range sc.originsOf(v) {
 			if c.root != root || w.level <= c.level || !overlaps(c.path, path) || !sc.after(v, c, w) {
 				continue
+			}
+			if !c.call && c.src != nil && t.readSelector(unslice(c.src)) {
+				continue // v := b.in: nothing writes the elements through b
 			}
 			// An append writes past the length of the place: only a copy
 			// that can be longer sees it (b := append(a, v), or the
@@ -1458,9 +1588,19 @@ func (t *translator) sharedArgs(c *ast.CallExpr, res int) ([]ast.Expr, map[int]b
 	// bytes.TrimSpace, b.Bytes(): in Go the result shares the memory of
 	// the argument (issue #87).
 	if _, ok := t.aliasCall(c); ok {
+		if fn.Pkg() != nil && fn.Pkg().Path() == "bytes" && fn.Type().(*types.Signature).Recv() == nil {
+			// Each function of bytes that gives a part of an argument gives
+			// one of the first: TrimSpace(s), TrimPrefix(s, prefix),
+			// Cut(s, sep), Split(s, sep).
+			return args, map[int]bool{0: true}
+		}
 		return args, all()
 	}
 	fn = fn.Origin()
+	if isPkgFunc(t.info, c, "slices", "MaxFunc") || isPkgFunc(t.info, c, "slices", "MinFunc") {
+		// The result is an element of the slice (issue #1024).
+		return args, map[int]bool{0: true}
+	}
 	if fn.Pkg() == nil || fn.Pkg() != t.pkg && !t.isDep(fn.Pkg()) {
 		return args, nil
 	}
@@ -1468,17 +1608,7 @@ func (t *translator) sharedArgs(c *ast.CallExpr, res int) ([]ast.Expr, map[int]b
 	if sig == nil || sig.Recv() != nil && types.IsInterface(sig.Recv().Type()) {
 		return args, all()
 	}
-	var rs []map[int]bool
-	ok := false
-	if fn.Pkg() == t.pkg {
-		if t.resShares == nil {
-			t.findResShares()
-		}
-		rs, ok = t.resShares[fn]
-	} else {
-		t.depInOut(fn) // analyses the package
-		rs, ok = t.opts.depRes[fn.Pkg().Path()][funcKey(fn)]
-	}
+	rs, ok := t.resSharesOf(fn)
 	switch {
 	case !ok:
 		return args, all()
@@ -1500,6 +1630,21 @@ func (t *translator) sharedArgs(c *ast.CallExpr, res int) ([]ast.Expr, map[int]b
 		return args, set
 	}
 	return args, rs[res]
+}
+
+// resSharesOf gives resShares of a function of the program, which is its own
+// origin.
+func (t *translator) resSharesOf(fn *types.Func) ([]map[int]bool, bool) {
+	if fn.Pkg() != t.pkg {
+		t.depInOut(fn) // analyses the package
+		rs, ok := t.opts.depRes[fn.Pkg().Path()][funcKey(fn)]
+		return rs, ok
+	}
+	if t.resShares == nil {
+		t.findResShares()
+	}
+	rs, ok := t.resShares[fn]
+	return rs, ok
 }
 
 // resultShares tells whether the result of the call c can share the memory
@@ -1537,6 +1682,12 @@ const (
 	sharesPackageStorage  = -2
 	sharesCapturedStorage = -3
 )
+
+// sharesArray: the result can be a slice of an array that is a part of the
+// memory of a parameter, as id(s.arr[:]) for an s *S. A slice, for the checks of
+// the callers, shares only the elements of other slices, so they do not see
+// that s.arr[0] = 1 or *s = S{} writes it.
+const sharesArray = -4
 
 // findResShares computes resShares: for each function of the package and
 // each of its results, the parameters (the receiver is 0) whose memory the
@@ -1619,13 +1770,17 @@ func (t *translator) checkResultStorage(at ast.Node, sig *types.Signature, share
 			t.unsupportedShared(at, "a function literal result that shares memory with a captured variable (return a copy of the storage)", RuleSummary)
 			return
 		}
+		if set[sharesArray] {
+			t.unsupportedShared(at, "a result that is a slice of an array in the memory of a parameter (return a copy)", RuleSummary)
+			return
+		}
 	}
 }
 
 // returnsShared gives, for each result, the parameters and other places whose
 // memory a return can share (see findResShares).
 func (t *translator) returnsShared(body *ast.BlockStmt, ft *ast.FuncType, sig *types.Signature) []map[int]bool {
-	fl := t.newBodyShareFlow(body, ft, sig)
+	fl := t.newBodyShareFlow(body, ft, sig, false)
 	nres := sig.Results().Len()
 	out := make([]map[int]bool, nres)
 	for i := range out {
@@ -1675,6 +1830,14 @@ func (t *translator) returnsShared(body *ast.BlockStmt, ft *ast.FuncType, sig *t
 			}
 		}
 	}
+	for _, set := range out {
+		// No parameter: the array is new. A new //lean:heap node can still
+		// be in the memory of a parameter, as after h.next = t, so a
+		// package with such nodes keeps the flag (issue #1185).
+		if len(set) == 1 && len(t.heapStores) == 0 {
+			delete(set, sharesArray)
+		}
+	}
 	return out
 }
 
@@ -1695,6 +1858,17 @@ type shareFlow struct {
 	srcs map[*types.Var][]flowSrc
 	// calls gives the call of each function expression (parentCall).
 	calls map[ast.Expr]*ast.CallExpr
+	// ifaces: follow memory also through a value of an interface type. No
+	// write goes through one, but a method of it can append to a slice in it
+	// (growth, issue #980).
+	ifaces bool
+}
+
+// skips tells whether the flow does not follow a value of the type ty in a
+// literal, a store or an append.
+func (fl *shareFlow) skips(ty types.Type) bool {
+	_, param := types.Unalias(ty).(*types.TypeParam)
+	return !fl.ifaces && !param && types.IsInterface(ty)
 }
 
 type flowSrc struct {
@@ -1703,11 +1877,11 @@ type flowSrc struct {
 }
 
 func (t *translator) newShareFlow(fd *ast.FuncDecl, fn *types.Func) *shareFlow {
-	return t.newBodyShareFlow(fd.Body, fd.Type, fn.Type().(*types.Signature))
+	return t.newBodyShareFlow(fd.Body, fd.Type, fn.Type().(*types.Signature), false)
 }
 
-func (t *translator) newBodyShareFlow(body *ast.BlockStmt, ft *ast.FuncType, sig *types.Signature) *shareFlow {
-	fl := &shareFlow{t: t, body: body, index: map[*types.Var]int{}, srcs: map[*types.Var][]flowSrc{}}
+func (t *translator) newBodyShareFlow(body *ast.BlockStmt, ft *ast.FuncType, sig *types.Signature, ifaces bool) *shareFlow {
+	fl := &shareFlow{t: t, ifaces: ifaces, body: body, index: map[*types.Var]int{}, srcs: map[*types.Var][]flowSrc{}}
 	fl.localsFrom = body.Pos()
 	if ft.Results != nil {
 		fl.localsFrom = ft.Results.Pos()
@@ -1730,7 +1904,7 @@ func (t *translator) newBodyShareFlow(body *ast.BlockStmt, ft *ast.FuncType, sig
 					// value (issue #104).
 					// An interface value holds no memory that a write
 					// goes through.
-					if lt := t.typeOf(l); lt == nil || types.IsInterface(lt) {
+					if lt := t.typeOf(l); lt == nil || fl.skips(lt) {
 						continue
 					}
 					id, _ = t.placeRoot(l)
@@ -1761,6 +1935,20 @@ func (t *translator) newBodyShareFlow(body *ast.BlockStmt, ft *ast.FuncType, sig
 				if id, ok := e.(*ast.Ident); ok {
 					if v := obj(id); v != nil {
 						srcs[v] = append(srcs[v], flowSrc{n.X, 0})
+					}
+				}
+			}
+		case *ast.CallExpr:
+			// copy(w, x): the elements of w hold what those of x hold
+			// (issue #1572).
+			if isBuiltinCall(t.info, n, "copy") && len(n.Args) == 2 {
+				st, ok := t.typeOf(n.Args[0]).Underlying().(*types.Slice)
+				if !ok || !mayHold(st.Elem()) || fl.skips(st.Elem()) {
+					return true
+				}
+				if id, _ := t.placeRoot(n.Args[0]); id != nil {
+					if v := obj(id); v != nil {
+						srcs[v] = append(srcs[v], flowSrc{n.Args[1], 0})
 					}
 				}
 			}
@@ -1890,8 +2078,13 @@ func (fl *shareFlow) shares(e ast.Expr, res int, out map[int]bool, busy map[*typ
 		v, _ := t.info.Uses[id].(*types.Var)
 		fl.sharesVar(v, out, busy)
 	case *ast.SliceExpr:
-		if _, array := t.typeOf(x.X).Underlying().(*types.Array); array {
+		_, array := t.typeOf(x.X).Underlying().(*types.Array)
+		if array {
 			fl.nonlocalPlace(x.X, out)
+		}
+		if array && t.behindPointer(x.X) || t.isPointer(x.X) {
+			fl.sharesPlace(x.X, out, busy)
+			out[sharesArray] = true
 		}
 		fl.shares(x.X, 0, out, busy)
 	case *ast.TypeAssertExpr:
@@ -1899,6 +2092,9 @@ func (fl *shareFlow) shares(e ast.Expr, res int, out map[int]bool, busy map[*typ
 	case *ast.UnaryExpr:
 		if x.Op == token.AND {
 			fl.nonlocalPlace(x.X, out)
+			if t.behindPointer(x.X) {
+				fl.sharesPlace(x.X, out, busy)
+			}
 			fl.shares(x.X, 0, out, busy)
 		}
 	case *ast.CompositeLit:
@@ -1908,7 +2104,7 @@ func (fl *shareFlow) shares(e ast.Expr, res int, out map[int]bool, busy map[*typ
 			}
 			// An interface value holds no memory that a write goes
 			// through, as in append.
-			if et := t.typeOf(el); et != nil && types.IsInterface(et) {
+			if et := t.typeOf(el); et != nil && fl.skips(et) {
 				continue
 			}
 			fl.shares(el, 0, out, busy)
@@ -1937,10 +2133,13 @@ func (fl *shareFlow) shares(e ast.Expr, res int, out map[int]bool, busy map[*typ
 						}
 						// An interface value holds no memory that a
 						// write goes through.
-						if i == 0 || at != nil && !types.IsInterface(at) && mayHold(at) {
+						if i == 0 || at != nil && !fl.skips(at) && mayHold(at) {
 							fl.shares(a, 0, out, busy)
 						}
 					}
+				}
+				if b.Name() == "new" && !isNewOfType(t.info, x) {
+					fl.shares(x.Args[0], 0, out, busy) // new(x) holds what x holds
 				}
 				return
 			}
@@ -1963,6 +2162,41 @@ func (fl *shareFlow) shares(e ast.Expr, res int, out map[int]bool, busy map[*typ
 	}
 }
 
+// sharesPlace adds to out what the memory of the place e belongs to. shares gives
+// nothing for a place of a type that holds no memory, as an array of bytes, but
+// a slice of the place or its address shares it.
+func (fl *shareFlow) sharesPlace(e ast.Expr, out map[int]bool, busy map[*types.Var]bool) {
+	id, _ := fl.t.placeRoot(e)
+	if id == nil {
+		out[-1] = true // a place in the result of a call
+		return
+	}
+	fl.sharesVar(fl.obj(id), out, busy)
+}
+
+// behindPointer tells whether the place e is in memory that a pointer, a slice or
+// a map gives, and not in the variable that e starts with.
+func (t *translator) behindPointer(e ast.Expr) bool {
+	for {
+		switch x := ast.Unparen(e).(type) {
+		case *ast.SelectorExpr:
+			if s := t.info.Selections[x]; s != nil && s.Indirect() {
+				return true
+			}
+			e = x.X
+		case *ast.IndexExpr:
+			if _, array := t.typeOf(x.X).Underlying().(*types.Array); !array {
+				return true
+			}
+			e = x.X
+		case *ast.Ident, *ast.CompositeLit, *ast.CallExpr:
+			return false
+		default:
+			return true
+		}
+	}
+}
+
 // nonlocalPlace gives the alias flags for a view or address of a package
 // or captured variable. A value copy of that variable can contain no shared data
 // (for example, an array of bytes) and still have such a place.
@@ -1978,6 +2212,46 @@ func (fl *shareFlow) nonlocalPlace(e ast.Expr, out map[int]bool) {
 		if _, param := fl.index[v]; !param {
 			out[-1] = true
 			out[sharesCapturedStorage] = true
+		}
+	}
+}
+
+// inElem tells if a write of the place e can change an element of a slice or a map
+// in a value of type ty that has no pointers: x[i].f, or p.f where p can point to
+// an element.
+func (t *translator) inElem(e ast.Expr, ty types.Type) bool {
+	for {
+		var x ast.Expr
+		switch y := ast.Unparen(e).(type) {
+		case *ast.Ident:
+			return false
+		case *ast.StarExpr:
+			x = y.X
+		case *ast.SelectorExpr:
+			// The selection of p.f stays when p is replaced by the place that
+			// it points to, so only the type tells if x is a pointer.
+			if s := t.info.Selections[y]; s == nil || len(s.Index()) > 1 {
+				return true
+			}
+			x = y.X
+		case *ast.IndexExpr:
+			x = y.X
+		default:
+			return true
+		}
+		xt := t.typeOf(x)
+		if xt == nil {
+			return true
+		}
+		switch xt.Underlying().(type) {
+		case *types.Struct, *types.Array:
+			e = x
+		case *types.Pointer:
+			can := false
+			typesIn(ty, func(part types.Type) { can = can || pointsInto(xt, part) })
+			return can
+		default:
+			return true
 		}
 	}
 }

@@ -59,3 +59,39 @@ func Total(counts map[string]int, keys ...string) int {
 func Last(xs []int) int {
 	return xs[len(xs)-1]
 }
+
+// Item is xs[i]. The condition of its panic forgets a negative i.
+//
+//lean:on_panic i >= len(xs)
+//lean:ensures result >= 0
+func Item(xs []int, i int) int {
+	return xs[i]
+}
+
+// Head is the length of xs[:n]. The model has no capacity.
+//
+//lean:may_panic
+//lean:ensures result == 1
+func Head(xs []int, n int) int { return len(xs[:n]) }
+
+// Front is Head, and its contract does not permit a panic.
+//
+//lean:ensures result == n
+func Front(xs []int, n int) int { return len(xs[:n]) }
+
+// Wide is Front for a slice with a larger capacity.
+//
+//lean:ensures result == n
+func Wide(n int) int { return len(make([]int, 1, 4)[:n]) }
+
+// rescue ends a panic.
+func rescue() { recover() }
+
+// Div is a / b, or 0 after a panic. The contract forgets b = 0.
+//
+//lean:requires a > b
+//lean:ensures result != 0
+func Div(a, b int) int {
+	defer rescue()
+	return a / b
+}

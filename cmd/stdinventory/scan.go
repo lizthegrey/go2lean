@@ -16,7 +16,10 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/kitproj/go2lean/internal/base64call"
 	"github.com/kitproj/go2lean/internal/reflectmeta"
+	"github.com/kitproj/go2lean/internal/statcall"
+	"github.com/kitproj/go2lean/internal/stringslicesort"
 )
 
 type pkg struct {
@@ -218,6 +221,12 @@ func calls(dir string, rows map[string]*row, survey bool) error {
 					key := callKey(c.Fun, &info)
 					if r := rows[key]; r != nil {
 						restricted := restrictedCall(key, c, &info)
+						if key == "sort.StringSlice.Sort" {
+							restricted = !stringslicesort.Direct(f, c, &info)
+						}
+						if key == "io/fs.FileInfo.ModTime" {
+							restricted = !statcall.Direct(f, c, &info)
+						}
 						if known, initializer := initializers[c]; initializer {
 							restricted = !known
 						}
@@ -244,14 +253,45 @@ func calls(dir string, rows map[string]*row, survey bool) error {
 // restrictedCall approximates restrictions on mapped calls using syntax and
 // types. Examples include promoted writer calls and receiver ownership.
 func restrictedCall(key string, c *ast.CallExpr, info *types.Info) bool {
+	if strings.HasPrefix(key, "encoding/base64.Encoding.") {
+		return !base64call.Direct(c, info)
+	}
 	if strings.HasPrefix(key, "reflect.") {
 		return !reflectKnown(c, info)
 	}
 	switch key {
+	case "fmt.Sprintln":
+		if !c.Ellipsis.IsValid() || len(c.Args) != 1 {
+			return true
+		}
+		id, _ := ast.Unparen(c.Args[0]).(*ast.Ident)
+		_, nilArg := info.Uses[id].(*types.Nil)
+		return nilArg
+	case "encoding/json.Number.Int64", "encoding/json.Number.Float64",
+		"net/netip.Addr.IsValid", "net/netip.Addr.Unmap", "net/netip.Addr.WithZone", "net/netip.Addr.String", "net/netip.Prefix.Contains":
+		sel, _ := ast.Unparen(c.Fun).(*ast.SelectorExpr)
+		s := info.Selections[sel]
+		if s == nil || s.Kind() != types.MethodVal || len(s.Index()) != 1 {
+			return true
+		}
+		_, ptr := types.Unalias(s.Recv()).(*types.Pointer)
+		return ptr
 	case "flag.FlagSet.Var":
 		// The scan cannot establish ownership of the set and destination or
 		// validate the String and Set method bodies.
 		return true
+	case "io.MultiWriter":
+		// The translator rejects a slice of writers.
+		return c.Ellipsis.IsValid()
+	case "os.ProcessState.ExitCode":
+		// Only the promoted method of an *exec.ExitError has a model.
+		sel, _ := ast.Unparen(c.Fun).(*ast.SelectorExpr)
+		s := info.Selections[sel]
+		n := (*types.Named)(nil)
+		if s != nil {
+			n = named(s.Recv())
+		}
+		return n == nil || n.Obj().Pkg() == nil || n.Obj().Pkg().Path() != "os/exec" || n.Obj().Name() != "ExitError"
 	case "io.Writer.Write", "os.File.Write", "io.StringWriter.WriteString", "os.File.WriteString":
 		sel, _ := ast.Unparen(c.Fun).(*ast.SelectorExpr)
 		if s := info.Selections[sel]; s != nil {

@@ -149,7 +149,11 @@ func TestLogger(t *testing.T) {
 
 func TestCache(t *testing.T) {
 	c := &Cache{n: 5}
-	c.WarmTwice()
+	c.Warm()
+	c.Warm()
+	if n := WarmLocal(5); n != 5 {
+		t.Errorf("WarmLocal(5) = %d", n)
+	}
 	if c.n != 5 {
 		t.Errorf("n = %d", c.n)
 	}

@@ -1,0 +1,60 @@
+input.go:18:16: unsupported: a value of the type *S as the interface Sizer (the interface models only nil and non-generic struct values from this package that implement it)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:18:16: unsupported: a value of type *S as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:24:34: unsupported: a value of the type *S as the interface Sizer (the interface models only nil and non-generic struct values from this package that implement it)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:24:34: unsupported: a value of type *S as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:26:34: unsupported: return of a pointer that is not new shares memory with the caller
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:26:34: unsupported: a value of the type *S as the interface Sizer (the interface models only nil and non-generic struct values from this package that implement it)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:26:34: unsupported: a value of type *S as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:30:2: unsupported: this type switch case
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:30:7: unsupported: a case of a type switch for *S (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:37:2: unsupported: this type assertion
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:37:11: unsupported: a type assertion to *S (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:38:9: unsupported: the name ok
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:41:29: unsupported: return of a pointer that is not new shares memory with the caller
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:41:29: unsupported: a value of type *S as an any (go2lean has basic types, errors, structs, and named types that are not functions and have no Error method)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:41:29: unsupported: a value of type *S as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:43:33: unsupported: a value of type S as an any: the type is or has in it map[string]*S, which has no form in an any
+    Give the any a type without it, or a basic type.
+input.go:43:33: unsupported: a value of type S as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:45:34: unsupported: a call of Sprint, which gets or gives a value of a type with an omitted field: the model has that code only as a function of its arguments, and the field is not one of them (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:45:45: unsupported: an argument of fmt.Sprint of type *S
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:45:45: unsupported: a value of type *S as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:47:34: unsupported: comparison of two pointers (the model has no pointer identity)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:47:34: unsupported: a comparison of two values of type *S (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:49:37: unsupported: the field kids of S, which the model leaves out (a type that contains itself through a slice, an array, a map or a function (type T struct{ kids map[string]T }): Lean cannot define it (a field []T, []*T or *[]*T in the struct T translates; with //lean:heap on T, so do other forms with *T)) (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:51:27: unsupported: a literal of S with no keys, which sets the field that the model leaves out (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:51:32: unsupported: a type that contains itself through a slice, an array, a map or a function (type T struct{ kids map[string]T }): Lean cannot define it (a field []T, []*T or *[]*T in the struct T translates; with //lean:heap on T, so do other forms with *T)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:53:43: unsupported: a value of the type *S as the interface Sizer (the interface models only nil and non-generic struct values from this package that implement it)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:53:43: unsupported: a value of type *S as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:57:6: unsupported: a type that contains itself through a slice, an array, a map or a function (type T struct{ kids map[string]T }): Lean cannot define it (a field []T, []*T or *[]*T in the struct T translates; with //lean:heap on T, so do other forms with *T)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:70:6: unsupported: a type that contains itself through a slice, an array, a map or a function (type T struct{ kids map[string]T }): Lean cannot define it (a field []T, []*T or *[]*T in the struct T translates; with //lean:heap on T, so do other forms with *T)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:94:36: unsupported: a call of Depth, which gets or gives a value of a type with an omitted field: the model has that code only as a function of its arguments, and the field is not one of them (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs

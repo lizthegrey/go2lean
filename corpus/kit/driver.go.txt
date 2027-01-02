@@ -1,0 +1,24 @@
+package internal
+
+import (
+	"context"
+	"sync"
+)
+
+// startServerSystem does what Run does around StartServer (internal/run.go of
+// Kit), for one node and one event. go2lean adds this file to the package, and
+// Kit does not have it.
+//
+//lean:system
+func startServerSystem() {
+	ctx, cancel := context.WithCancel(context.Background())
+	node := &TaskNode{Name: "a", Phase: "pending", logFile: "logs/a.log"}
+	dag := DAG[*TaskNode]{Nodes: map[string]*TaskNode{"a": node}}
+	wg := &sync.WaitGroup{}
+	statusEvents := make(chan *TaskNode, 1)
+	go StartServer(ctx, 8080, wg, dag, statusEvents)
+	node.setStatus("running", "")
+	statusEvents <- node
+	cancel()
+	wg.Wait()
+}

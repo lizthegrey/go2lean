@@ -16,15 +16,15 @@ structure N where
 /-- The number of nodes in the chain from `p`, along `Next`: `length(p)` in a contract. -/
 def N.chainLength : Option N → Nat
   | none => 0
-  | some n => N.chainLength n.Next + 1
+  | some x' => N.chainLength x'.Next + 1
 termination_by p => sizeOf p
-decreasing_by cases n; simp; omega
+decreasing_by cases x'; simp; omega
 
 @[simp, go_simp] theorem N.chainLength_none : N.chainLength none = 0 := by
   rw [N.chainLength]
 
-@[simp, go_simp] theorem N.chainLength_some (n : N) :
-    N.chainLength (some n) = N.chainLength n.Next + 1 := by
+@[simp, go_simp] theorem N.chainLength_some (x' : N) :
+    N.chainLength (some x') = N.chainLength x'.Next + 1 := by
   rw [N.chainLength]
 
 /-- `type List struct` -/
@@ -39,6 +39,19 @@ structure P where
   y : Int64 := 0
   items : (Slice Int64) := default
   deriving Repr, DecidableEq, Inhabited
+
+/-- `type Buf struct` -/
+structure Buf where
+  out : (Slice UInt8) := default
+  head : (Slice Int64) := Slice.ofList (List.replicate 4 0)
+  tail : (Slice Int64) := Slice.ofList (List.replicate 4 0)
+  n : Int64 := 0
+  limited : Bool := false
+  firstPart : (Option P) := none
+  deriving Repr, DecidableEq
+
+/-- The zero value of `Buf`: its fields have the zero values of Go, which `default` of a fixed array does not give (issue #388). -/
+instance : Inhabited Buf := ⟨{}⟩
 
 /-- `func (p *P) Inc()` (input.go:23) -/
 def P.Inc (p : (Option P)) : GoM (Option P) := do
@@ -229,5 +242,112 @@ def Views (a : (Slice Int64)) (bs : (Slice UInt8)) (parts : (Slice GoString)) : 
 abbrev Views.spec : Prop :=
   ∀ (a : (Slice Int64)) (bs : (Slice UInt8)) (parts : (Slice GoString)),
     ⦃ True ⦄ Views a bs parts ⦃ fun _ => True ⦄
+
+/-- `func sum8(b []byte)` (input.go:145) -/
+def sum8 (b : (Slice UInt8)) : GoM (Slice UInt8) := do
+  let mut b_1 := b
+  let v := (← b_1.get 0) + (← b_1.get 1)
+  b_1 ← b_1.set 0 v
+  return b_1
+
+/-- The contract of `sum8`. -/
+abbrev sum8.spec : Prop :=
+  ∀ (b : (Slice UInt8)),
+    ⦃ True ⦄ sum8 b ⦃ fun _ => True ⦄
+
+/-- `func (h *Buf) FieldSlice(src []byte, i int) int` (input.go:134) -/
+def Buf.FieldSlice (h : (Option Buf)) (src : (Slice UInt8)) (i : Int64) : GoM (Int64 × (Option Buf)) := do
+  let mut h_1 := h
+  let _ := (← Ptr.get h_1).out
+  if (← if (← Ptr.get h_1).limited then (do return decide (i ≥ (((← Ptr.get h_1).out).len))) else pure false) then
+    return ((-1), h_1)
+  h_1 ← Ptr.modify h_1 (fun s0 => (do return { s0 with out := (← s0.out.set i 1) }))
+  let v := (← ((← Ptr.get h_1).out).get i) + 1
+  h_1 ← Ptr.modify h_1 (fun s0 => (do return { s0 with out := (← s0.out.set i v) }))
+  let r ← sum8 (← do let sliceBase := ((← Ptr.get h_1).out); pure (← sliceBase.extract i sliceBase.len))
+  let v_1 := (← ((← Ptr.get h_1).out).splice i ((← Ptr.get h_1).out).len r)
+  h_1 ← Ptr.modify h_1 (fun s0 => pure { s0 with out := v_1 })
+  let r_1 ← Go2Lean.Slice.copyInto (← do let sliceBase_1 := ((← Ptr.get h_1).out); pure (← sliceBase_1.extract i sliceBase_1.len)) src
+  let v_2 := (← ((← Ptr.get h_1).out).splice i ((← Ptr.get h_1).out).len r_1.2)
+  h_1 ← Ptr.modify h_1 (fun s0 => pure { s0 with out := v_2 })
+  return ((i + r_1.1), h_1)
+
+/-- The contract of `FieldSlice`. -/
+abbrev Buf.FieldSlice.spec : Prop :=
+  ∀ (h : (Option Buf)) (src : (Slice UInt8)) (i : Int64),
+    ⦃ True ⦄ Buf.FieldSlice h src i ⦃ fun _ => True ⦄
+
+/-- `func (h *Buf) TwoNames(k int) int` (input.go:149) -/
+def Buf.TwoNames (h : (Option Buf)) (k : Int64) : GoM (Int64 × (Option Buf)) := do
+  let mut h_1 := h
+  let _ := (← Ptr.get h_1).head
+  let _ := (← Ptr.get h_1).tail
+  let mut n : Int64 := (← Ptr.get h_1).n
+  let mut i : Int64 := 0
+  while i < 4
+    invariant done =>
+      (done → ¬ (i < 4))
+    decreasing (4 - i.toInt).toNat
+  do
+    let v := (← ((← Ptr.get h_1).head).get i)
+    h_1 ← Ptr.modify h_1 (fun s0 => (do return { s0 with tail := (← s0.tail.set i v) }))
+    h_1 ← Ptr.modify h_1 (fun s0 => (do return { s0 with head := (← s0.head.set i n) }))
+    n := n + 1
+    i := i + 1
+  h_1 ← Ptr.modify h_1 (fun s0 => pure { s0 with n := n })
+  return ((← ((← Ptr.get h_1).tail).get k), h_1)
+
+/-- The contract of `TwoNames`. -/
+abbrev Buf.TwoNames.spec : Prop :=
+  ∀ (h : (Option Buf)) (k : Int64),
+    ⦃ True ⦄ Buf.TwoNames h k ⦃ fun _ => True ⦄
+
+/-- `func (h *Buf) Chain() int` (input.go:162) -/
+def Buf.Chain (h : (Option Buf)) : GoM (Int64 × (Option Buf)) := do
+  let mut h_1 := h
+  let _ := (← Ptr.get h_1).firstPart
+  let _ := (← Ptr.get ((← Ptr.get h_1).firstPart)).y
+  h_1 ← Ptr.modify h_1 (fun s0 => (do return { s0 with firstPart := (← Ptr.modify s0.firstPart (fun s2 => pure { s2 with x := 2 })) }))
+  h_1 ← Ptr.modify h_1 (fun s0 => (do return { s0 with firstPart := (← Ptr.modify s0.firstPart (fun s2 => pure { s2 with y := 3 })) }))
+  return ((((← Ptr.get ((← Ptr.get h_1).firstPart)).x) + ((← Ptr.get ((← Ptr.get h_1).firstPart)).y)), h_1)
+
+/-- The contract of `Chain`. -/
+abbrev Buf.Chain.spec : Prop :=
+  ∀ (h : (Option Buf)),
+    ⦃ True ⦄ Buf.Chain h ⦃ fun _ => True ⦄
+
+/-- `func (h *Buf) step(i int)` (input.go:171) -/
+def Buf.step (h : (Option Buf)) (i : Int64) : GoM (Option Buf) := do
+  let mut h_1 := h
+  h_1 ← Ptr.modify h_1 (fun s0 => (do return { s0 with firstPart := (← Ptr.modify s0.firstPart (fun s2 => pure { s2 with x := i })) }))
+  let v := (← ((← Ptr.get h_1).out).get i) + 1
+  h_1 ← Ptr.modify h_1 (fun s0 => (do return { s0 with out := (← s0.out.set i v) }))
+  let v_1 := ((← Ptr.get h_1).n) + 1
+  h_1 ← Ptr.modify h_1 (fun s0 => pure { s0 with n := v_1 })
+  return h_1
+
+/-- The contract of `step`. -/
+abbrev Buf.step.spec : Prop :=
+  ∀ (h : (Option Buf)) (i : Int64),
+    ⦃ True ⦄ Buf.step h i ⦃ fun _ => True ⦄
+
+/-- `func (h *Buf) OverCall(i int) int` (input.go:179) -/
+def Buf.OverCall (h : (Option Buf)) (i : Int64) : GoM (Int64 × (Option Buf)) := do
+  let mut h_1 := h
+  let _ := (← Ptr.get h_1).firstPart
+  let _ := (← Ptr.get h_1).out
+  let r ← Buf.step h_1 i
+  h_1 := r
+  let mut skip : Int64 := 0
+  if ((← Ptr.get ((← Ptr.get h_1).firstPart)).x) > 3 then
+    skip := 1
+  if skip = 0 then
+    h_1 ← Ptr.modify h_1 (fun s0 => (do return { s0 with firstPart := (← Ptr.modify s0.firstPart (fun s2 => pure { s2 with y := 1 })) }))
+  return (((((← Ptr.get ((← Ptr.get h_1).firstPart)).x) + (conv (← ((← Ptr.get h_1).out).get i) : Int64)) + ((← Ptr.get h_1).n)), h_1)
+
+/-- The contract of `OverCall`. -/
+abbrev Buf.OverCall.spec : Prop :=
+  ∀ (h : (Option Buf)) (i : Int64),
+    ⦃ True ⦄ Buf.OverCall h i ⦃ fun _ => True ⦄
 
 end aliasok

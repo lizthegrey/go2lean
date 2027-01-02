@@ -1,0 +1,11 @@
+input.go:11:5: unsupported: package storage of poolStream may escape through FillStream at input.go:24:2, even if left out of the model (issue #723)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
+input.go:29:11: unsupported: a table from the pool poolStream: go2lean must see that nothing else uses its memory, and line 23 has a call that gives a table to readStream, which can keep it
+    See "Tables from a sync.Pool" in docs/subset.md for the uses that it knows, or put the Get in a //lean:trusted function.
+input.go:29:11: sync.Pool.Get has no model in go2lean dev
+    Until it has one, wrap the call in a function with //lean:trusted and a contract that states what it returns.
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still missing, search for its issue: https://github.com/kitproj/go2lean/issues?q=sync.Pool.Get, or open one: https://github.com/kitproj/go2lean/issues/new?title=Model+for+sync.Pool.Get
+input.go:29:11: unsupported: an assertion or a case of type *[4]byte on an any (go2lean has basic types, the error types of the package, structs, named types that are not functions and have no Error method, and interfaces)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:30:9: unsupported: the name ok
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

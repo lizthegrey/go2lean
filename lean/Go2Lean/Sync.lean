@@ -175,6 +175,35 @@ def lockSharedPtr {μ α : Type} [Inhabited α] (_m : μ) (p : Option α) : GoIO
     ⦃ fun _ => True ⦄ lockSharedPtr m p ⦃ fun r _ => (r ≠ none ↔ p ≠ none) ⦄ := by
   vcgen [lockSharedPtr]
 
+/-- The contents of a table of `n` numbers from a `sync.Pool`, at the tick `k` of the world. -/
+def poolContents {α : Type} [Inhabited α] (n k : Nat) (h : n < 9223372036854775808) : Slice α :=
+  Slice.ofList (List.ofFn fun i : Fin n => shared k (fun _ : Nat => (default : α)) i.val) (by simpa using h)
+
+/-- Go `t, ok := p.Get().(*[n]T)` on a `sync.Pool` that only gets tables that nothing else
+uses (`internal/translate/pool.go`): a table with contents that the proofs do not know, or
+nil and false. A `Put` has no model, because the memory has no other name. -/
+def poolGet {α : Type} [Inhabited α] (n : Nat) (h : n < 9223372036854775808 := by omega) :
+    GoIO (Option (Slice α) × Bool) := do
+  let k ← World.fresh
+  return if shared k false then (some (poolContents n k h), true) else (none, false)
+
+@[spec] theorem poolGet_spec {α : Type} [Inhabited α] (n : Nat) (h : n < 9223372036854775808) :
+    ⦃ fun _ => True ⦄ poolGet (α := α) n h
+    ⦃ fun r _ => (r.2 = true → r.1 ≠ none ∧ (r.1.getD default).size = n) ∧ (r.2 = false → r.1 = none) ⦄ := by
+  vcgen [poolGet, World.fresh]
+  all_goals split at * <;> simp_all [poolContents, Slice.ofList]
+
+/-- A call of a Go function that gives a table from a `sync.Pool`, or a new one. -/
+def poolTable {α : Type} [Inhabited α] (n : Nat) (h : n < 9223372036854775808 := by omega) :
+    GoIO (Option (Slice α)) := do
+  return some (poolContents n (← World.fresh) h)
+
+@[spec] theorem poolTable_spec {α : Type} [Inhabited α] (n : Nat) (h : n < 9223372036854775808) :
+    ⦃ fun _ => True ⦄ poolTable (α := α) n h
+    ⦃ fun r _ => r ≠ none ∧ (r.getD default).size = n ⦄ := by
+  vcgen [poolTable, World.fresh]
+  all_goals simp [poolContents, Slice.ofList]
+
 /-! ## sync/atomic -/
 
 /-- Go `c.Load()` and `atomic.LoadT(&x)`. -/
@@ -278,15 +307,12 @@ def syncMapLoadOrStore {V : Type} (m : SyncMap V) (k : SyncKey) (v : V) : GoM (V
     all_goals simp_all
   · rename_i hn
     vcgen [syncMapPut]
-    case vc1 _ h =>
-      refine ⟨⟨fun w hw => by simp_all, fun _ => ⟨rfl, rfl, ?_, ?_⟩⟩, ?_⟩
-      · simp [GoMap.get?_put m.data k k v ⟨m.live, h⟩]
-      · intro j hj
-        simp [GoMap.get?_put m.data k j v ⟨m.live, h⟩, hj]
-      · show (m.data.put k v).size ≤ _
-        rw [GoMap.size_put m.data k v ⟨m.live, h⟩]
-        split <;> omega
-    case vc2 _ hpre h => exact absurd hpre h
+    case vc4 h _ => simp [GoMap.get?_put m.data k k v ⟨m.live, h⟩]
+    case vc5 h _ j hj => simp [GoMap.get?_put m.data k j v ⟨m.live, h⟩, hj]
+    case vc6 h =>
+      rw [GoMap.size_put m.data k v ⟨m.live, h⟩]
+      split <;> omega
+    all_goals simp_all
 
 /-- Go `m.LoadAndDelete(k)`: the value (the zero value if there is none), whether it was there, and the new map. -/
 def syncMapLoadAndDelete {V : Type} [Inhabited V] (m : SyncMap V) (k : SyncKey) :
@@ -301,12 +327,11 @@ def syncMapLoadAndDelete {V : Type} [Inhabited V] (m : SyncMap V) (k : SyncKey) 
         (∀ j, m'.data.get? j = if j = k then none else m.data.get? j) ∧
         m'.data.size ≤ m.data.size ⦄ := by
   vcgen [syncMapLoadAndDelete]
-  refine ⟨?_, ?_, fun j => GoMap.get?_erase m.data k j, ?_⟩
-  · intro w hw; simp [hw]
-  · intro hn; simp [hn]
-  · show (m.data.erase k).size ≤ _
+  case vc5 j => exact GoMap.get?_erase m.data k j
+  case vc6 =>
     have := GoMap.size_erase m.data k
     split at this <;> omega
+  all_goals simp_all
 
 /-- Go `m.Delete(k)`. -/
 def syncMapDelete {V : Type} (m : SyncMap V) (k : SyncKey) : GoM (SyncMap V) :=

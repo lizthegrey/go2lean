@@ -19,16 +19,6 @@ theorem find.correct : find.spec := by
   intro K V _ _ _ _ entries k
   vcgen [find]
   all_goals go_auto
-  -- One iteration that does not find k: no entry before i + 1 has key k.
-  case vc9 =>
-    rename_i mb hinv hlt hr e he hne
-    go_norm
-    obtain ⟨_, ⟨_, _⟩, ⟨_, _⟩, _, hall⟩ := hinv
-    refine ⟨by omega, ⟨by omega, by omega⟩, ⟨by omega, by omega⟩, fun h => by omega, fun _ j hj => ?_⟩
-    by_cases hji : j < i.toInt
-    · exact hall (by omega) j ⟨hj.1, hji⟩
-    · obtain rfl : j = i.toInt := by omega
-      exact hne
 go_spec find.correct
 
 theorem Cache.Get.correct : Cache.Get.spec := by
@@ -39,15 +29,23 @@ go_spec Cache.Get.correct
 theorem Cache.Put.correct : Cache.Put.spec := by
   intro K V _ _ _ _ c k v
   vcgen [Cache.Put]
-  all_goals go_auto
+  -- `find` found k at i.
+  case vc18 =>
+    go_norm
+    rename_i i _ e1 e2 hf h1 h2 _ _ _ _ hi
+    refine ⟨i.toInt, ⟨⟨hi, by omega⟩, ?_⟩, by simp [h1.2, h2.2]⟩
+    simpa [h1.2, h2.2] using hf.2.1 hi
   -- A new entry when the cache is not full: append puts it at the old length.
   case vc28 =>
-    rename_i x4 hx4 s hpush hv
-    obtain ⟨hsz, hk⟩ := hpush
-    refine ⟨(x4.entries.data.size : Int), ⟨⟨by omega, ?_⟩, ?_⟩, ?_⟩
-    · simp [hsz]; omega
-    · simp [hk]
-    · simp [hk]
+    go_norm
+    rename_i c1 _ e _ h1 _ _ _ _ _
+    refine ⟨(c1.entries.data.size : Int), ⟨⟨by omega, by omega⟩, ?_⟩, ?_⟩ <;> simp [h1.2]
+  -- The cache is full: the new entry goes at `old`.
+  case vc42 =>
+    go_norm
+    rename_i e _ h1 _ _ _ _ _ _ _ _ _ _
+    refine ⟨old.toInt, ⟨⟨by omega, by omega⟩, ?_⟩, ?_⟩ <;> simp [h1.2]
+  all_goals go_auto
 go_spec Cache.Put.correct
 
 theorem Cache.Len.correct : Cache.Len.spec := by

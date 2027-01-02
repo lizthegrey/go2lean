@@ -72,13 +72,13 @@ abbrev IDs.First.spec : Prop :=
     ⦃ True ⦄ IDs.First ids ⦃ fun _ => True ⦄
 
 /-- `func (m M) Total() int` (input.go:42) -/
-def M.Total (m : M) : GoM Int64 := do
+def M.Total (m : M) : GoIO Int64 := do
   let mut n : Int64 := 0
-  let xs := m.orderSlice
+  let xs ← m.rangeSlice
   let n_1 := xs.len
   let mut i : Int64 := 0
   while i < n_1
-    invariant done =>
+    invariant done _w =>
       (0 ≤ i.toInt ∧ i.toInt ≤ n_1.toInt) ∧
         ((xs.size : Int) = n_1.toInt) ∧
         (done → ¬ i < n_1)
@@ -93,7 +93,7 @@ def M.Total (m : M) : GoM Int64 := do
 /-- The contract of `Total`. -/
 abbrev M.Total.spec : Prop :=
   ∀ (m : M),
-    ⦃ True ⦄ M.Total m ⦃ fun _ => True ⦄
+    ⦃ fun _ => True ⦄ M.Total m ⦃ fun _ _ => True ⦄
 
 /-- `func Next(k Kind) Kind` (input.go:50) -/
 def Next (k : Kind) : GoM Kind := do
@@ -129,7 +129,7 @@ abbrev Make.spec : Prop :=
     ⦃ True ⦄ Make n c ⦃ fun _ => True ⦄
 
 /-- `func Use(m M, it Item) (int, bool)` (input.go:69) -/
-def Use (m : M) (it : Item) : GoM (Int64 × Bool × M) := do
+def Use (m : M) (it : Item) : GoIO (Int64 × Bool × M) := do
   let mut m_1 := m
   m_1 ← m_1.insert (GoString.ofList [97]) 1
   return ((← M.Total m_1), decide (it.Kind = 1), m_1)
@@ -137,6 +137,6 @@ def Use (m : M) (it : Item) : GoM (Int64 × Bool × M) := do
 /-- The contract of `Use`. -/
 abbrev Use.spec : Prop :=
   ∀ (m : M) (it : Item),
-    ⦃ True ⦄ Use m it ⦃ fun _ => True ⦄
+    ⦃ fun _ => True ⦄ Use m it ⦃ fun _ _ => True ⦄
 
 end namedtypes

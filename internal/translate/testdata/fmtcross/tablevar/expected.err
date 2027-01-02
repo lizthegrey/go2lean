@@ -1,0 +1,2 @@
+tablevar.go:11:1: unsupported: the function Get can run code that the program registers in the standard library (an assignment to http.DefaultTransport at deptablevar.go:13:15), and this code changes a package-level variable or the heap: no contract shows this change (issue #1438)
+    Register code that changes only memory of its own, or do not call the library in this function.

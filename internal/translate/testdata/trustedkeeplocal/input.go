@@ -65,7 +65,7 @@ func Copy(q *T, x []int) {
 	func(x []int) {
 		h := make([][]int, 1)
 		copy(h, [][]int{x})
-		copy(h[:1], [][]int{x})
+		copy(h[:1:len(h)], [][]int{x})
 		q.N = len(h[0])
 	}(x)
 }

@@ -1,0 +1,4 @@
+both.go:9:11: unsupported: an assertion or a case of type interface{Code() int} on an any: an error in the any can implement it, and the model does not know the dynamic type of an error
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+both.go:10:9: unsupported: the name ok
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

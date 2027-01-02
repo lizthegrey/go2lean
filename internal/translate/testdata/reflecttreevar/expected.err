@@ -1,0 +1,4 @@
+input.go:8:1: unsupported: the package-level variable count, which a function changes, in a package that writes the value of its caller through a reflect.Value (in Set, input.go:8): the model has that value as a tree, which nothing else can reach
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/1910
+input.go:10:1: unsupported: the package-level variable count, which a function changes, in a package that writes the value of its caller through a reflect.Value (in Set, input.go:8): the model has that value as a tree, which nothing else can reach
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/1910
