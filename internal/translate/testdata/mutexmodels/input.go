@@ -39,13 +39,6 @@ func Deferred(n int) int {
 	return 0
 }
 
-func OneBranch(b bool) {
-	if b {
-		mu.Lock()
-	}
-	mu.Unlock()
-}
-
 func Loop(n int) {
 	//lean:decreases n
 	for n > 0 {

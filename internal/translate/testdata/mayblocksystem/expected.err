@@ -1,0 +1,2 @@
+input.go:8:1: //lean:may_block is not permitted on spin, a function of a //lean:system program: its proofs are about each run of the program, also one that does not end
+input.go:16:1: //lean:may_block is not permitted on Run, a function of a //lean:system program: its proofs are about each run of the program, also one that does not end

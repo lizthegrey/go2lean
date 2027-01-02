@@ -1,0 +1,12 @@
+input.go:26:1: unsupported: the //lean:trusted function Full can keep the memory of its parameter b in its parameter q: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
+    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+input.go:29:1: unsupported: the //lean:trusted function Offset can keep the memory of its parameter b in its parameter q: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
+    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+input.go:32:1: unsupported: the //lean:trusted function Section can keep the memory of its parameter b in its parameter q: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
+    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+input.go:35:1: unsupported: the //lean:trusted function Limited can keep the memory of its parameter b in its parameter q: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
+    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+input.go:38:1: unsupported: the //lean:trusted function Tee can keep the memory of its parameter b in its parameter q: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
+    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+input.go:60:1: unsupported: the //lean:trusted function Crypt can keep the memory of its parameter b in its parameter q: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
+    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.

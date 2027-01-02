@@ -19,7 +19,7 @@ func TestOmittedPackageStorageEscapes(t *testing.T) {
 			func Expose(out func([]int)) int { out(data); return 0 }`,
 		"second name": `var unused, data = 0, []int{1}
 			func Expose() []int { return data }`,
-		"generic receiver write": `type Table[T any] []T
+		"generic receiver write": `type Table[T any] [2]T
 			var data = []int{1}
 			func (r Table[T]) Touch() { data[0] = 2 }`,
 		"array view": `var data = [1]int{1}
@@ -66,6 +66,30 @@ func First() int { return data[0] }
 				t.Fatalf("want %q, got %v", diagnostic, err)
 			}
 		})
+	}
+}
+
+// A method of a generic type that go2lean translates is not left out: the model has
+// the package variable that it writes as state.
+func TestGenericMethodWritesPackageStorage(t *testing.T) {
+	res, err := Sources(map[string][]byte{"input.go": []byte(`package p
+
+type Table[T any] []T
+
+var data = []int{1}
+
+func (r Table[T]) Touch() { data[0] = 2 }
+
+//lean:ensures true
+func First() int { return data[0] }
+`)}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"modify fun mem => { mem with data := v }", "def First : (HeapM Mem) Int64"} {
+		if !strings.Contains(res.Gen, want) {
+			t.Errorf("no %q in:\n%s", want, res.Gen)
+		}
 	}
 }
 

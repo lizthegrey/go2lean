@@ -4,7 +4,7 @@ import "fmt"
 
 type Pair struct{ A, B int }
 
-// A struct that holds an any: GoAny has a case for each struct.
+// A struct can hold an any (issue #1618).
 type Box struct{ V any }
 
 func Ptr(x any) bool {

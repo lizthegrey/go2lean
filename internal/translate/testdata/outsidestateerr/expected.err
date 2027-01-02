@@ -1,0 +1,14 @@
+input.go:18:30: unsupported: a call that can run a method of a value of the caller, in a function that uses the heap or a package-level variable that changes, in a function literal: the method can write them, and the model takes them as unknown only after a call in the body (issue #1161)
+    Make the call in the function itself.
+input.go:22:40: unsupported: a call that can run a method of a value of the caller, in a function that uses the heap or a package-level variable that changes, in a defer or a go statement: the method can write them, and the model takes them as unknown only after a call in the body (issue #1161)
+    Make the call before each return.
+input.go:26:42: unsupported: a call that can run a method of a value of the caller, in a function that uses the heap or a package-level variable that changes, with memory of them as an argument that it writes: the method can write them, and the model takes them as unknown only after a call in the body (issue #1161)
+    Give the call a variable of the function, and assign it after the call.
+input.go:26:42: unsupported: a call that writes a package-level variable that a function changes through an argument
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
+input.go:26:42: unsupported: a slice or pointer argument that the function writes must be a variable, a field, an element or a part of a slice (it is a place in a variable of the package)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:28:57: unsupported: a call of Error, which changes the package-level variable count, in a statement that reads count (Go does not fix the order of the read and the call: read it in a statement of its own)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
+input.go:30:56: unsupported: a read of p.n in a statement that calls Error, which writes the field n of a node: Go does not say which is first
+    Read the field in a statement of its own.

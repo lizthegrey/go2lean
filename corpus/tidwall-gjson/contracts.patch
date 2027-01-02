@@ -1,0 +1,263 @@
+diff --git a/gjson.go b/gjson.go
+index d20e650..2591503 100644
+--- a/gjson.go
++++ b/gjson.go
+@@ -111,6 +111,8 @@ func (t Result) String() string {
+ }
+ 
+ // Bool returns an boolean representation.
++//
++//lean:requires len(t.Str) <= 1<<60
+ func (t Result) Bool() bool {
+ 	switch t.Type {
+ 	default:
+@@ -1381,6 +1383,7 @@ func matchLimit(str, pattern string) bool {
+ 	return matched
+ }
+ 
++//lean:requires len(t.Str) <= 1<<60
+ func falseish(t Result) bool {
+ 	switch t.Type {
+ 	case Null:
+@@ -1400,6 +1403,7 @@ func falseish(t Result) bool {
+ 	}
+ }
+ 
++//lean:requires len(t.Str) <= 1<<60
+ func trueish(t Result) bool {
+ 	switch t.Type {
+ 	case True:
+@@ -1939,6 +1943,8 @@ func parseSubSelectors(path string) (sels []subSelector, out string, ok bool) {
+ 	colon := 0
+ 	start := 1
+ 	i := 1
++	//lean:requires 0 <= start && start <= i && i <= len(path) && len(sels) <= 1<<60
++	//lean:requires colon != 0 ==> start <= colon && colon < i
+ 	pushSel := func() {
+ 		var sel subSelector
+ 		if colon == 0 {
+@@ -2027,6 +2033,7 @@ var hexchars = [...]byte{
+ 	'a', 'b', 'c', 'd', 'e', 'f',
+ }
+ 
++//lean:requires len(dst) <= 1<<60
+ func appendHex16(dst []byte, x uint16) []byte {
+ 	return append(dst,
+ 		hexchars[x>>12&0xF], hexchars[x>>8&0xF],
+@@ -2270,6 +2277,8 @@ func GetBytes(json []byte, path string) Result {
+ }
+ 
+ // runeit returns the rune from the the \uXXXX
++//
++//lean:requires len(json) >= 4
+ func runeit(json string) rune {
+ 	n, _ := strconv.ParseUint(json[:4], 16, 64)
+ 	return rune(n)
+@@ -2485,7 +2494,9 @@ func GetManyBytes(json []byte, path ...string) []Result {
+ 	return res
+ }
+ 
++//lean:requires 0 <= i && i <= len(data) && len(data) <= 1<<20
+ func validpayload(data []byte, i int) (outi int, ok bool) {
++	//lean:decreases len(data) - i
+ 	for ; i < len(data); i++ {
+ 		switch data[i] {
+ 		default:
+@@ -2493,6 +2504,7 @@ func validpayload(data []byte, i int) (outi int, ok bool) {
+ 			if !ok {
+ 				return i, false
+ 			}
++			//lean:decreases len(data) - i
+ 			for ; i < len(data); i++ {
+ 				switch data[i] {
+ 				default:
+@@ -2508,7 +2520,10 @@ func validpayload(data []byte, i int) (outi int, ok bool) {
+ 	}
+ 	return i, false
+ }
++//lean:requires 0 <= i && i <= len(data) && len(data) <= 1<<20
++//lean:decreases 2 * (len(data) - i)
+ func validany(data []byte, i int) (outi int, ok bool) {
++	//lean:decreases len(data) - i
+ 	for ; i < len(data); i++ {
+ 		switch data[i] {
+ 		default:
+@@ -2533,7 +2548,10 @@ func validany(data []byte, i int) (outi int, ok bool) {
+ 	}
+ 	return i, false
+ }
++//lean:requires 0 <= i && i <= len(data) && len(data) <= 1<<20
++//lean:decreases 2*(len(data)-i) + 1
+ func validobject(data []byte, i int) (outi int, ok bool) {
++	//lean:decreases len(data) - i
+ 	for ; i < len(data); i++ {
+ 		switch data[i] {
+ 		default:
+@@ -2543,6 +2561,7 @@ func validobject(data []byte, i int) (outi int, ok bool) {
+ 		case '}':
+ 			return i + 1, true
+ 		case '"':
++			//lean:decreases len(data) - i
+ 		key:
+ 			if i, ok = validstring(data, i+1); !ok {
+ 				return i, false
+@@ -2560,6 +2579,7 @@ func validobject(data []byte, i int) (outi int, ok bool) {
+ 				return i + 1, true
+ 			}
+ 			i++
++			//lean:decreases len(data) - i
+ 			for ; i < len(data); i++ {
+ 				switch data[i] {
+ 				default:
+@@ -2575,7 +2595,9 @@ func validobject(data []byte, i int) (outi int, ok bool) {
+ 	}
+ 	return i, false
+ }
++//lean:requires 0 <= i && i <= len(data) && len(data) <= 1<<20
+ func validcolon(data []byte, i int) (outi int, ok bool) {
++	//lean:decreases len(data) - i
+ 	for ; i < len(data); i++ {
+ 		switch data[i] {
+ 		default:
+@@ -2588,7 +2610,9 @@ func validcolon(data []byte, i int) (outi int, ok bool) {
+ 	}
+ 	return i, false
+ }
++//lean:requires 0 <= i && i <= len(data) && len(data) <= 1<<20
+ func validcomma(data []byte, i int, end byte) (outi int, ok bool) {
++	//lean:decreases len(data) - i
+ 	for ; i < len(data); i++ {
+ 		switch data[i] {
+ 		default:
+@@ -2603,10 +2627,14 @@ func validcomma(data []byte, i int, end byte) (outi int, ok bool) {
+ 	}
+ 	return i, false
+ }
++//lean:requires 0 <= i && i <= len(data) && len(data) <= 1<<20
++//lean:decreases 2*(len(data)-i) + 1
+ func validarray(data []byte, i int) (outi int, ok bool) {
++	//lean:decreases len(data) - i
+ 	for ; i < len(data); i++ {
+ 		switch data[i] {
+ 		default:
++			//lean:decreases len(data) - i
+ 			for ; i < len(data); i++ {
+ 				if i, ok = validany(data, i); !ok {
+ 					return i, false
+@@ -2632,7 +2660,9 @@ func ishex(c byte) bool {
+ 		(c >= 'A' && c <= 'F')
+ }
+ 
++//lean:requires 0 <= i && i <= len(data) && len(data) <= 1<<20
+ func validstring(data []byte, i int) (outi int, ok bool) {
++	//lean:decreases len(data) - i
+ 	for ; i < len(data); i++ {
+ 		if data[i] < ' ' {
+ 			return i, false
+@@ -2659,6 +2689,7 @@ func validstring(data []byte, i int) (outi int, ok bool) {
+ 	}
+ 	return i, false
+ }
++//lean:requires 1 <= i && i <= len(data) && len(data) <= 1<<20
+ func validnumber(data []byte, i int) (outi int, ok bool) {
+ 	i--
+ 	// sign
+@@ -2678,6 +2709,7 @@ func validnumber(data []byte, i int) (outi int, ok bool) {
+ 	if data[i] == '0' {
+ 		i++
+ 	} else {
++		//lean:decreases len(data) - i
+ 		for ; i < len(data); i++ {
+ 			if data[i] >= '0' && data[i] <= '9' {
+ 				continue
+@@ -2698,6 +2730,7 @@ func validnumber(data []byte, i int) (outi int, ok bool) {
+ 			return i, false
+ 		}
+ 		i++
++		//lean:decreases len(data) - i
+ 		for ; i < len(data); i++ {
+ 			if data[i] >= '0' && data[i] <= '9' {
+ 				continue
+@@ -2724,6 +2757,7 @@ func validnumber(data []byte, i int) (outi int, ok bool) {
+ 			return i, false
+ 		}
+ 		i++
++		//lean:decreases len(data) - i
+ 		for ; i < len(data); i++ {
+ 			if data[i] >= '0' && data[i] <= '9' {
+ 				continue
+@@ -2734,6 +2768,7 @@ func validnumber(data []byte, i int) (outi int, ok bool) {
+ 	return i, true
+ }
+ 
++//lean:requires 0 <= i && i <= len(data) && len(data) <= 1<<20
+ func validtrue(data []byte, i int) (outi int, ok bool) {
+ 	if i+3 <= len(data) && data[i] == 'r' && data[i+1] == 'u' &&
+ 		data[i+2] == 'e' {
+@@ -2741,6 +2776,7 @@ func validtrue(data []byte, i int) (outi int, ok bool) {
+ 	}
+ 	return i, false
+ }
++//lean:requires 0 <= i && i <= len(data) && len(data) <= 1<<20
+ func validfalse(data []byte, i int) (outi int, ok bool) {
+ 	if i+4 <= len(data) && data[i] == 'a' && data[i+1] == 'l' &&
+ 		data[i+2] == 's' && data[i+3] == 'e' {
+@@ -2748,6 +2784,7 @@ func validfalse(data []byte, i int) (outi int, ok bool) {
+ 	}
+ 	return i, false
+ }
++//lean:requires 0 <= i && i <= len(data) && len(data) <= 1<<20
+ func validnull(data []byte, i int) (outi int, ok bool) {
+ 	if i+3 <= len(data) && data[i] == 'u' && data[i+1] == 'l' &&
+ 		data[i+2] == 'l' {
+@@ -2775,6 +2812,8 @@ func Valid(json string) bool {
+ //	value := gjson.Get(json, "name.last")
+ //
+ // If working with bytes, this method preferred over ValidBytes(string(data))
++//
++//lean:requires len(json) <= 1<<20
+ func ValidBytes(json []byte) bool {
+ 	_, ok := validpayload(json, 0)
+ 	return ok
+@@ -3073,6 +3112,7 @@ func modReverse(json, arg string) string {
+ 	res := Parse(json)
+ 	if res.IsArray() {
+ 		var values []Result
++		//lean:requires len(values) <= 1<<60
+ 		res.ForEach(func(_, value Result) bool {
+ 			values = append(values, value)
+ 			return true
+@@ -3090,6 +3130,7 @@ func modReverse(json, arg string) string {
+ 	}
+ 	if res.IsObject() {
+ 		var keyValues []Result
++		//lean:requires len(keyValues) <= 1<<60
+ 		res.ForEach(func(key, value Result) bool {
+ 			keyValues = append(keyValues, key, value)
+ 			return true
+@@ -3173,6 +3214,7 @@ func modKeys(json, arg string) string {
+ 	var out strings.Builder
+ 	out.WriteByte('[')
+ 	var i int
++	//lean:requires out.Len() <= 1<<60 && len(key.Raw) <= 1<<60
+ 	v.ForEach(func(key, _ Result) bool {
+ 		if i > 0 {
+ 			out.WriteByte(',')
+@@ -3203,6 +3245,7 @@ func modValues(json, arg string) string {
+ 	var out strings.Builder
+ 	out.WriteByte('[')
+ 	var i int
++	//lean:requires out.Len() <= 1<<60 && len(value.Raw) <= 1<<60
+ 	v.ForEach(func(_, value Result) bool {
+ 		if i > 0 {
+ 			out.WriteByte(',')
+@@ -3328,6 +3371,9 @@ func modGroup(json, arg string) string {
+ 			return true
+ 		}
+ 		var idx int
++		//lean:requires 0 <= idx && idx <= len(all) && len(all) <= 1<<60
++		//lean:requires len(key.Raw) <= 1<<60 && len(value.Raw) <= 1<<60
++		//lean:requires idx < len(all) ==> len(all[idx]) <= 1<<60
+ 		value.ForEach(func(_, value Result) bool {
+ 			if idx == len(all) {
+ 				all = append(all, []byte{})

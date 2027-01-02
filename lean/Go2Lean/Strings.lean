@@ -175,7 +175,7 @@ theorem length_splitAux (sep l : List UInt8) (k : Nat) (cur : List UInt8) :
 /-- The runes of `b` from byte `i`, each as its bytes, as Go's `explode`
 gives them: a byte that does not start a valid encoding is one part. -/
 def explodeFrom (b : Array UInt8) (i : Nat) : List (List UInt8) :=
-  if h : i < b.size then
+  if _h : i < b.size then
     (b.extract i (i + max (GoString.decodeAt b i).2 1)).toList ::
       explodeFrom b (i + max (GoString.decodeAt b i).2 1)
   else []
@@ -210,7 +210,7 @@ theorem length_split (s sep : GoString) : (split s sep).length ≤ s.size + 1 :=
 
 theorem one_le_length_split (s sep : GoString) (h : sep.size ≠ 0) : 1 ≤ (split s sep).length := by
   simp only [split, splitBytes, List.length_map]
-  rw [if_neg (by simpa using h)]
+  rw [ite_eq_right (by simpa using h)]
   exact (length_splitAux _ _ 0 []).1
 
 /-- `strings.Split(s, sep)` as a slice, for contracts. It is the result of
@@ -252,7 +252,7 @@ theorem indexFrom_none (sub : List UInt8) (l : List UInt8) (i : Nat) (h : indexF
   | cons c rest ih =>
     by_cases hc : sub.isPrefixOf (c :: rest) = true
     · simp [indexFrom, hc] at h
-    · simp only [indexFrom, hc, Bool.false_eq_true, if_false] at h
+    · simp only [indexFrom, hc, Bool.false_eq_true, ite_false] at h
       have h0 : ¬ sub <+: c :: rest := by simpa [List.isPrefixOf_iff_prefix] using hc
       intro j hj
       by_cases hji : j = i
@@ -265,17 +265,17 @@ theorem indexFrom_some (sub : List UInt8) (l : List UInt8) (i k : Nat) (h : inde
   induction l generalizing i with
   | nil =>
     by_cases hs : sub = []
-    · simp only [indexFrom, hs, if_true, Option.some.injEq] at h
+    · simp only [indexFrom, hs, ite_true, Option.some.injEq] at h
       subst h
       exact ⟨Nat.le_refl _, by simp, by simp [hs], fun j h1 h2 => by omega⟩
     · simp [indexFrom, hs] at h
   | cons c rest ih =>
     by_cases hc : sub.isPrefixOf (c :: rest) = true
-    · simp only [indexFrom, hc, if_true, Option.some.injEq] at h
+    · simp only [indexFrom, hc, ite_true, Option.some.injEq] at h
       subst h
       refine ⟨Nat.le_refl _, by simp, ?_, fun j h1 h2 => by omega⟩
       simpa [List.isPrefixOf_iff_prefix] using hc
-    · simp only [indexFrom, hc, Bool.false_eq_true, if_false] at h
+    · simp only [indexFrom, hc, Bool.false_eq_true, ite_false] at h
       have h0 : ¬ sub <+: c :: rest := by simpa [List.isPrefixOf_iff_prefix] using hc
       obtain ⟨h1, hl, h2, h3⟩ := ih (i + 1) h
       refine ⟨by omega, by simp only [List.length_cons]; omega, by rw [drop_step c rest i k (by omega)]; exact h2, fun j hj1 hj2 => ?_⟩
@@ -1087,16 +1087,16 @@ theorem parseDigits_cases (base maxVal : Nat) (l : List UInt8) (n : Nat) (hb : 1
   | cons c cs ih =>
     have hv : digitsValue base n (c :: cs) = digitsValue base (n * base + digitVal c) cs := rfl
     by_cases h1 : base ≤ digitVal c
-    · simp only [parseDigits, if_pos h1]
+    · simp only [parseDigits, ite_eq_left h1]
       intro ⟨h, _⟩
       have := h c (by simp)
       omega
     · by_cases h2 : maxVal < n * base + digitVal c
-      · simp only [parseDigits, if_neg h1, if_pos h2]
+      · simp only [parseDigits, ite_eq_right h1, ite_eq_left h2]
         intro ⟨_, h⟩
         have := le_digitsValue base (n * base + digitVal c) cs hb
         omega
-      · simp only [parseDigits, if_neg h1, if_neg h2]
+      · simp only [parseDigits, ite_eq_right h1, ite_eq_right h2]
         have hi := ih (n * base + digitVal c) (by omega)
         rw [hv]
         split at hi
@@ -1288,11 +1288,11 @@ theorem parseUint_spec (s : GoString) (base bitSize : Int64)
   have hpos : 0 < 2 ^ (bitsOf bitSize).toNat := Nat.pow_pos (by decide)
   simp only [parseUint, parseUintCore]
   by_cases hl : s.data.toList = []
-  · simp only [hl, if_true, isNumeral, List.isEmpty_nil, Bool.not_true, Bool.false_and,
-      Bool.false_eq_true, false_and, iff_false, reduceCtorEq, not_false_eq_true,
+  · simp only [hl, ite_true, isNumeral, List.isEmpty_nil, Bool.not_true, Bool.false_and,
+      Bool.false_eq_true, false_and, reduceCtorEq,
       UInt64.toNat_zero, false_implies, true_and, numError, NumError.toErr]
     omega
-  · rw [if_neg hl, if_neg (by omega), if_neg (by omega)]
+  · rw [ite_eq_right hl, ite_eq_right (by omega), ite_eq_right (by omega)]
     have hc := parseDigits_cases base.toInt.toNat (maxOf bitSize) s.data.toList 0 (by omega)
       (Nat.zero_le _)
     have hnum : isNumeral base.toInt.toNat s.data.toList = true ↔
@@ -1317,7 +1317,7 @@ theorem parseUint_spec (s : GoString) (base bitSize : Int64)
           digitsValue base.toInt.toNat 0 s.data.toList < 2 ^ (bitsOf bitSize).toNat) := by
         intro ⟨h1, h2⟩
         exact hc ⟨hnum.1 h1, by simp only [maxOf]; omega⟩
-      cases e <;> simp only [numError, NumError.toErr, reduceCtorEq, false_iff, hne, not_false_eq_true,
+      cases e <;> simp only [numError, NumError.toErr, reduceCtorEq, hne,
         false_implies, true_and, UInt64.toNat_zero, hpos]
       rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
       exact hmax
@@ -1371,7 +1371,7 @@ theorem parseDigits_ne_syntax (base maxVal : Nat) (l : List UInt8) (n : Nat)
   | nil => simp [parseDigits]
   | cons c cs ih =>
     have hc := h c (by simp)
-    simp only [parseDigits, if_neg (show ¬ base ≤ digitVal c by omega)]
+    simp only [parseDigits, ite_eq_right (show ¬ base ≤ digitVal c by omega)]
     split
     · simp
     · exact ih _ (fun x hx => h x (by simp [hx]))
@@ -1392,7 +1392,7 @@ theorem parseUint_err (s : GoString) (base bitSize : Int64)
   simp only [parseUint, parseUintCore]
   by_cases hl : s.data.toList = []
   · simp [hl, isNumeral]
-  · rw [if_neg hl, if_neg (by omega), if_neg (by omega)]
+  · rw [ite_eq_right hl, ite_eq_right (by omega), ite_eq_right (by omega)]
     have hc := parseDigits_cases base.toInt.toNat (maxOf bitSize) s.data.toList 0 (by omega)
       (Nat.zero_le _)
     have hsx := parseDigits_ne_syntax base.toInt.toNat (maxOf bitSize) s.data.toList 0
@@ -1579,7 +1579,7 @@ theorem parseIntWith_spec (fn : String) (s : GoString) (base bitSize : Int64) (H
       Bool.false_and, Bool.false_eq_true, ite_false, false_iff, false_implies, implies_true, true_and,
       Int64.toInt_zero]
     refine ⟨fun ⟨v, hv, _⟩ => absurd hv (by simp), by omega, by omega⟩
-  · rw [if_neg hl]
+  · rw [ite_eq_right hl]
     simp only [parseUintCore, hbits, hbase, ite_false]
     by_cases hdn : d = []
     · subst hdn
@@ -1587,7 +1587,7 @@ theorem parseIntWith_spec (fn : String) (s : GoString) (base bitSize : Int64) (H
         Bool.false_and, Bool.false_eq_true, ite_false, false_iff, false_implies, implies_true, true_and,
         Int64.toInt_zero]
       refine ⟨fun ⟨v, hv, _⟩ => absurd hv (by simp), by omega, by omega⟩
-    · rw [if_neg hdn]
+    · rw [ite_eq_right hdn]
       have hc := parseDigits_cases base.toInt.toNat (maxOf bitSize) d 0 (by omega) (Nat.zero_le _)
       have hni := isNumeral_iff base.toInt.toNat d
       split at hc
@@ -1760,7 +1760,7 @@ theorem parseIntWith_decimal (fn : String) (s : GoString) (bitSize : Int64) (H :
       · simp only [Option.some.injEq] at hv; subst hv; omega
       · simp at hv
     · intro ⟨h0, hlo, hhi⟩
-      exact ⟨x, if_pos h0, hlo, hhi⟩
+      exact ⟨x, ite_eq_left h0, hlo, hhi⟩
   have val : ∀ (x : Int) (y : Int) (v : Int), (if 0 ≤ y then some x else none) = some v → v = x := by
     intro x y v hv
     split at hv
@@ -1881,10 +1881,10 @@ theorem itoa_spec (i : Int64) :
     exact hab1 h
   · intro h
     have hp : Strings.hasPrefix (itoa i) minus = true := by
-      simp only [Strings.hasPrefix, itoa_data, if_pos h]
+      simp only [Strings.hasPrefix, itoa_data, ite_eq_left h]
       exact List.isPrefixOf_iff_prefix.2 ⟨natDigits i.toInt.natAbs, rfl⟩
     refine ⟨hp, ?_⟩
-    rw [decimal_eq, Strings.trimPrefix_data _ _ hp, itoa_data, if_pos h]
+    rw [decimal_eq, Strings.trimPrefix_data _ _ hp, itoa_data, ite_eq_left h]
     simp only [GoString.size]
     have : minus.data.size = 1 := rfl
     rw [this, List.drop_one, List.tail_cons, hnum, a3]
@@ -1911,12 +1911,12 @@ theorem itoa_spec (i : Int64) :
     have hab2 : i.toInt ≤ 0 → (i.toInt.natAbs : Int) = -i.toInt := Int.ofNat_natAbs_of_nonpos
     split
     · rename_i h
-      simp only [intValue, signOf, ite_true, hnum, a3, if_neg (show (45 : UInt8) ≠ 43 by decide)]
+      simp only [intValue, signOf, ite_true, hnum, a3, ite_eq_right (show (45 : UInt8) ≠ 43 by decide)]
       simp only [Option.some.injEq]
       rw [hab2 (by omega)]
       omega
     · rename_i h
-      simp only [intValue, hcr, signOf, if_neg h43, if_neg h45, Bool.false_eq_true, ite_false]
+      simp only [intValue, hcr, signOf, ite_eq_right h43, ite_eq_right h45, Bool.false_eq_true, ite_false]
       rw [← hcr, hnum, a3]
       simp only [ite_true, Option.some.injEq]
       exact hab1 (by omega)

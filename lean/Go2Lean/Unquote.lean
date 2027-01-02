@@ -177,41 +177,41 @@ theorem escapeChar_tail (e : UInt8) (t t2 : List UInt8) (quote : UInt8) (r : Int
     (h : escapeChar e t quote = some (r, mb, t2)) : t2.length ≤ t.length := by
   rw [escapeChar] at h
   by_cases a : e = 97
-  · rw [if_pos a] at h; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨_, _, rfl⟩ := h; simp
-  rw [if_neg a] at h
+  · rw [ite_eq_left a] at h; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨_, _, rfl⟩ := h; simp
+  rw [ite_eq_right a] at h
   by_cases a : e = 98
-  · rw [if_pos a] at h; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨_, _, rfl⟩ := h; simp
-  rw [if_neg a] at h
+  · rw [ite_eq_left a] at h; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨_, _, rfl⟩ := h; simp
+  rw [ite_eq_right a] at h
   by_cases a : e = 102
-  · rw [if_pos a] at h; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨_, _, rfl⟩ := h; simp
-  rw [if_neg a] at h
+  · rw [ite_eq_left a] at h; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨_, _, rfl⟩ := h; simp
+  rw [ite_eq_right a] at h
   by_cases a : e = 110
-  · rw [if_pos a] at h; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨_, _, rfl⟩ := h; simp
-  rw [if_neg a] at h
+  · rw [ite_eq_left a] at h; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨_, _, rfl⟩ := h; simp
+  rw [ite_eq_right a] at h
   by_cases a : e = 114
-  · rw [if_pos a] at h; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨_, _, rfl⟩ := h; simp
-  rw [if_neg a] at h
+  · rw [ite_eq_left a] at h; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨_, _, rfl⟩ := h; simp
+  rw [ite_eq_right a] at h
   by_cases a : e = 116
-  · rw [if_pos a] at h; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨_, _, rfl⟩ := h; simp
-  rw [if_neg a] at h
+  · rw [ite_eq_left a] at h; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨_, _, rfl⟩ := h; simp
+  rw [ite_eq_right a] at h
   by_cases a : e = 118
-  · rw [if_pos a] at h; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨_, _, rfl⟩ := h; simp
-  rw [if_neg a] at h
+  · rw [ite_eq_left a] at h; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨_, _, rfl⟩ := h; simp
+  rw [ite_eq_right a] at h
   by_cases a : e = 120 ∨ e = 117 ∨ e = 85
-  · rw [if_pos a] at h; exact hexEscape_tail _ _ _ _ _ h
-  rw [if_neg a] at h
+  · rw [ite_eq_left a] at h; exact hexEscape_tail _ _ _ _ _ h
+  rw [ite_eq_right a] at h
   by_cases a : 48 ≤ e.toNat ∧ e.toNat ≤ 55
-  · rw [if_pos a] at h; exact octEscape_tail _ _ _ _ _ h
-  rw [if_neg a] at h
+  · rw [ite_eq_left a] at h; exact octEscape_tail _ _ _ _ _ h
+  rw [ite_eq_right a] at h
   by_cases a : e = 92
-  · rw [if_pos a] at h; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨_, _, rfl⟩ := h; simp
-  rw [if_neg a] at h
+  · rw [ite_eq_left a] at h; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨_, _, rfl⟩ := h; simp
+  rw [ite_eq_right a] at h
   by_cases a : e = 39 ∨ e = 34
-  · rw [if_pos a] at h
+  · rw [ite_eq_left a] at h
     by_cases b : e ≠ quote
-    · rw [if_pos b] at h; cases h
-    · rw [if_neg b] at h; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨_, _, rfl⟩ := h; simp
-  rw [if_neg a] at h; cases h
+    · rw [ite_eq_left b] at h; cases h
+    · rw [ite_eq_right b] at h; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨_, _, rfl⟩ := h; simp
+  rw [ite_eq_right a] at h; cases h
 
 /-- Go `strconv.UnquoteChar(s, quote)` on the bytes of `s`: the value, whether
 it is a multibyte rune, and the tail; `none` for `ErrSyntax`. -/
@@ -237,20 +237,20 @@ theorem unquoteChar_tail (s : List UInt8) (quote : UInt8) (r : Int32) (mb : Bool
   · rename_i c rest
     have hw := (GoString.decodeAt_width (c :: rest).toArray 0 (by simp)).1
     by_cases h1 : c = quote ∧ (quote = 39 ∨ quote = 34)
-    · rw [if_pos h1] at h; cases h
-    rw [if_neg h1] at h
+    · rw [ite_eq_left h1] at h; cases h
+    rw [ite_eq_right h1] at h
     by_cases h2 : 128 ≤ c.toNat
-    · rw [if_pos h2] at h
+    · rw [ite_eq_left h2] at h
       simp only [Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨_, _, rfl⟩ := h
       simp; omega
-    rw [if_neg h2] at h
+    rw [ite_eq_right h2] at h
     by_cases h3 : c ≠ 92
-    · rw [if_pos h3] at h
+    · rw [ite_eq_left h3] at h
       simp only [Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨_, _, rfl⟩ := h
       simp
-    rw [if_neg h3] at h
+    rw [ite_eq_right h3] at h
     cases rest with
     | nil => cases h
     | cons e t' =>

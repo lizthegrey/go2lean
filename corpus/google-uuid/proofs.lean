@@ -377,4 +377,61 @@ theorem parse_string (u : UUID) (h : u.data.size = 16) :
   rw [string_canonical u h]
   exact parse_canonical u h
 
+theorem randomBits.correct : randomBits.spec := by
+  intro b
+  intro h0
+  go_verify_heap [randomBits]
+go_spec randomBits.correct
+
+theorem setClockSequence.correct : setClockSequence.spec := by
+  intro seq
+  intro h0
+  go_verify_heap [setClockSequence]
+go_spec setClockSequence.correct
+
+theorem UUID.ID.correct : UUID.ID.spec := by
+  intro uuid
+  go_verify [UUID.ID]
+go_spec UUID.ID.correct
+
+theorem UUID.UnmarshalText.correct : UUID.UnmarshalText.spec := by
+  intro uuid data
+  go_verify [UUID.UnmarshalText]
+go_spec UUID.UnmarshalText.correct
+
+theorem NullUUID.UnmarshalText.correct : NullUUID.UnmarshalText.spec := by
+  intro nu data
+  go_verify [NullUUID.UnmarshalText]
+go_spec NullUUID.UnmarshalText.correct
+
+theorem clockSequence.correct : clockSequence.spec := by
+  intro h0
+  go_verify_heap [clockSequence]
+go_spec clockSequence.correct
+
+theorem UUID.Time'.correct : UUID.Time'.spec := by
+  intro uuid
+  go_verify [UUID.Time']
+go_spec UUID.Time'.correct
+
+theorem UUID.ClockSequence.correct : UUID.ClockSequence.spec := by
+  intro uuid
+  go_verify [UUID.ClockSequence]
+go_spec UUID.ClockSequence.correct
+
+theorem UUID.URN.correct : UUID.URN.spec := by
+  intro uuid
+  go_verify [UUID.URN]
+go_spec UUID.URN.correct
+
+theorem UUIDs.Strings.correct : UUIDs.Strings.spec := by
+  intro uuids
+  go_verify [UUIDs.Strings]
+go_spec UUIDs.Strings.correct
+
+theorem NewRandomFromReader.correct : NewRandomFromReader.spec := by
+  intro r
+  go_verify [NewRandomFromReader]
+go_spec NewRandomFromReader.correct
+
 end uuid

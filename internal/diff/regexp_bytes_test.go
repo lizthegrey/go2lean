@@ -28,6 +28,22 @@ example (b : Slice UInt8) : ⦃ True ⦄ regexpFindAll none b 0 ⦃ fun xs => xs
   vcgen
   all_goals simp_all
 
+-- The result of a submatch form depends on the version of Go here, so no proof has it.
+set_option linter.unusedVariables false in
+example (b : Slice UInt8) (s : GoString) : True := by
+  fail_if_success
+    have : ⦃ True ⦄ regexpFindAllSubmatch none b 0 ⦃ fun _ => True ⦄ := by
+      vcgen <;> simp_all
+  fail_if_success (have : regexpFindAllSubmatch none b 0 = .ok default := by rfl)
+  fail_if_success (have : regexpFindAllStringSubmatch none s 0 = .ok default := by rfl)
+  fail_if_success (have : regexpFindAllStringSubmatchIndex none s 0 = .ok default := by rfl)
+  fail_if_success (have : regexpFindAllSubmatchIndex none b 0 = .ok default := by rfl)
+  trivial
+
+example (r : Regexp) (b : Slice UInt8) : ⦃ True ⦄ regexpFindAllSubmatch (some r) b 0
+    ⦃ fun xs => xs.size = 0 ⦄ := by
+  vcgen <;> simp_all
+
 example (r : Regexp) (b : Slice UInt8) : ⦃ True ⦄ regexpFind (some r) b
     ⦃ fun out => out.size ≤ b.size ⦄ := by
   vcgen
@@ -61,14 +77,15 @@ def main : IO Unit := do
   receiver (regexpFindSubmatch none b)
   for n in ([-1, 0, 1] : List Int64) do
     receiver (regexpFindAll none b n)
-    receiver (regexpFindAllSubmatch none b n)
+    if n ≠ 0 then receiver (regexpFindAllSubmatch none b n)
 `)
 	var want, labels []string
 	add := func(label string, value any) {
 		labels = append(labels, label)
 		want = append(want, strings.ReplaceAll(fmt.Sprint(value), " ", ", "))
 	}
-	// Go skips the nil receiver dereference for a zero match limit.
+	// Go skips the nil receiver dereference for a zero match limit, except in
+	// the submatch forms since Go 1.27.
 	nilCase := func(label string, f func() int) {
 		defer func() {
 			if recover() != nil {
@@ -83,7 +100,9 @@ def main : IO Unit := do
 	nilCase("nil.FindSubmatch", func() int { return len(nilRe.FindSubmatch(a)) })
 	for _, n := range []int{-1, 0, 1} {
 		nilCase(fmt.Sprintf("nil.FindAll n=%d", n), func() int { return len(nilRe.FindAll(a, n)) })
-		nilCase(fmt.Sprintf("nil.FindAllSubmatch n=%d", n), func() int { return len(nilRe.FindAllSubmatch(a, n)) })
+		if n != 0 {
+			nilCase(fmt.Sprintf("nil.FindAllSubmatch n=%d", n), func() int { return len(nilRe.FindAllSubmatch(a, n)) })
+		}
 	}
 	rng := rand.New(rand.NewSource(541))
 	limits := []int{math.MinInt64, -1, 0, 1, 2, math.MaxInt64}

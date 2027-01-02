@@ -1,0 +1,4 @@
+input.go:19:1: unsupported: the //lean:trusted function Trusted has an any in its signature, also in a node, and the //lean:heap node heapanytrustedreject.node of the program has an any in it: the function can write memory that the any holds, and the model does not see it
+    Give the function the value that it needs, and not an any.
+input.go:22:1: unsupported: the //lean:trusted function TrustedNode has an any in its signature, also in a node, and the //lean:heap node heapanytrustedreject.node of the program has an any in it: the function can write memory that the any holds, and the model does not see it
+    Give the function the value that it needs, and not an any.

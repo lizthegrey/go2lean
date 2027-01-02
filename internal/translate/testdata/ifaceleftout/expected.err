@@ -1,0 +1,4 @@
+input.go:7:6: unsupported: the interface Doer, which the type Lost implements: the type is left out of the model (input.go:18:6: unsupported: embedded field E of type E in struct Lost)
+    Make the type translate, or remove the method that makes it an implementation
+input.go:21:30: unsupported: a call of Doer.Do through the interface: the method of E writes its slice or pointer parameter (p[i] = v, or r.Read(p)), and the dispatch of a method cannot give the write back
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

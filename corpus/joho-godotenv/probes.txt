@@ -1,0 +1,29 @@
+# Inputs that make corpus runs through go2lean refute: it runs each call in Go
+# and in the Lean model, and the two results must be the same. They cover what
+# the random inputs of run-diff do not reach: quotes, comments, "export", \r\n,
+# bytes that are not UTF-8, and lines that are not valid. The contracts exclude
+# a dollar sign and a backslash, so refute does not run an input with one. The
+# calls of Unmarshal that reach the end of the input are "not compared": the
+# model does not know if an empty slice is nil. One call on each line: the
+# function, then its argument as a Go literal.
+godotenv.Unmarshal ""
+godotenv.Unmarshal "A=b\n"
+godotenv.Unmarshal "A=b"
+godotenv.Unmarshal "NAME_1.x=some.value/with:signs\n"
+godotenv.Unmarshal "A=1\nB=2\nA=3\n"
+godotenv.Unmarshal "A=1\r\nB=2\r\n"
+godotenv.Unmarshal "# comment\n\n  export A = b c # rest\n"
+godotenv.Unmarshal "A: yaml\n"
+godotenv.Unmarshal "A=\"two\nlines\"\nB=1\n"
+godotenv.Unmarshal "A=\"no end\n"
+godotenv.Unmarshal "A B\n"
+godotenv.Unmarshal "A-B=c\n"
+godotenv.Unmarshal "=c\n"
+godotenv.Unmarshal "A=\n"
+godotenv.Unmarshal "A=h\u00e9llo \xff\n"
+godotenv.locateKeyName []byte("export  A.b = c")
+godotenv.locateKeyName []byte("exported=c")
+godotenv.locateKeyName []byte("")
+godotenv.locateKeyName []byte("A")
+godotenv.getStatementStart []byte(" \n# c\n  A=b")
+godotenv.getStatementStart []byte("# c")

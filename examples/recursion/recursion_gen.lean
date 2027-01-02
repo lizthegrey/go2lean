@@ -16,16 +16,58 @@ structure Node where
 /-- The number of nodes in the chain from `p`, along `Next`: `length(p)` in a contract. -/
 def Node.chainLength : Option Node → Nat
   | none => 0
-  | some n => Node.chainLength n.Next + 1
+  | some x' => Node.chainLength x'.Next + 1
 termination_by p => sizeOf p
-decreasing_by cases n; simp; omega
+decreasing_by cases x'; simp; omega
 
 @[simp, go_simp] theorem Node.chainLength_none : Node.chainLength none = 0 := by
   rw [Node.chainLength]
 
-@[simp, go_simp] theorem Node.chainLength_some (n : Node) :
-    Node.chainLength (some n) = Node.chainLength n.Next + 1 := by
+@[simp, go_simp] theorem Node.chainLength_some (x' : Node) :
+    Node.chainLength (some x') = Node.chainLength x'.Next + 1 := by
   rw [Node.chainLength]
+
+/-- `type Branch struct` (`//lean:heap`: its values are in the heap) -/
+structure Branch where
+  Val : Int64 := 0
+  Height : Int64 := 0
+  L : (Option (Ref Branch)) := none
+  R : (Option (Ref Branch)) := none
+  deriving Repr, Inhabited
+
+/-- The package-level variables that the init functions or other functions
+write: their initial values, and then each init function, in the order of
+the source. -/
+def initVars : GoM Int64 := do
+  let v0 : Int64 := 0
+  pure v0
+
+/-- The state of the package (issues #90, #134): the world of the inputs,
+one store for each type marked `//lean:heap`, and the package-level
+variables that a function changes, with their values after the init
+functions. -/
+structure Mem where
+  world : World := {}
+  heapBranch : Store Branch := default
+  calls : Int64 := (GoM.valueD initVars (GoM.initFailed "github.com/kitproj/go2lean/examples/recursion"))
+  deriving Inhabited
+
+instance : HasWorld Mem := ⟨Mem.world, fun h w => { h with world := w }, fun _ _ => rfl⟩
+@[simp, go_simp, heap_simp] theorem Mem.world_eq (h : Mem) : HasWorld.world h = h.world := rfl
+@[simp, go_simp, heap_simp] theorem Mem.setWorld_eq (h : Mem) (w : World) :
+    HasWorld.setWorld h w = { h with world := w } := rfl
+
+instance : HasStore Mem Branch := ⟨Mem.heapBranch, fun h s => { h with heapBranch := s }, fun _ _ => rfl⟩
+@[simp, go_simp, heap_simp] theorem Mem.store_Branch (h : Mem) : HasStore.store (α := Branch) h = h.heapBranch := rfl
+@[simp, go_simp, heap_simp] theorem Mem.setStore_Branch (h : Mem) (s : Store Branch) :
+    HasStore.setStore h s = { h with heapBranch := s } := rfl
+
+/-- `func (p *Branch) isTree() bool` (tree.go:19), a definition for contracts (`//lean:def`). -/
+def Branch.isTree (h : Mem) (p : (Option (Ref Branch))) : Prop :=
+  ∃ S : Ref Branch → Prop, (∀ r, p = some r → S r) ∧
+    ∀ r, S r → 0 < (h.heapBranch.read r).Height.toInt ∧
+      ∀ c, (h.heapBranch.read r).L = some c ∨ (h.heapBranch.read r).R = some c →
+        S c ∧ (h.heapBranch.read c).Height.toInt < (h.heapBranch.read r).Height.toInt
 
 /-- The `//lean:decreases` measure of `Gcd`. -/
 @[go_simp] abbrev Gcd.measure (a : Int64) (b : Int64) : Nat := b.toInt.toNat
@@ -321,5 +363,189 @@ abbrev Collatz.spec : Prop :=
 abbrev Collatz.specBelow (bound : Nat) : Prop :=
   ∀ (n : UInt64) (steps : Int64), Collatz.measure n steps < bound →
     ⦃ steps.toInt ≥ 0 ⦄ Collatz n steps ⦃ fun _ => True ⦄
+
+/-- The `//lean:decreases` measure of `Find`. -/
+@[go_simp] abbrev Branch.Find.measure (p : (Option (Ref Branch))) (v : Int64) (_h : Mem) : Nat := ((Heap.at! _h p).Height.toInt).toNat
+
+/-- A recursive call of `Find` whose measure does not get smaller: the model does not know what it does. -/
+opaque Branch.Find.notDecreasing (p : (Option (Ref Branch))) (v : Int64) : (HeapM Mem) ((Option (Ref Branch)) × Bool) :=
+  fun _ => placeholderOn "Branch.Find.notDecreasing" (p, v) fun _ => .error (.panic "go2lean:\x01 Branch.Find.notDecreasing")
+
+/-- A proof must show that `Find` makes no such call. -/
+@[spec] theorem Branch.Find.notDecreasing_spec (p : (Option (Ref Branch))) (v : Int64) :
+    ⦃ fun _ => False ⦄ Branch.Find.notDecreasing p v ⦃ fun _ _ => False ⦄ := ⟨fun _ h => h.elim⟩
+
+/-- `func (p *Branch) Find(v int) (result *Branch, ok bool)` (tree.go:27) -/
+def Branch.Find (p : (Option (Ref Branch))) (v : Int64) : (HeapM Mem) ((Option (Ref Branch)) × Bool) := fun rec_h => (do
+  let mut result : (Option (Ref Branch)) := none
+  let mut ok : Bool := false
+  if p.isNone then
+    return ((none : (Option (Ref Branch))), false)
+  if ((← Heap.load p).Val) = v then
+    return (p, true)
+  if v < ((← Heap.load p).Val) then
+    return (← (fun (a : (Option (Ref Branch))) (a_1 : Int64) => Heap.recur (Branch.Find.measure a a_1) (Branch.Find.measure p v rec_h) (fun h_1 rec_lt => Branch.Find a a_1 h_1) (Branch.Find.notDecreasing a a_1)) ((← Heap.load p).L) v)
+  return (← (fun (a_2 : (Option (Ref Branch))) (a_3 : Int64) => Heap.recur (Branch.Find.measure a_2 a_3) (Branch.Find.measure p v rec_h) (fun h_2 rec_lt => Branch.Find a_2 a_3 h_2) (Branch.Find.notDecreasing a_2 a_3)) ((← Heap.load p).R) v)
+  : (HeapM Mem) ((Option (Ref Branch)) × Bool)) rec_h
+termination_by rec_h => Branch.Find.measure p v rec_h
+decreasing_by all_goals exact rec_lt
+
+/-- The contract of `Find`. -/
+abbrev Branch.Find.spec : Prop :=
+  ∀ (p : (Option (Ref Branch))) (v : Int64) (h0 : Mem),
+    ⦃ fun h => h = h0 ∧ (Branch.isTree h p) ⦄ Branch.Find p v
+    ⦃ fun (result, ok) h => (((ok = true) ↔ (result ≠ none)) ∧ ((ok = true) → (((Heap.at! h result).Val.toInt) = v.toInt))) ∧
+        (h.world = h0.world) ∧
+        (h.heapBranch = h0.heapBranch) ∧
+        (h.calls = h0.calls) ⦄
+
+/-- The contract of `Find` for the calls with a measure less than `bound`: a proof goes by induction on it. -/
+abbrev Branch.Find.specBelow (bound : Nat) : Prop :=
+  ∀ (p : (Option (Ref Branch))) (v : Int64) (h0 : Mem), Branch.Find.measure p v h0 < bound →
+    ⦃ fun h => h = h0 ∧ (Branch.isTree h p) ⦄ Branch.Find p v
+    ⦃ fun (result, ok) h => (((ok = true) ↔ (result ≠ none)) ∧ ((ok = true) → (((Heap.at! h result).Val.toInt) = v.toInt))) ∧
+        (h.world = h0.world) ∧
+        (h.heapBranch = h0.heapBranch) ∧
+        (h.calls = h0.calls) ⦄
+
+/-- `func FindNew(a int, b int, v int) bool` (tree.go:43) -/
+def FindNew (a : Int64) (b : Int64) (v : Int64) : (HeapM Mem) Bool := do
+  let l : (Option (Ref Branch)) := (← Heap.new ({ Val := b, Height := 1 } : Branch))
+  let p : (Option (Ref Branch)) := (← Heap.new ({ Val := a, Height := 2, L := l } : Branch))
+  let r ← Branch.Find p v
+  let ok : Bool := r.2
+  return ok
+
+/-- The contract of `FindNew`. -/
+abbrev FindNew.spec : Prop :=
+  ∀ (a : Int64) (b : Int64) (v : Int64) (h0 : Mem),
+    ⦃ fun h => h = h0 ∧ True ⦄ FindNew a b v
+    ⦃ fun _ h => True ∧
+        (h.world = h0.world) ∧
+        (h.calls = h0.calls) ⦄
+
+/-- The `//lean:decreases` measure of `Insert`. -/
+@[go_simp] abbrev Insert.measure (p : (Option (Ref Branch))) (v : Int64) (d : Int64) (_h : Mem) : Nat := d.toInt.toNat
+
+/-- A recursive call of `Insert` whose measure does not get smaller: the model does not know what it does. -/
+opaque Insert.notDecreasing (p : (Option (Ref Branch))) (v : Int64) (d : Int64) : (HeapM Mem) (Option (Ref Branch)) :=
+  fun _ => placeholderOn "Insert.notDecreasing" (p, v, d) fun _ => .error (.panic "go2lean:\x01 Insert.notDecreasing")
+
+/-- A proof must show that `Insert` makes no such call. -/
+@[spec] theorem Insert.notDecreasing_spec (p : (Option (Ref Branch))) (v : Int64) (d : Int64) :
+    ⦃ fun _ => False ⦄ Insert.notDecreasing p v d ⦃ fun _ _ => False ⦄ := ⟨fun _ h => h.elim⟩
+
+/-- `func Insert(p *Branch, v int, d int) *Branch` (tree.go:56) -/
+def Insert (p : (Option (Ref Branch))) (v : Int64) (d : Int64) : (HeapM Mem) (Option (Ref Branch)) := fun rec_h => (do
+  if p.isNone then
+    return (← Heap.new ({ Val := v, Height := 1 } : Branch))
+  if d = 0 then
+    return p
+  if v < ((← Heap.load p).Val) then
+    let v_1 := (← (fun (a : (Option (Ref Branch))) (a_1 : Int64) (a_2 : Int64) => Heap.recur (Insert.measure a a_1 a_2) (Insert.measure p v d rec_h) (fun h_1 rec_lt => Insert a a_1 a_2 h_1) (Insert.notDecreasing a a_1 a_2)) ((← Heap.load p).L) v (d - (1 : Int64)))
+    Heap.modify p (fun s0 => pure { s0 with L := v_1 })
+  else
+    let v_2 := (← (fun (a_3 : (Option (Ref Branch))) (a_4 : Int64) (a_5 : Int64) => Heap.recur (Insert.measure a_3 a_4 a_5) (Insert.measure p v d rec_h) (fun h_2 rec_lt => Insert a_3 a_4 a_5 h_2) (Insert.notDecreasing a_3 a_4 a_5)) ((← Heap.load p).R) v (d - (1 : Int64)))
+    Heap.modify p (fun s0 => pure { s0 with R := v_2 })
+  return p
+  : (HeapM Mem) (Option (Ref Branch))) rec_h
+termination_by rec_h => Insert.measure p v d rec_h
+decreasing_by all_goals exact rec_lt
+
+/-- The contract of `Insert`. -/
+abbrev Insert.spec : Prop :=
+  ∀ (p : (Option (Ref Branch))) (v : Int64) (d : Int64) (h0 : Mem),
+    ⦃ fun h => h = h0 ∧ (0 ≤ d.toInt) ⦄ Insert p v d
+    ⦃ fun result h => ((result ≠ none) ∧ ((p ≠ none) → (result = p))) ∧
+        (h.world = h0.world) ∧
+        (h.calls = h0.calls) ⦄
+
+/-- The contract of `Insert` for the calls with a measure less than `bound`: a proof goes by induction on it. -/
+abbrev Insert.specBelow (bound : Nat) : Prop :=
+  ∀ (p : (Option (Ref Branch))) (v : Int64) (d : Int64) (h0 : Mem), Insert.measure p v d h0 < bound →
+    ⦃ fun h => h = h0 ∧ (0 ≤ d.toInt) ⦄ Insert p v d
+    ⦃ fun result h => ((result ≠ none) ∧ ((p ≠ none) → (result = p))) ∧
+        (h.world = h0.world) ∧
+        (h.calls = h0.calls) ⦄
+
+/-- The `//lean:decreases` measure of `Ping`. -/
+@[go_simp] abbrev Ping.measure (n : Int64) (_h : Mem) : Nat := n.toInt.toNat
+
+/-- A recursive call of `Ping` whose measure does not get smaller: the model does not know what it does. -/
+opaque Ping.notDecreasing (n : Int64) : (HeapM Mem) Bool :=
+  fun _ => placeholderOn "Ping.notDecreasing" n fun _ => .error (.panic "go2lean:\x01 Ping.notDecreasing")
+
+/-- A proof must show that `Ping` makes no such call. -/
+@[spec] theorem Ping.notDecreasing_spec (n : Int64) :
+    ⦃ fun _ => False ⦄ Ping.notDecreasing n ⦃ fun _ _ => False ⦄ := ⟨fun _ h => h.elim⟩
+
+/-- The `//lean:decreases` measure of `Pong`. -/
+@[go_simp] abbrev Pong.measure (n : Int64) (_h : Mem) : Nat := n.toInt.toNat
+
+/-- A recursive call of `Pong` whose measure does not get smaller: the model does not know what it does. -/
+opaque Pong.notDecreasing (n : Int64) : (HeapM Mem) Bool :=
+  fun _ => placeholderOn "Pong.notDecreasing" n fun _ => .error (.panic "go2lean:\x01 Pong.notDecreasing")
+
+/-- A proof must show that `Pong` makes no such call. -/
+@[spec] theorem Pong.notDecreasing_spec (n : Int64) :
+    ⦃ fun _ => False ⦄ Pong.notDecreasing n ⦃ fun _ _ => False ⦄ := ⟨fun _ h => h.elim⟩
+
+mutual
+
+/-- `func Ping(n int) bool` (tree.go:79) -/
+def Ping (n : Int64) : (HeapM Mem) Bool := fun rec_h => (do
+  let v := ((← get).calls) + 1
+  modify fun mem => { mem with calls := v }
+  if n = 0 then
+    return true
+  return (← (fun (a : Int64) => Heap.recur (Pong.measure a) (Ping.measure n rec_h) (fun h_1 rec_lt => Pong a h_1) (Pong.notDecreasing a)) (n - (1 : Int64)))
+  : (HeapM Mem) Bool) rec_h
+termination_by rec_h => Ping.measure n rec_h
+decreasing_by all_goals exact rec_lt
+
+/-- `func Pong(n int) bool` (tree.go:92) -/
+def Pong (n : Int64) : (HeapM Mem) Bool := fun rec_h => (do
+  let v := ((← get).calls) + 1
+  modify fun mem => { mem with calls := v }
+  if n = 0 then
+    return false
+  return (← (fun (a : Int64) => Heap.recur (Ping.measure a) (Pong.measure n rec_h) (fun h_1 rec_lt => Ping a h_1) (Ping.notDecreasing a)) (n - (1 : Int64)))
+  : (HeapM Mem) Bool) rec_h
+termination_by rec_h => Pong.measure n rec_h
+decreasing_by all_goals exact rec_lt
+
+end
+
+/-- The contract of `Ping`. -/
+abbrev Ping.spec : Prop :=
+  ∀ (n : Int64) (h0 : Mem),
+    ⦃ fun h => h = h0 ∧ (((0 ≤ n.toInt) ∧ (0 ≤ h.calls.toInt)) ∧ ((h.calls.toInt + n.toInt) < 1000000)) ⦄ Ping n
+    ⦃ fun result h => (h.calls.toInt = ((h0.calls.toInt + n.toInt) + 1)) ∧
+        (h.world = h0.world) ∧
+        (h.heapBranch = h0.heapBranch) ⦄
+
+/-- The contract of `Ping` for the calls with a measure less than `bound`: a proof goes by induction on it. -/
+abbrev Ping.specBelow (bound : Nat) : Prop :=
+  ∀ (n : Int64) (h0 : Mem), Ping.measure n h0 < bound →
+    ⦃ fun h => h = h0 ∧ (((0 ≤ n.toInt) ∧ (0 ≤ h.calls.toInt)) ∧ ((h.calls.toInt + n.toInt) < 1000000)) ⦄ Ping n
+    ⦃ fun result h => (h.calls.toInt = ((h0.calls.toInt + n.toInt) + 1)) ∧
+        (h.world = h0.world) ∧
+        (h.heapBranch = h0.heapBranch) ⦄
+
+/-- The contract of `Pong`. -/
+abbrev Pong.spec : Prop :=
+  ∀ (n : Int64) (h0 : Mem),
+    ⦃ fun h => h = h0 ∧ (((0 ≤ n.toInt) ∧ (0 ≤ h.calls.toInt)) ∧ ((h.calls.toInt + n.toInt) < 1000000)) ⦄ Pong n
+    ⦃ fun result h => (h.calls.toInt = ((h0.calls.toInt + n.toInt) + 1)) ∧
+        (h.world = h0.world) ∧
+        (h.heapBranch = h0.heapBranch) ⦄
+
+/-- The contract of `Pong` for the calls with a measure less than `bound`: a proof goes by induction on it. -/
+abbrev Pong.specBelow (bound : Nat) : Prop :=
+  ∀ (n : Int64) (h0 : Mem), Pong.measure n h0 < bound →
+    ⦃ fun h => h = h0 ∧ (((0 ≤ n.toInt) ∧ (0 ≤ h.calls.toInt)) ∧ ((h.calls.toInt + n.toInt) < 1000000)) ⦄ Pong n
+    ⦃ fun result h => (h.calls.toInt = ((h0.calls.toInt + n.toInt) + 1)) ∧
+        (h.world = h0.world) ∧
+        (h.heapBranch = h0.heapBranch) ⦄
 
 end examples.recursion
