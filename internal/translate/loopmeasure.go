@@ -10,9 +10,13 @@ import (
 
 // defaultMeasure gives the //lean:decreases of a counting loop that has none (issue #1829), as
 // the text of a contract: for for …; i < e; i++ it is e - i, also with another constant step
-// (i += 2), if the condition is i < e && …, or if the step is a statement of the body. For
-// for v > 9 { …; v /= 10 } it is v, and for for i < j { …; i, j = i+1, j-1 } it is j - i. Lean
-// proves it, as one that the user writes, so a wrong one gives a proof that fails, and not a false
+// (i += 2), if the condition is i < e && …, or if the step is a statement of the body. Others:
+//
+//	for v > 9 { …; v /= 10 }          // v
+//	for n != 0 { …; n /= 10 }         // the absolute value of n
+//	for i < j { …; i, j = i+1, j-1 }  // j - i
+//
+// Lean proves it, as one that the user writes, so a wrong one gives a proof that fails, and not a false
 // proof: i += 2 can wrap in Go, and then the loop may not end.
 //
 // If the body has more than one step, or none on some path, scanMeasure looks at each path.
@@ -23,19 +27,30 @@ import (
 //
 // It also gives "" if the proof would need an invariant that go2lean does not know: if the body can
 // change i or something that e reads, or if e is not simple.
-func (t *translator) defaultMeasure(n ast.Node) string {
+//
+// abs tells that the measure is the absolute value of text. A contract has no expression for that.
+func (t *translator) defaultMeasure(n ast.Node) (text string, abs bool) {
 	fs, ok := n.(*ast.ForStmt)
 	if !ok || t.cur != nil && t.scope.skippable(t.objOf(t.cur)) {
-		return ""
+		return "", false
 	}
 	steps, rest := t.loopStep(fs)
 	// Each part of a && b holds in the body, so one of them is enough.
+	divided := ""
 	for _, c := range conjuncts(fs.Cond) {
-		if text := t.countMeasure(fs.Cond, c, steps, rest); text != "" {
-			return text
+		text, abs := t.countMeasure(fs.Cond, c, steps, rest)
+		switch {
+		case abs:
+			divided = text
+		case text != "":
+			return text, false
 		}
 	}
-	return t.scanMeasure(fs)
+	// A proof by hand can be about the measure of another part, so the absolute value is the last.
+	if text := t.scanMeasure(fs); text != "" {
+		return text, false
+	}
+	return divided, divided != ""
 }
 
 // A varStep is a change of an integer variable by a positive constant k: op is + for v++, v += k
@@ -143,23 +158,23 @@ func (t *translator) countsIn(cond ast.Expr, steps map[types.Object]varStep) boo
 }
 
 // countMeasure gives the measure of a loop whose condition whole has the part c, and whose
-// passes have the steps and the statements body.
-func (t *translator) countMeasure(whole, c ast.Expr, steps map[types.Object]varStep, body []ast.Stmt) string {
+// passes have the steps and the statements body. abs is that of defaultMeasure.
+func (t *translator) countMeasure(whole, c ast.Expr, steps map[types.Object]varStep, body []ast.Stmt) (text string, abs bool) {
 	cond, ok := ast.Unparen(c).(*ast.BinaryExpr)
 	if !ok {
-		return ""
+		return "", false
 	}
 	i, ok := ast.Unparen(cond.X).(*ast.Ident)
 	if !ok {
-		return ""
+		return "", false
 	}
 	step, ok := steps[t.info.Uses[i]]
 	if !ok {
-		return ""
+		return "", false
 	}
 	reads := map[types.Object]bool{t.info.Uses[i]: true}
 	if !t.simpleBound(cond.Y, reads) {
-		return ""
+		return "", false
 	}
 	// The bound can have a step too, if it is a variable that goes toward i.
 	for v := range reads {
@@ -169,13 +184,13 @@ func (t *translator) countMeasure(whole, c ast.Expr, steps map[types.Object]varS
 		}
 		j, isVar := ast.Unparen(cond.Y).(*ast.Ident)
 		if !isVar || t.info.Uses[j] != v || !(step.op == token.ADD && other.op == token.SUB || step.op == token.SUB && other.op == token.ADD) {
-			return ""
+			return "", false
 		}
 	}
 	if t.changesIn(&ast.BlockStmt{List: body}, reads) || t.readsNode(cond.Y) && t.changesIn(whole, reads) {
-		return ""
+		return "", false
 	}
-	text := types.ExprString(cond.Y)
+	text = types.ExprString(cond.Y)
 	bound := t.info.Types[cond.Y].Value
 	if bound != nil {
 		// The condition of the model has the value, also for the len of an array.
@@ -185,21 +200,25 @@ func (t *translator) countMeasure(whole, c ast.Expr, steps map[types.Object]varS
 	e := "(" + text + ")"
 	switch {
 	case step.op == token.ADD && cond.Op == token.LSS:
-		return e + " - " + i.Name
+		return e + " - " + i.Name, false
 	case step.op == token.ADD && cond.Op == token.LEQ:
-		return e + " - " + i.Name + " + 1"
+		return e + " - " + i.Name + " + 1", false
 	case step.op == token.SUB && cond.Op == token.GTR:
-		return i.Name + " - " + e
+		return i.Name + " - " + e, false
 	case step.op == token.SUB && cond.Op == token.GEQ:
-		return i.Name + " - " + e + " + 1"
+		return i.Name + " - " + e + " + 1", false
 	case (step.op == token.QUO || step.op == token.SHR) && bound != nil:
 		// v / k is less than v only if v is positive.
 		sign := constant.Sign(bound)
 		if cond.Op == token.GTR && sign >= 0 || cond.Op == token.GEQ && sign > 0 || cond.Op == token.NEQ && sign == 0 && isUnsignedInt(t.info.TypeOf(i)) {
-			return i.Name
+			return i.Name, false
+		}
+		// Go rounds toward 0, so a negative v gets to 0 too. But -1 >> 1 is -1.
+		if step.op == token.QUO && cond.Op == token.NEQ && sign == 0 {
+			return i.Name, true
 		}
 	}
-	return ""
+	return "", false
 }
 
 // readsNode tells if e reads a field through a pointer to a //lean:heap node. Only then can a call

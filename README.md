@@ -226,7 +226,7 @@ Supported:
 
 - `if`/`switch`/`for`/`range`
 
-- a loop that counts (`for i := 0; i < len(x); i++`), also with another constant step or toward another variable (`i, j = i+1, j-1`), that divides (`v /= 10`), or that scans (`for len(b) > 0 && b[0] == ' ' { b = b[1:] }`), needs no `//lean:decreases` ([the rules](docs/subset.md#loops))
+- a loop that counts (`for i := 0; i < len(x); i++`), also with another constant step or toward another variable (`i, j = i+1, j-1`), that divides (`v /= 10`, for a negative `v` too), or that scans (`for len(b) > 0 && b[0] == ' ' { b = b[1:] }`), needs no `//lean:decreases` ([the rules](docs/subset.md#loops))
 
 - labels and `goto` ([the rules](docs/subset.md#labels-and-goto))
 

@@ -105,3 +105,12 @@ func Again(n int) int {
 	each(n, func(i int) { s = i })
 	return s
 }
+
+//lean:ensures true
+func CalleeNext(n int) int {
+	s := 0
+	//lean:callee ensures true
+	// && n < 10
+	each(n, func(i int) { s = i })
+	return s
+}

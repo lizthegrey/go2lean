@@ -1615,12 +1615,14 @@ A `for` loop needs a `//lean:decreases` line, but go2lean supplies the measure o
 | `for …; i >= e; i--` | `i - e + 1` |
 | `for i < j { …; i, j = i+1, j-1 }` | `j - i` |
 | `for v > c { …; v /= k }`, also `v >>= k`, `v >= c`, and `v != 0` for an unsigned `v` | `v` |
+| `for v != 0 { …; v /= k }` for a signed `v` | the absolute value of `v` |
 
 The step can be another positive constant (`i += 2`, `i = i - 3`), and a post statement can change more variables (`i, j = i-1, j+1`).
 In Go `i += 2` can wrap, and then the loop may not end: for `i < len(x)` or `i < n` the proof needs a `//lean:requires` line, such as `len(x) < 1000`, or an invariant.
 For a constant `e`, and for `i -= 2` with an `e` that is not near the smallest number, `go_verify` proves it.
 For `v /= k`, `c` is a constant that is not negative (and not 0 for `>=`), and `k` is a constant of 2 or more.
 go2lean knows no measure for `i+8 <= len(x)`, `i != e` or `i *= 2`.
+It knows none for `v != 0` with `v >>= k` and a signed `v` either, because -1 stays -1.
 A loop that scans has a measure too: each path of the body that gets to the next pass goes forward (`i++`, or `i += 5` and then `i--`), and each other path leaves the loop with `break` or `return` (`if digit(b[i]) { i++; continue }` and then `break`).
 A path that leaves the loop can change `i` in any way.
 An inner `for` can move `i` too, if its condition has a bound of `i` and its steps all go toward `e` (`for ; i < len(s) && s[i] != '"'; i++ {}`).
