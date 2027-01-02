@@ -14,7 +14,7 @@ import (
 // pathFields gives the fields of nodes that the place of the alias a depends on: for
 // &p.next.n the field next, and for &p.xs[i] the field xs.
 func (t *translator) pathFields(a *alias) []nodeField {
-	if a.kind == aliasPtr {
+	if a.isValue() {
 		return t.nodeFieldsIn(a.place)
 	}
 	for e := ast.Unparen(a.place); ; {
