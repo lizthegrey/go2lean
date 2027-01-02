@@ -1806,12 +1806,13 @@ func (t *translator) partOf(e ast.Expr) *ast.SliceExpr {
 	if !ok || se.Slice3 {
 		return nil
 	}
-	if ty := t.typeOf(se.X); ty == nil {
-		return nil
-	} else if _, ok := ty.Underlying().(*types.Slice); !ok {
-		return nil
+	if ty := t.typeOf(se.X); ty != nil {
+		switch ty.Underlying().(type) {
+		case *types.Slice, *types.Array:
+			return se
+		}
 	}
-	return se
+	return nil
 }
 
 // withSliceBase binds an effectful base once before using it for both

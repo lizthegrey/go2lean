@@ -1,6 +1,7 @@
 package aliasok
 
 import (
+	"io"
 	"sort"
 	"strings"
 )
@@ -185,4 +186,45 @@ func (h *Buf) OverCall(i int) int {
 	p.y = 1
 end:
 	return p.x + int(b[i]) + h.n
+}
+
+func setAll(b []int, v int) {
+	for i := range b {
+		b[i] = v
+	}
+}
+
+func total(b []int) int {
+	n := 0
+	for _, v := range b {
+		n += v
+	}
+	return n
+}
+
+type Tab struct{ p *Parts }
+
+type Parts struct {
+	hash [16]int
+	n    int
+}
+
+// ArrayParts: lo and hi are parts of the array in t.p, also in the function literal, and
+// as the argument of a call (issue #1975).
+func (t *Tab) ArrayParts(i, v int) int {
+	lo, hi := t.p.hash[:8], t.p.hash[8:]
+	put := func(i, v int) { hi[i] = v }
+	lo[i] = v
+	put(i, lo[i]+1)
+	setAll(t.p.hash[2:4], v)
+	setAll(hi, len(lo))
+	return total(hi) + t.p.hash[i]
+}
+
+// ArrayKept: t is a place in a, also after a call writes a.
+func ArrayKept(r io.Reader) byte {
+	var a [4]byte
+	t := a[1:]
+	io.ReadFull(r, a[:])
+	return t[0]
 }

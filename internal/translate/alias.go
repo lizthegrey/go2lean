@@ -308,6 +308,11 @@ func touchesInlineArray(t *translator, e ast.Expr) bool {
 				}
 			}
 			e = x.X
+		case *ast.SliceExpr:
+			if isArrayType(t.typeOf(x.X)) {
+				return true // c.hash[8:][i]
+			}
+			e = x.X
 		case *ast.SelectorExpr:
 			e = x.X
 		case *ast.StarExpr:
@@ -316,6 +321,12 @@ func touchesInlineArray(t *translator, e ast.Expr) bool {
 			return false
 		}
 	}
+}
+
+// isArrayType tells if ty is an array.
+func isArrayType(ty types.Type) bool {
+	_, ok := ty.Underlying().(*types.Array)
+	return ok
 }
 
 // holdsInlineArray tells whether a value can hold the backing storage of
@@ -463,6 +474,9 @@ func (f *funcCtx) consumedView(se *ast.SliceExpr) bool {
 	if se.Slice3 && !docHas(f.fd.Doc, "//lean:trusted") {
 		return false
 	}
+	if f.arrayElem(se) {
+		return true
+	}
 	switch t.typeOf(se.X).Underlying().(type) {
 	case *types.Slice:
 	case *types.Array:
@@ -473,10 +487,11 @@ func (f *funcCtx) consumedView(se *ast.SliceExpr) bool {
 		// come from the caller (arrays are values). A write cannot happen
 		// between the slice expression and its use, and the call that uses it
 		// writes no part of the same array (see arrayReadClash).
-		if why := f.arrayPartPlace(se.X); why != "" && !f.ownedView(se) {
+		call, ok := f.parentOf(se).(*ast.CallExpr)
+		if why := f.arrayPartPlace(se.X); why != "" && !f.ownedView(se) && !(ok && f.arrayPartArg(call, se)) {
 			return false
 		}
-		if call, ok := f.parentOf(se).(*ast.CallExpr); ok && f.arrayReadClash(call, se) {
+		if ok && f.arrayReadClash(call, se) {
 			return false
 		}
 	case *types.Pointer:
@@ -555,6 +570,35 @@ func (f *funcCtx) consumedView(se *ast.SliceExpr) bool {
 			}
 		}
 		return true
+	}
+	return false
+}
+
+// arrayElem tells if se is a part of an array of which the expression around it uses only
+// one element or the length, c.hash[8:][i] or len(c.hash[8:]). So it is the element of the
+// array, also if it is written, and no slice of the array exists. Not for an array in a
+// //lean:heap node or in a package variable: heapAssign writes no part.
+func (f *funcCtx) arrayElem(se *ast.SliceExpr) bool {
+	t := f.t
+	if se.Slice3 || !isArrayType(t.typeOf(se.X)) || hasCall(t.info, se.X) || t.throughHeap(se.X) {
+		return false
+	}
+	if root := f.rootVar(se.X); root == nil || isGlobalVar(root) {
+		return false
+	}
+	for _, e := range []ast.Expr{se.Low, se.High} {
+		if e != nil && hasCall(t.info, e) {
+			return false
+		}
+	}
+	switch p := f.parentOf(se).(type) {
+	case *ast.IndexExpr:
+		if u, ok := f.parentOf(p).(*ast.UnaryExpr); ok && u.Op == token.AND {
+			return false
+		}
+		return ast.Unparen(p.X) == se
+	case *ast.CallExpr:
+		return isBuiltinCall(t.info, p, "len")
 	}
 	return false
 }
@@ -750,7 +794,7 @@ func (t *translator) rewriteOneAlias(fd *ast.FuncDecl) bool {
 		}
 	}
 	writes := f.writesPointer()
-	writesSlice, _ := f.writesSliceOrArrayMem()
+	writesSlice, writesArray := f.writesSliceOrArrayMem()
 	for _, a := range cands {
 		switch a.kind {
 		case aliasPtr:
@@ -763,7 +807,7 @@ func (t *translator) rewriteOneAlias(fd *ast.FuncDecl) bool {
 			if a.isValue() && !f.facts().written[a.v] {
 				break // readAfterCall
 			}
-			if !writesSlice || a.isValue() && !f.readAfterWrite(a) {
+			if !writesSlice && !(writesArray && a.ofArray(t)) || a.isValue() && !f.readAfterWrite(a) {
 				continue
 			}
 		}
@@ -835,7 +879,7 @@ func (f *funcCtx) aliasOf(def ast.Stmt, lhs ast.Expr, e ast.Expr) *alias {
 		if x.Slice3 {
 			return nil
 		}
-		if _, ok := t.typeOf(x.X).Underlying().(*types.Slice); !ok {
+		if !isSliceType(t.typeOf(x.X)) && (!isArrayType(t.typeOf(x.X)) || t.throughHeap(x.X)) {
 			return nil
 		}
 		a.kind, a.place = aliasPart, x
@@ -962,6 +1006,12 @@ func (t *translator) aliasSteps(e ast.Expr, written bool) (root types.Object, st
 func (a *alias) isValue() bool {
 	_, part := a.place.(*ast.SliceExpr)
 	return a.kind == aliasPtr || a.kind == aliasPart && !part
+}
+
+// ofArray tells if the place of the alias is a part of an array.
+func (a *alias) ofArray(t *translator) bool {
+	se, ok := a.place.(*ast.SliceExpr)
+	return ok && isArrayType(t.typeOf(se.X))
 }
 
 // readAfterWrite tells if the variable of the place of a can be read after a write
@@ -1159,6 +1209,12 @@ func (f *funcCtx) writesOf(skip ast.Node) []aliasWrite {
 	return out
 }
 
+// isAddrOf is isAddr for a node.
+func isAddrOf(n ast.Node) bool {
+	e, ok := n.(ast.Expr)
+	return ok && isAddr(e)
+}
+
 func isAddr(e ast.Expr) bool {
 	u, ok := ast.Unparen(e).(*ast.UnaryExpr)
 	return ok && u.Op == token.AND
@@ -1320,6 +1376,20 @@ func (f *funcCtx) aliasUseRule(a *alias, u *ast.Ident) string {
 	s := f.facts()
 	if _, ok := s.parent[u].(*ast.ParenExpr); ok {
 		return RuleAlias
+	}
+	if a.ofArray(t) {
+		// An element or the length (arrayElem), or an argument (arrayPartArg).
+		switch p := s.parent[u].(type) {
+		case *ast.IndexExpr:
+			if p.X == u && !isAddrOf(s.parent[p]) {
+				return ""
+			}
+		case *ast.CallExpr:
+			if isBuiltinCall(t.info, p, "len") || ast.Unparen(p.Fun) != u && !p.Ellipsis.IsValid() && t.calledFunc(p) != nil {
+				return ""
+			}
+		}
+		return RuleHeap
 	}
 	switch p := s.parent[u].(type) {
 	case *ast.SelectorExpr:

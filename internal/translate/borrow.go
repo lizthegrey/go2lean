@@ -72,7 +72,7 @@ func (f *funcCtx) borrowOf(call *ast.CallExpr, a ast.Expr) (borrow, string, bool
 			// caller. The array must be a variable or a field of one that is
 			// held by value: a pointer, or an element of a slice or an
 			// array, can have other names.
-			if why := f.arrayPartPlace(x.X); why != "" {
+			if why := f.arrayPartPlace(x.X); why != "" && !f.arrayPartArg(call, x) {
 				return b, why, false
 			}
 		case *types.Pointer:
@@ -282,6 +282,41 @@ func (f *funcCtx) pointerArrayArg(call *ast.CallExpr, se *ast.SliceExpr) bool {
 	}
 	v := f.rootVar(se.X)
 	return v != nil && f.ownedArrayPointer(v) && f.t.calledFunc(call) != nil && !f.t.callKeeps(call, se)
+}
+
+// arrayPartArg tells if se is a part of an array in a struct behind pointers, h.c.hash[8:],
+// and an argument of a function of the package that does not keep it. The call is then the
+// same as writes of the elements h.c.hash[i], which the checks follow: no other slice of
+// the array exists here, and checkOverlap follows the other arguments of the call.
+func (f *funcCtx) arrayPartArg(call *ast.CallExpr, se *ast.SliceExpr) bool {
+	t := f.t
+	if se.Slice3 || !isArrayType(t.typeOf(se.X)) || mayShare(t.typeOf(se.X)) || t.throughHeap(se.X) || f.litOf(se) != nil {
+		return false
+	}
+	switch f.parentOf(call).(type) {
+	case *ast.GoStmt, *ast.DeferStmt:
+		return false
+	}
+	fn := t.calledFunc(call)
+	if fn == nil || t.declOf(fn) == nil || t.declOf(fn).Body == nil || docHas(t.declOf(fn).Doc, "//lean:trusted") || t.callKeeps(call, se) {
+		return false
+	}
+	for e := ast.Unparen(se.X); ; {
+		switch x := e.(type) {
+		case *ast.SelectorExpr:
+			if sel := t.info.Selections[x]; sel == nil || sel.Kind() != types.FieldVal || len(sel.Index()) != 1 {
+				return false
+			}
+			e = ast.Unparen(x.X)
+		case *ast.StarExpr:
+			e = ast.Unparen(x.X)
+		case *ast.Ident:
+			v, ok := t.info.Uses[x].(*types.Var)
+			return ok && !isGlobalVar(v)
+		default:
+			return false
+		}
+	}
 }
 
 // ownedArrayPointer uses the in-out ownership rule for parameters and

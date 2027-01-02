@@ -1,66 +1,64 @@
-input.go:21:7: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
+input.go:21:7: unsupported: the address of a variable (two names for one value)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:28:7: unsupported: the address of a variable (two names for one value)
+input.go:22:7: unsupported: a write to memory that has a second name, h.buf: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:29:7: unsupported: a write to memory that has a second name, h.buf: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+input.go:22:7: unsupported: a slice or pointer argument that the function writes must be a variable, a field, an element or a part of a slice (it is a part of an array behind a pointer (another name can reach the array))
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:29:7: unsupported: a slice or pointer argument that the function writes must be a variable, a field, an element or a part of a slice (it is a part of an array behind a pointer (another name can reach the array))
+input.go:22:7: unsupported: a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:29:7: unsupported: a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)
+input.go:33:43: unsupported: two arguments of a call can share memory, and the function writes one of them
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:40:43: unsupported: two arguments of a call can share memory, and the function writes one of them
+input.go:33:43: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:40:43: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
+input.go:37:12: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:44:12: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
+input.go:37:12: unsupported: a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:44:12: unsupported: a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)
+input.go:43:2: unsupported: append to a slice parameter: the result can share memory with the caller's slice
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:50:2: unsupported: append to a slice parameter: the result can share memory with the caller's slice
+input.go:49:7: unsupported: a part of a slice given to a function that appends to it: in Go the append writes the elements of p[…] after the part, and the model writes only a copy (copy the part)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:56:7: unsupported: a part of a slice given to a function that appends to it: in Go the append writes the elements of p[…] after the part, and the model writes only a copy (copy the part)
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:62:2: unsupported: a deferred call of first with a slice, a map, a pointer or another value that can hold one, in a function that writes such memory after the defer (line 63): in Go the deferred call sees the write, and the model gives it the memory as it is at the defer (issue #971)
+input.go:55:2: unsupported: a deferred call of first with a slice, a map, a pointer or another value that can hold one, in a function that writes such memory after the defer (line 56): in Go the deferred call sees the write, and the model gives it the memory as it is at the defer (issue #971)
     Make the call before each return in place of the defer, or defer a call with only numbers and strings.
-input.go:62:14: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
+input.go:55:14: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:69:11: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
+input.go:62:11: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:69:11: unsupported: a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)
+input.go:62:11: unsupported: a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:78:42: unsupported: a slice or pointer argument that the function writes must be a variable, a field, an element or a part of a slice (it is a part of an array behind a pointer (another name can reach the array))
+input.go:71:42: unsupported: a slice or pointer argument that the function writes must be a variable, a field, an element or a part of a slice (it is a part of an array behind a pointer (another name can reach the array))
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:78:42: unsupported: a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)
+input.go:71:42: unsupported: a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:81:40: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
+input.go:74:40: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:81:40: unsupported: a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)
+input.go:74:40: unsupported: a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:87:7: unsupported: the address of a package-level variable that a function changes (&v)
+input.go:80:7: unsupported: the address of a package-level variable that a function changes (&v)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
-input.go:87:7: unsupported: the address of a variable (two names for one value)
+input.go:80:7: unsupported: the address of a variable (two names for one value)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:88:7: unsupported: a slice or pointer argument that the function writes must be a variable, a field, an element or a part of a slice (it is a part of an array behind a pointer (another name can reach the array))
+input.go:81:7: unsupported: a slice or pointer argument that the function writes must be a variable, a field, an element or a part of a slice (it is a part of an array behind a pointer (another name can reach the array))
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:88:7: unsupported: a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)
+input.go:81:7: unsupported: a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:93:23: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
+input.go:86:23: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:93:23: unsupported: a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)
+input.go:86:23: unsupported: a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:101:19: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
+input.go:94:19: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:101:19: unsupported: a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)
+input.go:94:19: unsupported: a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:107:66: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
+input.go:100:66: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:107:66: unsupported: a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)
+input.go:100:66: unsupported: a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:111:37: unsupported: a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)
+input.go:104:37: unsupported: a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:112:11: unsupported: a call that can set a pointer, slice or map parameter through its address: in Go the caller keeps its own value, and the model gives the caller the value of the new one (copy the parameter to a new variable, or return the new value)
+input.go:105:11: unsupported: a call that can set a pointer, slice or map parameter through its address: in Go the caller keeps its own value, and the model gives the caller the value of the new one (copy the parameter to a new variable, or return the new value)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:114:18: unsupported: a call that can set a pointer, slice or map parameter through its address: in Go the caller keeps its own value, and the model gives the caller the value of the new one (copy the parameter to a new variable, or return the new value)
+input.go:107:18: unsupported: a call that can set a pointer, slice or map parameter through its address: in Go the caller keeps its own value, and the model gives the caller the value of the new one (copy the parameter to a new variable, or return the new value)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:119:47: unsupported: a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)
+input.go:112:47: unsupported: a slice of an array pointer outside len(p[:]) or an owned copy destination (#391)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

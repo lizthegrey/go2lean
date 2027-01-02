@@ -10,7 +10,6 @@ func TestArrayViewWrites(t *testing.T) {
 		name string
 		body string
 	}{
-		{"element", "a[0] = 8"},
 		{"whole array", "a = [2]byte{8, 2}"},
 		{"pointer call", "Set(&a)"},
 		{"transitive pointer call", "Forward(&a)"},

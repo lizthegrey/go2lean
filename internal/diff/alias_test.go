@@ -222,6 +222,7 @@ type T struct {
 	bx  Box
 	n   N
 	ns  []N
+	ar  [4]int
 }
 
 // mk gives a new slice with room to append, so that an append writes the
@@ -552,6 +553,11 @@ var placeSources = []placeSource{
 		call: func(v string) string { return "fill(b, " + v + ")" },
 		mids: map[string]string{"root": "t.sl = mk()", "index": "i = 1", "grow": "t.sl = append(t.sl, 6)",
 			"place": "t.sl[1] = 5"}},
+	{name: "arraypart", pre: "\ti, j := 1, 3\n", def: "b := t.ar[i:j]",
+		aW: func(v string) string { return "b[0] = " + v }, aR: "b[0] + 10*b[len(b)-1]",
+		rW: func(v string) string { return "t.ar[1] = " + v }, rR: "t.ar[1] + 10*t.ar[2]",
+		call: func(v string) string { return "fill(b, " + v + ")\n\tfill(t.ar[2:], 4)" },
+		mids: map[string]string{"root": "t = u", "index": "i = 2", "place": "t.ar = [4]int{5, 6, 7, 8}"}},
 	{name: "slicefield", def: "b := t.sl",
 		aW: func(v string) string { return "b[0] = " + v }, aR: "first(b) + 10*b[len(b)-1]",
 		rW: func(v string) string { return "t.sl[0] = " + v }, rR: "t.sl[0] + 10*t.sl[1]",

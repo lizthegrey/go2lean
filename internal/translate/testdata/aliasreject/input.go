@@ -134,3 +134,49 @@ func (s *Box2) SliceOverCall() int {
 	s.renew()
 	return b[0]
 }
+
+type Tab struct {
+	p, q *Parts
+	out  []int
+}
+
+type Parts struct{ hash [16]int }
+
+// ArrayMoved: t.p is another array after hi was made (issue #1975).
+func (t *Tab) ArrayMoved() int {
+	hi := t.p.hash[8:]
+	t.p = t.q
+	hi[0] = 1
+	return t.p.hash[8]
+}
+
+// ArrayKept: t.out is a second name for the elements.
+func (t *Tab) ArrayKept() int {
+	lo := t.p.hash[:8]
+	t.out = lo
+	lo[0] = 1
+	return t.out[0]
+}
+
+func (t *Tab) keep(b []int) {
+	b[0] = 1
+	t.out = b
+}
+
+func (t *Tab) ArrayKeptByCall() { t.keep(t.p.hash[:8]) }
+
+func (t *Tab) both(b []int) int {
+	t.p.hash[0] = 1
+	return b[0]
+}
+
+// ArrayTwice: the call writes the array through its receiver, and reads b.
+func (t *Tab) ArrayTwice() int { return t.both(t.p.hash[:8]) }
+
+// ArrayAppend writes t.p.hash[8] in Go.
+func (t *Tab) ArrayAppend() int {
+	lo := t.p.hash[:8]
+	lo[0] = 1
+	lo = append(lo, 2)
+	return t.p.hash[8]
+}

@@ -189,8 +189,8 @@ func TestErrSliceUnsafe(t *testing.T) {
 	}
 }
 
-// st := a[:k] moves the array a to st only if nothing names a after it, and no
-// other view of a exists.
+// st := a[:k] moves the array a to st if nothing names a after it. Else st is a
+// name for the part of a, if nothing keeps it.
 func TestArrayPartMove(t *testing.T) {
 	const header = `package p
 
@@ -206,6 +206,15 @@ func F(k int) int {
 		"low":     `st := a[1:k]; st[0] = 5; return st[0]`,
 		"var":     `var st []int = a[0:k]; return len(st)`,
 		"filled":  `_ = fill(a[:]); st := a[:k]; return len(st)`,
+
+		"use-after":  `st := a[:k]; a[0] = 5; return st[0]`,
+		"read-after": `st := a[:k]; st[0] = 5; return a[0]`,
+		"loop": `n := 0
+	//lean:decreases 3 - i
+	for i := 0; i < 3; i++ { st := a[:k]; st[0]++; n += st[0] }; return n`,
+		"view-before": `x := a[:]; st := a[:k]; st[0] = 5; return x[0]`,
+		"bound-name":  `st := a[:len(a)-1]; st[0] = 5; return st[0]`,
+		"two":         `x, y := a[:k], a[k:]; x[0] = 1; return y[0]`,
 	} {
 		t.Run("good "+name, func(t *testing.T) {
 			if _, err := Sources(map[string][]byte{"p.go": []byte(header + body + "\n}\n")}, Options{}); err != nil {
@@ -214,27 +223,26 @@ func F(k int) int {
 		})
 	}
 	for name, body := range map[string]string{
-		"use-after":  `st := a[:k]; a[0] = 5; return st[0]`,
-		"read-after": `st := a[:k]; st[0] = 5; return a[0]`,
-		"loop": `n := 0
-	//lean:decreases 3 - i
-	for i := 0; i < 3; i++ { st := a[:k]; st[0]++; n += st[0] }; return n`,
-		"view-before": `x := a[:]; st := a[:k]; st[0] = 5; return x[0]`,
-		"ptr-before":  `p := &a; st := a[:k]; st[0] = 5; return p[0]`,
-		"bound-name":  `st := a[:len(a)-1]; st[0] = 5; return st[0]`,
-		"bound-call":  `st := a[:fill(a[:])]; return st[0]`,
-		"full3":       `st := a[:k:k]; st[0] = 1; return st[0]`,
-		"assign":      `var st []int; st = a[:k]; st[0] = 1; return st[0]`,
-		"two":         `x, y := a[:k], a[k:]; x[0] = 1; return y[0]`,
-		"closure":     `g := func() int { return a[0] }; st := a[:k]; st[0] = 5; return g()`,
-		"deferred":    `defer func() { _ = a[0] }(); st := a[:k]; st[0] = 5; return 1`,
+		"ptr-before": `p := &a; st := a[:k]; st[0] = 5; return p[0]`,
+		"bound-call": `st := a[:fill(a[:])]; return st[0]`,
+		"full3":      `st := a[:k:k]; st[0] = 1; return st[0]`,
+		"assign":     `var st []int; st = a[:k]; st[0] = 1; return st[0]`,
+		"closure":    `g := func() int { return a[0] }; st := a[:k]; st[0] = 5; return g()`,
+		"deferred":   `defer func() { _ = a[0] }(); st := a[:k]; st[0] = 5; return 1`,
 	} {
 		t.Run("bad "+name, func(t *testing.T) {
 			res, err := Sources(map[string][]byte{"p.go": []byte(header + body + "\n}\n")}, Options{})
 			if err == nil {
 				t.Fatal(res.Gen)
 			}
-			if want := "a slice expression in a function that writes a slice"; !strings.Contains(err.Error(), want) {
+			want := "a slice expression in a function that writes a slice"
+			switch name {
+			case "closure":
+				want = "is used by a function literal, and the code changes it after the literal"
+			case "deferred":
+				want = "defer of a function literal"
+			}
+			if !strings.Contains(err.Error(), want) {
 				t.Fatalf("want %q, got %v", want, err)
 			}
 		})

@@ -393,7 +393,7 @@ The form is only this one: the append is the only result; its first argument is 
 
 - `p := &x`, `p := &s.f`, `e := &a[i]`: the address of a variable, a field or an element;
 - `n := l.head`, `q := p`, `n := a[i]`: a pointer that is in a place;
-- `b := a[i:j]`: a part of a slice;
+- `b := a[i:j]`: a part of a slice, or of an array (`lo, hi := t.p.hash[:8], t.p.hash[8:]`, issue #1975), other than one in a package variable or a `//lean:heap` node: the function can then use one element of `b`, `len(b)`, and `b` as an argument of a function of the package that does not keep it;
 - `b := l.buf`: a slice in a field, if the function writes elements through `b` (issue #1943), or reads `b` after a call that can write them through `l` (issue #1969).
 
 One statement can have more than one of them, also with other values: `h, k, n := &l.head, &l.tail, l.size`.

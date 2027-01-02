@@ -7,14 +7,6 @@ import (
 	"io"
 )
 
-// The slice t is kept across a write of the array.
-func Kept(r io.Reader) byte {
-	var a [4]byte
-	t := a[:]
-	io.ReadFull(r, a[:])
-	return t[0]
-}
-
 // One call writes a part and reads another part of the same array.
 func Clash(r io.Reader) {
 	var a [8]byte

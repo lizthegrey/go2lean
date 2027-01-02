@@ -16,13 +16,6 @@ func first(s []byte) byte { return s[0] }
 
 func tail(s []byte) []byte { return s[1:] }
 
-// Kept has a slice of the array over the write.
-func Kept(h *hash, in []byte) byte {
-	t := h.buf[1:3]
-	copy(h.buf[1:], in)
-	return t[0]
-}
-
 // Second writes through one of two names.
 func Second(h *hash, in []byte) byte {
 	p := &h.buf
