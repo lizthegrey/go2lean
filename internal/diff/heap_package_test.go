@@ -127,3 +127,108 @@ func TestGeneratedPackageHeap(t *testing.T) {
 	}
 	run(file)
 }
+
+// leanModule writes a Go module with the files, by their names, and builds the models of the
+// packages pkgs, each after those that it imports. It gives the directory.
+func leanModule(t *testing.T, name string, files map[string]string, pkgs ...string) string {
+	t.Helper()
+	lib, err := filepath.Abs(needLean(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mod := t.TempDir()
+	write := func(name, text string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(mod, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(mod, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.mod", "module "+name+"\n\ngo 1.24\n")
+	for name, text := range files {
+		write(name, text)
+	}
+	var modules []string
+	for _, pkg := range pkgs {
+		res, err := translate.Dir(filepath.Join(mod, pkg), translate.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(filepath.Join(pkg, pkg+"_gen.lean"), res.Gen)
+		modules = append(modules, res.GenModule)
+	}
+	toolchain, err := os.ReadFile(filepath.Join(lib, "lean-toolchain"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("lean-toolchain", string(toolchain))
+	write("lakefile.toml", fmt.Sprintf("name = %q\n\n[[require]]\nname = \"go2lean\"\npath = %q\n\n[[lean_lib]]\nname = \"Verify\"\nsrcDir = \".\"\nroots = [\"%s\"]\n", name, filepath.ToSlash(lib), strings.Join(modules, `", "`)))
+	build := exec.Command("lake", append([]string{"build"}, modules...)...)
+	build.Dir = mod
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("lake build: %v\n%s", err, out)
+	}
+	return mod
+}
+
+// TestCopyNodes runs functions that use the nodes of another package (#1850): Go uses the
+// package, and the model the copy. The package p calls q, and has no copy. The package top has the
+// nodes of gen also through mid, which has none of its own (#1902).
+func TestCopyNodes(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{}
+	for _, name := range []string{"lib/lib.go", "q/q.go", "p/p.go", "gen/gen.go", "mid/mid.go", "top/top.go", "two/two.go"} {
+		src, err := os.ReadFile(filepath.Join("..", "translate", "testdata", "copynodes", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[name] = strings.ReplaceAll(string(src), "example.com/copynodes/", "copies/")
+	}
+	mod := leanModule(t, "copies", files, "lib", "q", "p", "top", "two")
+	for pkg, calls := range map[string]int{"q": 80, "p": 80, "top": 120, "two": 40} {
+		r, err := Run(filepath.Join(mod, pkg), Options{LeanDir: mod, Cases: 40, Seed: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Calls != calls || len(r.Failed)+len(r.Mismatches)+len(r.Unknown) != 0 {
+			t.Errorf("unexpected results in %s: %+v", pkg, r)
+		}
+	}
+}
+
+// TestCrossHeap runs functions that call methods of another package with a state (#1566), and
+// computes one in a proof. Each of the two packages is a Lean module.
+func TestCrossHeap(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{}
+	for _, name := range []string{"lib/lib.go", "use/use.go"} {
+		src, err := os.ReadFile(filepath.Join("testdata", "crossheap", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[name] = strings.Replace(string(src), "github.com/kitproj/go2lean/internal/diff/testdata/crossheap/lib", "cross/lib", 1)
+	}
+	mod := leanModule(t, "cross", files, "lib", "use")
+	const cases = 80
+	r, err := Run(filepath.Join(mod, "use"), Options{LeanDir: mod, Cases: cases, Seed: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Calls != 4*cases || len(r.Failed)+len(r.Mismatches)+len(r.Unknown) != 0 {
+		t.Fatalf("unexpected results: %+v", r)
+	}
+	// Two lists with one node: a write through m is a write of the node of l.
+	if err := os.WriteFile(filepath.Join(mod, "check.lean"), []byte(`import use.use_gen
+open Go2Lean
+example : (use.Shared 1 2 3).run' {} = .ok (2, 3, 3, 1, 1) := by rfl
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	check := exec.Command("lake", "env", "lean", "check.lean")
+	check.Dir = mod
+	if out, err := check.CombinedOutput(); err != nil {
+		t.Errorf("check.lean: %v\n%s", err, out)
+	}
+}

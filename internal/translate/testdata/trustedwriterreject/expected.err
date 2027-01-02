@@ -1,0 +1,14 @@
+input.go:18:1: unsupported: the //lean:trusted function Result can give io.Writer a value of the program whose method S.Write can write its argument: the model of a call of the method has only its result, as a function of the value (issue #905)
+    Change the method so that it only reads its argument, or do not give the value back.
+input.go:32:1: unsupported: the //lean:trusted function Argument can give io.Writer a value of the program whose method S.Write can write its argument: the model of a call of the method has only its result, as a function of the value (issue #905)
+    Change the method so that it only reads its argument, or do not give the value back.
+input.go:35:1: unsupported: the //lean:trusted function Logger can give io.Writer a value of the program whose method S.Write can write its argument: the model of a call of the method has only its result, as a function of the value (issue #905)
+    Change the method so that it only reads its argument, or do not give the value back.
+input.go:46:9: unsupported: the io.Writer of a logger in a program whose method S.Write can write its argument: code that go2lean does not translate can put it in the logger, and the model of w.Write(b) does not write b (issue #1396)
+    Change the method so that it only reads its argument: the documentation of io.Writer says that it must.
+input.go:46:9: unsupported: the io.Writer of a logger in a program whose method S.Write can write its argument: code that go2lean does not translate can put it in the logger, and the model of w.Write(b) does not write b (issue #1396)
+    Change the method so that it only reads its argument: the documentation of io.Writer says that it must.
+input.go:54:9: unsupported: the io.Writer of a logger in a program whose method S.Write can write its argument: code that go2lean does not translate can put it in the logger, and the model of w.Write(b) does not write b (issue #1396)
+    Change the method so that it only reads its argument: the documentation of io.Writer says that it must.
+input.go:54:9: unsupported: the io.Writer of a logger in a program whose method S.Write can write its argument: code that go2lean does not translate can put it in the logger, and the model of w.Write(b) does not write b (issue #1396)
+    Change the method so that it only reads its argument: the documentation of io.Writer says that it must.

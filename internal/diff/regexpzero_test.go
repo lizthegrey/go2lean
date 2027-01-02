@@ -12,7 +12,7 @@ func TestRegexpZero(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Calls != 3*cases || len(rep.Skipped) != 0 {
+	if rep.Calls != 4*cases || len(rep.Skipped) != 0 {
 		t.Fatalf("%d calls, skipped %v", rep.Calls, rep.Skipped)
 	}
 	if len(rep.Unknown) != 0 {

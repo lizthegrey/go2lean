@@ -45,16 +45,16 @@ variables that a function changes, with their values after the init
 functions. -/
 structure Mem where
   world : World := {}
-  count : Int64 := (GoM.valueD initVars (0, 0, 0, default, default, Slice.ofList (List.replicate 4 0), {}, none, false, default)).1
-  total : Int64 := (GoM.valueD initVars (0, 0, 0, default, default, Slice.ofList (List.replicate 4 0), {}, none, false, default)).2.1
-  steps : Int64 := (GoM.valueD initVars (0, 0, 0, default, default, Slice.ofList (List.replicate 4 0), {}, none, false, default)).2.2.1
-  names : (Slice GoString) := (GoM.valueD initVars (0, 0, 0, default, default, Slice.ofList (List.replicate 4 0), {}, none, false, default)).2.2.2.1
-  cache : (GoMap GoString Int64) := (GoM.valueD initVars (0, 0, 0, default, default, Slice.ofList (List.replicate 4 0), {}, none, false, default)).2.2.2.2.1
-  grid : (Slice Int64) := (GoM.valueD initVars (0, 0, 0, default, default, Slice.ofList (List.replicate 4 0), {}, none, false, default)).2.2.2.2.2.1
-  st : stats := (GoM.valueD initVars (0, 0, 0, default, default, Slice.ofList (List.replicate 4 0), {}, none, false, default)).2.2.2.2.2.2.1
-  lastErr : (Option Go2Lean.Err) := (GoM.valueD initVars (0, 0, 0, default, default, Slice.ofList (List.replicate 4 0), {}, none, false, default)).2.2.2.2.2.2.2.1
-  ready : Bool := (GoM.valueD initVars (0, 0, 0, default, default, Slice.ofList (List.replicate 4 0), {}, none, false, default)).2.2.2.2.2.2.2.2.1
-  table : (GoMap GoString Int64) := (GoM.valueD initVars (0, 0, 0, default, default, Slice.ofList (List.replicate 4 0), {}, none, false, default)).2.2.2.2.2.2.2.2.2
+  count : Int64 := (GoM.valueD initVars (GoM.initFailed "pkgstate")).1
+  total : Int64 := (GoM.valueD initVars (GoM.initFailed "pkgstate")).2.1
+  steps : Int64 := (GoM.valueD initVars (GoM.initFailed "pkgstate")).2.2.1
+  names : (Slice GoString) := (GoM.valueD initVars (GoM.initFailed "pkgstate")).2.2.2.1
+  cache : (GoMap GoString Int64) := (GoM.valueD initVars (GoM.initFailed "pkgstate")).2.2.2.2.1
+  grid : (Slice Int64) := (GoM.valueD initVars (GoM.initFailed "pkgstate")).2.2.2.2.2.1
+  st : stats := (GoM.valueD initVars (GoM.initFailed "pkgstate")).2.2.2.2.2.2.1
+  lastErr : (Option Go2Lean.Err) := (GoM.valueD initVars (GoM.initFailed "pkgstate")).2.2.2.2.2.2.2.1
+  ready : Bool := (GoM.valueD initVars (GoM.initFailed "pkgstate")).2.2.2.2.2.2.2.2.1
+  table : (GoMap GoString Int64) := (GoM.valueD initVars (GoM.initFailed "pkgstate")).2.2.2.2.2.2.2.2.2
   deriving Inhabited
 
 instance : HasWorld Mem := ⟨Mem.world, fun h w => { h with world := w }, fun _ _ => rfl⟩
@@ -220,7 +220,7 @@ abbrev Drop.spec : Prop :=
 def Reset : (HeapM Mem) Unit := do
   modify fun mem => { mem with cache := (GoMap.ofList [] : (GoMap GoString Int64)) }
   modify fun mem_1 => { mem_1 with names := (default : (Slice GoString)) }
-  modify fun mem_2 => { mem_2 with grid := (Slice.ofList [0, 0, 0, 0] : (Slice Int64)) }
+  modify fun mem_2 => { mem_2 with grid := (Slice.ofList (List.replicate 4 0) : (Slice Int64)) }
   modify fun mem_3 => { mem_3 with st := ({ seen := (GoMap.make : (GoMap GoString Bool)) } : stats) }
   pure ()
 
@@ -285,13 +285,22 @@ abbrev Fail.spec : Prop :=
 /-- `func Sum() int` (input.go:106) -/
 def Sum : (HeapM Mem) Int64 := do
   let mut s : Int64 := 0
-  let xs := (← get).cache.orderSlice
+  let xs ← (← get).cache.rangeSlice
   let n := xs.len
   let mut i : Int64 := 0
   let loop_h ← get
   while i < n
     invariant done _h =>
-      (_h = loop_h) ∧
+      (_h.count = loop_h.count) ∧
+        (_h.total = loop_h.total) ∧
+        (_h.steps = loop_h.steps) ∧
+        (_h.names = loop_h.names) ∧
+        (_h.cache = loop_h.cache) ∧
+        (_h.grid = loop_h.grid) ∧
+        (_h.st = loop_h.st) ∧
+        (_h.lastErr = loop_h.lastErr) ∧
+        (_h.ready = loop_h.ready) ∧
+        (_h.table = loop_h.table) ∧
         (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
         ((xs.size : Int) = n.toInt) ∧
         (done → ¬ i < n)
@@ -308,7 +317,6 @@ abbrev Sum.spec : Prop :=
   ∀ (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ Sum
     ⦃ fun _ h => True ∧
-        (h.world = h0.world) ∧
         (h.count = h0.count) ∧
         (h.total = h0.total) ∧
         (h.steps = h0.steps) ∧

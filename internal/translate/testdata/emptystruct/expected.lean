@@ -21,7 +21,7 @@ structure W where
   deriving Repr, Inhabited
 
 /-- `var pill` (no function changes it) -/
-def pill : Unit :=
+@[go_simp] def pill : Unit :=
   Unit.unit
 
 /-- `func (s Set) Add(k string)` (input.go:15) -/

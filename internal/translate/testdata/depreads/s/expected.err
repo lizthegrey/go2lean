@@ -1,0 +1,8 @@
+s.go:7:5: unsupported: the package-level variable marks, whose memory Mark can give to assembly with a //lean:reads line: a call with no proof can break the requires lines, and then the assembly can write it
+    Give the assembly a copy in a local variable
+s.go:15:5: unsupported: the package-level variable held, whose memory tab can give to assembly with a //lean:reads line: a call with no proof can break the requires lines, and then the assembly can write it
+    Give the assembly a copy in a local variable
+s.go:17:1: unsupported: a result that shares memory with a package variable (return a copy of the storage)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+s.go:17:28: unsupported: return of a slice expression shares memory with the caller
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

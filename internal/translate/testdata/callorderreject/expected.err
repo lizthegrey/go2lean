@@ -1,0 +1,66 @@
+input.go:40:10: unsupported: a call of callorderreject.Push, which writes an argument or locks a mutex of it, in an expression: the statement also uses xs, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:40:20: unsupported: a call of callorderreject.set, which writes an argument or locks a mutex of it, in an expression: the statement also uses s, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:45:48: unsupported: a call of callorderreject.Push, which writes an argument or locks a mutex of it, in an expression: the statement also uses s, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:45:63: unsupported: a call of callorderreject.Push, which writes an argument or locks a mutex of it, in an expression: the statement also uses s, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:48:42: unsupported: a call of callorderreject.Push, which writes an argument or locks a mutex of it, in an expression: the statement also uses s, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:53:10: unsupported: a call of callorderreject.bump, which writes an argument or locks a mutex of it, in an expression: the statement also uses xs, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:53:20: unsupported: a call of callorderreject.set, which writes an argument or locks a mutex of it, in an expression: the statement also uses x, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:58:58: unsupported: a call of callorderreject.Push, which writes an argument or locks a mutex of it, in an expression: the statement also uses xs, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:58:68: unsupported: a call of add, which changes the package-level variable total, in a statement that reads total (Go does not fix the order of the read and the call: read it in a statement of its own)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
+input.go:58:75: unsupported: a call of callorderreject.set, which writes an argument or locks a mutex of it, in an expression: the call is after another call in the statement
+    Give the result to a variable in a statement of its own.
+input.go:65:9: unsupported: a call of callorderreject.Push, which writes an argument or locks a mutex of it, in an expression: the statement also uses xs, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:65:19: unsupported: a call of callorderreject.set, which writes an argument or locks a mutex of it, in an expression: the statement also uses s, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:69:60: unsupported: a call of callorderreject.Push, which writes an argument or locks a mutex of it, in an expression: the statement also uses xs, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:69:70: unsupported: a call of callorderreject.set, which writes an argument or locks a mutex of it, in an expression: the statement also uses s, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:72:56: unsupported: a call of callorderreject.Push, which writes an argument or locks a mutex of it, in an expression: the statement also uses xs, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:72:66: unsupported: a call of callorderreject.set, which writes an argument or locks a mutex of it, in an expression: the statement also uses s, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:75:55: unsupported: a call of callorderreject.put, which writes an argument or locks a mutex of it, in an expression: the statement also uses xs, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:75:63: unsupported: a call of callorderreject.set, which writes an argument or locks a mutex of it, in an expression: the statement also uses m, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:85:56: unsupported: a call of callorderreject.Push, which writes an argument or locks a mutex of it, in an expression: the statement also uses p, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:85:66: unsupported: a call of pusher.Push through the interface: the method of embeds writes its slice or pointer parameter (p[i] = v, or r.Read(p)), and the dispatch of a method cannot give the write back
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:88:65: unsupported: a call of callorderreject.Push, which writes an argument or locks a mutex of it, in an expression: the statement also uses f, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:88:80: unsupported: a call of callorderreject.Push, which writes an argument or locks a mutex of it, in an expression: the call is after another call in the statement
+    Give the result to a variable in a statement of its own.
+input.go:91:53: unsupported: a call of callorderreject.Push, which writes an argument or locks a mutex of it, in an expression: the statement also uses xs, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:91:63: unsupported: a call of callorderreject.set, which writes an argument or locks a mutex of it, in an expression: the statement also uses s, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:96:56: unsupported: a call of callorderreject.Push, which writes an argument or locks a mutex of it, in an expression: the statement also uses h, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:96:66: unsupported: a call of callorderreject.Push, which writes an argument or locks a mutex of it, in an expression: the statement also uses s, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:108:64: unsupported: a call of callorderreject.Push, which writes an argument or locks a mutex of it, in an expression: the statement also uses v, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:108:74: unsupported: a call of callorderreject.flag, which writes an argument or locks a mutex of it, in an expression: the statement also uses s, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:110:6: unsupported: embedded field Stack of type *Stack in struct embeds
+    give the field a name, for example `stack *Stack`, and go through it where the code uses its promoted methods or fields (`e.stack.Len()` for `e.Len()`)
+input.go:113:55: unsupported: a call of callorderreject.Push, which writes an argument or locks a mutex of it, in an expression: the statement also uses e, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:113:65: unsupported: a call of callorderreject.Push, which writes an argument or locks a mutex of it, in an expression: the statement also uses s, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:135:10: unsupported: a call of callorderreject.renew, which writes an argument or locks a mutex of it, in an expression: the statement also uses n, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
+input.go:142:10: unsupported: a call of callorderreject.renew, which writes an argument or locks a mutex of it, in an expression: the statement also uses n, which can have the memory that the call writes: Go does not say which is first
+    Give the result to a variable in a statement of its own.
