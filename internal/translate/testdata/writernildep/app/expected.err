@@ -1,0 +1,1 @@
+app.go:8:16: //lean:ensures: a comparison of two values of type [1]lib.Out: the type has a field that the model leaves out, and the contract would not see it (issue #1789)

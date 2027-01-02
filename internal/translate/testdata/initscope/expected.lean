@@ -21,10 +21,10 @@ def initVars : GoM ((GoMap GoString Int64) × (GoMap GoString Int64)) := do
   let r1 ← init_1 v0 v1
   pure (r1.1, r1.2)
 
-/-- `var table`: its value after the init functions (zero if one fails, and then no
-function of the package runs). -/
+/-- `var table`: its value after the init functions (unknown if the model of one
+fails). -/
 def table : (GoMap GoString Int64) :=
-  (GoM.valueD initVars (default, default)).1
+  (GoM.valueD initVars (GoM.initFailed "initscope")).1
 
 /-- `func helper() int` (input.go:17) -/
 def helper : GoM Int64 := do

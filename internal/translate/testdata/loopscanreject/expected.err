@@ -1,0 +1,52 @@
+input.go:9:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:22:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:36:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:40:5: unsupported: break in a switch
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:55:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:69:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:84:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:96:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:111:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:124:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:126:4: unsupported: append to a slice parameter: the result can share memory with the caller's slice
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:138:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:149:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:160:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:171:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:182:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:195:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:196:7: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:197:3: unsupported: append to a slice parameter: the result can share memory with the caller's slice
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:208:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:224:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:241:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:244:4: unsupported: fallthrough
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:244:4: unsupported: fallthrough
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:257:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:272:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:277:6: unsupported: break in a switch
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:292:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:306:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:317:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:327:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:337:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:347:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:357:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:357:20: unsupported: append to a slice parameter: the result can share memory with the caller's slice
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:358:7: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:367:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:376:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:391:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:391:25: unsupported: a call that can set a pointer, slice or map parameter through its address: in Go the caller keeps its own value, and the model gives the caller the value of the new one (copy the parameter to a new variable, or return the new value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:392:7: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

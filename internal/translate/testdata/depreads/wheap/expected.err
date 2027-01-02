@@ -1,0 +1,2 @@
+w.go:19:4: unsupported: f.Reader.Reset, which puts the memory of an argument in a //lean:reads field that go2lean cannot follow here: the package has //lean:system or //lean:heap, or the field is in a struct with no name
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

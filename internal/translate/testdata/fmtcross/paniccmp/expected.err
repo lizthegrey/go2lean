@@ -1,2 +1,4 @@
+paniccmp.go:4:6: unsupported: the type parameter T gets any, at paniccmp.go:14:26 (also in code that is left out of the model): the model has an equality for the values, and a NaN is not equal to itself, and == of an interface can panic (issue #1778)
+    Use the generic code with other types only, or write the function for the float or the interface.
 paniccmp.go:20:7: unsupported: a call of Error() of an error can run the Error method of E[T comparable]: it can panic, and fmt recovers that, but a direct call does not: it compares interface values (paniccmp.go:7). The model does not have this error type, so it does not run the method, and an effect of it (a write of a variable, a panic) is lost (issue #859)
     Make the Error method pure, with nothing in it that can panic, or make the type one that the model has (a struct of integers, bools, strings and errors, not generic)

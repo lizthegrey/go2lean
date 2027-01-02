@@ -1,0 +1,2 @@
+g.go:17:1: unsupported: the //lean:trusted function reset can keep the memory of its parameter src in its parameter r: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
+    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.

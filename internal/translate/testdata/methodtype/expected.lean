@@ -55,7 +55,7 @@ inductive Shape where
   | _ => false
 
 /-- `var limit` (no function changes it) -/
-def limit : Int64 :=
+@[go_simp] def limit : Int64 :=
   4
 
 /-- `var ErrFar = errors.New(…)` (no function changes it): a sentinel error. -/

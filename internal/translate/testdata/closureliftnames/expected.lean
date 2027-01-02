@@ -25,7 +25,7 @@ def Local_f (n_1 : (Option Int64)) (lim : Int64) : GoM (Option Int64) := do
 /-- The contract of `Local_f`. -/
 abbrev Local_f.spec : Prop :=
   ∀ (n_1 : (Option Int64)) (lim : Int64),
-    ⦃ (lim.toInt = 4) ∧ (n_1 ≠ none) ⦄ Local_f n_1 lim ⦃ fun n_1' => ((n_1'.getD default).toInt) = lim.toInt ⦄
+    ⦃ (lim.toInt = 4) ∧ (n_1 ≠ none) ⦄ Local_f n_1 lim ⦃ fun n_1' => (((n_1'.getD default).toInt) = lim.toInt) ∧ (n_1' ≠ none) ⦄
 
 /-- `func Local(a int) int` (input.go:15) -/
 def Local (a : Int64) : GoM Int64 := do
@@ -51,7 +51,7 @@ def Param_f (k : Int64) (n_1 : (Option Int64)) : GoM (Option Int64) := do
 /-- The contract of `Param_f`. -/
 abbrev Param_f.spec : Prop :=
   ∀ (k : Int64) (n_1 : (Option Int64)),
-    ⦃ (((((n_1.getD default).toInt) = k.toInt) ∧ (0 ≤ k.toInt)) ∧ (k.toInt < 10)) ∧ (n_1 ≠ none) ⦄ Param_f k n_1 ⦃ fun n_1' => ((n_1'.getD default).toInt) = (k.toInt + 1) ⦄
+    ⦃ (((((n_1.getD default).toInt) = k.toInt) ∧ (0 ≤ k.toInt)) ∧ (k.toInt < 10)) ∧ (n_1 ≠ none) ⦄ Param_f k n_1 ⦃ fun n_1' => (((n_1'.getD default).toInt) = (k.toInt + 1)) ∧ (n_1' ≠ none) ⦄
 
 /-- `func Param(a int, k int) int` (input.go:31) -/
 def Param (a : Int64) (k : Int64) : GoM Int64 := do
@@ -75,7 +75,7 @@ def Changed_f (n_1 : (Option Int64)) (lim : (Option Int64)) : GoM (Option Int64)
 /-- The contract of `Changed_f`. -/
 abbrev Changed_f.spec : Prop :=
   ∀ (n_1 : (Option Int64)) (lim : (Option Int64)),
-    ⦃ (n_1 ≠ none) ∧ (lim ≠ none) ⦄ Changed_f n_1 lim ⦃ fun n_1' => (((n_1'.getD default).toInt) = ((lim.getD default).toInt)) ∧ (((lim.getD default).toInt) = ((lim.getD default).toInt)) ⦄
+    ⦃ (n_1 ≠ none) ∧ (lim ≠ none) ⦄ Changed_f n_1 lim ⦃ fun n_1' => ((((n_1'.getD default).toInt) = ((lim.getD default).toInt)) ∧ (((lim.getD default).toInt) = ((lim.getD default).toInt))) ∧ (n_1' ≠ none) ⦄
 
 /-- `func Changed(a int) int` (input.go:43) -/
 def Changed (a : Int64) : GoM Int64 := do
@@ -99,7 +99,8 @@ def Loop_f (n_1 : (Option Int64)) (most : Int64) : GoM (Option Int64) := do
   n_2 ← Ptr.modify n_2 (fun s0 => pure 0)
   while true
     invariant done =>
-      (((0 ≤ ((n_2.getD default).toInt)) ∧ (((n_2.getD default).toInt) ≤ most.toInt)) ∧ (most.toInt = 5)) ∧
+      n_2 ≠ none ∧
+        (((0 ≤ ((n_2.getD default).toInt)) ∧ (((n_2.getD default).toInt) ≤ most.toInt)) ∧ (most.toInt = 5)) ∧
         (done → ¬ ((n_2.getD default) < 5))
     decreasing (most.toInt - ((n_2.getD default).toInt)).toNat
   do
@@ -112,7 +113,7 @@ def Loop_f (n_1 : (Option Int64)) (most : Int64) : GoM (Option Int64) := do
 /-- The contract of `Loop_f`. -/
 abbrev Loop_f.spec : Prop :=
   ∀ (n_1 : (Option Int64)) (most : Int64),
-    ⦃ (most.toInt = 5) ∧ (n_1 ≠ none) ⦄ Loop_f n_1 most ⦃ fun n_1' => (((n_1'.getD default).toInt) = 5) ∧ True ⦄
+    ⦃ (most.toInt = 5) ∧ (n_1 ≠ none) ⦄ Loop_f n_1 most ⦃ fun n_1' => ((((n_1'.getD default).toInt) = 5) ∧ True) ∧ (n_1' ≠ none) ⦄
 
 /-- `func Loop[K any](a int, x K) int` (input.go:57) -/
 def Loop {K : Type} [Inhabited K] (a : Int64) (x : K) : GoM Int64 := do
@@ -140,7 +141,7 @@ def Bound_f (n_1 : (Option Int64)) (i : (Option Int64)) : GoM ((Option Int64) ×
 /-- The contract of `Bound_f`. -/
 abbrev Bound_f.spec : Prop :=
   ∀ (n_1 : (Option Int64)) (i : (Option Int64)),
-    ⦃ ((∀ (i : Int) (j : Int), (((0 ≤ i) ∧ (i < j)) ∧ (j < 3)) → (i < 2)) ∧ (((i.getD default).toInt) = 7)) ∧ (n_1 ≠ none) ∧ (i ≠ none) ⦄ Bound_f n_1 i ⦃ fun (n_1', i') => (((((n_1'.getD default).toInt) = 1) ∧ (((i'.getD default).toInt) = 8)) ∧ (((i.getD default).toInt) = 7)) ∧ (∃ (i : Int), i = 9) ⦄
+    ⦃ ((∀ (i : Int) (j : Int), (((0 ≤ i) ∧ (i < j)) ∧ (j < 3)) → (i < 2)) ∧ (((i.getD default).toInt) = 7)) ∧ (n_1 ≠ none) ∧ (i ≠ none) ⦄ Bound_f n_1 i ⦃ fun (n_1', i') => ((((((n_1'.getD default).toInt) = 1) ∧ (((i'.getD default).toInt) = 8)) ∧ (((i.getD default).toInt) = 7)) ∧ (∃ (i : Int), i = 9)) ∧ (n_1' ≠ none) ∧ (i' ≠ none) ⦄
 
 /-- `func Bound(a int) int` (input.go:80) -/
 def Bound (a : Int64) : GoM Int64 := do

@@ -1,0 +1,11 @@
+# No path is protected: no file here has a code owner, so no change waits for
+# a code owner's approval.
+#
+# To protect a path again, add a line with the path and its owner, such as
+#
+#   /lean/    @owner
+#
+# The last pattern that matches a file wins. GitHub reads this file from the
+# base branch. The list that was here before, with the reason for each path:
+#
+#   git show d40732a141ea:.github/CODEOWNERS

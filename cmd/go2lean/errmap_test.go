@@ -25,4 +25,9 @@ func TestGoPositions(t *testing.T) {
 	if len(got) != 1 || !strings.HasPrefix(got[0], "v/m/m.go:7: F: the proof of its contract failed") {
 		t.Errorf("goPositions = %q", got)
 	}
+	out = "error: v/m/m_gen.lean:9:0: v.m.F is not the same without the modules of //lean:import: a module can change only the definitions\n"
+	got = goPositions(dir, out)
+	if len(got) != 1 || !strings.HasPrefix(got[0], "v/m/m_gen.lean:9: a module of //lean:import changes the generated model\n") {
+		t.Errorf("goPositions = %q", got)
+	}
 }

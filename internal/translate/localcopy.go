@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 )
 
 // localCopies are the local variables of a body that are struct or array
@@ -267,7 +268,7 @@ func (lc *localCopies) ruleOfValue(e ast.Expr, at ast.Node) string {
 func (lc *localCopies) ruleOfElem(el ast.Expr, at ast.Node) string {
 	t := lc.f.t
 	ty := t.typeOf(el)
-	if ty == nil || !mayShare(ty) {
+	if ty == nil || !mayShare(ty) || t.isMoved(el) {
 		return ""
 	}
 	switch ty.Underlying().(type) {
@@ -579,7 +580,9 @@ func (lc *localCopies) callWrite(call *ast.CallExpr, a ast.Expr) {
 // deepWrites tells whether the function fn can write the memory that the
 // slices, maps and pointers of its parameter i (the receiver is 0) point
 // to, past the parameter's own memory: for a pointer parameter p, a write
-// such as p.list.size = 0 or p.items[0] = 1, and not p.index++. A call of a
+// such as p.list.size = 0 or p.items[0] = 1, and not p.index++. An append
+// writes only past the length of its slice, so it counts only if the function
+// can also cut a slice of the parameter (growth). A call of a
 // pointer method on a local copy (it.Next()) is safe if the method writes
 // only the fields of the copy. For another package of the program, the
 // check analyses that package (depInOut). For a function of the standard
@@ -616,6 +619,79 @@ func funcKey(fn *types.Func) string {
 	return fn.Name()
 }
 
+// onlyFields tells whether the body of a trusted function uses the pointer
+// parameter p only to write fields of its struct (s.n = 1, s.a[i] = v with an
+// array a), and to read fields that are numbers, booleans or strings. So it
+// writes no memory past the struct.
+func (t *translator) onlyFields(body *ast.BlockStmt, p *types.Var) bool {
+	if !isPointerType(p.Type()) || isHeapPtr(p.Type()) {
+		return false
+	}
+	only := true
+	var stack []ast.Node
+	ast.Inspect(body, func(n ast.Node) bool {
+		if n == nil {
+			stack = stack[:len(stack)-1]
+			return true
+		}
+		stack = append(stack, n)
+		if id, ok := n.(*ast.Ident); ok && t.info.Uses[id] == p {
+			only = only && t.fieldUse(stack)
+		}
+		return true
+	})
+	return only
+}
+
+// fieldUse tells whether the use of a pointer at the end of the stack of nodes
+// is one that onlyFields allows.
+func (t *translator) fieldUse(stack []ast.Node) bool {
+	for _, n := range stack {
+		if _, ok := n.(*ast.FuncLit); ok {
+			return false // it can run later
+		}
+	}
+	i := len(stack) - 1
+	e := stack[i].(ast.Expr)
+	field := false
+	for i--; i >= 0; i-- {
+		switch x := stack[i].(type) {
+		case *ast.ParenExpr:
+		case *ast.SelectorExpr:
+			sel := t.info.Selections[x]
+			if sel == nil || sel.Kind() != types.FieldVal || len(sel.Index()) != 1 || field && isPointerType(t.typeOf(e)) {
+				return false
+			}
+			field = true
+		case *ast.IndexExpr:
+			if _, ok := t.typeOf(e).Underlying().(*types.Array); !ok || !field || x.X != stack[i+1] {
+				goto end
+			}
+		default:
+			goto end
+		}
+		e = stack[i].(ast.Expr)
+	}
+end:
+	if !field {
+		return false
+	}
+	switch x := stack[i].(type) {
+	case *ast.AssignStmt:
+		if slices.Contains(x.Lhs, e) {
+			return true
+		}
+	case *ast.IncDecStmt:
+		return true
+	case *ast.UnaryExpr:
+		if x.Op == token.AND {
+			return false
+		}
+	}
+	b, ok := t.typeOf(e).Underlying().(*types.Basic)
+	return ok && b.Kind() != types.UnsafePointer
+}
+
 // findDeepOut computes deepOut for the functions of the package: the least
 // set of parameters that a write reaches, to a fixed point over the calls.
 func (t *translator) findDeepOut() {
@@ -628,13 +704,25 @@ func (t *translator) findDeepOut() {
 					fds = append(fds, fd)
 					t.deepOut[fn] = map[int]bool{}
 					if docHas(fd.Doc, "//lean:trusted") {
+						params := allParams(fn.Type().(*types.Signature))
 						for i, use := range t.paramUses[fn] {
-							if use&usedWrite != 0 {
+							if use&usedWrite != 0 && !(i >= 0 && i < len(params) && t.onlyFields(fd.Body, params[i])) {
 								t.deepOut[fn][i] = true
 							}
 						}
 					}
 				}
+			}
+		}
+	}
+	if t.growth == nil {
+		t.findGrowth()
+	}
+	for fn, out := range t.deepOut {
+		g := t.growth[fn]
+		for k := range allParams(fn.Type().(*types.Signature)) {
+			if growthHas(g.appends, k) && growthHas(g.shrinks, k) {
+				out[k] = true
 			}
 		}
 	}
@@ -648,6 +736,7 @@ func (t *translator) findDeepOut() {
 				index[p] = k
 			}
 			fresh := t.freshLocals(fd.Body)
+			var flow *shareFlow // what the locals hold, when needed
 			// mark records a write at the given level of the place e:
 			// level 1 is the memory that a pointer parameter points to.
 			mark := func(e ast.Expr, level int) {
@@ -670,7 +759,32 @@ func (t *translator) findDeepOut() {
 					return
 				}
 				if v, ok := o.(*types.Var); ok && fresh[v] {
-					return // new memory of the function
+					// The memory of the local itself is new memory of the
+					// function. What the local holds can be memory of a
+					// parameter (issue #1572): w := &W{s: l.s}.
+					own := 0
+					if isRefType(v.Type()) {
+						own = 1
+					}
+					if level <= own {
+						return
+					}
+					if flow == nil {
+						flow = t.newShareFlow(fd, fn)
+					}
+					held := map[int]bool{}
+					if !flow.outsideLits(v) {
+						held[-1] = true // the flow does not follow a function literal
+					}
+					flow.sharesVar(v, held, map[*types.Var]bool{})
+					for k := range held {
+						k = max(k, -1) // the flags for storage that is not a parameter
+						if !out[k] {
+							out[k] = true
+							changed = true
+						}
+					}
+					return
 				}
 				if !out[-1] {
 					out[-1] = true
@@ -738,6 +852,9 @@ const deepLevels = 1 << 20
 // callee, all of them if the callee writes deep, and one less for &x or for a
 // pointer method on a value.
 func (t *translator) argLevel(call *ast.CallExpr, a ast.Expr) int {
+	if isBuiltinCall(t.info, call, "copy") || isBuiltinCall(t.info, call, "clear") {
+		return t.levels(a) + 1 // the elements, and nothing that they point to
+	}
 	callee := t.calledFunc(call)
 	var all []ast.Expr
 	if callee != nil {
@@ -798,15 +915,22 @@ func (t *translator) levels(e ast.Expr) int {
 
 // freshLocals gives the local variables of a body whose values are all new:
 // the zero value, a composite literal, &T{…}, new, make, nil or the result
-// of a call. A write through one of them does not reach a parameter.
+// of a call. A write to the memory of one of them does not reach a parameter,
+// but a write to what a literal holds can (findDeepOut).
 func (t *translator) freshLocals(body *ast.BlockStmt) map[*types.Var]bool {
 	fresh := map[*types.Var]bool{}
 	bad := map[*types.Var]bool{}
-	isNew := func(e ast.Expr) bool {
+	var isNew func(e ast.Expr) bool
+	isNew = func(e ast.Expr) bool {
 		switch x := ast.Unparen(e).(type) {
 		case *ast.CompositeLit:
 			return true
 		case *ast.CallExpr:
+			if tv, ok := t.info.Types[x.Fun]; ok && tv.IsType() && len(x.Args) == 1 {
+				// T(s) has the memory of s; []byte("a") is new (issue #1572).
+				at := t.typeOf(x.Args[0])
+				return at != nil && !mayHold(at) || isNew(x.Args[0])
+			}
 			// A result that is a place of an argument is not new
 			// (issue #88).
 			return !t.resultShares(x)

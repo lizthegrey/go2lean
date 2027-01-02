@@ -74,4 +74,25 @@ theorem Graph.Walk.correct : Graph.Walk.spec := by
   go_verify [Graph.Walk]
 go_spec Graph.Walk.correct
 
+theorem Times.correct : Times.spec := by
+  intro n f
+  have h_f := fun a0 => GoM.triple_returns (GoFunc.call1 f a0)
+  go_verify [Times]
+go_spec Times.correct
+
+theorem Tens_TimesFunc.correct : Tens_TimesFunc.spec := by
+  intro total arg1
+  go_verify [Tens_TimesFunc]
+go_spec Tens_TimesFunc.correct
+
+theorem Tens_TimesWith.correct : Tens_TimesWith.spec := by
+  intro total n
+  go_verify [Tens_TimesWith]
+go_spec Tens_TimesWith.correct
+
+theorem Tens.correct : Tens.spec := by
+  intro n
+  go_verify [Tens]
+go_spec Tens.correct
+
 end examples.closures

@@ -1,0 +1,84 @@
+input.go:45:6: unsupported: type declarations other than structs and the named types of basic types, slices, arrays, maps and functions
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:49:6: unsupported: type declarations other than structs and the named types of basic types, slices, arrays, maps and functions
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:58:14: unsupported: an argument of the type value of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:59:14: unsupported: an argument of the type format of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:60:14: unsupported: a value of the type failure, which can be an error or a context, in a concurrent program that has values of the type error or context.Context (the errors of the model are nil, context.Canceled and context.DeadlineExceeded)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:60:14: unsupported: an argument of the type failure of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:61:14: unsupported: an argument of the type source of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:62:14: unsupported: an argument of the type name of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:63:14: unsupported: an argument of the type flag of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:64:14: unsupported: an argument of the type ratio of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:65:14: unsupported: an argument of the type pointer of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:66:14: unsupported: an argument of the type unit[string] of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:67:14: unsupported: an argument of the type other of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:68:14: unsupported: an argument of the type time.Duration of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:73:14: unsupported: an argument of the type value of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:73:19: unsupported: an argument of the type value of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:74:14: unsupported: an argument of the type value of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:75:14: unsupported: an argument of the type value of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:76:14: unsupported: an argument of the type value of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:77:22: unsupported: an argument of the type value of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:79:14: unsupported: an argument of the type value of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:80:14: unsupported: an argument of the type any of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:81:14: unsupported: an argument of the type fmt.Stringer of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:82:14: unsupported: an argument of the type []value of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:82:26: unsupported: an argument of the type [1]value of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:82:39: unsupported: an argument of the type map[int]value of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:83:14: unsupported: an argument of the type struct{v value} of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:88:12: unsupported: an argument of the type value of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:89:19: unsupported: an argument of the type value of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:90:19: unsupported: an argument of the type value of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:91:19: unsupported: an argument of the type value of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:92:19: unsupported: an argument of the type format of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:93:20: unsupported: an argument of the type source of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:94:25: unsupported: an argument of the type value of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:95:17: unsupported: an argument of the type value of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:96:19: unsupported: an argument of the type value of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:97:26: unsupported: an argument of the type value of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:105:20: unsupported: an argument of the type value of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:106:5: unsupported: a call of fmt.Println in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:107:26: unsupported: an argument of the type value of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:110:11: unsupported: the variable v of the type any in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:110:32: unsupported: an argument of the type any of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

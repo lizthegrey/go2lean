@@ -22,15 +22,15 @@ structure node where
 /-- The number of nodes in the chain from `p`, along `next`: `length(p)` in a contract. -/
 def node.chainLength : Option node → Nat
   | none => 0
-  | some n => node.chainLength n.next + 1
+  | some x' => node.chainLength x'.next + 1
 termination_by p => sizeOf p
-decreasing_by cases n; simp; omega
+decreasing_by cases x'; simp; omega
 
 @[simp, go_simp] theorem node.chainLength_none : node.chainLength none = 0 := by
   rw [node.chainLength]
 
-@[simp, go_simp] theorem node.chainLength_some (n : node) :
-    node.chainLength (some n) = node.chainLength n.next + 1 := by
+@[simp, go_simp] theorem node.chainLength_some (x' : node) :
+    node.chainLength (some x') = node.chainLength x'.next + 1 := by
   rw [node.chainLength]
 
 /-- `type stack struct` -/
@@ -54,6 +54,42 @@ structure reuse where
   a : (Slice Int64) := default
   deriving Repr, DecidableEq, Inhabited
 
+/-- `type twoRows struct` -/
+structure twoRows where
+  a : (Slice Int64) := default
+  b : (Slice Int64) := default
+  deriving Repr, DecidableEq, Inhabited
+
+/-- `type rowsT struct` -/
+structure rowsT where
+  xs : (Slice (Slice Int64)) := default
+  n : Int64 := 0
+  deriving Repr, DecidableEq, Inhabited
+
+/-- `type pairT struct` -/
+structure pairT where
+  a : (Slice Int64) := default
+  b : (Slice Int64) := default
+  deriving Repr, DecidableEq, Inhabited
+
+/-- `type pairsT struct` -/
+structure pairsT where
+  p : pairT := {}
+  q : pairT := {}
+  r : (Slice Int64) := default
+  deriving Repr, DecidableEq, Inhabited
+
+/-- `type listT struct` -/
+structure listT where
+  a : (Slice Int64) := default
+  deriving Repr, DecidableEq, Inhabited
+
+/-- `type cutT struct` -/
+structure cutT where
+  a : (Slice Int64) := default
+  b : (Slice Int64) := default
+  deriving Repr, DecidableEq, Inhabited
+
 /-- `var Quiet` (no function changes it) -/
 def Quiet : (Option ((Slice Int64) → GoM Unit)) :=
   some (fun (v : (Slice Int64)) => do
@@ -65,7 +101,7 @@ def Steps : (GoMap GoString (Option (Int64 → GoM Int64))) :=
   (GoMap.ofList [(GoString.ofList [97], some (fun (n : Int64) => do
     return n + (1 : Int64)))] : (GoMap GoString (Option (Int64 → GoM Int64))))
 
-/-- `func both() ([]int, []int)` (input.go:13) -/
+/-- `func both() ([]int, []int)` (input.go:15) -/
 def both : GoM ((Slice Int64) × (Slice Int64)) := do
   let s : (Slice Int64) := (← (Slice.make 1 : GoM (Slice Int64)))
   return (s, s)
@@ -74,7 +110,7 @@ def both : GoM ((Slice Int64) × (Slice Int64)) := do
 abbrev both.spec : Prop :=
   ⦃ True ⦄ both ⦃ fun _ => True ⦄
 
-/-- `func split(s []int, i int) (l []int, r []int)` (input.go:19) -/
+/-- `func split(s []int, i int) (l []int, r []int)` (input.go:21) -/
 def split (s : (Slice Int64)) (i : Int64) : GoM ((Slice Int64) × (Slice Int64)) := do
   let mut l : (Slice Int64) := default
   let mut r : (Slice Int64) := default
@@ -85,7 +121,7 @@ abbrev split.spec : Prop :=
   ∀ (s : (Slice Int64)) (i : Int64),
     ⦃ True ⦄ split s i ⦃ fun _ => True ⦄
 
-/-- `func ReadBoth() int` (input.go:26) -/
+/-- `func ReadBoth() int` (input.go:28) -/
 def ReadBoth : GoM Int64 := do
   let r ← both
   let s : (Slice Int64) := r.1
@@ -96,7 +132,7 @@ def ReadBoth : GoM Int64 := do
 abbrev ReadBoth.spec : Prop :=
   ⦃ True ⦄ ReadBoth ⦃ fun _ => True ⦄
 
-/-- `func ReadParts() int` (input.go:34) -/
+/-- `func ReadParts() int` (input.go:36) -/
 def ReadParts : GoM Int64 := do
   let r ← split (Slice.ofList [1, 2, 3] : (Slice Int64)) 1
   let l : (Slice Int64) := r.1
@@ -107,7 +143,7 @@ def ReadParts : GoM Int64 := do
 abbrev ReadParts.spec : Prop :=
   ⦃ True ⦄ ReadParts ⦃ fun _ => True ⦄
 
-/-- `func OneName() int` (input.go:42) -/
+/-- `func OneName() int` (input.go:44) -/
 def OneName : GoM Int64 := do
   let r ← both
   let mut s : (Slice Int64) := r.1
@@ -120,7 +156,7 @@ def OneName : GoM Int64 := do
 abbrev OneName.spec : Prop :=
   ⦃ True ⦄ OneName ⦃ fun _ => True ⦄
 
-/-- `func NewValue() int` (input.go:52) -/
+/-- `func NewValue() int` (input.go:54) -/
 def NewValue : GoM Int64 := do
   let r ← both
   let mut s : (Slice Int64) := r.1
@@ -133,7 +169,7 @@ def NewValue : GoM Int64 := do
 abbrev NewValue.spec : Prop :=
   ⦃ True ⦄ NewValue ⦃ fun _ => True ⦄
 
-/-- `func Fields() int` (input.go:62) -/
+/-- `func Fields() int` (input.go:64) -/
 def Fields : GoM Int64 := do
   let mut p : box := ({ a := (Slice.ofList [1] : (Slice Int64)), b := (Slice.ofList [1] : (Slice Int64)) } : box)
   p ← (do return { p with a := (← p.a.set 0 5) })
@@ -143,7 +179,7 @@ def Fields : GoM Int64 := do
 abbrev Fields.spec : Prop :=
   ⦃ True ⦄ Fields ⦃ fun _ => True ⦄
 
-/-- `func List() int` (input.go:71) -/
+/-- `func List() int` (input.go:73) -/
 def List : GoM Int64 := do
   let mut l : (Option node) := some ({ n := 1, next := (some ({ n := 2 } : node)) } : node)
   l ← Ptr.modify l (fun s0 => pure { s0 with n := 5 })
@@ -153,7 +189,7 @@ def List : GoM Int64 := do
 abbrev List.spec : Prop :=
   ⦃ True ⦄ List ⦃ fun _ => True ⦄
 
-/-- `func fill(p *node, q *node, n int)` (input.go:77) -/
+/-- `func fill(p *node, q *node, n int)` (input.go:79) -/
 def fill (p : (Option node)) (q : (Option node)) (n : Int64) : GoM ((Option node) × (Option node)) := do
   let mut p_1 := p
   let mut q_1 := q
@@ -166,7 +202,7 @@ abbrev fill.spec : Prop :=
   ∀ (p : (Option node)) (q : (Option node)) (n : Int64),
     ⦃ True ⦄ fill p q n ⦃ fun _ => True ⦄
 
-/-- `func pair() (*node, *node)` (input.go:82) -/
+/-- `func pair() (*node, *node)` (input.go:84) -/
 def pair : GoM ((Option node) × (Option node)) := do
   return ((some ({} : node)), (some ({} : node)))
 
@@ -174,7 +210,7 @@ def pair : GoM ((Option node) × (Option node)) := do
 abbrev pair.spec : Prop :=
   ⦃ True ⦄ pair ⦃ fun _ => True ⦄
 
-/-- `func Own() int` (input.go:87) -/
+/-- `func Own() int` (input.go:89) -/
 def Own : GoM Int64 := do
   let r ← pair
   let mut p : (Option node) := r.1
@@ -188,7 +224,7 @@ def Own : GoM Int64 := do
 abbrev Own.spec : Prop :=
   ⦃ True ⦄ Own ⦃ fun _ => True ⦄
 
-/-- `func (s *stack[T]) push(v T)` (input.go:95) -/
+/-- `func (s *stack[T]) push(v T)` (input.go:97) -/
 def stack.push {T : Type} [Inhabited T] (s : (Option (stack T))) (v : T) : GoM (Option (stack T)) := do
   let mut s_1 := s
   let v_1 := v
@@ -201,7 +237,7 @@ abbrev stack.push.spec : Prop :=
   ∀ {T : Type} [Inhabited T] (s : (Option (stack T))) (v : T),
     ⦃ True ⦄ stack.push (T := T) s v ⦃ fun _ => True ⦄
 
-/-- `func Generic() int` (input.go:100) -/
+/-- `func Generic() int` (input.go:102) -/
 def Generic : GoM Int64 := do
   let mut s : (Option (stack (Slice Int64))) := some ({} : (stack (Slice Int64)))
   let r ← stack.push s (Slice.ofList [1] : (Slice Int64))
@@ -215,7 +251,7 @@ def Generic : GoM Int64 := do
 abbrev Generic.spec : Prop :=
   ⦃ True ⦄ Generic ⦃ fun _ => True ⦄
 
-/-- `func rows(n int) [][]int` (input.go:108) -/
+/-- `func rows(n int) [][]int` (input.go:110) -/
 def rows (n : Int64) : GoM (Slice (Slice Int64)) := do
   let mut out : (Slice (Slice Int64)) := default
   let mut i : Int64 := 0
@@ -234,7 +270,7 @@ abbrev rows.spec : Prop :=
   ∀ (n : Int64),
     ⦃ True ⦄ rows n ⦃ fun _ => True ⦄
 
-/-- `func Rows(n int) int` (input.go:122) -/
+/-- `func Rows(n int) int` (input.go:124) -/
 def Rows (n : Int64) : GoM Int64 := do
   let mut t : (Slice (Slice Int64)) := (← rows n)
   t ← Slice.modify t 0 (fun s0 => s0.set 0 5)
@@ -245,7 +281,7 @@ abbrev Rows.spec : Prop :=
   ∀ (n : Int64),
     ⦃ n.toInt > 1 ⦄ Rows n ⦃ fun _ => True ⦄
 
-/-- `func sum(ps ...*node) int` (input.go:128) -/
+/-- `func sum(ps ...*node) int` (input.go:130) -/
 def sum (ps : (Slice (Option node))) : GoM Int64 := do
   let mut n : Int64 := 0
   let n_1 := ps.len
@@ -268,7 +304,7 @@ abbrev sum.spec : Prop :=
   ∀ (ps : (Slice (Option node))),
     ⦃ True ⦄ sum ps ⦃ fun _ => True ⦄
 
-/-- `func Args() int` (input.go:140) -/
+/-- `func Args() int` (input.go:142) -/
 def Args : GoM Int64 := do
   let r ← pair
   let mut p : (Option node) := r.1
@@ -280,7 +316,7 @@ def Args : GoM Int64 := do
 abbrev Args.spec : Prop :=
   ⦃ True ⦄ Args ⦃ fun _ => True ⦄
 
-/-- `func setInts(xs ...int) int` (input.go:146) -/
+/-- `func setInts(xs ...int) int` (input.go:148) -/
 def setInts (xs : (Slice Int64)) : GoM (Int64 × (Slice Int64)) := do
   let mut xs_1 := xs
   xs_1 ← xs_1.set 0 5
@@ -291,7 +327,7 @@ abbrev setInts.spec : Prop :=
   ∀ (xs : (Slice Int64)),
     ⦃ True ⦄ setInts xs ⦃ fun _ => True ⦄
 
-/-- `func Packed() int` (input.go:154) -/
+/-- `func Packed() int` (input.go:156) -/
 def Packed : GoM Int64 := do
   let n : Int64 := 1
   return (← ((setInts (Slice.ofList [n, 2] : (Slice Int64))) >>= fun r => pure r.1)) + n
@@ -300,7 +336,7 @@ def Packed : GoM Int64 := do
 abbrev Packed.spec : Prop :=
   ⦃ True ⦄ Packed ⦃ fun _ => True ⦄
 
-/-- `func splitParts(p box) ([]int, []int)` (input.go:159) -/
+/-- `func splitParts(p box) ([]int, []int)` (input.go:161) -/
 def splitParts (p : box) : GoM ((Slice Int64) × (Slice Int64)) := do
   return (p.a, p.b)
 
@@ -309,7 +345,7 @@ abbrev splitParts.spec : Prop :=
   ∀ (p : box),
     ⦃ True ⦄ splitParts p ⦃ fun _ => True ⦄
 
-/-- `func ArgParts() int` (input.go:162) -/
+/-- `func ArgParts() int` (input.go:164) -/
 def ArgParts : GoM Int64 := do
   let r ← splitParts ({ a := (Slice.ofList [1] : (Slice Int64)), b := (Slice.ofList [2] : (Slice Int64)) } : box)
   let mut a : (Slice Int64) := r.1
@@ -321,7 +357,7 @@ def ArgParts : GoM Int64 := do
 abbrev ArgParts.spec : Prop :=
   ⦃ True ⦄ ArgParts ⦃ fun _ => True ⦄
 
-/-- `func Head() int` (input.go:169) -/
+/-- `func Head() int` (input.go:171) -/
 def Head : GoM Int64 := do
   let mut h : (Option node) := some ({ n := 1, next := (some ({ n := 2 } : node)) } : node)
   h := (← Ptr.get h).next
@@ -332,7 +368,7 @@ def Head : GoM Int64 := do
 abbrev Head.spec : Prop :=
   ⦃ True ⦄ Head ⦃ fun _ => True ⦄
 
-/-- `func twoTables() (table, table)` (input.go:181) -/
+/-- `func twoTables() (table, table)` (input.go:183) -/
 def twoTables : GoM (table × table) := do
   let t : table := ({ m := (GoMap.ofList [] : (GoMap GoString Int64)), n := 1 } : table)
   return (t, t)
@@ -341,7 +377,7 @@ def twoTables : GoM (table × table) := do
 abbrev twoTables.spec : Prop :=
   ⦃ True ⦄ twoTables ⦃ fun _ => True ⦄
 
-/-- `func Copies() int` (input.go:187) -/
+/-- `func Copies() int` (input.go:189) -/
 def Copies : GoM Int64 := do
   let r ← twoTables
   let mut a : table := r.1
@@ -353,7 +389,7 @@ def Copies : GoM Int64 := do
 abbrev Copies.spec : Prop :=
   ⦃ True ⦄ Copies ⦃ fun _ => True ⦄
 
-/-- `func (g *graph) Edge(a int, b int)` (input.go:196) -/
+/-- `func (g *graph) Edge(a int, b int)` (input.go:198) -/
 def graph.Edge (g : (Option graph)) (a : Int64) (b : Int64) : GoM (Option graph) := do
   let mut g_1 := g
   if (← if (← if ((a < 0) ∨ (b < 0)) then pure true else (do return decide (a ≥ (((← Ptr.get g_1).adj).len)))) then pure true else (do return decide (b ≥ (((← Ptr.get g_1).adj).len)))) then
@@ -371,7 +407,7 @@ abbrev graph.Edge.spec : Prop :=
   ∀ (g : (Option graph)) (a : Int64) (b : Int64),
     ⦃ True ⦄ graph.Edge g a b ⦃ fun _ => True ⦄
 
-/-- `func ReuseTail() int` (input.go:210) -/
+/-- `func ReuseTail() int` (input.go:212) -/
 def ReuseTail : GoM Int64 := do
   let mut p : (Option reuse) := some ({ a := (Slice.ofList [1, 2, 3] : (Slice Int64)) } : reuse)
   let b : (Slice Int64) := (← Ptr.get p).a
@@ -384,7 +420,7 @@ def ReuseTail : GoM Int64 := do
 abbrev ReuseTail.spec : Prop :=
   ⦃ True ⦄ ReuseTail ⦃ fun _ => True ⦄
 
-/-- `func ReuseFull() int` (input.go:218) -/
+/-- `func ReuseFull() int` (input.go:220) -/
 def ReuseFull : GoM Int64 := do
   let mut p : (Option reuse) := some ({ a := (Slice.ofList [1, 2, 3] : (Slice Int64)) } : reuse)
   let b : (Slice Int64) := (← Ptr.get p).a
@@ -397,7 +433,7 @@ def ReuseFull : GoM Int64 := do
 abbrev ReuseFull.spec : Prop :=
   ⦃ True ⦄ ReuseFull ⦃ fun _ => True ⦄
 
-/-- `func ReuseFullTo(i int) int` (input.go:226) -/
+/-- `func ReuseFullTo(i int) int` (input.go:228) -/
 def ReuseFullTo (i : Int64) : GoM Int64 := do
   let mut p : (Option reuse) := some ({ a := (Slice.ofList [1, 2, 3] : (Slice Int64)) } : reuse)
   let b : (Slice Int64) := (← Ptr.get p).a
@@ -411,7 +447,7 @@ abbrev ReuseFullTo.spec : Prop :=
   ∀ (i : Int64),
     ⦃ True ⦄ ReuseFullTo i ⦃ fun _ => True ⦄
 
-/-- `func ReuseRead() int` (input.go:234) -/
+/-- `func ReuseRead() int` (input.go:236) -/
 def ReuseRead : GoM Int64 := do
   let mut p : (Option reuse) := some ({ a := (Slice.ofList [1, 2, 3] : (Slice Int64)) } : reuse)
   let b : (Slice Int64) := (← Ptr.get p).a
@@ -424,7 +460,7 @@ def ReuseRead : GoM Int64 := do
 abbrev ReuseRead.spec : Prop :=
   ⦃ True ⦄ ReuseRead ⦃ fun _ => True ⦄
 
-/-- `func reuseTwo() ([]int, []int)` (input.go:241) -/
+/-- `func reuseTwo() ([]int, []int)` (input.go:243) -/
 def reuseTwo : GoM ((Slice Int64) × (Slice Int64)) := do
   let s : (Slice Int64) := (Slice.ofList [1, 2, 3] : (Slice Int64))
   return (s, s)
@@ -433,7 +469,7 @@ def reuseTwo : GoM ((Slice Int64) × (Slice Int64)) := do
 abbrev reuseTwo.spec : Prop :=
   ⦃ True ⦄ reuseTwo ⦃ fun _ => True ⦄
 
-/-- `func ReusePairRead() int` (input.go:247) -/
+/-- `func ReusePairRead() int` (input.go:249) -/
 def ReusePairRead : GoM Int64 := do
   let r ← reuseTwo
   let mut a : (Slice Int64) := r.1
@@ -445,5 +481,572 @@ def ReusePairRead : GoM Int64 := do
 /-- The contract of `ReusePairRead`. -/
 abbrev ReusePairRead.spec : Prop :=
   ⦃ True ⦄ ReusePairRead ⦃ fun _ => True ⦄
+
+/-- `func newRows() [][]int` (input.go:260) -/
+def newRows : GoM (Slice (Slice Int64)) := do
+  return (Slice.ofList [(Slice.ofList [0] : (Slice Int64)), (Slice.ofList [0] : (Slice Int64))] : (Slice (Slice Int64)))
+
+/-- The contract of `newRows`. -/
+abbrev newRows.spec : Prop :=
+  ⦃ True ⦄ newRows ⦃ fun _ => True ⦄
+
+/-- `func RangeNewRows() int` (input.go:265) -/
+def RangeNewRows : GoM Int64 := do
+  let mut n : Int64 := 0
+  let xs := (← newRows)
+  let n_1 := xs.len
+  let mut i : Int64 := 0
+  while i < n_1
+    invariant done =>
+      (0 ≤ i.toInt ∧ i.toInt ≤ n_1.toInt) ∧
+        ((xs.size : Int) = n_1.toInt) ∧
+        (done → ¬ i < n_1)
+    decreasing (n_1.toInt - i.toInt).toNat
+  do
+    let mut p : (Slice Int64) := (← xs.get i)
+    i := i + 1
+    let v := (← p.get 0) + (5 : Int64)
+    p ← p.set 0 v
+    n := n + (← p.get 0)
+  return n
+
+/-- The contract of `RangeNewRows`. -/
+abbrev RangeNewRows.spec : Prop :=
+  ⦃ True ⦄ RangeNewRows ⦃ fun _ => True ⦄
+
+/-- `func oneRow() [][]int` (input.go:274) -/
+def oneRow : GoM (Slice (Slice Int64)) := do
+  let s : (Slice Int64) := (← (Slice.make 1 : GoM (Slice Int64)))
+  return (Slice.ofList [s, s] : (Slice (Slice Int64)))
+
+/-- The contract of `oneRow`. -/
+abbrev oneRow.spec : Prop :=
+  ⦃ True ⦄ oneRow ⦃ fun _ => True ⦄
+
+/-- `func RangeRead() int` (input.go:280) -/
+def RangeRead : GoM Int64 := do
+  let mut n : Int64 := 0
+  let xs := (← oneRow)
+  let n_1 := xs.len
+  let mut i : Int64 := 0
+  while i < n_1
+    invariant done =>
+      (0 ≤ i.toInt ∧ i.toInt ≤ n_1.toInt) ∧
+        ((xs.size : Int) = n_1.toInt) ∧
+        (done → ¬ i < n_1)
+    decreasing (n_1.toInt - i.toInt).toNat
+  do
+    let p : (Slice Int64) := (← xs.get i)
+    i := i + 1
+    n := n + (← p.get 0)
+  return n
+
+/-- The contract of `RangeRead`. -/
+abbrev RangeRead.spec : Prop :=
+  ⦃ True ⦄ RangeRead ⦃ fun _ => True ⦄
+
+/-- `func CopyInts() int` (input.go:289) -/
+def CopyInts : GoM Int64 := do
+  let a : (Slice Int64) := (Slice.ofList [1] : (Slice Int64))
+  let mut b : (Slice Int64) := (Slice.ofList [0] : (Slice Int64))
+  let r ← Go2Lean.Slice.copyInto b a
+  b := r.2
+  let n : Int64 := r.1
+  b ← b.set 0 5
+  return (← a.get 0) * n
+
+/-- The contract of `CopyInts`. -/
+abbrev CopyInts.spec : Prop :=
+  ⦃ True ⦄ CopyInts ⦃ fun _ => True ⦄
+
+/-- `func PointerTwo() int` (input.go:299) -/
+def PointerTwo : GoM Int64 := do
+  let mut t : twoRows := ({ a := (← (Slice.make 1 : GoM (Slice Int64))), b := (← (Slice.make 1 : GoM (Slice Int64))) } : twoRows)
+  t ← (do return { t with a := (← t.a.set 0 5) })
+  return (← t.b.get 0) + (← t.a.get 0)
+
+/-- The contract of `PointerTwo`. -/
+abbrev PointerTwo.spec : Prop :=
+  ⦃ True ⦄ PointerTwo ⦃ fun _ => True ⦄
+
+/-- `func SwapFirst() int` (input.go:310) -/
+def SwapFirst : GoM Int64 := do
+  let mut r : (Slice (Slice Int64)) := (Slice.ofList [(Slice.ofList [3] : (Slice Int64)), (Slice.ofList [1] : (Slice Int64)), (Slice.ofList [2] : (Slice Int64))] : (Slice (Slice Int64)))
+  let n : Int64 := 3
+  let mut i : Int64 := 0
+  while i < n
+    invariant done =>
+      (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
+        ((r.size : Int) = 3) ∧
+        (done → ¬ i < n)
+    decreasing (n.toInt - i.toInt).toNat
+  do
+    let i_1 : Int64 := i
+    i := i + 1
+    r ← r.swap 0 i_1
+  let v := (← (← r.get 0).get 0) + 1
+  r ← Slice.modify r 0 (fun s0 => s0.set 0 v)
+  return ((← (← r.get 0).get 0) * (10 : Int64)) + (← (← r.get 1).get 0)
+
+/-- The contract of `SwapFirst`. -/
+abbrev SwapFirst.spec : Prop :=
+  ⦃ True ⦄ SwapFirst ⦃ fun _ => True ⦄
+
+/-- `func BubbleSort() int` (input.go:321) -/
+def BubbleSort : GoM Int64 := do
+  let mut r : (Slice (Slice Int64)) := (Slice.ofList [(Slice.ofList [3] : (Slice Int64)), (Slice.ofList [1] : (Slice Int64)), (Slice.ofList [2] : (Slice Int64))] : (Slice (Slice Int64)))
+  let mut i : Int64 := 0
+  while i < 3
+    invariant done =>
+      (((0 ≤ i.toInt) ∧ (i.toInt ≤ 3)) ∧ ((r.size : Int) = 3)) ∧
+        (done → ¬ (i < 3))
+    decreasing (3 - i.toInt).toNat
+  do
+    let mut j : Int64 := 0
+    while j < 2
+      invariant done =>
+        (((0 ≤ j.toInt) ∧ (j.toInt ≤ 2)) ∧ ((r.size : Int) = 3)) ∧
+          (done → ¬ (j < 2))
+      decreasing (2 - j.toInt).toNat
+    do
+      if ((← r.get j).len) > ((← r.get (j + (1 : Int64))).len) then
+        r ← r.swap j (j + (1 : Int64))
+      j := j + 1
+    i := i + 1
+  r ← Slice.modify r 0 (fun s0 => s0.set 0 7)
+  return (← (← r.get 1).get 0)
+
+/-- The contract of `BubbleSort`. -/
+abbrev BubbleSort.spec : Prop :=
+  ⦃ True ⦄ BubbleSort ⦃ fun _ => True ⦄
+
+/-- `func insertionSort(r [][]int)` (input.go:339) -/
+def insertionSort (r : (Slice (Slice Int64))) : GoM (Slice (Slice Int64)) := do
+  let mut r_1 := r
+  let mut i : Int64 := 1
+  while i < r_1.len
+    invariant done =>
+      ((1 ≤ i.toInt) ∧ ((r_1.size : Int) = (r.size : Int))) ∧
+        (done → ¬ (i < r_1.len))
+    decreasing ((r_1.size : Int) - i.toInt).toNat
+  do
+    let mut j : Int64 := i
+    while j > 0
+      invariant done =>
+        (((0 ≤ j.toInt) ∧ (j.toInt ≤ i.toInt)) ∧ ((r_1.size : Int) = (r.size : Int))) ∧
+          (done → ¬ (j > 0))
+      decreasing j.toInt.toNat
+    do
+      r_1 ← r_1.swap j (j - (1 : Int64))
+      j := j - 1
+    i := i + 1
+  return r_1
+
+/-- The contract of `insertionSort`. -/
+abbrev insertionSort.spec : Prop :=
+  ∀ (r : (Slice (Slice Int64))),
+    ⦃ True ⦄ insertionSort r ⦃ fun r' => (r'.size : Int) = (r.size : Int) ⦄
+
+/-- `func InsertionSort() int` (input.go:352) -/
+def InsertionSort : GoM Int64 := do
+  let mut r : (Slice (Slice Int64)) := (Slice.ofList [(Slice.ofList [3] : (Slice Int64)), (Slice.ofList [1] : (Slice Int64)), (Slice.ofList [2] : (Slice Int64))] : (Slice (Slice Int64)))
+  let r_1 ← insertionSort r
+  r := r_1
+  r ← Slice.modify r 0 (fun s0 => s0.set 0 7)
+  return (← (← r.get 1).get 0)
+
+/-- The contract of `InsertionSort`. -/
+abbrev InsertionSort.spec : Prop :=
+  ⦃ True ⦄ InsertionSort ⦃ fun _ => True ⦄
+
+/-- `func RotateThree(j int) int` (input.go:361) -/
+def RotateThree (j : Int64) : GoM Int64 := do
+  let mut r : (Slice (Slice Int64)) := (Slice.ofList [(Slice.ofList [3] : (Slice Int64)), (Slice.ofList [1] : (Slice Int64)), (Slice.ofList [2] : (Slice Int64)), (Slice.ofList [4] : (Slice Int64))] : (Slice (Slice Int64)))
+  let t := (← r.get (j + (1 : Int64)))
+  let t_1 := (← r.get (j + (2 : Int64)))
+  let t_2 := (← r.get j)
+  r ← r.set j t
+  r ← r.set (j + (1 : Int64)) t_1
+  r ← r.set (j + (2 : Int64)) t_2
+  r ← Slice.modify r 0 (fun s0 => s0.set 0 7)
+  return (← (← r.get 1).get 0)
+
+/-- The contract of `RotateThree`. -/
+abbrev RotateThree.spec : Prop :=
+  ∀ (j : Int64),
+    ⦃ (0 ≤ j.toInt) ∧ (j.toInt < 2) ⦄ RotateThree j ⦃ fun _ => True ⦄
+
+/-- `func SwapTwo(i int, j int) int` (input.go:370) -/
+def SwapTwo (i : Int64) (j : Int64) : GoM Int64 := do
+  let mut r : (Slice reuse) := (Slice.ofList [({ a := (Slice.ofList [1] : (Slice Int64)) } : reuse), ({ a := (Slice.ofList [2] : (Slice Int64)) } : reuse)] : (Slice reuse))
+  let mut q : (Slice reuse) := (Slice.ofList [({ a := (Slice.ofList [3] : (Slice Int64)) } : reuse), ({ a := (Slice.ofList [4] : (Slice Int64)) } : reuse)] : (Slice reuse))
+  let t := (← r.get j).a
+  let t_1 := (← r.get i).a
+  let t_2 := (← q.get j).a
+  let t_3 := (← q.get i).a
+  r ← Slice.modify r i (fun s0 => pure { s0 with a := t })
+  r ← Slice.modify r j (fun s0 => pure { s0 with a := t_1 })
+  q ← Slice.modify q i (fun s0 => pure { s0 with a := t_2 })
+  q ← Slice.modify q j (fun s0 => pure { s0 with a := t_3 })
+  r ← Slice.modify r 0 (fun s0 => (do return { s0 with a := (← s0.a.set 0 7) }))
+  q ← Slice.modify q 0 (fun s0 => (do return { s0 with a := (← s0.a.set 0 8) }))
+  return (← ((← r.get 1).a).get 0) + (← ((← q.get 1).a).get 0)
+
+/-- The contract of `SwapTwo`. -/
+abbrev SwapTwo.spec : Prop :=
+  ∀ (i : Int64) (j : Int64),
+    ⦃ (((0 ≤ i.toInt) ∧ (i.toInt < 2)) ∧ (0 ≤ j.toInt)) ∧ (j.toInt < 2) ⦄ SwapTwo i j ⦃ fun _ => True ⦄
+
+/-- `func tailApart() [][]int` (input.go:380) -/
+def tailApart : GoM (Slice (Slice Int64)) := do
+  let t : (Slice (Slice Int64)) := (← (Slice.ofList [(Slice.ofList [1] : (Slice Int64)), (Slice.ofList [0] : (Slice Int64)), (Slice.ofList [0] : (Slice Int64))] : (Slice (Slice Int64))).slice 1 (Slice.ofList [(Slice.ofList [1] : (Slice Int64)), (Slice.ofList [0] : (Slice Int64)), (Slice.ofList [0] : (Slice Int64))] : (Slice (Slice Int64))).len)
+  return t
+
+/-- The contract of `tailApart`. -/
+abbrev tailApart.spec : Prop :=
+  ⦃ True ⦄ tailApart ⦃ fun _ => True ⦄
+
+/-- `func TailApart() int` (input.go:383) -/
+def TailApart : GoM Int64 := do
+  let mut t : (Slice (Slice Int64)) := (← tailApart)
+  t ← Slice.modify t 0 (fun s0 => s0.set 0 5)
+  return (← (← t.get 1).get 0)
+
+/-- The contract of `TailApart`. -/
+abbrev TailApart.spec : Prop :=
+  ⦃ True ⦄ TailApart ⦃ fun _ => True ⦄
+
+/-- `func tailRead() [][]int` (input.go:389) -/
+def tailRead : GoM (Slice (Slice Int64)) := do
+  let s : (Slice Int64) := (← (Slice.make 2 : GoM (Slice Int64)))
+  let t : (Slice (Slice Int64)) := (← (Slice.ofList [(Slice.ofList [1] : (Slice Int64)), s, s] : (Slice (Slice Int64))).slice 1 (Slice.ofList [(Slice.ofList [1] : (Slice Int64)), s, s] : (Slice (Slice Int64))).len)
+  return t
+
+/-- The contract of `tailRead`. -/
+abbrev tailRead.spec : Prop :=
+  ⦃ True ⦄ tailRead ⦃ fun _ => True ⦄
+
+/-- `func TailRead() int` (input.go:396) -/
+def TailRead : GoM Int64 := do
+  let t : (Slice (Slice Int64)) := (← tailRead)
+  return (← (← t.get 1).get 0)
+
+/-- The contract of `TailRead`. -/
+abbrev TailRead.spec : Prop :=
+  ⦃ True ⦄ TailRead ⦃ fun _ => True ⦄
+
+/-- `func DeleteApart() int` (input.go:404) -/
+def DeleteApart : GoM Int64 := do
+  let mut t : (Slice (Slice Int64)) := (Slice.ofList [(Slice.ofList [1] : (Slice Int64)), (Slice.ofList [0] : (Slice Int64)), (Slice.ofList [0] : (Slice Int64))] : (Slice (Slice Int64)))
+  t := (← Std.slicesDelete t 0 1)
+  t ← Slice.modify t 0 (fun s0 => s0.set 0 5)
+  return (← (← t.get 1).get 0)
+
+/-- The contract of `DeleteApart`. -/
+abbrev DeleteApart.spec : Prop :=
+  ⦃ True ⦄ DeleteApart ⦃ fun _ => True ⦄
+
+/-- `func InsertApart() int` (input.go:412) -/
+def InsertApart : GoM Int64 := do
+  let mut t : (Slice (Slice Int64)) := (Slice.ofList [(Slice.ofList [1] : (Slice Int64)), (Slice.ofList [0] : (Slice Int64)), (Slice.ofList [0] : (Slice Int64))] : (Slice (Slice Int64)))
+  t := (← Std.slicesInsert t 0 (Slice.ofList [(Slice.ofList [3] : (Slice Int64))] : (Slice (Slice Int64))))
+  t ← Slice.modify t 0 (fun s0 => s0.set 0 5)
+  return (← (← t.get 2).get 0)
+
+/-- The contract of `InsertApart`. -/
+abbrev InsertApart.spec : Prop :=
+  ⦃ True ⦄ InsertApart ⦃ fun _ => True ⦄
+
+/-- `func DeleteRead() int` (input.go:420) -/
+def DeleteRead : GoM Int64 := do
+  let s : (Slice Int64) := (← (Slice.make 2 : GoM (Slice Int64)))
+  let mut t : (Slice (Slice Int64)) := (Slice.ofList [(Slice.ofList [1] : (Slice Int64)), s, s] : (Slice (Slice Int64)))
+  t := (← Std.slicesDelete t 0 1)
+  return (← (← t.get 1).get 0)
+
+/-- The contract of `DeleteRead`. -/
+abbrev DeleteRead.spec : Prop :=
+  ⦃ True ⦄ DeleteRead ⦃ fun _ => True ⦄
+
+/-- `func (t *rowsT) pop()` (input.go:434) -/
+def rowsT.pop (t : (Option rowsT)) : GoM (Option rowsT) := do
+  let mut t_1 := t
+  let v := (← do let sliceBase := ((← Ptr.get t_1).xs); pure (← sliceBase.slice 1 sliceBase.len))
+  t_1 ← Ptr.modify t_1 (fun s0 => pure { s0 with xs := v })
+  return t_1
+
+/-- The contract of `pop`. -/
+abbrev rowsT.pop.spec : Prop :=
+  ∀ (t : (Option rowsT)),
+    ⦃ True ⦄ rowsT.pop t ⦃ fun _ => True ⦄
+
+/-- `func (t *rowsT) count()` (input.go:436) -/
+def rowsT.count (t : (Option rowsT)) : GoM (Option rowsT) := do
+  let mut t_1 := t
+  let v := ((← Ptr.get t_1).n) + 1
+  t_1 ← Ptr.modify t_1 (fun s0 => pure { s0 with n := v })
+  return t_1
+
+/-- The contract of `count`. -/
+abbrev rowsT.count.spec : Prop :=
+  ∀ (t : (Option rowsT)),
+    ⦃ True ⦄ rowsT.count t ⦃ fun _ => True ⦄
+
+/-- `func PopApart() int` (input.go:439) -/
+def PopApart : GoM Int64 := do
+  let mut t : rowsT := ({ xs := (Slice.ofList [(Slice.ofList [1] : (Slice Int64)), (Slice.ofList [0] : (Slice Int64)), (Slice.ofList [0] : (Slice Int64))] : (Slice (Slice Int64))) } : rowsT)
+  let r ← rowsT.pop (some t)
+  t := r.getD default
+  t ← (do return { t with xs := (← Slice.modify t.xs 0 (fun s1 => s1.set 0 5)) })
+  return (← (← t.xs.get 1).get 0)
+
+/-- The contract of `PopApart`. -/
+abbrev PopApart.spec : Prop :=
+  ⦃ True ⦄ PopApart ⦃ fun _ => True ⦄
+
+/-- `func PopRead() int` (input.go:447) -/
+def PopRead : GoM Int64 := do
+  let s : (Slice Int64) := (← (Slice.make 2 : GoM (Slice Int64)))
+  let mut t : rowsT := ({ xs := (Slice.ofList [(Slice.ofList [1] : (Slice Int64)), s, s] : (Slice (Slice Int64))) } : rowsT)
+  let r ← rowsT.pop (some t)
+  t := r.getD default
+  return (← (← t.xs.get 1).get 0)
+
+/-- The contract of `PopRead`. -/
+abbrev PopRead.spec : Prop :=
+  ⦃ True ⦄ PopRead ⦃ fun _ => True ⦄
+
+/-- `func CountMovesNone() int` (input.go:455) -/
+def CountMovesNone : GoM Int64 := do
+  let s : (Slice Int64) := (← (Slice.make 2 : GoM (Slice Int64)))
+  let mut t : rowsT := ({ xs := (Slice.ofList [(Slice.ofList [1] : (Slice Int64)), s, s] : (Slice (Slice Int64))) } : rowsT)
+  let r ← rowsT.count (some t)
+  t := r.getD default
+  t ← (do return { t with xs := (← Slice.modify t.xs 0 (fun s1 => s1.set 0 5)) })
+  return (← (← t.xs.get 1).get 0) + t.n
+
+/-- The contract of `CountMovesNone`. -/
+abbrev CountMovesNone.spec : Prop :=
+  ⦃ True ⦄ CountMovesNone ⦃ fun _ => True ⦄
+
+/-- `func (t *rowsT) popNew() []int` (input.go:463) -/
+def rowsT.popNew (t : (Option rowsT)) : GoM ((Slice Int64) × (Option rowsT)) := do
+  let mut t_1 := t
+  let v := (← do let sliceBase := ((← Ptr.get t_1).xs); pure (← sliceBase.slice 1 sliceBase.len))
+  t_1 ← Ptr.modify t_1 (fun s0 => pure { s0 with xs := v })
+  return ((Slice.ofList [0] : (Slice Int64)), t_1)
+
+/-- The contract of `popNew`. -/
+abbrev rowsT.popNew.spec : Prop :=
+  ∀ (t : (Option rowsT)),
+    ⦃ True ⦄ rowsT.popNew t ⦃ fun _ => True ⦄
+
+/-- `func PopNew() int` (input.go:471) -/
+def PopNew : GoM Int64 := do
+  let s : (Slice Int64) := (← (Slice.make 2 : GoM (Slice Int64)))
+  let mut t : rowsT := ({ xs := (Slice.ofList [(Slice.ofList [1] : (Slice Int64)), s, s] : (Slice (Slice Int64))) } : rowsT)
+  let r ← rowsT.popNew (some t)
+  t := r.2.getD default
+  let mut v : (Slice Int64) := r.1
+  v ← v.set 0 5
+  return (← (← t.xs.get 0).get 0)
+
+/-- The contract of `PopNew`. -/
+abbrev PopNew.spec : Prop :=
+  ⦃ True ⦄ PopNew ⦃ fun _ => True ⦄
+
+/-- `func (t *pairsT) swap()` (input.go:486) -/
+def pairsT.swap (t : (Option pairsT)) : GoM (Option pairsT) := do
+  let mut t_1 := t
+  let t_2 := (← Ptr.get t_1).q
+  let t_3 := (← Ptr.get t_1).p
+  t_1 ← Ptr.modify t_1 (fun s0 => pure { s0 with p := t_2 })
+  t_1 ← Ptr.modify t_1 (fun s0 => pure { s0 with q := t_3 })
+  return t_1
+
+/-- The contract of `swap`. -/
+abbrev pairsT.swap.spec : Prop :=
+  ∀ (t : (Option pairsT)),
+    ⦃ True ⦄ pairsT.swap t ⦃ fun _ => True ⦄
+
+/-- `func SwapPart() int` (input.go:491) -/
+def SwapPart : GoM Int64 := do
+  let s : (Slice Int64) := (← (Slice.make 2 : GoM (Slice Int64)))
+  let mut t : pairsT := ({ p := ({ a := s, b := (Slice.ofList [0] : (Slice Int64)) } : pairT), q := ({ a := (Slice.ofList [0] : (Slice Int64)), b := (Slice.ofList [0] : (Slice Int64)) } : pairT), r := s } : pairsT)
+  let r ← pairsT.swap (some t)
+  t := r.getD default
+  t ← (do return { t with q := (← (do return { t.q with b := (← t.q.b.set 0 5) })) })
+  return (← t.r.get 0)
+
+/-- The contract of `SwapPart`. -/
+abbrev SwapPart.spec : Prop :=
+  ⦃ True ⦄ SwapPart ⦃ fun _ => True ⦄
+
+/-- `func sameInts() ([]int, []int)` (input.go:500) -/
+def sameInts : GoM ((Slice Int64) × (Slice Int64)) := do
+  let s : (Slice Int64) := (Slice.ofList [1] : (Slice Int64))
+  return (s, s)
+
+/-- The contract of `sameInts`. -/
+abbrev sameInts.spec : Prop :=
+  ⦃ True ⦄ sameInts ⦃ fun _ => True ⦄
+
+/-- `func firstOf(x []int) int` (input.go:505) -/
+def firstOf (x : (Slice Int64)) : GoM Int64 := do
+  if x.len > 0 then
+    return (← x.get 0)
+  return 0
+
+/-- The contract of `firstOf`. -/
+abbrev firstOf.spec : Prop :=
+  ∀ (x : (Slice Int64)),
+    ⦃ True ⦄ firstOf x ⦃ fun _ => True ⦄
+
+/-- `func CallThenAppend() int` (input.go:513) -/
+def CallThenAppend : GoM Int64 := do
+  let r ← sameInts
+  let a : (Slice Int64) := r.1
+  let b : (Slice Int64) := r.2
+  let y : Int64 := (← firstOf b)
+  let x : (Slice Int64) := (← (← a.slice 0 0).push 5)
+  return ((← x.get 0) * (10 : Int64)) + y
+
+/-- The contract of `CallThenAppend`. -/
+abbrev CallThenAppend.spec : Prop :=
+  ⦃ True ⦄ CallThenAppend ⦃ fun _ => True ⦄
+
+/-- `func AppendAndLen() int` (input.go:520) -/
+def AppendAndLen : GoM Int64 := do
+  let r ← sameInts
+  let a : (Slice Int64) := r.1
+  let b : (Slice Int64) := r.2
+  let x : (Slice Int64) := (← (← a.slice 0 0).push 5)
+  let y : Int64 := b.len
+  return ((← x.get 0) * (10 : Int64)) + y
+
+/-- The contract of `AppendAndLen`. -/
+abbrev AppendAndLen.spec : Prop :=
+  ⦃ True ⦄ AppendAndLen ⦃ fun _ => True ⦄
+
+/-- `func AppendApart() int` (input.go:527) -/
+def AppendApart : GoM Int64 := do
+  let a : (Slice Int64) := (Slice.ofList [1] : (Slice Int64))
+  let b : (Slice Int64) := (Slice.ofList [1] : (Slice Int64))
+  let x : (Slice Int64) := (← (← a.slice 0 0).push 5)
+  let y : Int64 := (← firstOf b)
+  return ((← x.get 0) * (10 : Int64)) + y
+
+/-- The contract of `AppendApart`. -/
+abbrev AppendApart.spec : Prop :=
+  ⦃ True ⦄ AppendApart ⦃ fun _ => True ⦄
+
+/-- `func AppendOwnRest() int` (input.go:534) -/
+def AppendOwnRest : GoM Int64 := do
+  let mut a : (Slice Int64) := (Slice.ofList [1, 2, 3] : (Slice Int64))
+  let v := (← a.get 2)
+  a := (← (← a.slice 0 0).push v)
+  return (← a.get 0)
+
+/-- The contract of `AppendOwnRest`. -/
+abbrev AppendOwnRest.spec : Prop :=
+  ⦃ True ⦄ AppendOwnRest ⦃ fun _ => True ⦄
+
+/-- `func AppendToTarget() int` (input.go:543) -/
+def AppendToTarget : GoM Int64 := do
+  let i : (Slice Int64) := (Slice.ofList [0, 0] : (Slice Int64))
+  let mut r : (Slice (Slice Int64)) := (Slice.ofList [(Slice.ofList [1] : (Slice Int64)), (Slice.ofList [2] : (Slice Int64))] : (Slice (Slice Int64)))
+  let v := 7
+  let v_1 := (← (← (← r.get (← i.get 0)).slice 0 0).push v)
+  let i_1 := (← i.get 0)
+  r ← r.set i_1 v_1
+  let mut t : box := ({ a := (Slice.ofList [1] : (Slice Int64)), b := (Slice.ofList [2] : (Slice Int64)) } : box)
+  let v_2 := 8
+  let v_3 := (← (← t.a.slice 0 0).push v_2)
+  t := { t with a := v_3 }
+  return ((← (← r.get 0).get 0) + (← t.a.get 0)) + (← t.b.get 0)
+
+/-- The contract of `AppendToTarget`. -/
+abbrev AppendToTarget.spec : Prop :=
+  ⦃ True ⦄ AppendToTarget ⦃ fun _ => True ⦄
+
+/-- `func AppendPastEnd() int` (input.go:555) -/
+def AppendPastEnd : GoM Int64 := do
+  let a : (Slice Int64) := (Slice.ofList [1] : (Slice Int64))
+  let x : (Slice Int64) := (← a.push 5)
+  let y : Int64 := (← a.get 0)
+  return ((← x.get 1) * (10 : Int64)) + y
+
+/-- The contract of `AppendPastEnd`. -/
+abbrev AppendPastEnd.spec : Prop :=
+  ⦃ True ⦄ AppendPastEnd ⦃ fun _ => True ⦄
+
+/-- `func AppendOtherField() int` (input.go:564) -/
+def AppendOtherField : GoM Int64 := do
+  let r ← sameInts
+  let a : (Slice Int64) := r.1
+  let b : (Slice Int64) := r.2
+  let t : box := ({ a := b, b := (Slice.ofList [2] : (Slice Int64)) } : box)
+  let x : (Slice Int64) := (← (← a.slice 0 0).push 5)
+  let y : Int64 := (← t.b.get 0)
+  return ((← x.get 0) * (10 : Int64)) + y
+
+/-- The contract of `AppendOtherField`. -/
+abbrev AppendOtherField.spec : Prop :=
+  ⦃ True ⦄ AppendOtherField ⦃ fun _ => True ⦄
+
+/-- `func AppendAndLenField() int` (input.go:577) -/
+def AppendAndLenField : GoM Int64 := do
+  let t : (Option listT) := some ({ a := (Slice.ofList [1] : (Slice Int64)) } : listT)
+  let x : (Slice Int64) := (← (← ((← Ptr.get t).a).slice 0 0).push 5)
+  let y : Int64 := ((← Ptr.get t).a).len
+  return ((← x.get 0) * (10 : Int64)) + y
+
+/-- The contract of `AppendAndLenField`. -/
+abbrev AppendAndLenField.spec : Prop :=
+  ⦃ True ⦄ AppendAndLenField ⦃ fun _ => True ⦄
+
+/-- `func LitCallThenAppend() int` (input.go:584) -/
+def LitCallThenAppend : GoM Int64 := do
+  let r ← sameInts
+  let a : (Slice Int64) := r.1
+  let b : (Slice Int64) := r.2
+  let y : Int64 := (← ((fun (_ : Unit) => do
+      return (← b.get 0)) () : GoM Int64))
+  let x : (Slice Int64) := (← (← a.slice 0 0).push 5)
+  return ((← x.get 0) * (10 : Int64)) + y
+
+/-- The contract of `LitCallThenAppend`. -/
+abbrev LitCallThenAppend.spec : Prop :=
+  ⦃ True ⦄ LitCallThenAppend ⦃ fun _ => True ⦄
+
+/-- `func (t *cutT) cutA()` (input.go:593) -/
+def cutT.cutA (t : (Option cutT)) : GoM (Option cutT) := do
+  let mut t_1 := t
+  let v := (← ((← Ptr.get t_1).a).slice 0 1)
+  t_1 ← Ptr.modify t_1 (fun s0 => pure { s0 with a := v })
+  return t_1
+
+/-- The contract of `cutA`. -/
+abbrev cutT.cutA.spec : Prop :=
+  ∀ (t : (Option cutT)),
+    ⦃ (t ≠ none) ∧ ((((t.getD default).a).size : Int) > 0) ⦄ cutT.cutA t ⦃ fun _ => True ⦄
+
+/-- `func CutFields() int` (input.go:598) -/
+def CutFields : GoM Int64 := do
+  let s : (Slice Int64) := (Slice.ofList [1, 2] : (Slice Int64))
+  let mut t : (Option cutT) := some ({ a := s, b := s } : cutT)
+  let r ← cutT.cutA t
+  t := r
+  let mut u : (Option cutT) := some ({ a := (Slice.ofList [3, 4] : (Slice Int64)), b := (Slice.ofList [5, 6] : (Slice Int64)) } : cutT)
+  let r_1 ← cutT.cutA u
+  u := r_1
+  let v := 9
+  let v_1 := (← ((← Ptr.get u).a).push v)
+  u ← Ptr.modify u (fun s0 => pure { s0 with a := v_1 })
+  return (((((← Ptr.get t).a).len) + (← ((← Ptr.get t).b).get 1)) + (← ((← Ptr.get u).a).get 1)) + (← ((← Ptr.get u).b).get 1)
+
+/-- The contract of `CutFields`. -/
+abbrev CutFields.spec : Prop :=
+  ⦃ True ⦄ CutFields ⦃ fun _ => True ⦄
 
 end sharepairsok

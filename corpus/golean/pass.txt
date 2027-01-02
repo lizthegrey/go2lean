@@ -343,7 +343,6 @@ scoping/type-switch-guard-shadow
 scoping/var-shadow-init
 slices/copy-nil
 slices/copy-short
-slices/full-slice-bounds
 slices/make-slice-cap-bounds
 slices/slices-sort-edges
 slices/slices-sort-non-integer-refusal

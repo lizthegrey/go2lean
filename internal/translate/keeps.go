@@ -35,7 +35,8 @@ import (
 // findDeepOut and findResShares are. The functions of the other packages of
 // the program have it too (depInOut). It is conservative: a function value,
 // a method of an interface, a function with no body and a function of the
-// standard library with no model keep each argument. A modeled library
+// standard library with no model keep each argument, unless a function with
+// no body promises that it does not (noEscape). A modeled library
 // call keeps an argument if it is a method or writes an argument, unless
 // the model specifies otherwise. Its result has no address of an argument,
 // as sharedArgs says.
@@ -46,6 +47,8 @@ type funcSummary struct {
 	keepAddr map[int]bool
 	resAddr  []map[int]bool
 	uses     []memUse // paramUses (trustedbody.go)
+	writer   bool     // writers (trustedgive.go)
+	stateful bool     // stateful (trustedstateful.go)
 }
 
 func newSummary(sig *types.Signature) *funcSummary {
@@ -62,10 +65,14 @@ func (t *translator) findSummaries() {
 	var fds []*ast.FuncDecl
 	for _, file := range t.files {
 		for _, d := range file.Decls {
-			if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil {
+			if fd, ok := d.(*ast.FuncDecl); ok {
 				if fn, ok := t.info.Defs[fd.Name].(*types.Func); ok {
-					fds = append(fds, fd)
-					t.sums[fn] = newSummary(fn.Type().(*types.Signature))
+					if fd.Body != nil {
+						t.sums[fn] = newSummary(fn.Type().(*types.Signature))
+						fds = append(fds, fd)
+						continue
+					}
+					t.sums[fn] = t.asmSummary(fd, fn, nil)
 				}
 			}
 		}
@@ -84,6 +91,7 @@ func (t *translator) findSummaries() {
 	for changed := true; changed; {
 		changed = false
 		for _, fd := range fds {
+			t.sumsFor = fd
 			fn := t.info.Defs[fd.Name].(*types.Func)
 			fl := flows[fd]
 			if fl == nil {
@@ -104,11 +112,28 @@ func (t *translator) findSummaries() {
 			}
 		}
 	}
+	t.sumsFor = nil
+}
+
+// asmSummary gives the summary of fn, whose declaration fd has no body, for a
+// call in the function caller, or for each call if caller is nil.
+func (t *translator) asmSummary(fd *ast.FuncDecl, fn *types.Func, caller *ast.FuncDecl) *funcSummary {
+	sum := newSummary(fn.Type().(*types.Signature))
+	for i, p := range allParams(fn.Type().(*types.Signature)) {
+		if t.noEscape(fd, p) || t.samePointers(caller, fn, p) {
+			continue
+		}
+		sum.keep[i], sum.keepAddr[i] = true, true
+		for _, res := range sum.resAddr {
+			res[i] = true
+		}
+	}
+	return sum
 }
 
 // summaryOf gives the summary of fn, or nil if it is not known: a function
-// value, a method of an interface, a function with no body, or a function
-// of the standard library (see stdKeeps).
+// value, a method of an interface, or a function of the standard library (see
+// stdKeeps).
 func (t *translator) summaryOf(fn *types.Func) *funcSummary {
 	if fn == nil {
 		return nil
@@ -122,6 +147,9 @@ func (t *translator) summaryOf(fn *types.Func) *funcSummary {
 	case fn.Pkg() == t.pkg:
 		if t.sums == nil {
 			t.findSummaries()
+		}
+		if fd := t.declOf(fn); t.sumsFor != nil && fd != nil && fd.Body == nil {
+			return t.asmSummary(fd, fn, t.sumsFor)
 		}
 		return t.sums[fn]
 	case t.isDep(fn.Pkg()):
@@ -140,6 +168,9 @@ func (t *translator) stdKeeps(fn *types.Func) (keeps, ok bool) {
 	if fn == nil || fn.Pkg() == nil || fn.Pkg() == t.pkg || t.isDep(fn.Pkg()) {
 		return true, false
 	}
+	if t.bufferWrite(fn) {
+		return false, true
+	}
 	m, ok := t.stdModel(fn)
 	if !ok {
 		return true, true
@@ -149,6 +180,29 @@ func (t *translator) stdKeeps(fn *types.Func) (keeps, ok bool) {
 	}
 	sig := fn.Type().(*types.Signature)
 	return sig.Recv() != nil || len(m.inout) > 0, true
+}
+
+// bufferWrites are the methods of strings.Builder and bytes.Buffer that keep no
+// argument, and no pointer to the receiver outside it: they copy the bytes that
+// they get into the memory of the receiver.
+// [Go 1.24.11, strings/builder.go:81–110](https://github.com/golang/go/blob/go1.24.11/src/strings/builder.go#L81-L110)
+// [Go 1.24.11, bytes/buffer.go:91–312](https://github.com/golang/go/blob/go1.24.11/src/bytes/buffer.go#L91-L312)
+//
+// Bytes, Next and AvailableBuffer give the memory of the receiver, and WriteTo
+// gives it to code that go2lean does not know, so they are not here.
+var bufferWrites = map[string]bool{
+	"Write": true, "WriteString": true, "WriteByte": true, "WriteRune": true,
+	"Len": true, "Reset": true, "Truncate": true, "Grow": true,
+}
+
+// bufferWrite tells if fn is a method of bufferWrites.
+func (t *translator) bufferWrite(fn *types.Func) bool {
+	recv := fn.Type().(*types.Signature).Recv()
+	if recv == nil || !bufferWrites[fn.Name()] {
+		return false
+	}
+	path, name, _ := sysNamed(recv.Type())
+	return path == "strings" && name == "Builder" || path == "bytes" && name == "Buffer"
 }
 
 // keeps tells whether the function fn can keep the memory of its parameter
@@ -449,6 +503,9 @@ func (t *translator) keptBy(fd *ast.FuncDecl, fl *shareFlow, addr bool) map[int]
 	// store records the value of r (the result res of r) that goes into
 	// the place l.
 	store := func(l, r ast.Expr, res int) {
+		if res == 0 && t.readStore(l, r) {
+			return // the pairs of the callers follow it (readfield.go)
+		}
 		// The keys of the maps on the path are stored too.
 		for p := ast.Unparen(l); ; {
 			switch x := p.(type) {
@@ -565,8 +622,9 @@ func (t *translator) keptByCall(c *ast.CallExpr, fl *shareFlow, addr bool, sink 
 		if b, ok := t.info.Uses[id].(*types.Builtin); ok {
 			switch b.Name() {
 			case "copy":
-				// copy(dst, src) stores the elements of src in dst.
-				if len(c.Args) == 2 {
+				// copy(dst, src) stores the elements of src in dst. They have no memory
+				// of src if they are numbers, or structs of numbers.
+				if len(c.Args) == 2 && elemsHold(t.typeOf(c.Args[1])) {
 					sink(c.Args[1])
 				}
 			case "panic":
@@ -604,6 +662,37 @@ func (t *translator) keptByCall(c *ast.CallExpr, fl *shareFlow, addr bool, sink 
 		}
 		sink(a)
 	}
+}
+
+// elemsHold tells if an element of a slice or a string of type ty can hold memory. For a
+// type parameter it is true.
+func elemsHold(ty types.Type) bool {
+	switch u := ty.Underlying().(type) {
+	case *types.Slice:
+		return mayHold(u.Elem())
+	case *types.Basic:
+		return false
+	}
+	return true
+}
+
+// resultDropped tells whether the program reads only the length of the result of
+// the call, or whether it is nil: the result has no name, so it is no second name
+// for the memory of an argument.
+func (f *funcCtx) resultDropped(call *ast.CallExpr) bool {
+	t := f.t
+	switch p := f.parentOf(call).(type) {
+	case *ast.CallExpr:
+		id, ok := ast.Unparen(p.Fun).(*ast.Ident)
+		if !ok {
+			return false
+		}
+		b, ok := t.info.Uses[id].(*types.Builtin)
+		return ok && b.Name() == "len"
+	case *ast.BinaryExpr:
+		return (p.Op == token.EQL || p.Op == token.NEQ) && (t.info.Types[p.X].IsNil() || t.info.Types[p.Y].IsNil())
+	}
+	return false
 }
 
 // lentArg tells whether e, an argument &x of a call or the value receiver
@@ -662,7 +751,7 @@ func (f *funcCtx) lentArg(e ast.Expr) (bool, string) {
 	if t.keepsAddr(fn, j) {
 		return false, RuleHeap // the pointer lives on
 	}
-	if t.resultHolds(call, fn, j) {
+	if !f.resultDropped(call) && t.resultHolds(call, fn, j) {
 		return false, RuleHeap // the result is a second name
 	}
 	// The place: a local or a parameter, through fields, elements and
@@ -755,6 +844,9 @@ func (f *funcCtx) returnedAddr(e *ast.UnaryExpr) bool {
 	if hasCall(t.info, e.X) || !f.placeResult(e) {
 		return false
 	}
+	if t.throughHeap(e.X) {
+		return false // other pointers to the node reach the place after the return
+	}
 	x := f.rootVar(e.X)
 	if x == nil || isGlobalVar(x) || !f.isLocalVar(x) && !f.isParamVar(x) {
 		return false
@@ -825,6 +917,35 @@ func (f *funcCtx) paramView(se *ast.SliceExpr) bool {
 	return r != nil && f.isParamVar(r) && f.placeResult(se)
 }
 
+// paramPart tells whether r, a variable in a return, holds only parts of slice
+// parameters and new memory, as src after src = src[i:]. It is then the same
+// as paramView: the callers know which parameters the result shares
+// (findResShares), and their checks of copies follow it.
+//
+// The function must write no slice, map or pointer. A parameter that a
+// function writes goes back to the caller, and after src = src[i:] that value
+// would be the part. The elements must hold no memory of their own.
+func (f *funcCtx) paramPart(r ast.Expr) bool {
+	t := f.t
+	id, ok := ast.Unparen(r).(*ast.Ident)
+	if !ok {
+		return false
+	}
+	v, ok := t.info.Uses[id].(*types.Var)
+	if !ok || isGlobalVar(v) || !f.isLocalVar(v) && !f.isParamVar(v) && !f.isNamedResult(v) {
+		return false
+	}
+	st, ok := v.Type().Underlying().(*types.Slice)
+	if !ok || mayHold(st.Elem()) {
+		return false
+	}
+	writesSlice, writesArray := f.writesSliceOrArrayMem()
+	if writesSlice || writesArray || f.writesPointer() || len(f.facts().written) > 0 {
+		return false
+	}
+	return f.placeResult(r)
+}
+
 // addrKept gives why the pointer argument a of call (&x, or the value
 // receiver of a method with a pointer receiver) can live on after the
 // call, or "": the callee keeps the parameter, or a result can share its
@@ -837,6 +958,7 @@ func (f *funcCtx) addrKept(call *ast.CallExpr, a ast.Expr) string {
 		return ""
 	}
 	sig := fn.Type().(*types.Signature)
+	_, unused := f.parentOf(call).(*ast.ExprStmt) // x.f.Set(1) of a method that gives its receiver back
 	args := call.Args
 	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok && sig.Recv() != nil {
 		args = append([]ast.Expr{sel.X}, args...)
@@ -848,11 +970,32 @@ func (f *funcCtx) addrKept(call *ast.CallExpr, a ast.Expr) string {
 		if t.keepsAddr(fn, j) {
 			return "a pointer to a place that the function keeps: in Go the place has two names after the call, and the model writes the value back to the place"
 		}
-		if t.resultHolds(call, fn, j) {
+		if !unused && t.resultHolds(call, fn, j) && !f.sharesElems(fn, j, a) {
 			return "a pointer to a place that a result of the function can hold: in Go the result is a second name for the place, and the model gives a copy"
 		}
 	}
 	return ""
+}
+
+// sharesElems tells whether the results of fn can share only the elements of
+// the slice at the place &x that its pointer parameter j points to, and not
+// hold the place: x is a []E, and E holds no memory. Then the result is a
+// second name for the elements, as for r := x[i:], and the checks of copies
+// follow it: the call gives it the memory of x (findResShares).
+func (f *funcCtx) sharesElems(fn *types.Func, j int, a ast.Expr) bool {
+	t := f.t
+	res := fn.Type().(*types.Signature).Results()
+	for i := 0; i < res.Len(); i++ {
+		if t.resultAddr(fn, i, j) {
+			return false
+		}
+	}
+	u, ok := ast.Unparen(a).(*ast.UnaryExpr)
+	if !ok || u.Op != token.AND {
+		return false
+	}
+	st, ok := t.typeOf(u.X).Underlying().(*types.Slice)
+	return ok && !mayHold(st.Elem())
 }
 
 // callKeeps tells whether the call can keep its argument e (a value given to

@@ -1,0 +1,4 @@
+r.go:11:1: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in an init function, which can run it
+    Remove //lean:reads from the assembly, or call it later
+r.go:17:5: unsupported: //lean:reads says nothing of a call that breaks the requires lines of the assembly, and no proof shows that there is none in the first value of _, which can run it
+    Remove //lean:reads from the assembly, or call it later

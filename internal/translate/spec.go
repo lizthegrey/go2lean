@@ -8,6 +8,7 @@ import (
 	"go/scanner"
 	"go/token"
 	"go/types"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,8 +20,8 @@ import (
 //     An int64 variable x is x.toInt in Lean.
 //   - Go / and % truncate toward zero, so they are Int.tdiv and Int.tmod.
 //   - In //lean:ensures, result is the result of the function. If the
-//     function has more than one unnamed result, they are result0, result1, ….
-//     Named results have their names.
+//     function has more than one, they are result0, result1, …. A named result
+//     has its name, unless that is _.
 //   - == on two conditions is "if and only if".
 //
 //   - forall i, j int :: e and exists i int :: e quantify over mathematical
@@ -37,7 +38,7 @@ import (
 // Contracts cannot call other functions.
 
 type directive struct {
-	kind string // requires, ensures, invariant, decreases
+	kind string // requires, ensures, on_panic, invariant, decreases
 	text string
 	pos  token.Pos
 }
@@ -79,29 +80,41 @@ func (f *funcCtx) contracts() (requires, ensures []string) {
 	// The names of the results in contracts.
 	res := f.sig.Results()
 	resObjs := map[types.Object]string{}
-	if res.Len() > 0 && res.At(0).Name() != "" {
-		for i := 0; i < res.Len(); i++ {
-			r := res.At(i)
+	for i := 0; i < res.Len(); i++ {
+		r := res.At(i)
+		if r.Name() != "" {
 			n := f.declare(r, r.Name(), i)
 			f.results = append(f.results, r)
 			f.resultNames = append(f.resultNames, n)
-			resObjs[r] = n
-		}
-	} else {
-		for i := 0; i < res.Len(); i++ {
-			name := "result"
-			if res.Len() > 1 {
-				name = fmt.Sprintf("result%d", i)
-			}
-			n := f.declare(nil, name, i)
-			f.resultNames = append(f.resultNames, n)
-			if scope.Lookup(name) != nil {
-				// A parameter has this name; contracts cannot name the result.
+			if r.Name() != "_" {
+				resObjs[r] = n
 				continue
 			}
-			v := types.NewVar(token.NoPos, t.pkg, name, res.At(i).Type())
-			scope.Insert(v)
-			resObjs[v] = n
+		}
+		name := "result"
+		if res.Len() > 1 {
+			name = fmt.Sprintf("result%d", i)
+		}
+		if r.Name() == "" {
+			f.resultNames = append(f.resultNames, f.declare(nil, name, i))
+		}
+		if o := scope.Lookup(name); o != nil {
+			// A parameter or a named result has this name; contracts cannot name
+			// the result. One with no position is ours, from the instance before
+			// this one (monoInstances): its type is the one in the signature.
+			if !o.Pos().IsValid() {
+				resObjs[o] = f.resultNames[i]
+			}
+			continue
+		}
+		v := types.NewVar(token.NoPos, t.pkg, name, r.Type())
+		scope.Insert(v)
+		resObjs[v] = f.resultNames[i]
+		if t.embedLow != nil {
+			nameResult(t.embedLow.pkg, t.embedLow.info, f.fd, name, i)
+		}
+		if t.inner != nil {
+			nameResult(t.inner.pkg, t.inner.info, f.fd, name, i)
 		}
 	}
 
@@ -116,10 +129,36 @@ func (f *funcCtx) contracts() (requires, ensures []string) {
 			}
 		case "decreases":
 			f.measure(d)
+		case "invariant":
+			// loopContracts reads it.
+			loop := false
+			ast.Inspect(f.fd.Body, func(n ast.Node) bool {
+				switch n.(type) {
+				case *ast.ForStmt, *ast.RangeStmt: // also a loop that lowerJumps makes for labels
+					loop = true
+				}
+				return !loop
+			})
+			if !loop {
+				t.errorf(d.pos, "//lean:invariant on a function is for each of its loops, and %s has none", f.fd.Name.Name)
+			}
 		case "trusted":
 			f.trusted = true
+		case "slice":
+			// lowerElems reads it (asm.go).
+		case "reads":
+			// lowerAsm reads it (asm.go).
+		case "same_pointers":
+			// samePointers reads it (asm.go).
+			if !docHas(f.fd.Doc, "//lean:trusted") || d.text != "" || !t.callsAsm(f.fd) {
+				t.errorf(d.pos, "//lean:same_pointers has no arguments, and is permitted only on a //lean:trusted function that calls assembly")
+			}
 		case "may_panic":
 			f.mayPanic = true
+		case "on_panic":
+			f.onPanic = append(f.onPanic, f.specExpr(d, f.fd.Body.Lbrace, resObjs, false))
+		case "may_block":
+			f.mayBlock = true
 		case "weak":
 			// The contract says little on purpose (issue #186): go2lean
 			// mutate does not test it. The model does not change.
@@ -131,19 +170,43 @@ func (f *funcCtx) contracts() (requires, ensures []string) {
 		case "always":
 			t.errorf(d.pos, "//lean:always is permitted only on a //lean:system function")
 		default:
-			t.errorf(d.pos, "//lean:%s is not permitted on a function; use requires, ensures, decreases, trusted, may_panic or weak", d.kind)
+			t.errorf(d.pos, "//lean:%s is not permitted on a function; use requires, ensures, invariant, decreases, trusted, may_panic, on_panic, may_block or weak", d.kind)
 		}
-	} // A captured variable that a lifted function literal gets by its address
-	// (closurelift.go) is never nil: each call shows it.
-	if l := t.lifted[f.fd.Name.Name]; l != nil && f.sig.Recv() == nil {
-		for _, p := range allParams(f.sig)[:len(l.ptrs)+l.vals] {
-			if slices.Contains(l.ptrs, p.Name()) {
-				requires = append(requires, f.paramNames[p]+" ≠ none")
-			}
+	}
+	if f.mayPanic && len(f.onPanic) > 0 {
+		t.errorf(f.fd.Pos(), "//lean:may_panic and //lean:on_panic on one function: //lean:on_panic permits a panic too, and says what is true then")
+	}
+	// A captured variable that a lifted function literal gets by its address
+	// (closurelift.go) is never nil: each call shows it. The user cannot say so,
+	// because the variable is not a pointer in the code. A caller gets the
+	// pointer back, and gives it to the next call.
+	for _, p := range f.liftedPtrs() {
+		requires = append(requires, f.paramNames[p]+" ≠ none")
+		if final := f.paramNames[p] + "'"; slices.Contains(f.finalNames, final) {
+			ensures = append(ensures, final+" ≠ none")
 		}
 	}
 
 	return requires, ensures
+}
+
+// liftedPtrs gives the parameters of a lifted function literal that are the
+// addresses of captured variables.
+func (f *funcCtx) liftedPtrs() []*types.Var {
+	if f.fd == nil || f.fd.Recv != nil {
+		return nil
+	}
+	l := f.t.lifted[f.fd.Name.Name]
+	if l == nil {
+		return nil
+	}
+	var out []*types.Var
+	for _, p := range allParams(f.sig)[:len(l.ptrs)+l.vals] {
+		if slices.Contains(l.ptrs, p.Name()) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // sliceNil translates s == nil, or s != nil if not, for a slice in a contract
@@ -179,12 +242,31 @@ func (c *specCtx) sliceNil(e ast.Expr, not bool) specVal {
 }
 
 // loopContracts reads the //lean:invariant and //lean:decreases lines
-// directly before a for loop.
+// directly before a for loop, after the //lean:invariant lines of the
+// function's doc comment, which are for each of its loops, also for one that
+// a label makes. dec is "" for a loop with no measure, if optionalDec is true
+// or the loop can have an unknown bound (mayblock.go).
 func (f *funcCtx) loopContracts(s ast.Node, pos token.Pos, optionalDec bool) (invs []string, dec string) {
 	t := f.t
 	f.curLoop = s
 	defer func() { f.curLoop = nil }()
-	g := t.commentBefore(s)
+	// A literal of a package-level variable has no function around it. init has no
+	// contract: checkUnusedDirectives reports its lines.
+	if f.fd != nil && (f.fd.Recv != nil || f.fd.Name.Name != "init") {
+		for _, d := range t.directives(f.fd.Doc) {
+			if d.kind == "invariant" {
+				invs = append(invs, f.specExpr(d, pos, nil, false))
+			}
+		}
+	}
+	// The loop can set the variable that has the pointer, from the result of a
+	// call (see contracts).
+	for _, p := range f.liftedPtrs() {
+		if n := f.names[p]; n != "" && n != f.paramNames[p] {
+			invs = append(invs, n+" ≠ none")
+		}
+	}
+	g := t.commentBefore(t.loopLabel(s))
 	for _, d := range t.directives(g) {
 		switch d.kind {
 		case "invariant":
@@ -198,24 +280,52 @@ func (f *funcCtx) loopContracts(s ast.Node, pos token.Pos, optionalDec bool) (in
 			t.errorf(d.pos, "//lean:%s is not permitted on a loop; use invariant or decreases", d.kind)
 		}
 	}
-	if dec == "" && !optionalDec {
-		t.errorf(s.Pos(), "a for loop needs a //lean:decreases comment, so that the proof shows that it terminates")
+	if dec == "" && !optionalDec && !f.mayBlock {
+		if text := t.defaultMeasure(s); text != "" {
+			// A bound that a contract cannot read needs the line of the user.
+			before := len(t.errs)
+			d := f.specExpr(directive{kind: "decreases", text: text, pos: s.Pos()}, pos, nil, true)
+			if len(t.errs) == before {
+				dec = d
+				f.line(f.loopInd, "-- go2lean supplies the measure of this loop. A //lean:decreases line before it replaces the measure.")
+			}
+			t.errs = t.errs[:before]
+		}
+	}
+	if fs, ok := s.(*ast.ForStmt); ok {
+		if m, ok := t.innerMoves[fs]; ok {
+			invs = append(invs, f.innerInvariant(m, pos)...)
+		}
+	}
+	_, label := s.(*ast.LabeledStmt)
+	// A function literal has a context of its own, with no directive.
+	if dec == "" && !optionalDec && (label || !f.mayBlock) {
+		what := "a for loop"
+		if label {
+			what = "a label that the code jumps back to, and each label after it in its block,"
+		}
+		t.errorf(s.Pos(), "%s needs a //lean:decreases comment, so that the proof shows that it terminates", what)
 		dec = "0"
 	}
 	return invs, dec
 }
 
-// commentBefore finds the comment group that ends on the line before n.
+// commentBefore finds the comment group that ends on the line before n. The
+// copies of a function (closurearg.go) have the lines of the function, so it is
+// the last one before n in the text.
 func (t *translator) commentBefore(n ast.Node) *ast.CommentGroup {
-	p := t.fset.Position(n.Pos())
 	for _, file := range t.files {
-		if t.fset.Position(file.Pos()).Filename != p.Filename {
+		if t.fset.File(file.Pos()) != t.fset.File(n.Pos()) {
 			continue
 		}
+		var last *ast.CommentGroup
 		for _, g := range file.Comments {
-			if t.fset.Position(g.End()).Line == p.Line-1 {
-				return g
+			if g.End() <= n.Pos() && directlyBefore(t.fset, g.End(), n.Pos()) {
+				last = g
 			}
+		}
+		if last != nil {
+			return last
 		}
 	}
 	return nil
@@ -245,6 +355,18 @@ func (f *funcCtx) specExpr(d directive, scopePos token.Pos, resObjs map[types.Ob
 		Scopes:     map[ast.Node]*types.Scope{},
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
 	}
+	if name := t.copies.otherName(t.pkg, e, scopePos); name != "" {
+		return t.errorf(d.pos, "//lean:%s: the name %s means something else with the copy of the nodes of another package (issue #1892)", d.kind, name)
+	}
+	e, innerErr := t.inner.contract(t.fset, e, scopePos)
+	// The promoted fields of the source, as in the code (embed.go).
+	pkg, promoted := t.pkg, &types.Info{Selections: map[*ast.SelectorExpr]*types.Selection{}, Uses: map[*ast.Ident]types.Object{}}
+	if t.embedLow != nil {
+		pkg = t.embedLow.pkg
+	}
+	if types.CheckExpr(t.fset, pkg, scopePos, e, promoted) == nil {
+		namePromoted(pkg, promoted, e, t.embedLow.named())
+	}
 	if err := types.CheckExpr(t.fset, t.pkg, scopePos, e, info); err != nil {
 		msg := err.Error()
 		if te, ok := err.(types.Error); ok {
@@ -252,17 +374,31 @@ func (f *funcCtx) specExpr(d directive, scopePos token.Pos, resObjs map[types.Ob
 		}
 		return t.errorf(d.pos, "//lean:%s: %s", d.kind, msg)
 	}
+	if innerErr != nil && t.inner.uses(info) {
+		return t.errorf(d.pos, "//lean:%s: %v", d.kind, innerErr)
+	}
+	if x, n := t.exprNode(e, info); n != nil {
+		return t.errorf(d.pos, "//lean:%s: %s has a node of the //lean:heap type %s.%s of another package: the nodes are in the state of that package (issue #1785)", d.kind, types.ExprString(x), n.Obj().Pkg().Name(), n.Obj().Name())
+	}
+	derefArrayIndexes(e, info)
+	if why := t.omittedSpec(e, info); why != "" {
+		return t.errorf(d.pos, "//lean:%s: %s", d.kind, why)
+	}
 	if !t.checkStdUses(info.Uses, d.pos) {
 		return "sorry"
 	}
 	sc := &specCtx{f: f, info: info, res: resObjs, d: d, bound: map[types.Object]string{},
-		contract: d.kind == "requires" || d.kind == "ensures", ensures: d.kind == "ensures"}
+		contract: d.kind == "requires" || d.kind == "ensures" || d.kind == "on_panic", ensures: d.kind == "ensures",
+		axiom: (d.kind == "ensures" || d.kind == "on_panic") && docHas(f.fd.Doc, "//lean:trusted")}
 	switch d.kind {
 	case "requires":
 		// The heap at the call: old(…) is the same heap.
 		sc.heapNow, sc.heapOld = f.heapName, f.heapName
 	case "ensures":
 		sc.heapNow, sc.heapOld = f.heapName, f.heapOldName
+	case "on_panic":
+		// The model has no heap after a panic: only old(…) can read one.
+		sc.heapOld = f.heapOldName
 	case "invariant":
 		// The heap at each iteration, and the heap at the call, which the
 		// model gets at the start of the function (let old_h ← get).
@@ -275,12 +411,155 @@ func (f *funcCtx) specExpr(d directive, scopePos token.Pos, resObjs map[types.Ob
 		if v.kind != kInt {
 			return t.errorf(d.pos, "//lean:decreases needs an integer expression")
 		}
+		if strings.Trim(v.s, "0123456789") == "" {
+			return v.s // 0.toNat is not a Lean term
+		}
 		return atom(v.s) + ".toNat"
 	}
 	if v.kind != kProp {
 		return t.errorf(d.pos, "//lean:%s needs a condition", d.kind)
 	}
-	return v.s
+	if sc.axiom {
+		sc.readSizes(e)
+		return v.s
+	}
+	if d.kind == "requires" {
+		for _, x := range conjuncts(e) {
+			f.required = append(f.required, func() string { return strip(sc.expr(x).s) })
+		}
+	}
+	return sc.andConstLen(e, v.s)
+}
+
+// andConstLen gives the condition s of e, and the condition with Go's constant
+// for each len(a) of an array a that can be missing, such as *p for a nil p: the
+// model reads that as an empty array, so s alone could say that its len is 0
+// (issue #1262). s stays, as it gives a proof the size of an array that is there.
+func (c *specCtx) andConstLen(e ast.Expr, s string) string {
+	for _, x := range conjuncts(e) {
+		if !c.implied(x) {
+			c.constLen = true
+			s = "(" + atom(s) + " ∧ " + atom(c.expr(x).s) + ")"
+			c.constLen = false
+		}
+	}
+	return s
+}
+
+// implied tells if the condition e implies e with Go's constants: each condition
+// of it that reads the len of an array that can be missing is true with them, as
+// len(*p) == 4 and len(*p) == len(old(*p)), and is not negated or before a ==>.
+func (c *specCtx) implied(e ast.Expr) bool {
+	if v := c.info.Types[e].Value; v != nil && v.Kind() == constant.Bool && constant.BoolVal(v) || !c.readsArrayLen(e, c.canMiss) {
+		return true
+	}
+	switch e := ast.Unparen(e).(type) {
+	case *ast.BinaryExpr:
+		if e.Op == token.EQL {
+			x, y := c.arrayOfLen(e.X), c.arrayOfLen(e.Y)
+			return x != nil && y != nil && x.Len() == y.Len()
+		}
+		return (e.Op == token.LAND || e.Op == token.LOR) && c.implied(e.X) && c.implied(e.Y)
+	case *ast.CallExpr:
+		id, ok := ast.Unparen(e.Fun).(*ast.Ident)
+		if ok && id.Name == "lean_implies" {
+			return !c.readsArrayLen(e.Args[0], c.canMiss) && c.implied(e.Args[1])
+		}
+		if ok && (id.Name == "lean_forall" || id.Name == "lean_exists") {
+			return c.implied(e.Args[0].(*ast.FuncLit).Body.List[0].(*ast.ReturnStmt).Results[0])
+		}
+	}
+	return false
+}
+
+// arrayOfLen gives the type of the array a for e = len(a), or nil.
+func (c *specCtx) arrayOfLen(e ast.Expr) *types.Array {
+	call, ok := ast.Unparen(e).(*ast.CallExpr)
+	if !ok || len(call.Args) != 1 {
+		return nil
+	}
+	if id, ok := ast.Unparen(call.Fun).(*ast.Ident); !ok || c.info.Uses[id] != types.Universe.Lookup("len") {
+		return nil
+	}
+	a, _ := c.info.Types[call.Args[0]].Type.Underlying().(*types.Array)
+	return a
+}
+
+// conjuncts gives the parts of x && y && z.
+func conjuncts(e ast.Expr) []ast.Expr {
+	if b, ok := ast.Unparen(e).(*ast.BinaryExpr); ok && b.Op == token.LAND {
+		return append(conjuncts(b.X), conjuncts(b.Y)...)
+	}
+	return []ast.Expr{e}
+}
+
+// canMiss tells if the array a is behind a pointer, an index or a call, and not
+// a variable or a field of one.
+func (c *specCtx) canMiss(a ast.Expr) bool {
+	for {
+		switch x := ast.Unparen(a).(type) {
+		case *ast.Ident:
+			return false
+		case *ast.SelectorExpr:
+			if sel := c.info.Selections[x]; sel == nil || sel.Indirect() {
+				return sel != nil
+			}
+			a = x.X
+		case *ast.CallExpr:
+			if id, ok := ast.Unparen(x.Fun).(*ast.Ident); !ok || id.Name != "lean_old" {
+				return true
+			}
+			a = x.Args[0]
+		default:
+			return true
+		}
+	}
+}
+
+// present gives the condition that the array a is there, for a behind pointers
+// and indexes of slices and arrays, or "" for another a.
+func (c *specCtx) present(a ast.Expr) string {
+	raw := c.raw
+	c.raw = false
+	defer func() { c.raw = raw }()
+	var x ast.Expr
+	cond := ""
+	switch a := ast.Unparen(a).(type) {
+	case *ast.Ident:
+		return "True"
+	case *ast.StarExpr:
+		x = a.X
+	case *ast.SelectorExpr:
+		sel := c.info.Selections[a]
+		if sel == nil || len(sel.Index()) != 1 {
+			return ""
+		}
+		x = a.X
+	case *ast.IndexExpr:
+		x = a.X
+		if _, ok := c.info.Types[x].Type.Underlying().(*types.Map); ok {
+			return ""
+		}
+		i := atom(c.expr(a.Index).s)
+		cond = "0 ≤ " + i + " ∧ " + i + " < (" + atom(c.expr(x).s) + ".size : Int)"
+	default:
+		return ""
+	}
+	if ty := c.info.Types[x].Type; isHeapPtr(ty) {
+		return ""
+	} else if _, ok := ty.Underlying().(*types.Pointer); ok {
+		cond = atom(c.expr(x).s) + " ≠ none"
+	}
+	switch before := c.present(x); {
+	case before == "":
+		return ""
+	case before == "True" && cond != "":
+		return cond
+	case cond == "":
+		return before
+	default:
+		return before + " ∧ " + cond
+	}
 }
 
 type specKind int
@@ -305,6 +584,7 @@ type specCtx struct {
 	res   map[types.Object]string
 	d     directive
 	bound map[types.Object]string // variables of quantifiers
+	marks int                     // the number of them so far
 
 	contract bool // requires or ensures: a parameter is its value at the call
 	ensures  bool // a slice parameter that the function writes is its final value
@@ -317,6 +597,32 @@ type specCtx struct {
 	// raw: the expression is an argument of a //lean:def function, a value
 	// of the model (defArg): typed keeps it as it is.
 	raw bool
+	// constLen: len(a) of an array is Go's constant (andConstLen).
+	constLen bool
+	// axiom: the ensures of a //lean:trusted function, which no proof shows. The
+	// size of a missing array in the model is not Go's len, so len(*p) == 4 would
+	// be false there and prove anything. call gives a len that is right for both.
+	axiom bool
+}
+
+// leanWord matches a Lean identifier, or a part of one, and a dot before it.
+var leanWord = regexp.MustCompile(`\.?(«[^»]*»|[\p{L}_][\p{L}\p{N}_'!?]*)`)
+
+// quantifierName gives the Lean name for the variable v of a quantifier with
+// the Lean text body. It is the name of v, if the body has no other use of that
+// name: the model can have it for another variable, such as k_1 for a parameter
+// k, and the quantifier would capture that one (issue #1264). A name after a
+// dot is a field or a part of a longer name, which a variable cannot capture.
+func quantifierName(v, body string) string {
+	used := map[string]bool{}
+	for _, w := range leanWord.FindAllString(body, -1) {
+		used[strings.Trim(w, "«»")] = true
+	}
+	n := leanName(v)
+	for i := 1; used[strings.Trim(n, "«»")]; i++ {
+		n = leanName(fmt.Sprintf("%s_%d", v, i))
+	}
+	return n
 }
 
 // heap gives the Lean name of the heap that a read of a node reads here:
@@ -388,6 +694,8 @@ func (c *specCtx) typed(s string, ty types.Type) specVal {
 		return c.errorf("a float in a contract (a proof knows no value or order of a float; use math.IsNaN and the like in the code)")
 	}
 	switch {
+	case isIntegerParam(ty):
+		return specVal{s: "(GoInteger.toGoInt " + atom(s) + ")", kind: kInt}
 	case isBool(ty):
 		return specVal{s: "(" + s + " = true)", kind: kProp}
 	case isSigned(ty):
@@ -407,10 +715,11 @@ func (c *specCtx) typed(s string, ty types.Type) specVal {
 	return specVal{s: s, kind: kOther}
 }
 
-// readsArrayLen tells if e has len(a) for an array a. Go makes it a
-// constant, but in the model an array is a Slice, and a contract such as
-// len(cr.Delta) == 3 must state its size, not be true.
-func (c *specCtx) readsArrayLen(e ast.Expr) bool {
+// readsArrayLen tells if e has len(a) for an array a or a pointer to an
+// array. Go makes it a constant, but in the model an array is a Slice, and a
+// contract such as len(cr.Delta) == 3 must state its size, not be true. For a
+// pointer, call gives an error. If is is not nil, a is one for which it is true.
+func (c *specCtx) readsArrayLen(e ast.Expr, is func(a ast.Expr) bool) bool {
 	found := false
 	ast.Inspect(e, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
@@ -419,7 +728,8 @@ func (c *specCtx) readsArrayLen(e ast.Expr) bool {
 		}
 		if id, ok := ast.Unparen(call.Fun).(*ast.Ident); ok {
 			if b, ok := c.info.Uses[id].(*types.Builtin); ok && b.Name() == "len" {
-				if _, ok := c.info.Types[call.Args[0]].Type.Underlying().(*types.Array); ok {
+				ty := c.info.Types[call.Args[0]].Type
+				if _, ok := ty.Underlying().(*types.Array); (ok || isArrayPointer(ty)) && (is == nil || is(call.Args[0])) {
 					found = true
 				}
 			}
@@ -429,9 +739,28 @@ func (c *specCtx) readsArrayLen(e ast.Expr) bool {
 	return found
 }
 
+// anyMapRead tells if e reads a map[any]V in the contract: len(m), m[k], has(m, k) or
+// m == nil. The model of the map has no value for these if a key is not plain (anymap.go).
+func (c *specCtx) anyMapRead(e ast.Expr) bool {
+	is := func(e ast.Expr) bool { return c.f.t.isAnyMap(c.info.Types[e].Type) }
+	switch e := e.(type) {
+	case *ast.IndexExpr:
+		return is(e.X)
+	case *ast.BinaryExpr:
+		return (e.Op == token.EQL || e.Op == token.NEQ) && (is(e.X) || is(e.Y))
+	case *ast.CallExpr:
+		fun := identOf(ast.Unparen(e.Fun))
+		return fun != nil && len(e.Args) > 0 && is(e.Args[0]) && (fun.Name == "len" || fun.Name == "lean_has")
+	}
+	return false
+}
+
 func (c *specCtx) expr(e ast.Expr) specVal {
+	if c.anyMapRead(e) {
+		return c.errorf("a contract cannot read a map with an any key (issue #340): write a function with //lean:def, whose Lean text can say m ≠ .other, k.plain = true and m.look k (lean/Go2Lean/AnyMap.lean)")
+	}
 	tv := c.info.Types[e]
-	if tv.Value != nil && !c.readsArrayLen(e) {
+	if tv.Value != nil && (c.constLen || !c.readsArrayLen(e, nil)) {
 		switch tv.Value.Kind() {
 		case constant.Bool:
 			if constant.BoolVal(tv.Value) {
@@ -459,6 +788,14 @@ func (c *specCtx) expr(e ast.Expr) specVal {
 		}
 		if n, ok := c.bound[obj]; ok {
 			return specVal{s: n, kind: kInt}
+		}
+		if c.d.kind == "on_panic" && !c.old {
+			if _, ok := c.res[obj]; ok {
+				return c.errorf("a function that panics has no result %s", e.Name)
+			}
+			if slices.Contains(c.f.inout, obj) {
+				return c.errorf("the function writes %s, and the model does not know what it wrote before a panic: write old(%s) for the value at the call", e.Name, e.Name)
+			}
 		}
 		if n, ok := c.res[obj]; ok {
 			if c.old {
@@ -535,9 +872,18 @@ func (c *specCtx) expr(e ast.Expr) specVal {
 			}
 			return c.errorf("unsupported selector")
 		}
+		if why := hiddenPromotion(sel, c.f.t.pkg); why != "" {
+			return c.errorf("%s", why)
+		}
+		if name := noModelField(sel.Recv(), e.Sel.Name); name != "" {
+			return c.errorf("the field " + name + " has no model")
+		}
 		if isHeapPtr(c.info.Types[e.X].Type) {
 			// A read of a node: the value at the address in the heap of
 			// the contract, or the zero value if it is nil (Heap.at!).
+			if why := c.f.t.noNodeRead(c.f.t.funcObj(c.f.fd), c.info.Types[e.X].Type); why != "" {
+				return c.errorf("%s", why)
+			}
 			x := c.expr(e.X)
 			h, ok := c.heap()
 			if !ok {
@@ -554,6 +900,9 @@ func (c *specCtx) expr(e ast.Expr) specVal {
 		return c.typed(base+"."+modelField(sel.Recv(), e.Sel.Name), sel.Type())
 	case *ast.StarExpr:
 		if isHeapPtr(c.info.Types[e.X].Type) {
+			if why := c.f.t.noNodeRead(c.f.t.funcObj(c.f.fd), c.info.Types[e.X].Type); why != "" {
+				return c.errorf("%s", why)
+			}
 			x := c.expr(e.X)
 			h, ok := c.heap()
 			if !ok {
@@ -588,6 +937,9 @@ func (c *specCtx) expr(e ast.Expr) specVal {
 			}
 			return specVal{s: "(" + atom(x.s) + op + atom(y.s) + ")", kind: kProp}
 		case token.EQL, token.NEQ:
+			if why := c.f.t.sysCompare(c.info, e); why != "" {
+				return c.errorf("%s", why)
+			}
 			// x == nil on an interface: the nil case of its sum type.
 			for _, pair := range [][2]ast.Expr{{e.X, e.Y}, {e.Y, e.X}} {
 				if id, ok := ast.Unparen(pair[1]).(*ast.Ident); ok {
@@ -609,6 +961,18 @@ func (c *specCtx) expr(e ast.Expr) specVal {
 					}
 				}
 			}
+			// err == X, for a value X of a string error type.
+			for _, pair := range [][2]ast.Expr{{e.X, e.Y}, {e.Y, e.X}} {
+				ref, ok := c.f.t.stringError(c.info, pair[1])
+				if !ok || !isError(c.info.Types[pair[0]].Type) || isNil(c.info, pair[0]) {
+					continue
+				}
+				s := "(" + ref.isStringError("Err.isStr", c.expr(pair[0]).s, c.expr(pair[1]).s) + " = true)"
+				if e.Op == token.NEQ {
+					s = "(¬ " + s + ")"
+				}
+				return specVal{s: s, kind: kProp}
+			}
 			// err == ErrX: err is the sentinel ErrX.
 			if isError(c.info.Types[e.X].Type) && isError(c.info.Types[e.Y].Type) {
 				for _, pair := range [][2]ast.Expr{{e.X, e.Y}, {e.Y, e.X}} {
@@ -621,7 +985,7 @@ func (c *specCtx) expr(e ast.Expr) specVal {
 					}
 				}
 				if !isNil(c.info, e.X) && !isNil(c.info, e.Y) {
-					return c.errorf("== on two errors needs nil or a package-level variable with an errors.New value")
+					return c.errorf("== on two errors needs nil, a package-level variable with an errors.New value or a value of a string error type")
 				}
 			}
 			// m == nil on a map: the map is nil.
@@ -650,6 +1014,39 @@ func (c *specCtx) expr(e ast.Expr) specVal {
 						want = ".isSome"
 					}
 					return specVal{s: "(" + atom(v.s) + want + " = true)", kind: kProp}
+				}
+			}
+			// Reject == and != where the model compares values instead of Go
+			// addresses, error/time identity or floats (issues #1177, #1252 and
+			// #1253). Type parameters stay allowed here (#1122).
+			if !isNil(c.info, e.X) && !isNil(c.info, e.Y) {
+				for _, side := range []ast.Expr{e.X, e.Y} {
+					ty := types.Unalias(c.f.t.substType(c.info.Types[side].Type))
+					if isHeapPtr(ty) {
+						continue
+					}
+					if !isFloat(ty) && c.f.t.comparesFloat(ty) { // typed has the message for a float
+						return c.errorf("comparison of %s, which has a float (= in Lean is not == of Go for NaN, 0 and -0)", types.TypeString(ty, c.f.t.qualifier))
+					}
+					if _, isPtr := ty.Underlying().(*types.Pointer); isPtr {
+						return c.errorf("comparison of two pointers (the model has no pointer identity)")
+					}
+					if containsTime(ty, map[types.Type]bool{}) {
+						return c.errorf("comparison of %s with a time.Time in it (Go compares the location and the monotonic clock too: use Equal)", types.TypeString(ty, c.f.t.qualifier))
+					}
+					if c.f.t.hasNonHeapPointer(ty) {
+						return c.errorf("comparison of %s, which has a pointer that is not to a //lean:heap type (the value model compares the pointed-to values, not the addresses)", types.TypeString(ty, c.f.t.qualifier))
+					}
+					if containsError(ty, map[types.Type]bool{}) {
+						return c.errorf("comparison of %s with an error in it (each errors.New makes a new error)", types.TypeString(ty, c.f.t.qualifier))
+					}
+					if c.f.t.comparesInterface(ty) {
+						name := types.TypeString(ty, c.f.t.qualifier)
+						if isAny(ty) {
+							name = "any" // go/types gives any or interface{}, by its version
+						}
+						return c.errorf("comparison of %s, which is or has an interface value (Go compares the types and then the values, by their addresses for a pointer or an error, and the model has no addresses)", name)
+					}
 				}
 			}
 			switch {
@@ -712,13 +1109,19 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 		if (isString(from) && isString(to)) || (isBool(from) && isBool(to)) {
 			return c.expr(e.Args[0])
 		}
-		if !isInteger(from) || !isInteger(to) {
-			return c.errorf("a conversion other than between integer types, between string types or between bool types")
+		froms := []types.Type{c.f.t.substType(from)}
+		if isIntegerParam(froms[0]) {
+			froms = unionTerms(types.Unalias(from).(*types.TypeParam))
 		}
-		fs, ts := isSigned(from), isSigned(to)
-		fb, tb := intBits(from), intBits(to)
-		if c.info.Types[e.Args[0]].Value == nil && !((fs == ts && fb <= tb) || (!fs && ts && fb < tb)) {
-			return c.errorf("a conversion that can change the value (use a wider type)")
+		for _, from := range froms {
+			if !isInteger(from) || !isInteger(to) {
+				return c.errorf("a conversion other than between integer types, between string types or between bool types")
+			}
+			fs, ts := isSigned(from), isSigned(to)
+			fb, tb := intBits(from), intBits(to)
+			if c.info.Types[e.Args[0]].Value == nil && !((fs == ts && fb <= tb) || (!fs && ts && fb < tb)) {
+				return c.errorf("a conversion that can change the value (use a wider type)")
+			}
 		}
 		return c.expr(e.Args[0])
 	}
@@ -727,6 +1130,9 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 		return c.defCall(e, fn)
 	}
 	if isPkgFunc(c.info, e, "errors", "Is") {
+		if ref, ok := c.f.t.stringError(c.info, e.Args[1]); ok {
+			return specVal{s: "(" + ref.isStringError("Err.hasStr", c.expr(e.Args[0]).s, c.expr(e.Args[1]).s) + " = true)", kind: kProp}
+		}
 		var target string
 		switch {
 		case isNil(c.info, e.Args[1]):
@@ -734,7 +1140,7 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 		default:
 			l, _, ok := c.f.t.sentinelIn(c.info, e.Args[1])
 			if !ok {
-				return c.errorf("the target of errors.Is must be nil or a package-level variable with an errors.New value")
+				return c.errorf("the target of errors.Is must be nil, a package-level variable with an errors.New value or a value of a string error type")
 			}
 			target = l
 		}
@@ -771,6 +1177,14 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 			}
 		}
 	}
+	if sel, ok := ast.Unparen(e.Fun).(*ast.SelectorExpr); ok && len(e.Args) == 0 && sel.Sel.Name == "Error" && isError(c.info.Types[sel.X].Type) {
+		// err.Error(): the text that the model has for the error, "" for nil.
+		// It is the text of a call only if no Error method has an effect.
+		if why := c.f.t.errorCallEffect(); why != "" {
+			return c.errorf("Error() of an error can run the Error method of %s, which the model does not run", why)
+		}
+		return c.typed("(Err.textOf "+atom(c.expr(sel.X).s)+")", types.Typ[types.String])
+	}
 	if sel, ok := ast.Unparen(e.Fun).(*ast.SelectorExpr); ok && len(e.Args) == 0 && sel.Sel.Name == "Load" {
 		// c.Load() of an atomic.Int64 and the like: the value.
 		if s := c.info.Selections[sel]; s != nil && s.Kind() == types.MethodVal && len(s.Index()) == 1 {
@@ -797,7 +1211,23 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 		return c.errorf("contracts cannot call functions")
 	}
 	if b, ok := c.info.Uses[id].(*types.Builtin); ok && b.Name() == "len" {
+		// Go gives len(p) for a nil p too, so it cannot be the size of *p.
+		if isArrayPointer(c.info.Types[e.Args[0]].Type) {
+			c.errorf("len(p) of a pointer to an array is a constant in Go, so it does not give the proof the size of the array: write len(*p)")
+			return specVal{kind: kInt}
+		}
+		old := c.old
+		c.old = c.old || c.lenAtPanic(e.Args[0])
+		if a, ok := c.info.Types[e.Args[0]].Type.Underlying().(*types.Array); ok && (c.constLen || c.axiom && c.canMiss(e.Args[0])) {
+			n := strconv.FormatInt(a.Len(), 10)
+			if there := c.present(e.Args[0]); there != "" && !c.constLen {
+				n = "(if " + there + " then (" + atom(c.expr(e.Args[0]).s) + ".size : Int) else " + n + ")"
+			}
+			c.old = old
+			return specVal{s: n, kind: kInt}
+		}
 		x := c.expr(e.Args[0])
+		c.old = old
 		if x.kind == kList {
 			return specVal{s: "(" + atom(x.s) + ".length : Int)", kind: kInt}
 		}
@@ -812,7 +1242,8 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 		if !ok || len(fl.Body.List) != 1 {
 			return c.errorf("bad quantifier")
 		}
-		var binders []string
+		var vars []*ast.Ident
+		var marks []string
 		for _, fld := range fl.Type.Params.List {
 			for _, n := range fld.Names {
 				obj := c.info.Defs[n]
@@ -823,11 +1254,12 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 				if obj == nil || !isInteger(obj.Type()) {
 					return c.errorf("a quantifier variable must be an integer")
 				}
-				// A Go quantifier hides an outer variable of the same name,
-				// so the Lean binder can have the same name.
-				ln := leanName(n.Name)
-				c.bound[obj] = ln
-				binders = append(binders, "("+ln+" : Int)")
+				// The variable is a mark until its scope is translated. No
+				// Lean text has a NUL.
+				c.marks++
+				mark := fmt.Sprintf("\x00%d\x00", c.marks)
+				c.bound[obj] = mark
+				vars, marks = append(vars, n), append(marks, mark)
 			}
 		}
 		ret, ok := fl.Body.List[0].(*ast.ReturnStmt)
@@ -842,7 +1274,14 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 		if id.Name == "lean_exists" {
 			q = "∃"
 		}
-		return specVal{s: "(" + q + " " + strings.Join(binders, " ") + ", " + strip(body.s) + ")", kind: kProp}
+		s := strip(body.s)
+		var binders []string
+		for i, v := range vars {
+			ln := quantifierName(v.Name, s)
+			s = strings.ReplaceAll(s, marks[i], ln)
+			binders = append(binders, "("+ln+" : Int)")
+		}
+		return specVal{s: "(" + q + " " + strings.Join(binders, " ") + ", " + s + ")", kind: kProp}
 	case "lean_returns":
 		call, ok := ast.Unparen(e.Args[0]).(*ast.CallExpr)
 		if !ok {
@@ -863,21 +1302,24 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 			// measure of a loop that walks it.
 			id, _ := ast.Unparen(e.Args[0]).(*ast.Ident)
 			if id == nil || c.d.kind != "decreases" {
-				return c.errorf("length(p) of a //lean:heap pointer is permitted only in the //lean:decreases of a loop that walks a list, p = p.next (issue #90)")
+				return c.errorf("length(p) of a //lean:heap pointer is permitted only in the //lean:decreases of a loop that walks a list, p = p.next, or of a function that calls itself with p.next (issue #90)")
 			}
 			s, ok := c.f.heapMeasure(c.info.Uses[id], tn, e)
 			if !ok || !c.f.heap {
-				return c.errorf("length(p) of a //lean:heap pointer needs a loop that steps by p = p.f, with p a variable of the function")
+				return c.errorf("length(p) of a //lean:heap pointer needs a loop that steps by p = p.f, or a function that calls itself with p.f for one field f, with p a variable of the function")
 			}
 			return specVal{s: s, kind: kInt}
 		}
 		pt, ok := c.info.Types[e.Args[0]].Type.Underlying().(*types.Pointer)
 		if !ok {
-			return c.errorf("length needs a pointer to a struct with one field that points to the same struct")
+			return c.errorf("length needs a pointer to a struct with a field that points to the same struct")
 		}
 		named, ok := pt.Elem().(*types.Named)
 		if !ok {
 			return c.errorf("length needs a pointer to a struct type")
+		}
+		if !hasLength(named) {
+			return c.errorf("length needs a struct with a field that points to the same struct, and %s has none", named.Obj().Name())
 		}
 		x := c.expr(e.Args[0])
 		return specVal{s: "(" + leanName(named.Obj().Name()) + ".chainLength " + atom(x.s) + " : Int)", kind: kInt}
@@ -904,9 +1346,28 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 		if !ok {
 			return c.errorf("entry(x) needs a variable of the function")
 		}
-		saved := c.f.tmp(n + "_entry")
+		if c.f.loopInd < 0 {
+			return c.errorf("entry(x) needs a loop, or a label that the code jumps back to")
+		}
+		saved := c.f.tmp(strings.Trim(n, "«»") + "_entry")
 		c.f.line(c.f.loopInd, fmt.Sprintf("let %s := %s", saved, n))
 		return c.typed(saved, obj.Type())
+	case "lean_panicking":
+		if c.f.panicking == "" || !c.contract && c.d.kind != "invariant" {
+			return c.errorf("panicking() needs a function that calls recover")
+		}
+		return specVal{s: "(" + c.f.panicking + " = true)", kind: kProp}
+	case "lean_ended":
+		// done is the binder of the invariant (invariantHead). If a jump leaves the loop,
+		// the invariant holds only until the jump (jumpInvariants), so done is there an
+		// end of the loop's own. If a jump of an inner loop goes to this one, atTarget
+		// repeats the invariant in the inner loop, and gives ended() its value there.
+		if _, ok := c.f.curLoop.(ast.Stmt); !ok || c.d.kind != "invariant" {
+			c.errorf("ended() is permitted only in an invariant of a loop")
+		} else if _, label := c.f.curLoop.(*ast.LabeledStmt); label {
+			c.errorf("ended() is not permitted at a label that a goto jumps back to")
+		}
+		return specVal{s: endedText, kind: kProp}
 	case "lean_iterations":
 		if c.f.rangeCounter == "" {
 			return c.errorf("iterations() is permitted only in an invariant of a range loop")
@@ -1032,6 +1493,8 @@ func hasIntType(binders string) bool {
 //	entry(x)               →  lean_entry(x)
 //	decimal(s)             →  lean_decimal(s)
 //	returns(f(x))          →  lean_returns(f(x))
+//	panicking()            →  lean_panicking()
+//	ended()                →  lean_ended()
 func rewriteContract(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	// A quantifier at the top level extends to the end of s.
@@ -1182,7 +1645,7 @@ func rewriteArgs(s string) (string, error) {
 }
 
 // contractFuncs are the functions that only contracts have.
-var contractFuncs = []string{"old", "perm", "length", "has", "iterations", "entry", "decimal", "returns"}
+var contractFuncs = []string{"old", "perm", "length", "has", "iterations", "entry", "decimal", "returns", "panicking", "ended"}
 
 // quantifierAt tells if s has "forall " or "exists " at i, as a word.
 func quantifierAt(s string, i int) (string, bool) {

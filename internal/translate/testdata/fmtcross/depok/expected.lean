@@ -11,7 +11,7 @@ namespace depok
 
 /-- `func Run(c typs.Cents) int` (depok.go:11) -/
 def Run (c : _root_.typs.Cents) : GoM Int64 := do
-  let _ ← _root_.a.Show c
+  let _ ← _root_.a.Show (T := _root_.typs.Cents) c
   return (← _root_.a.Twice 2)
 
 /-- The contract of `Run`. -/
