@@ -393,7 +393,10 @@ The form is only this one: the append is the only result; its first argument is 
 
 - `p := &x`, `p := &s.f`, `e := &a[i]`: the address of a variable, a field or an element;
 - `n := l.head`, `q := p`, `n := a[i]`: a pointer that is in a place;
-- `b := a[i:j]`: a part of a slice.
+- `b := a[i:j]`: a part of a slice;
+- `b := l.buf`: a slice in a field, if the function writes elements through `b` (issue #1943).
+
+One statement can have more than one of them, also with other values: `h, k, n := &l.head, &l.tail, l.size`.
 
 The translator does not make a copy. Each use of the name is a use of the place:
 `p.f = 1` writes `x.f`, `*e += 1` writes `a[i]`, `n.Val = v` writes `l.head.Val`, and `b[k] = v` writes `a[i+k]`, after the bounds check of Go on `k` against `j - i` (`Slice.partIdx`, with a proved spec).
@@ -403,13 +406,13 @@ The function must not panic where Go does not, so the place is read where the al
 
 These are errors, and the alias is then the error of the rules above:
 
-- a new value of the root or of a step of the path while the alias is live (`a = b`, `l.head = m`, `s.items = nil` for `e := &s.items[0]`), also through a call that writes it, `&a`, or another alias of it. For a path through a `//lean:heap` node (`q := &p.next.n`), a write of the same field of any node of the type is an error, also in a called function (issue #1096);
+- a new value of the root or of a step of the path while the alias is live (`a = b`, `l.head = m`, `s.items = nil` for `e := &s.items[0]`), also through a call that writes it, `&a`, or another alias of it (`*q = nil` for `q := &s.items`). For a path through a `//lean:heap` node (`q := &p.next.n`), a write of the same field of any node of the type is an error, also in a called function (issue #1096);
 - a new element of the slice while a name of it is live (`n := ps[1]` or `e := &ps[1].k`), also through a part of the slice: `copy(ps[1:], x)`, `clear(ps[1:])`, `set(ps[1:])`, `slices.Reverse(ps[1:])` and `ps[1:][0] = x` can each write `ps[1]` (issue #1687);
 - `append` to the root while the alias is live, because `append` can move the elements;
 - a new value of the alias itself (`p = &y`), and a use other than a read, a write or a call through it: a return of it, a store of it, a copy of it, a range over it, an `append` to it, and a use in a function literal, a `defer` or a `go`;
 - an alias whose name is also the name of another variable of the function, and an alias in a contract: a contract names the place itself (`a[i]`, not `e`).
 
-The check is Go code on the text, in `internal/translate/alias.go`, before the other checks. It writes each use of an alias as its place, and the other checks then see the place, as if the program named it. `copy` takes an alias `b := a[i:j]` or a part of it (`copy(b[n:], b[:n])`) as its arguments if the elements hold no memory (issue #1452). The model puts the final value of the part of the part back in the part, and then in the slice. For another function, and for a part with three bounds, a part of `b` is an error.
+The check is Go code on the text, in `internal/translate/alias.go`, before the other checks. It writes each use of an alias as its place, and the other checks then see the place, as if the program named it. `copy` takes an alias `b := a[i:j]` or a part of it (`copy(b[n:], b[:n])`) as its arguments if the elements hold no memory (issue #1452). The model puts the final value of the part of the part back in the part, and then in the slice. For another function, and for a part with three bounds, a part of `b` is an error. A part of an alias `b := l.buf` is a part of `l.buf`.
 
 **Summaries of functions (issue #88).** The translator computes a summary of each function of the program (step 5 of `docs/design/shared-memory.md`, section 3.5).
 It says which pointer parameters the function keeps, and which results are a place of a parameter.

@@ -16,6 +16,7 @@ import (
 //	e := &a[i]     // e is the place a[i0], with i0 the value of i now
 //	n := l.head    // n is the place l.head (a pointer value)
 //	b := a[i:j]    // b is the place a[i0:j0]
+//	b := l.buf     // b is the place l.buf, if the function writes elements of b
 //
 // Before the checks and the translation, rewriteAliases rewrites the body:
 // each use of the alias becomes the place (p.f becomes x.f, *p becomes x,
@@ -43,8 +44,9 @@ import (
 //     step of the path that the place depends on: the root or a prefix of
 //     the path before a pointer, an index or a part (l.head = m while n
 //     lives; a = append(a, v) while b lives; s = t while p := &s.items[0]
-//     lives), and for n := l.head the place itself. A write through the
-//     path (l.head.Val = 1, a[k] = v) is not such a write. A call that
+//     lives), and for n := l.head and b := l.buf the place itself. A write
+//     through the path (l.head.Val = 1, a[k] = v) is not such a write, and a
+//     write through another alias is one of its place (placeOf). A call that
 //     writes an argument writes all of it. A path through a //lean:heap
 //     node also changes by a write through another pointer to the node
 //     (heapname.go).
@@ -60,7 +62,7 @@ type aliasKind int
 const (
 	aliasAddr aliasKind = iota // p := &x.f
 	aliasPtr                   // n := l.head
-	aliasPart                  // b := a[i:j]
+	aliasPart                  // b := a[i:j], or b := l.buf
 )
 
 // alias is an alias that rewriteAliases may rewrite.
@@ -705,8 +707,11 @@ func (t *translator) rewriteOneAlias(fd *ast.FuncDecl) bool {
 		case *ast.FuncLit:
 			return false
 		case *ast.AssignStmt:
-			if n.Tok == token.DEFINE && len(n.Lhs) == 1 && len(n.Rhs) == 1 {
-				if a := f.aliasOf(n, n.Lhs[0], n.Rhs[0]); a != nil {
+			if n.Tok != token.DEFINE || len(n.Lhs) != len(n.Rhs) || len(n.Rhs) > 1 && !f.splits(n) {
+				return true
+			}
+			for i, l := range n.Lhs {
+				if a := f.aliasOf(n, l, n.Rhs[i]); a != nil {
 					cands = append(cands, a)
 				}
 			}
@@ -727,6 +732,25 @@ func (t *translator) rewriteOneAlias(fd *ast.FuncDecl) bool {
 	if len(cands) == 0 {
 		return false
 	}
+	// kept are the aliases whose place stays the same memory, if the other ones
+	// do. The first write that changes a place is not a write through an alias
+	// whose place changed before it, so the aliases that are left all stay.
+	kept := map[types.Object]*alias{}
+	for _, a := range cands {
+		kept[a.v] = a
+	}
+	rules := map[*alias]string{}
+	for n := -1; n != len(rules); {
+		n = len(rules)
+		for _, a := range cands {
+			if rules[a] == "" {
+				if rule := f.aliasRejected(a, cands, kept); rule != "" {
+					rules[a] = rule
+					delete(kept, a.v)
+				}
+			}
+		}
+	}
 	writes := f.writesPointer()
 	writesSlice, _ := f.writesSliceOrArrayMem()
 	for _, a := range cands {
@@ -738,11 +762,11 @@ func (t *translator) rewriteOneAlias(fd *ast.FuncDecl) bool {
 				continue
 			}
 		case aliasPart:
-			if !writesSlice {
+			if !writesSlice || a.isValue() && !f.readAfterWrite(a) {
 				continue
 			}
 		}
-		if rule := f.aliasRejected(a, cands); rule != "" {
+		if rule := rules[a]; rule != "" {
 			if t.aliasRule == nil {
 				t.aliasRule = map[*types.Var]string{}
 			}
@@ -755,6 +779,22 @@ func (t *translator) rewriteOneAlias(fd *ast.FuncDecl) bool {
 		}
 	}
 	return false
+}
+
+// splits tells if a, b := x, y is a := x and b := y in any order: each name is new,
+// and the values have no call.
+func (f *funcCtx) splits(as *ast.AssignStmt) bool {
+	for _, l := range as.Lhs {
+		if id := identOf(l); id == nil || id.Name != "_" && f.t.info.Defs[id] == nil {
+			return false
+		}
+	}
+	for _, r := range as.Rhs {
+		if hasCall(f.t.info, r) {
+			return false
+		}
+	}
+	return true
 }
 
 // aliasOf gives the alias that the declaration def of the local id with
@@ -799,6 +839,12 @@ func (f *funcCtx) aliasOf(def ast.Stmt, lhs ast.Expr, e ast.Expr) *alias {
 		}
 		a.kind, a.place = aliasPart, x
 	default:
+		// b := l.buf is a second name for the elements. If the function does not
+		// write them through b, the checks of copies decide.
+		if _, ok := x.(*ast.SelectorExpr); ok && isSliceType(t.typeOf(x)) && f.facts().written[v] {
+			a.kind, a.place = aliasPart, x
+			break
+		}
 		if !t.isPointerExpr(x) {
 			return nil
 		}
@@ -909,9 +955,50 @@ func (t *translator) aliasSteps(e ast.Expr, written bool) (root types.Object, st
 	}
 }
 
+// isValue tells if the alias is the value in its place, a pointer or a slice, and so
+// depends on the place itself.
+func (a *alias) isValue() bool {
+	_, part := a.place.(*ast.SliceExpr)
+	return a.kind == aliasPtr || a.kind == aliasPart && !part
+}
+
+// readAfterWrite tells if the variable of the place of a can be read after a write
+// through a. If not, b := s.buf is a move, which the checks of copies accept.
+func (f *funcCtx) readAfterWrite(a *alias) bool {
+	root := f.rootVar(a.place)
+	return f.isParamVar(root) || slices.ContainsFunc(f.writesOf(nil), func(w aliasWrite) bool {
+		return w.root == a.v && f.liveAfter(root, w.at)
+	})
+}
+
+// placeOf gives the root and the steps of the place that a write through an alias
+// changes, with the place of each alias in kept. ok is false if the root is another
+// alias of cands: then the write can be one of any place.
+func (f *funcCtx) placeOf(w aliasWrite, cands []*alias, kept map[types.Object]*alias) (root types.Object, steps []string, ok bool) {
+	root, steps = w.root, w.steps
+	for range len(cands) {
+		a := kept[root]
+		if a == nil {
+			break
+		}
+		if len(steps) == 0 {
+			return nil, nil, false // the alias itself
+		}
+		if a.kind == aliasAddr && steps[0] == "*" {
+			steps = steps[1:]
+		}
+		r, path, known := f.t.aliasSteps(a.place, true)
+		if !known {
+			return nil, nil, false
+		}
+		root, steps = r, slices.Concat(path, steps)
+	}
+	return root, steps, root != nil && !slices.ContainsFunc(cands, func(a *alias) bool { return a.v == root })
+}
+
 // dependsOn gives the prefixes of the place of a that its memory depends
-// on: the prefix before each "*" and "[]" step, and for n := l.head the
-// place itself (n is the value at it).
+// on: the prefix before each "*" and "[]" step, and for n := l.head and b := l.buf
+// the place itself (n is the value at it).
 func (f *funcCtx) dependsOn(a *alias) (types.Object, [][]string) {
 	root, steps, ok := f.t.aliasSteps(a.place, false)
 	if !ok {
@@ -923,7 +1010,7 @@ func (f *funcCtx) dependsOn(a *alias) (types.Object, [][]string) {
 			out = append(out, steps[:i])
 		}
 	}
-	if a.kind == aliasPtr {
+	if a.isValue() {
 		out = append(out, steps)
 	}
 	return root, out
@@ -942,7 +1029,7 @@ type aliasWrite struct {
 }
 
 // writesOf gives the writes in the body of the function, other than in the
-// statement skip.
+// node skip.
 func (f *funcCtx) writesOf(skip ast.Node) []aliasWrite {
 	t := f.t
 	var out []aliasWrite
@@ -1042,8 +1129,8 @@ func prefixOf(w, d []string) bool {
 // aliasRejected tells why rewriteAliases does not rewrite a: the rule of
 // shared memory that would accept it, or "" if it can rewrite it. cands are
 // the aliases of the function that are not rewritten yet: a write through
-// one of them can be a write of any place, until it is rewritten.
-func (f *funcCtx) aliasRejected(a *alias, cands []*alias) string {
+// one of them can be a write of any place, unless it is in kept.
+func (f *funcCtx) aliasRejected(a *alias, cands []*alias, kept map[types.Object]*alias) string {
 	s := f.facts()
 	// The alias is set only in its declaration.
 	if len(s.sources[a.v]) != 1 || s.odd[a.v] {
@@ -1075,22 +1162,21 @@ func (f *funcCtx) aliasRejected(a *alias, cands []*alias) string {
 		return RuleAlias
 	}
 	fields := f.t.pathFields(a)
-	other := map[types.Object]bool{}
-	for _, c := range cands {
-		if c != a {
-			other[c.v] = true
+	for _, w := range f.writesOf(a.value) {
+		wroot, wsteps, ok := w.root, w.steps, w.root != nil
+		if wroot != a.v {
+			wroot, wsteps, ok = f.placeOf(w, cands, kept)
 		}
-	}
-	for _, w := range f.writesOf(a.def) {
-		breaks := w.root == nil || other[w.root]
+		// A write through another alias does not tell which field of a node it writes.
+		breaks := !ok || wroot != w.root && len(fields) > 0
 		if w.calls != nil {
 			breaks = f.t.callWritesPath(w.calls, fields, false)
 		} else if f.t.writesPath(w.place, fields, false) {
 			breaks = true
 		}
-		if !breaks && w.root == root {
+		if !breaks && wroot == root {
 			for _, d := range deps {
-				if prefixOf(w.steps, d) {
+				if prefixOf(wsteps, d) {
 					breaks = true
 				}
 			}
@@ -1206,6 +1292,10 @@ func (f *funcCtx) aliasUseRule(a *alias, u *ast.Ident) string {
 		if a.kind == aliasPart && f.copiedAlias(p) {
 			return ""
 		}
+		// A part of l.buf is not a part of a part.
+		if a.kind == aliasPart && a.isValue() && p.X == u && !p.Slice3 {
+			return ""
+		}
 	case *ast.CallExpr:
 		if a.kind == aliasPart && f.spreadOfAppend(p, u) {
 			// append(r, b...) copies the elements of the part (issue
@@ -1295,8 +1385,19 @@ func (f *funcCtx) rewriteAlias(a *alias) bool {
 		t.aliasChecks[chk] = true
 		stmts = append(stmts, chk)
 	}
+	as, multi := a.def.(*ast.AssignStmt)
+	if multi = multi && len(as.Lhs) > 1; multi {
+		stmts = append(stmts, as) // with the other names
+	}
 	if !f.replaceStmt(s.parent[a.def], a.def, stmts) {
 		return false
+	}
+	if multi {
+		i := slices.Index(as.Lhs, ast.Expr(a.id))
+		as.Lhs, as.Rhs = slices.Delete(slices.Clone(as.Lhs), i, i+1), slices.Delete(slices.Clone(as.Rhs), i, i+1)
+		if !slices.ContainsFunc(as.Lhs, func(l ast.Expr) bool { return identOf(l).Name != "_" }) {
+			as.Tok = token.ASSIGN
+		}
 	}
 	if t.aliasPlace == nil {
 		t.aliasPlace = map[types.Object]string{}
