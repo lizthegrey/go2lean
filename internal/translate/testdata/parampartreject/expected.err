@@ -1,0 +1,64 @@
+input.go:37:66: unsupported: a write through a copy of a slice or a map: in Go the place that it was copied from sees the write, and the model writes only the copy (use one name)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:39:63: unsupported: a write to memory that a copy made before shares: in Go the copy sees the write, and the model writes only the place (use one name, or a pointer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:41:42: unsupported: a write through a copy of a slice or a map: in Go the place that it was copied from sees the write, and the model writes only the copy (use one name)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:43:51: unsupported: a write through a copy of a slice or a map: in Go the place that it was copied from sees the write, and the model writes only the copy (use one name)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:48:6: unsupported: a write through a copy of a slice or a map: in Go the place that it was copied from sees the write, and the model writes only the copy (use one name)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:52:59: unsupported: a write to memory that a copy made before shares: in Go the copy sees the write, and the model writes only the place (use one name, or a pointer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:54:79: unsupported: a write to memory that a copy made before shares: in Go the copy sees the write, and the model writes only the place (use one name, or a pointer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:56:75: unsupported: a write to memory that a copy made before shares: in Go the copy sees the write, and the model writes only the place (use one name, or a pointer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:58:61: unsupported: a write to memory that a copy made before shares: in Go the copy sees the write, and the model writes only the place (use one name, or a pointer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:60:60: unsupported: a write to memory that a copy made before shares: in Go the copy sees the write, and the model writes only the place (use one name, or a pointer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:62:66: unsupported: a write to memory that a copy made before shares: in Go the copy sees the write, and the model writes only the place (use one name, or a pointer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:64:59: unsupported: a write to memory that a copy made before shares: in Go the copy sees the write, and the model writes only the place (use one name, or a pointer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:66:67: unsupported: a write through a slice, a map or a pointer in a struct or an array value after a copy of it: in Go the copy sees the write, and the model does not (use a pointer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:68:56: unsupported: two arguments of a call can share memory, and the function writes one of them
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:70:35: unsupported: a slice, a map or a pointer that shares memory with another place, stored in a field, an element, a map, an append, a variable of the package or a channel: in Go a write through one place is seen through the other, and the model has two copies (use one name, or store a new value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:72:47: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:72:61: unsupported: return of a slice that shares memory with an argument (a slice expression or a subslice) shares memory with the caller
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:74:39: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:74:63: unsupported: return of a slice that shares memory with an argument (a slice expression or a subslice) shares memory with the caller
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:76:36: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:76:62: unsupported: return of a slice that shares memory with an argument (a slice expression or a subslice) shares memory with the caller
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:78:37: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:78:44: unsupported: defer of a call that writes a slice or pointer argument
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:78:57: unsupported: the same slice or pointer two times in one call
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:78:68: unsupported: return of a slice that shares memory with an argument (a slice expression or a subslice) shares memory with the caller
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:84:9: unsupported: return of a slice that shares memory with an argument (a slice expression or a subslice) shares memory with the caller
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:90:9: unsupported: return of a slice that shares memory with an argument (a slice expression or a subslice) shares memory with the caller
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:96:7: unsupported: a copy of a slice or map shares its memory
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:100:50: unsupported: return of a slice that shares memory with an argument (a slice expression or a subslice) shares memory with the caller
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:104:1: unsupported: a result that shares memory with a package variable (return a copy of the storage)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:104:53: unsupported: return of a slice that shares memory with an argument (a slice expression or a subslice) shares memory with the caller
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:106:1: unsupported: a result that is a slice of an array in the memory of a parameter (return a copy)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

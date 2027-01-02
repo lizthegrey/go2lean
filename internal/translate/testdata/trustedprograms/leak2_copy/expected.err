@@ -1,2 +1,4 @@
 input.go:19:1: unsupported: the //lean:trusted function Mk can put the memory of its parameter s in its result: the model of an error, a function or an interface of the standard library has no memory, so it does not see that another function writes the parameter through it (issue #909)
     Copy the parameter in the code that calls the function, or do not give this value back.
+input.go:22:1: unsupported: the //lean:trusted function W can write the memory of an error in its parameter e: the model of an error is a value, so the caller would keep the old one (issue #1392)
+    Only read the error, or give back a new one.

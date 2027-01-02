@@ -32,6 +32,11 @@ func goPositions(leanDir, output string) []string {
 			continue
 		}
 		file, msg := m[1], m[4]
+		if strings.Contains(msg, "of //lean:import") {
+			// The error of go_check_imports names what is not the same.
+			out = append(out, fmt.Sprintf("%s:%s: a module of //lean:import changes the generated model\n    %s", file, m[2], msg))
+			continue
+		}
 		n, _ := strconv.Atoi(m[2])
 		path := filepath.Join(leanDir, file)
 		var fn, what string

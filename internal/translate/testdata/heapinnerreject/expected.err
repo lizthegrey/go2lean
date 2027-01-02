@@ -1,0 +1,118 @@
+input.go:16:6: unsupported: the field root of the //lean:heap type L0: a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (line 22: a use of root that is not its address and not a field of it)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:16:6: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:22:22: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:25:6: unsupported: the field root of the //lean:heap type L1: a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (line 31: a use of root that is not its address and not a field of it)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:25:6: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:31:27: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:34:6: unsupported: the field root of the //lean:heap type L2: a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (line 40: a value of L2)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:34:6: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:40:22: unsupported: a value of the //lean:heap type L2 (use a pointer *L2)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:43:6: unsupported: the field root of the //lean:heap type L3: a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (line 49: a value of L3)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:43:6: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:49:23: unsupported: a value of the //lean:heap type L3 (use a pointer *L3)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:52:6: unsupported: the field root of the //lean:heap type L4: a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (line 58: the type L4 with no pointer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:52:6: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:58:5: unsupported: package-level variables that a function changes, or with no value or a call in the value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/61
+input.go:61:6: unsupported: the field root of the //lean:heap type L5: a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (line 67: the type L5 with no pointer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:61:6: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:67:1: unsupported: a value of the //lean:heap type L5 (use a pointer *L5)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:67:25: unsupported: a value of the //lean:heap type L5 (use a pointer *L5)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:70:6: unsupported: the field root of the //lean:heap type L6: a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (line 76: a literal of L6 with no type)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:70:6: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:76:32: unsupported: composite literals of *L6
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:79:6: unsupported: the field root of the //lean:heap type L7: a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (line 85: a literal of L7 that sets root)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:79:6: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:88:6: unsupported: the field root of the //lean:heap type L8: a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (line 94: a literal of L8 with no names of the fields)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:88:6: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:94:1: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:97:6: unsupported: the field root of the //lean:heap type L9: a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (line 103: the type L9 with no pointer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:97:6: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:103:6: unsupported: type declarations other than structs and the named types of basic types, slices, arrays, maps and functions
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:106:6: unsupported: the field root of the //lean:heap type L10: a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (line 112: the type L10 with no pointer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:106:6: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:112:6: unsupported: type declarations other than structs and the named types of basic types, slices, arrays, maps and functions
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:115:6: unsupported: the field root of the //lean:heap type L11: a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (line 121: the type L11 with no pointer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:115:6: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:121:6: unsupported: a value of the //lean:heap type L11 (use a pointer *L11)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:124:6: unsupported: the field root of the //lean:heap type L12: a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (line 130: the type argument L12)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:124:6: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:133:6: unsupported: the field root of the //lean:heap type L13: a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (line 140: a use of root that is not its address and not a field of it)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:133:6: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:140:2: unsupported: range with = (use :=)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:145:6: unsupported: the field root of the //lean:heap type L14: a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (line 151: a use of root that is not its address and not a field of it)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:145:6: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:151:42: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:154:6: unsupported: the field root of the //lean:heap type L15: a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (line 160: the type L15 with no pointer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:154:6: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:160:1: unsupported: a value of the //lean:heap type L15 (use a pointer *L15)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:163:6: unsupported: the field root of the //lean:heap type L16: a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (line 169: a value of L16)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:163:6: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:172:6: unsupported: the field root of the //lean:heap type L17: a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (line 178: the type L17 with no pointer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:172:6: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:178:33: unsupported: an assertion or a case of type L17 on an any (go2lean has basic types, the error types of the package, structs, named types that are not functions and have no Error method, and interfaces)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:178:49: unsupported: the name ok
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:181:6: unsupported: the field N of the //lean:heap type Embeds: a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (line 181: an embedded field)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:181:6: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:184:6: unsupported: the field l of the //lean:heap type Deep: a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (line 184: a node in a node in a node)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:184:6: unsupported: a value of the //lean:heap type Good (use a pointer *Good)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:187:6: unsupported: the field root of the //lean:heap type Good: a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (line 184: the type Good with no pointer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:187:6: unsupported: a value of the //lean:heap type N (use a pointer *N)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90

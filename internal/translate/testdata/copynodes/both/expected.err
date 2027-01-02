@@ -1,0 +1,2 @@
+both.go:2:9: unsupported: two copies of the //lean:heap nodes of example.com/copynodes/lib: the packages example.com/copynodes/q and example.com/copynodes/q2 each have a copy of them in the model, and in Go they can share a node (issue #1850)
+    Use the nodes in one of the packages only.

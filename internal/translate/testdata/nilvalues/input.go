@@ -39,3 +39,25 @@ func M(x any) any {
 }
 func N() map[string]int { return nil }
 func O() (int, error)   { return 0, nil }
+
+// set writes *a, and fill writes s.
+func set(a *[2]int, s []int) int {
+	if a == nil {
+		return len(s)
+	}
+	(*a)[0] = 1
+	if len(s) > 0 {
+		s[0] = 2
+	}
+	return 9
+}
+
+// NilArgs gives nil for parameters that the function writes.
+//
+//lean:ensures true
+func NilArgs() int {
+	n := set(nil, nil)
+	return n
+}
+
+func NilArg() int { return set(nil, nil) }

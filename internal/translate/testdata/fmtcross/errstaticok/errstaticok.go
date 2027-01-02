@@ -1,5 +1,7 @@
 // Package errstaticok is errstatic with a pure String, and a value whose pointer has the
-// String with an effect, which fmt does not call: it is accepted.
+// String with an effect, which fmt does not call. The program is right, and it is an error:
+// E.Error can call the Error of depinsideptr, which prints a value of any type, and go2lean
+// does not see that no value there is a *depstatic.P (issue #1713).
 package errstaticok
 
 import (

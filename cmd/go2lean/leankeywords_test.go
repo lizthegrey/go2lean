@@ -104,6 +104,14 @@ func Make(matches, using int) extends { return extends{matches, max(using, 0)} }
 //lean:ensures result != 5
 func Bad(matches int) int { return matches }
 
+// Lean reads (← assert n) as its own syntax (issue #1529).
+//
+//lean:ensures result != 7
+func assert(n int) int { return n }
+
+//lean:ensures result != 7
+func get(n int) int { return assert(n) }
+
 //lean:requires returns(matches(using))
 func Apply(matches func(int) int, using int) int { return matches(using) }
 `
@@ -155,5 +163,12 @@ func Apply(matches func(int) int, using int) int { return matches(using) }
 	out, code = go2lean("refute", "./p.Make", "1", "-3")
 	if code != 1 || !strings.Contains(out, "Make(1, -3)") || !strings.Contains(out, "{1 0}") {
 		t.Errorf("refute Make = %d:\n%s", code, out)
+	}
+	// The Lean names are «assert» and get': refute takes the Go names.
+	for _, f := range []string{"assert", "get"} {
+		out, code = go2lean("refute", "./p."+f, "7")
+		if code != 0 || !strings.Contains(out, "The contract of "+f+" is false for this input") {
+			t.Errorf("refute %s = %d:\n%s", f, code, out)
+		}
 	}
 }

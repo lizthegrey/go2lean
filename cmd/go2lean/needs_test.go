@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -52,6 +53,34 @@ func TestNeeds(t *testing.T) {
 				t.Errorf("run(%q):\n%s\nwant:\n%s", tc.args, out.String(), want)
 			}
 		})
+	}
+}
+
+// TestNeedsInside: needs looks inside a construct that go2lean rejects, such as
+// a select, a goroutine and a deferred function literal. The golden file has
+// the gaps inside each one.
+func TestNeedsInside(t *testing.T) {
+	golden, err := filepath.Abs(filepath.Join("testdata", "needsinside.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir("testdata/needsinside")
+	var out, errOut bytes.Buffer
+	if code := run([]string{"needs", "./..."}, &out, &errOut); code != 0 {
+		t.Fatalf("run = %d\n%s", code, errOut.String())
+	}
+	if *update {
+		if err := os.WriteFile(golden, out.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(golden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != string(want) {
+		t.Errorf("the output is:\n%s\nwant:\n%s", out.String(), want)
 	}
 }
 
@@ -210,6 +239,177 @@ func TestNeedsFunctions(t *testing.T) {
 	out.Reset()
 	if code := run([]string{"needs", "-json", "./..."}, &out, &errOut); code == 0 && strings.Contains(out.String(), `"functions"`) {
 		t.Errorf("needs without -all has functions:\n%s", out.String())
+	}
+}
+
+// TestNeedsOmittedField counts a function as translated if its struct has a field that the
+// model leaves out, and the type of that field has a name and does not translate (issue #1789).
+func TestNeedsOmittedField(t *testing.T) {
+	dir := t.TempDir()
+	src := `package p
+
+type edges map[string]edge
+
+type edge struct {
+	kids edges
+	n    int
+}
+
+type Tree struct {
+	root  *edge
+	byKey map[string]edges
+	size  int
+}
+
+func (t *Tree) Len() int { return t.size }
+
+func mk() *Tree { return nil }
+
+func IsNil() bool { return mk() == nil }
+
+func Keys(t Tree) int { return len(t.byKey) }
+
+func Edges(e edges) int { return len(e) }
+`
+	for name, text := range map[string]string{"go.mod": "module m\n\ngo 1.24\n", "p.go": src} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(dir)
+	var out bytes.Buffer
+	run([]string{"needs", "-all", "."}, &out, &out)
+	for _, w := range []string{".: 5 functions: 3 translate, 0 //lean:trusted, 2 blocked", "Keys (", "Edges ("} {
+		if !strings.Contains(out.String(), w) {
+			t.Errorf("no %q in:\n%s", w, &out)
+		}
+	}
+}
+
+// TestNeedsTypes counts a function as blocked if a type or a variable that it uses does not
+// translate, also if the function does not name it (issue #746).
+func TestNeedsTypes(t *testing.T) {
+	dir := t.TempDir()
+	src := `package p
+
+type Queue struct {
+	values chan int
+	size   int
+}
+
+func (q *Queue) Size() int { return q.size }
+
+type Out struct{ q *Queue }
+
+func mk() *Out { return nil }
+
+func Hidden() bool { return mk() == nil }
+
+var table = map[string]chan int{}
+
+func Table() int { return len(table) }
+
+type Fine struct{ n int }
+
+func (f Fine) Get() int { return f.n }
+`
+	for name, text := range map[string]string{"go.mod": "module m\n\ngo 1.24\n", "p.go": src} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(dir)
+	var out bytes.Buffer
+	run([]string{"needs", "-all", "."}, &out, &out)
+	for _, w := range []string{".: 5 functions: 1 translate, 0 //lean:trusted, 4 blocked", "Queue.Size (", "mk (", "Hidden (", "Table ("} {
+		if !strings.Contains(out.String(), w) {
+			t.Errorf("no %q in:\n%s", w, &out)
+		}
+	}
+	// -json has each reason, also one that is in a type only.
+	out.Reset()
+	run([]string{"needs", "-all", "-json", "."}, &out, &out)
+	var rep struct {
+		Functions []struct {
+			BlockedFunctions []struct {
+				Name    string
+				Reasons []string
+			}
+		}
+	}
+	if err := json.Unmarshal(out.Bytes(), &rep); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range rep.Functions[0].BlockedFunctions {
+		if !slices.Contains(f.Reasons, "channels") {
+			t.Errorf("the reasons of %s are %q, want channels in them", f.Name, f.Reasons)
+		}
+	}
+}
+
+// TestNeedsLeftOut lists a function that calls one that does not translate: it has no blocker
+// of its own, and the model does not have it (issue #1566).
+func TestNeedsLeftOut(t *testing.T) {
+	dir := t.TempDir()
+	src := `package p
+
+func send() { c := make(chan int, 1); c <- 1 }
+
+func Direct() int { send(); return 1 }
+
+func far() int { return Direct() + 1 }
+
+//lean:decreases n
+func Loop(n int) int {
+	if n > 9 {
+		return Loop(n - 1)
+	}
+	return far()
+}
+
+func Value() int { f := far; return f() }
+
+func Fine() int { return fine() }
+
+func fine() int { return 2 }
+
+//lean:trusted
+func Trusted() int { send(); return 1 }
+
+func CallsTrusted() int { return Trusted() }
+`
+	for name, text := range map[string]string{"go.mod": "module m\n\ngo 1.24\n", "p.go": src} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(dir)
+	var out bytes.Buffer
+	run([]string{"needs", "-all", "-json", "."}, &out, &out)
+	var rep struct{ Functions []packageFuncs }
+	if err := json.Unmarshal(out.Bytes(), &rep); err != nil {
+		t.Fatal(err)
+	}
+	left := map[string]int{}
+	for _, f := range rep.Functions[0].LeftOut {
+		left[f.Name] = len(f.CallReasons)
+	}
+	blocked := map[string]bool{}
+	for _, f := range rep.Functions[0].BlockedFuncs {
+		blocked[f.Name] = true
+	}
+	if !blocked["send"] {
+		t.Error("send is not blocked")
+	}
+	for _, name := range []string{"Direct", "far", "Loop", "Value"} {
+		if left[name] == 0 {
+			t.Errorf("%s is not left out, and it uses send", name)
+		}
+	}
+	for _, name := range []string{"Fine", "fine", "Trusted", "CallsTrusted"} {
+		if blocked[name] || left[name] > 0 {
+			t.Errorf("%s is left out", name)
+		}
 	}
 }
 

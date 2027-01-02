@@ -1,0 +1,21 @@
+input.go:9:21: unsupported: comparison of the addresses of two elements in an init function: the model has no addresses, and reads the result as an input, only in a function or a method that is called directly
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:17:16: //lean:ensures: unsupported operator &
+input.go:17:16: //lean:ensures: unsupported operator &
+input.go:17:16: //lean:ensures: comparison of two pointers (the model has no pointer identity)
+input.go:17:16: //lean:ensures: == needs two values of the same kind
+input.go:17:16: //lean:ensures needs a condition
+input.go:24:39: unsupported: comparison of two pointers (the model has no pointer identity)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:30:42: unsupported: comparison of two pointers (the model has no pointer identity)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:36:43: unsupported: comparison of two pointers (the model has no pointer identity)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:40:45: unsupported: comparison of two pointers (the model has no pointer identity)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:50:60: unsupported: comparison of two pointers (the model has no pointer identity)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:50:61: unsupported: the elements of a //lean:reads field can be written here: the line says that nothing writes them through the field
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:61:34: unsupported: a call of same.Same through the interface: the method of pair reads an input (the clock, a file, a reader, the order of a map, or s == nil for a slice s that can be empty), and the dispatch of a method does not (issue #138)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

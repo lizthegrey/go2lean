@@ -148,3 +148,19 @@ func TestSortFind(t *testing.T) {
 		t.Errorf("FindAt = %d, %v", i, ok)
 	}
 }
+
+// Go compares only some pairs: [3 2 1] has no equal pair, and the model also
+// compares each element with itself. Two equal elements panic.
+func TestSortByQuotient(t *testing.T) {
+	a := []int{3, 2, 1}
+	SortByQuotient(a)
+	if !slices.Equal(a, []int{1, 2, 3}) {
+		t.Errorf("SortByQuotient = %v", a)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Error("no panic for two equal elements")
+		}
+	}()
+	SortByQuotient([]int{1, 1})
+}

@@ -10,16 +10,22 @@ and [#754](https://github.com/kitproj/go2lean/issues/754).
 
 ## Demand in the pinned survey
 
+The counts in this section are those of 22 December 2026, when this proposal
+was written. On 30 December 2026, 1,171 of the 1,729 `reflect` sites target a
+mapping, 1,079 of them are restricted, and 92 count toward the README bar. The
+bar is 3,899 of 6,133 (63.57%), 1,008 sites short of 4,907. If every restricted
+reflection call were accepted, it would be 4,978 (81.16%).
+
 `stdinventory` on Go 1.24.11, linux/amd64, with cgo disabled reproduces
 6,133 direct standard-library call sites in the 25 pinned modules. `reflect`
 accounts for 1,729 sites. Of those, 748 target a mapping, the inventory marks
 697 restricted, and 51 count toward the README bar. The other 981 target
 unmapped declarations. The bar is 3,839 of 6,133 (62.59%), which leaves 1,068
-more sites to reach 4,907 and meet the 80% MVP bar. Keep that denominator and
+more sites to reach 4,907 and meet the 80% bar (a GA item since 30 December 2026). Keep that denominator and
 the existing counting rule. Even accepting every currently restricted mapped
 reflection call would bring the bar only to 4,536 of 6,133 (73.96%).
 [Survey and reproduction commands](../cmd/stdinventory/USAGE.md) ·
-[MVP bar](https://github.com/kitproj/go2lean/issues/255)
+[The bars](https://github.com/kitproj/go2lean/issues/255)
 
 A per-site count on those same non-test sources found 607 reflection calls in
 `pelletier/go-toml/v2` v2.4.3, 404 in `mitchellh/mapstructure` v1.5.0, 267 in
@@ -204,7 +210,7 @@ executes an allocation and stores the pointer.
   summaries can carry a field path. Confirm available hooks for closed call
   specialization, interface boxing, alias checking and differential tests
   before relaxing any guards. Coordinate translator-core and `internal/diff`
-  changes on the Claude claim. The phase can land for local or heap-backed
+  changes on the claim PR for them. The phase can land for local or heap-backed
   roots while cross-package roots and retained handles remain restricted.
 
 The decoder entry points still need a plan for unrestricted `any`,

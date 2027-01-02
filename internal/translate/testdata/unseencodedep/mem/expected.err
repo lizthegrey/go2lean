@@ -1,0 +1,6 @@
+mem.go:9:29: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
+mem.go:14:3: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.
+mem.go:24:28: unsupported: a call that gives the memory of a package-level variable to a function value that go2lean does not see: a //lean:trusted function, or a caller that go2lean does not translate, can give a function that writes it, and the model has the variable as a constant (issue #1351)
+    Give the function value a copy, such as slices.Clone(table), or the elements that it needs.

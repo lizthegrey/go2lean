@@ -1,0 +1,10 @@
+input.go:15:6: unsupported: the interface IOther: code that is left out of the model makes a value of it from a IThird, at input.go:29:17, and the model has a case only for the struct types of the package that implement it with value receivers (issue #1768)
+    Give the interface only such structs, or make the code translate, or use a struct with function fields.
+input.go:17:6: unsupported: the interface IThird: code that is left out of the model makes a value of it from a L, at input.go:28:17, and the model has a case only for the struct types of the package that implement it with value receivers (issue #1768)
+    Give the interface only such structs, or make the code translate, or use a struct with function fields.
+input.go:19:6: unsupported: the interface IVia: code that is left out of the model makes a value of it from a IOther, at input.go:30:14, and the model has a case only for the struct types of the package that implement it with value receivers (issue #1768)
+    Give the interface only such structs, or make the code translate, or use a struct with function fields.
+input.go:34:6: unsupported: the interface IMethod: code that is left out of the model makes a value of it from a L, at input.go:48:15, and the model has a case only for the struct types of the package that implement it with value receivers (issue #1768)
+    Give the interface only such structs, or make the code translate, or use a struct with function fields.
+input.go:52:6: unsupported: the interface IValue: code that is left out of the model makes a value of it from a L, at input.go:62:15, and the model has a case only for the struct types of the package that implement it with value receivers (issue #1768)
+    Give the interface only such structs, or make the code translate, or use a struct with function fields.

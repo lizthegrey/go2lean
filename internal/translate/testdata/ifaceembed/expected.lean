@@ -17,41 +17,21 @@ structure Dev where
   n : Int64 := 0
   deriving Repr, DecidableEq, Inhabited
 
-/-- `any`: the dynamic types that go2lean knows: the basic types, the struct types and
-the named types of the package, and an error. -/
-inductive GoAny where
-  | nil
-  | bool (v : Bool)
-  | int (v : Int64)
-  | int8 (v : Int8)
-  | int16 (v : Int16)
-  | int32 (v : Int32)
-  | int64 (v : Int64)
-  | uint (v : UInt64)
-  | uint8 (v : UInt8)
-  | uint16 (v : UInt16)
-  | uint32 (v : UInt32)
-  | uint64 (v : UInt64)
-  | uintptr (v : UInt64)
-  | string (v : GoString)
-  | Mu (v : Mu)
-  | Dev (v : Dev)
-  | err (v : Go2Lean.Err)
-  deriving Inhabited
+/-- The form of `Dev` in an `any`. -/
+@[simp, go_simp] def Dev.anyForm : AnyForm Dev where
+  to x := .named "local:main.Dev" [AnyForm.int.to x.n]
+  of
+    | .named n [f0] => if n = "local:main.Dev" then do return { n := ← AnyForm.int.of f0 } else none
+    | _ => none
+  of_to x := by simp only [AnyForm.of_to, _root_.ite_true]; rfl
 
-@[simp, go_simp] def GoAny.isNil : GoAny → Bool
-  | .nil => true
-  | _ => false
-
-/-- An `error` as an `any`: a nil error is a nil `any`. -/
-@[simp, go_simp] def GoAny.ofError : Option Go2Lean.Err → GoAny
-  | none => .nil
-  | some e => .err e
-
-/-- The error that an `any` holds, if its dynamic type implements `error`. -/
-@[simp, go_simp] def GoAny.toError : GoAny → Option Go2Lean.Err
-  | .err e => some e
-  | _ => none
+/-- The form of `Mu` in an `any`. -/
+@[simp, go_simp] def Mu.anyForm : AnyForm Mu where
+  to x := .named "local:main.Mu" [AnyForm.int.to x.n]
+  of
+    | .named n [f0] => if n = "local:main.Mu" then do return { n := ← AnyForm.int.of f0 } else none
+    | _ => none
+  of_to x := by simp only [AnyForm.of_to, _root_.ite_true]; rfl
 
 /-- `type Reader interface`: the struct types of the package that implement it, or nil. -/
 inductive Reader where
@@ -162,19 +142,26 @@ abbrev asReader.spec : Prop :=
   | .nil => throw (.panic "invalid memory address or nil pointer dereference")
   | .Dev v => Dev.Close v
 
-/-- `func viaAny(x any) int` (input.go:29) -/
-def viaAny (x : GoAny) : GoM Int64 := do
-  let r := match (match x with | .Dev v => some (Both.Dev v) | _ => none) with | some v => (v, true) | none => (Both.nil, false)
-  let b : Both := r.1
-  let ok : Bool := r.2
-  if ok then
-    return (← Both.Read b) + (← Both.Close b)
+/-- `func viaAny(n int) int` (input.go:29) -/
+def viaAny (n : Int64) : GoM Int64 := do
+  let mut x : GoAny := GoAny.int n
+  if n > 0 then
+    x := Dev.anyForm.to ({ n := n } : Dev)
+  let x_1 := x
+  if let some v := (GoAny.toError x_1) then
+    let b := some v
+    return -2
+  else if let some v_1 := (match x_1 with | .named "local:main.Dev" fs => (Dev.anyForm.of (.named "local:main.Dev" fs)).map Both.Dev | _ => none) then
+    let b_1 := v_1
+    return (← Both.Read b_1) + (← Both.Close b_1)
+  else
+    pure ()
   return -1
 
 /-- The contract of `viaAny`. -/
 abbrev viaAny.spec : Prop :=
-  ∀ (x : GoAny),
-    ⦃ True ⦄ viaAny x ⦃ fun _ => True ⦄
+  ∀ (n : Int64),
+    ⦃ True ⦄ viaAny n ⦃ fun _ => True ⦄
 
 /-- The dispatch of `Locker.Lock` to the implementations. -/
 @[spec] def Locker.Lock (x : Locker) : GoM Unit :=
@@ -200,7 +187,7 @@ abbrev viaAny.spec : Prop :=
   | .nil => throw (.panic "invalid memory address or nil pointer dereference")
   | .Dev v => Dev.Read v
 
-/-- `func F(n int) int` (input.go:36) -/
+/-- `func F(n int) int` (input.go:43) -/
 def F (n : Int64) : GoM Int64 := do
   let b : Both := Both.Dev ({ n := n } : Dev)
   let r : Reader := (← asReader b)
@@ -208,7 +195,7 @@ def F (n : Int64) : GoM Int64 := do
   let l : Locker := Locker.Mu ({} : Mu)
   let _ ← Locker.Lock l
   let _ ← Locker.Unlock l
-  return ((((← Reader.Read r) + (← viaAny (GoAny.Dev ({ n := n } : Dev)))) + (← viaAny (GoAny.int n))) + (← Dup.Read d)) + (← Both.Close b)
+  return ((((← Reader.Read r) + (← viaAny n)) + (← viaAny (-n))) + (← Dup.Read d)) + (← Both.Close b)
 
 /-- The contract of `F`. -/
 abbrev F.spec : Prop :=

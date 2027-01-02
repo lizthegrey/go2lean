@@ -151,7 +151,7 @@ instance : GoShow (Option Go2Lean.Builder) := ⟨fun p => match p with | some b 
 instance : GoShow (Option Go2Lean.StrReader) := ⟨fun p => match p with | some r => toString (Std.strReaderLen r).toInt | none => "<nil>"⟩
 instance : GoShow Go2Lean.Time := ⟨fun t =>
   let pad := toString (t.ns % 1000000000)
-  toString (t.ns / 1000000000) ++ "." ++ String.mk (List.replicate (9 - pad.length) '0') ++ pad⟩
+  toString (t.ns / 1000000000) ++ "." ++ _root_.String.mk (_root_.List.replicate (9 - pad.length) '0') ++ pad⟩
 `
 
 // showsState tells if the value of type t is printed by go2leanShow.

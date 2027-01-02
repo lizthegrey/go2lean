@@ -26,42 +26,24 @@ structure PtrErr where
   Code : Int64 := 0
   deriving Repr, DecidableEq, Inhabited
 
-/-- `any`: the dynamic types that go2lean knows: the basic types, the struct types and
-the named types of the package, and an error. -/
-inductive GoAny where
-  | nil
-  | bool (v : Bool)
-  | int (v : Int64)
-  | int8 (v : Int8)
-  | int16 (v : Int16)
-  | int32 (v : Int32)
-  | int64 (v : Int64)
-  | uint (v : UInt64)
-  | uint8 (v : UInt8)
-  | uint16 (v : UInt16)
-  | uint32 (v : UInt32)
-  | uint64 (v : UInt64)
-  | uintptr (v : UInt64)
-  | string (v : GoString)
-  | Kind (v : Kind)
-  | Point (v : Point)
-  | PtrErr (v : PtrErr)
-  | err (v : Go2Lean.Err)
-  deriving Inhabited
+/-- The form of `Point` in an `any`. -/
+@[simp, go_simp] def Point.anyForm : AnyForm Point where
+  to x := .named "local:anytypes.Point" [AnyForm.int.to x.X, AnyForm.int.to x.Y]
+  of
+    | .named n [f0, f1] => if n = "local:anytypes.Point" then do return { X := ← AnyForm.int.of f0, Y := ← AnyForm.int.of f1 } else none
+    | _ => none
+  of_to x := by simp only [AnyForm.of_to, _root_.ite_true]; rfl
 
-@[simp, go_simp] def GoAny.isNil : GoAny → Bool
-  | .nil => true
-  | _ => false
+/-- The form of `Kind` in an `any`. -/
+@[simp, go_simp] def Kind.anyForm : AnyForm Kind := .named "local:anytypes.Kind" AnyForm.uint8
 
-/-- An `error` as an `any`: a nil error is a nil `any`. -/
-@[simp, go_simp] def GoAny.ofError : Option Go2Lean.Err → GoAny
-  | none => .nil
-  | some e => .err e
-
-/-- The error that an `any` holds, if its dynamic type implements `error`. -/
-@[simp, go_simp] def GoAny.toError : GoAny → Option Go2Lean.Err
-  | .err e => some e
-  | _ => none
+/-- The form of `PtrErr` in an `any`. -/
+@[simp, go_simp] def PtrErr.anyForm : AnyForm PtrErr where
+  to x := .named "local:anytypes.PtrErr" [AnyForm.int.to x.Code]
+  of
+    | .named n [f0] => if n = "local:anytypes.PtrErr" then do return { Code := ← AnyForm.int.of f0 } else none
+    | _ => none
+  of_to x := by simp only [AnyForm.of_to, _root_.ite_true]; rfl
 
 /-- `var ErrOther = errors.New(…)` (no function changes it): a sentinel error. -/
 @[go_simp] def ErrOther : Option Go2Lean.Err :=
@@ -142,10 +124,10 @@ def Describe (x : GoAny) : GoM Int64 := do
     if v_6 then
       return 1
     return 0
-  else if let some v_7 := (match x_1 with | .Point v => some v | _ => none) then
+  else if let some v_7 := (Point.anyForm.of x_1) then
     let v_8 := v_7
     return v_8.X + v_8.Y
-  else if let some v_9 := (match x_1 with | .Kind v => some v | _ => none) then
+  else if let some v_9 := (Kind.anyForm.of x_1) then
     let v_10 := v_9
     return (conv v_10 : Int64)
   else if let some v_11 := (GoAny.toError x_1) then
@@ -185,7 +167,7 @@ abbrev MustString.spec : Prop :=
 
 /-- `func Box(i int, s string, p Point, k Kind) []any` (input.go:50) -/
 def Box (i : Int64) (s : GoString) (p : Point) (k : Kind) : GoM (Slice GoAny) := do
-  return (Slice.ofList [GoAny.int i, GoAny.string s, GoAny.Point p, GoAny.Kind k, GoAny.nil, GoAny.bool true] : (Slice GoAny))
+  return (Slice.ofList [GoAny.int i, GoAny.string s, Point.anyForm.to p, Kind.anyForm.to k, GoAny.nil, GoAny.bool true] : (Slice GoAny))
 
 /-- The contract of `Box`. -/
 abbrev Box.spec : Prop :=

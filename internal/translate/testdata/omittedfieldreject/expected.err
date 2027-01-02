@@ -1,0 +1,224 @@
+input.go:22:42: unsupported: the field w of S, which the model leaves out (zero value of io.Writer) (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:23:44: unsupported: the field w of S, which the model leaves out (zero value of io.Writer) (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:24:35: unsupported: the field w of S, which the model leaves out (zero value of io.Writer) (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:24:39: unsupported: nil as an io.Writer (the model has no nil io.Writer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:25:43: unsupported: the field w of S, which the model leaves out (zero value of io.Writer) (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:26:42: unsupported: the field w of S, which the model leaves out (zero value of io.Writer) (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:26:45: unsupported: nil as an io.Writer (the model has no nil io.Writer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:27:40: unsupported: a literal of S with no keys, which sets the field that the model leaves out (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:27:45: unsupported: nil as an io.Writer (the model has no nil io.Writer)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:31:37: unsupported: comparison of S, which has a value of type io.Writer in it (the model has no address of it)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:31:37: unsupported: a comparison of two values of type S (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:32:37: unsupported: comparison of In, which has a value of type io.Writer in it (the model has no address of it)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:32:37: unsupported: a comparison of two values of type In (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:34:9: unsupported: a switch on a value of type S (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:35:7: unsupported: comparison of S, which has a value of type io.Writer in it (the model has no address of it)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:35:7: unsupported: a case of a switch with a value of type S (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:40:1: unsupported: a map with an interface key (error, or another interface with methods), or a key that holds an interface (issue #340): Go compares the dynamic types and values, and panics for a key that cannot be hashed, and the model of a map needs an equality of the keys that the sum types of go2lean do not have
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:40:15: unsupported: a map with a key of a type with an omitted field (map[S]int) (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:40:45: unsupported: a map with a key of a type with an omitted field (map[S]int) (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:41:41: unsupported: the type argument S of the comparable type parameter T (it is or has an interface, a channel, or a pointer that is not to a //lean:heap type: == of the generic code compares the addresses, and the model compares the values)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:41:41: unsupported: the type argument S, with an omitted field (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:42:41: unsupported: slices.Contains on elements that have a pointer, a channel or an interface that is not of a //lean:heap type (Go compares the addresses, the value model compares the pointed-to values)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/517
+input.go:42:41: unsupported: a call of Contains, which gets or gives a value of a type with an omitted field: the model has that code only as a function of its arguments, and the field is not one of them (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:42:48: unsupported: the type argument []S, with an omitted field (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:42:48: unsupported: the type argument S, with an omitted field (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:44:1: unsupported: the type parameter T gets io.Writer, at input.go:41:41 (also in code that is left out of the model): the model has an equality for the values, and a NaN is not equal to itself, and == of an interface can panic (issue #1778)
+    Use the generic code with other types only, or write the function for the float or the interface.
+input.go:48:44: unsupported: a value of type S as an any: the type is or has in it io.Writer, which has no form in an any
+    Give the any a type without it, or a basic type.
+input.go:48:44: unsupported: a value of type S as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:49:44: unsupported: return of a pointer that is not new shares memory with the caller
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:49:44: unsupported: a value of type *S as an any (go2lean has basic types, errors, structs, and named types that are not functions and have no Error method)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:49:44: unsupported: a value of type *S as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:50:44: unsupported: return of a slice or map parameter shares memory with the caller
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:50:44: unsupported: a value of type []S as an any (go2lean has basic types, errors, structs, and named types that are not functions and have no Error method)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:50:44: unsupported: a value of type []S as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:51:44: unsupported: return of a slice or map parameter shares memory with the caller
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:51:44: unsupported: a value of type map[int]In as an any (go2lean has basic types, errors, structs, and named types that are not functions and have no Error method)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:51:44: unsupported: a value of type map[int]In as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:52:52: unsupported: a value of type S as an any: the type is or has in it io.Writer, which has no form in an any
+    Give the any a type without it, or a basic type.
+input.go:52:52: unsupported: a value of type S as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:53:49: unsupported: a value of type S as an any: the type is or has in it io.Writer, which has no form in an any
+    Give the any a type without it, or a basic type.
+input.go:53:49: unsupported: a value of type S as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:54:53: unsupported: a value of type S as an any: the type is or has in it io.Writer, which has no form in an any
+    Give the any a type without it, or a basic type.
+input.go:54:53: unsupported: a value of type S as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:55:54: unsupported: a value of type S as an any: the type is or has in it io.Writer, which has no form in an any
+    Give the any a type without it, or a basic type.
+input.go:55:54: unsupported: a value of type S as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:56:50: unsupported: a value of type S as an any: the type is or has in it io.Writer, which has no form in an any
+    Give the any a type without it, or a basic type.
+input.go:56:50: unsupported: a value of type S as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:57:44: unsupported: a conversion of a value of type S to any (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:57:48: unsupported: a value of type S as an any: the type is or has in it io.Writer, which has no form in an any
+    Give the any a type without it, or a basic type.
+input.go:57:48: unsupported: a value of type S as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:58:44: unsupported: a value of type S as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:59:43: unsupported: an argument of panic of type S (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:60:45: unsupported: an assertion or a case of type S on an any (go2lean has basic types, the error types of the package, structs, named types that are not functions and have no Error method, and interfaces)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:60:45: unsupported: a type assertion to S (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:60:59: unsupported: the name s
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:63:2: unsupported: an assertion or a case of type *S on an any (go2lean has basic types, the error types of the package, structs, named types that are not functions and have no Error method, and interfaces)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:63:7: unsupported: a case of a type switch for *S (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:68:33: unsupported: a call of Sprint, which gets or gives a value of a type with an omitted field: the model has that code only as a function of its arguments, and the field is not one of them (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:68:44: unsupported: an argument of fmt.Sprint of type S
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:68:44: unsupported: a value of type S as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:75:7: unsupported: comparison of two interface values
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:75:7: unsupported: a case of a switch with a value of type S (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:82:2: unsupported: range with = (use :=)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:82:9: unsupported: a value of type S as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:87:1: unsupported: a map of pointers (shared memory)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:88:2: unsupported: range with = (use :=)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:88:9: unsupported: a value of type *S as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:95:45: unsupported: a call of a function value, which gets or gives a value of a type with an omitted field: the model has that code only as a function of its arguments, and the field is not one of them (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:96:45: unsupported: a call of a function value, which gets or gives a value of a type with an omitted field: the model has that code only as a function of its arguments, and the field is not one of them (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:97:38: unsupported: a call of Slice, which gets or gives a value of a type with an omitted field: the model has that code only as a function of its arguments, and the field is not one of them (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:97:49: unsupported: a value of type []S as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:101:40: unsupported: a call of Size, which gets or gives a value of a type with an omitted field: the model has that code only as a function of its arguments, and the field is not one of them (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:105:47: unsupported: the type argument S, with an omitted field (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:107:28: unsupported: a value of the generic type G[S], with the type argument S, which has an omitted field (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:123:60: unsupported: a call of a function value, which gets or gives a value of a type with an omitted field: the model has that code only as a function of its arguments, and the field is not one of them (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:125:43: unsupported: comparison of two interface values
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:125:43: unsupported: a comparison of two values of type Shape (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:127:37: unsupported: a value of type Shape as an any (go2lean has basic types, errors, structs, and named types that are not functions and have no Error method)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:127:37: unsupported: a value of type Shape as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:136:34: unsupported: a conversion of a value of type S to Other (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:140:5: unsupported: the package-level variable last, which a function changes: an interface other than error
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
+input.go:146:5: unsupported: the package-level variable start, which changes, of type S (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:154:6: unsupported: embedded field Writer of type io.Writer in struct Embeds
+    give the field a name, for example `writer io.Writer`, and go through it where the code uses its promoted methods or fields (`e.writer.Write()` for `e.Write()`)
+input.go:159:6: unsupported: a blank field (_ io.Writer) in struct Blank: Go does not compare it with ==, and a positional literal sets it, so the model has no faithful field for it (name the field, or remove it)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:164:6: unsupported: zero value of io.Writer
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:171:6: unsupported: channels
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:171:6: unsupported: zero value of chan int
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:176:6: unsupported: channels
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:194:35: unsupported: the field root of Ring, which the model leaves out (the field root of Ring names Link, and the fields of Link lead back to Ring: Lean defines a structure from the ones before it, so it has no order for these (issue #1810)) (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:196:37: unsupported: the field in of Link, which the model leaves out (the field in of Link names Ring, and the fields of Ring lead back to Link: Lean defines a structure from the ones before it, so it has no order for these (issue #1810)) (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:198:27: unsupported: the field root of Ring, which the model leaves out (the field root of Ring names Link, and the fields of Link lead back to Ring: Lean defines a structure from the ones before it, so it has no order for these (issue #1810)) (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:200:36: unsupported: comparison of Link, which has a pointer that is not to a //lean:heap type (the value model compares the pointed-to values, not the addresses)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:200:36: unsupported: a comparison of two values of type Link (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:207:15: unsupported: a map with a key of a type with an omitted field (ViaKey) (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:207:37: unsupported: a map with a key of a type with an omitted field (*Keyer) (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:209:15: unsupported: a map with a key of a type with an omitted field (Keyer) (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:209:39: unsupported: a map key that may require pointer identity (the value model stores only the pointed-to value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:209:39: unsupported: a map with a key of a type with an omitted field (map[ViaKey]int) (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:214:6: unsupported: the field next of marked names marked[int], the struct itself with other type arguments: Lean cannot define it (issue #1816)
+    Use the type parameters of the struct in their order, or remove the field.
+input.go:248:60: unsupported: a value of the generic type Crate[S], with the type argument S, which has an omitted field (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:249:60: unsupported: a value of the generic type *Crate[S], with the type argument S, which has an omitted field (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:250:60: unsupported: a value of the generic type Crate[S], with the type argument S, which has an omitted field (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:251:60: unsupported: a value of the generic type List[S], with the type argument S, which has an omitted field (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:252:60: unsupported: a value of the generic type Phantom[S], with the type argument S, which has an omitted field (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:253:60: unsupported: a value of the generic type Outer[S], with the type argument S, which has an omitted field (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:254:60: unsupported: a method value of a method that appends to a slice of its receiver: in Go the append writes memory that another name can see, at each call of the value (use a function literal that calls the method)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:254:60: unsupported: a method of a generic type as a value
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:254:60: unsupported: a value of the generic type Crate[S], with the type argument S, which has an omitted field (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:256:9: unsupported: a value of the generic type Crate[S], with the type argument S, which has an omitted field (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:257:6: unsupported: a value of the generic type Crate[S], with the type argument S, which has an omitted field (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:264:45: unsupported: a value of type S as an any: the type is or has in it io.Writer, which has no form in an any
+    Give the any a type without it, or a basic type.
+input.go:264:45: unsupported: a value of type S as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs

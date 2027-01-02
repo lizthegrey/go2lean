@@ -1,8 +1,9 @@
 name: Nightly corpus
 
 # The soundness suites of the corpora (issue #301, #302, #255): the programs of
-# OathTech/golean, the semantics tests of goose-lang/goose, and the module
-# google/uuid. They are long, so they run every night and on request, and not
+# OathTech/golean, the semantics tests of goose-lang/goose, the module
+# google/uuid, and the complete search of the HTTP server of Kit (corpus/kit),
+# which fails if a result or a number of states changes. They are long, so they run every night and on request, and not
 # on a pull request. A program listed in corpus/golean/pass.txt or
 # corpus/goose/pass.txt that no longer agrees in Go and in Lean fails the job,
 # and the message lists it; so does a std model that compares fewer calls with
@@ -38,6 +39,10 @@ jobs:
             pass: corpus/goose/pass.txt
           - name: google-uuid
             target: corpus
+            minutes: 45
+            pass: ""
+          - name: kit-search
+            target: kit-search
             minutes: 45
             pass: ""
     steps:

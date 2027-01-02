@@ -104,6 +104,16 @@ abbrev C06.spec : Prop :=
   ∀ (a : (Slice Int64)),
     ⦃ True ⦄ C06 a ⦃ fun _ => True ⦄
 
+/-- `func C07(a []int) bool` (input.go:47) -/
+def C07 (a : (Slice Int64)) : GoM Bool := do
+  let x : (Slice Int64) := (← (default : (Slice Int64)).pushAll a)
+  return x.size != 0
+
+/-- The contract of `C07`. -/
+abbrev C07.spec : Prop :=
+  ∀ (a : (Slice Int64)),
+    ⦃ True ⦄ C07 a ⦃ fun _ => True ⦄
+
 /-- `func C08(a []int) bool` (input.go:49) -/
 def C08 (a : (Slice Int64)) : GoM Bool := do
   let mut x : (Slice Int64) := (← (Slice.make 3 : GoM (Slice Int64)))
@@ -216,7 +226,7 @@ abbrev C24.spec : Prop :=
 def C26 (a : (Slice Int64)) : GoM Bool := do
   let mut x : (Slice Int64) := (← pos a)
   let t := (← first a)
-  let t_1 := 1
+  let t_1 : Int64 := 1
   x := t
   let y : Int64 := t_1
   return (x.size == 0) && (decide (y = 1))

@@ -1,0 +1,305 @@
+diff --git a/constraint.go b/constraint.go
+index 3964da0..d6e7ecf 100644
+--- a/constraint.go
++++ b/constraint.go
+@@ -72,6 +72,8 @@ func NewConstraint(v string) (Constraints, error) {
+ 
+ // MustConstraints is a helper that wraps a call to a function
+ // returning (Constraints, error) and panics if error is non-nil.
++//
++//lean:requires err == nil
+ func MustConstraints(c Constraints, err error) Constraints {
+ 	if err != nil {
+ 		panic(err)
+@@ -126,6 +128,7 @@ func (cs Constraints) Len() int {
+ 	return len(cs)
+ }
+ 
++//lean:may_panic
+ func (cs Constraints) Less(i, j int) bool {
+ 	if cs[i].op < cs[j].op {
+ 		return true
+@@ -137,11 +140,14 @@ func (cs Constraints) Less(i, j int) bool {
+ 	return cs[i].check.LessThan(cs[j].check)
+ }
+ 
++//lean:may_panic
+ func (cs Constraints) Swap(i, j int) {
+ 	cs[i], cs[j] = cs[j], cs[i]
+ }
+ 
+ // Returns the string format of the constraints
++//
++//lean:may_panic
+ func (cs Constraints) String() string {
+ 	csStr := make([]string, len(cs))
+ 	for i, c := range cs {
+@@ -152,16 +158,21 @@ func (cs Constraints) String() string {
+ }
+ 
+ // Check tests if a constraint is validated by the given version.
++//
++//lean:may_panic
+ func (c *Constraint) Check(v *Version) bool {
+ 	return c.f(v, c.check)
+ }
+ 
+ // Prerelease returns true if the version underlying this constraint
+ // contains a prerelease field.
++//
++//lean:requires c != nil && c.check != nil
+ func (c *Constraint) Prerelease() bool {
+ 	return len(c.check.Prerelease()) > 0
+ }
+ 
++//lean:requires c != nil
+ func (c *Constraint) String() string {
+ 	return c.original
+ }
+@@ -205,6 +216,7 @@ func parseSingle(v string) (*Constraint, error) {
+ 	}, nil
+ }
+ 
++//lean:requires v != nil && c != nil
+ func prereleaseCheck(v, c *Version) bool {
+ 	switch vPre, cPre := v.Prerelease() != "", c.Prerelease() != ""; {
+ 	case cPre && vPre:
+@@ -249,18 +261,30 @@ func constraintNotEqual(v, c *Version) bool {
+ 	return !v.Equal(c)
+ }
+ 
++//lean:requires v != nil && c != nil
++//lean:requires len(v.segments) <= 1<<56 && len(v.pre) <= 1<<60 && len(v.metadata) <= 1<<60
++//lean:requires len(c.segments) <= 1<<56 && len(c.pre) <= 1<<60 && len(c.metadata) <= 1<<60
+ func constraintGreaterThan(v, c *Version) bool {
+ 	return prereleaseCheck(v, c) && v.Compare(c) == 1
+ }
+ 
++//lean:requires v != nil && c != nil
++//lean:requires len(v.segments) <= 1<<56 && len(v.pre) <= 1<<60 && len(v.metadata) <= 1<<60
++//lean:requires len(c.segments) <= 1<<56 && len(c.pre) <= 1<<60 && len(c.metadata) <= 1<<60
+ func constraintLessThan(v, c *Version) bool {
+ 	return prereleaseCheck(v, c) && v.Compare(c) == -1
+ }
+ 
++//lean:requires v != nil && c != nil
++//lean:requires len(v.segments) <= 1<<56 && len(v.pre) <= 1<<60 && len(v.metadata) <= 1<<60
++//lean:requires len(c.segments) <= 1<<56 && len(c.pre) <= 1<<60 && len(c.metadata) <= 1<<60
+ func constraintGreaterThanEqual(v, c *Version) bool {
+ 	return prereleaseCheck(v, c) && v.Compare(c) >= 0
+ }
+ 
++//lean:requires v != nil && c != nil
++//lean:requires len(v.segments) <= 1<<56 && len(v.pre) <= 1<<60 && len(v.metadata) <= 1<<60
++//lean:requires len(c.segments) <= 1<<56 && len(c.pre) <= 1<<60 && len(c.metadata) <= 1<<60
+ func constraintLessThanEqual(v, c *Version) bool {
+ 	return prereleaseCheck(v, c) && v.Compare(c) <= 0
+ }
+diff --git a/version.go b/version.go
+index b95503d..a12a6fa 100644
+--- a/version.go
++++ b/version.go
+@@ -152,6 +152,8 @@ func newVersion(v string, pattern *regexp.Regexp) (*Version, error) {
+ 
+ // Must is a helper that wraps a call to a function returning (*Version, error)
+ // and panics if error is non-nil.
++//
++//lean:requires err == nil
+ func Must(v *Version, err error) *Version {
+ 	if err != nil {
+ 		panic(err)
+@@ -166,6 +168,11 @@ func Must(v *Version, err error) *Version {
+ //
+ // If you want boolean results, use the LessThan, Equal,
+ // GreaterThan, GreaterThanOrEqual or LessThanOrEqual methods.
++//
++//lean:requires v != nil && other != nil
++//lean:requires len(v.segments) <= 1<<56 && len(v.pre) <= 1<<60 && len(v.metadata) <= 1<<60
++//lean:requires len(other.segments) <= 1<<56 && len(other.pre) <= 1<<60 && len(other.metadata) <= 1<<60
++//lean:ensures result == -1 || result == 0 || result == 1
+ func (v *Version) Compare(other *Version) int {
+ 	// A quick, efficient equality check
+ 	if v.String() == other.String() {
+@@ -201,6 +208,7 @@ func (v *Version) Compare(other *Version) int {
+ 	// Compare the segments
+ 	// Because a constraint could have more/less specificity than the version it's
+ 	// checking, we need to account for a lopsided or jagged comparison
++	//lean:decreases hS - i
+ 	for i := 0; i < hS; i++ {
+ 		if i > lenSelf-1 {
+ 			// This means Self had the lower specificity
+@@ -234,6 +242,7 @@ func (v *Version) Compare(other *Version) int {
+ 	return 0
+ }
+ 
++//lean:requires v != nil && other != nil
+ func (v *Version) equalSegments(other *Version) bool {
+ 	segmentsSelf := v.Segments64()
+ 	segmentsOther := other.Segments64()
+@@ -258,6 +267,7 @@ func allZero(segs []int64) bool {
+ 	return true
+ }
+ 
++//lean:ensures result == -1 || result == 0 || result == 1
+ func comparePart(preSelf string, preOther string) int {
+ 	if preSelf == preOther {
+ 		return 0
+@@ -305,6 +315,7 @@ func comparePart(preSelf string, preOther string) int {
+ 	return -1
+ }
+ 
++//lean:requires len(v) <= 1<<60 && len(other) <= 1<<60
+ func comparePrereleases(v string, other string) int {
+ 	// the same pre release!
+ 	if v == other {
+@@ -324,6 +335,7 @@ func comparePrereleases(v string, other string) int {
+ 	}
+ 
+ 	// loop for parts to find the first difference
++	//lean:decreases biggestLen - i
+ 	for i := 0; i < biggestLen; i = i + 1 {
+ 		partSelfPre := ""
+ 		if i < selfPreReleaseLen {
+@@ -363,21 +375,37 @@ func (v *Version) Equal(o *Version) bool {
+ }
+ 
+ // GreaterThan tests if this version is greater than another version.
++//
++//lean:requires v != nil && o != nil
++//lean:requires len(v.segments) <= 1<<56 && len(v.pre) <= 1<<60 && len(v.metadata) <= 1<<60
++//lean:requires len(o.segments) <= 1<<56 && len(o.pre) <= 1<<60 && len(o.metadata) <= 1<<60
+ func (v *Version) GreaterThan(o *Version) bool {
+ 	return v.Compare(o) > 0
+ }
+ 
+ // GreaterThanOrEqual tests if this version is greater than or equal to another version.
++//
++//lean:requires v != nil && o != nil
++//lean:requires len(v.segments) <= 1<<56 && len(v.pre) <= 1<<60 && len(v.metadata) <= 1<<60
++//lean:requires len(o.segments) <= 1<<56 && len(o.pre) <= 1<<60 && len(o.metadata) <= 1<<60
+ func (v *Version) GreaterThanOrEqual(o *Version) bool {
+ 	return v.Compare(o) >= 0
+ }
+ 
+ // LessThan tests if this version is less than another version.
++//
++//lean:requires v != nil && o != nil
++//lean:requires len(v.segments) <= 1<<56 && len(v.pre) <= 1<<60 && len(v.metadata) <= 1<<60
++//lean:requires len(o.segments) <= 1<<56 && len(o.pre) <= 1<<60 && len(o.metadata) <= 1<<60
+ func (v *Version) LessThan(o *Version) bool {
+ 	return v.Compare(o) < 0
+ }
+ 
+ // LessThanOrEqual tests if this version is less than or equal to another version.
++//
++//lean:requires v != nil && o != nil
++//lean:requires len(v.segments) <= 1<<56 && len(v.pre) <= 1<<60 && len(v.metadata) <= 1<<60
++//lean:requires len(o.segments) <= 1<<56 && len(o.pre) <= 1<<60 && len(o.metadata) <= 1<<60
+ func (v *Version) LessThanOrEqual(o *Version) bool {
+ 	return v.Compare(o) <= 0
+ }
+@@ -387,6 +415,8 @@ func (v *Version) LessThanOrEqual(o *Version) bool {
+ //
+ // Metadata is anything that comes after the "+" in the version.
+ // For example, with "1.2.3+beta", the metadata is "beta".
++//
++//lean:requires v != nil
+ func (v *Version) Metadata() string {
+ 	return v.metadata
+ }
+@@ -397,6 +427,8 @@ func (v *Version) Metadata() string {
+ // Prerelease information is anything that comes after the "-" in the
+ // version (but before any metadata). For example, with "1.2.3-beta",
+ // the prerelease information is "beta".
++//
++//lean:requires v != nil
+ func (v *Version) Prerelease() string {
+ 	return v.pre
+ }
+@@ -406,6 +438,8 @@ func (v *Version) Prerelease() string {
+ // This excludes any metadata or pre-release information. For example,
+ // for a version "1.2.3-beta", segments will return a slice of
+ // 1, 2, 3.
++//
++//lean:requires v != nil
+ func (v *Version) Segments() []int {
+ 	segmentSlice := make([]int, len(v.segments))
+ 	for i, v := range v.segments {
+@@ -419,6 +453,8 @@ func (v *Version) Segments() []int {
+ // This excludes any metadata or pre-release information. For example,
+ // for a version "1.2.3-beta", segments will return a slice of
+ // 1, 2, 3.
++//
++//lean:requires v != nil
+ func (v *Version) Segments64() []int64 {
+ 	result := make([]int64, len(v.segments))
+ 	copy(result, v.segments)
+@@ -433,10 +469,15 @@ func (v *Version) Segments64() []int64 {
+ // prefixed zeroes (1.04.0 => 1.4.0), `v` prefix (v1.0.0 => 1.0.0), and
+ // missing parts (1.0 => 1.0.0) will be made into a canonicalized form
+ // as shown in the parenthesized examples.
++//
++//lean:requires v != nil
++//lean:requires len(v.segments) <= 1<<56 && len(v.pre) <= 1<<60 && len(v.metadata) <= 1<<60
+ func (v *Version) String() string {
+ 	return string(v.bytes())
+ }
+ 
++//lean:requires v != nil
++//lean:requires len(v.segments) <= 1<<56 && len(v.pre) <= 1<<60 && len(v.metadata) <= 1<<60
+ func (v *Version) bytes() []byte {
+ 	var buf []byte
+ 	for i, s := range v.segments {
+@@ -461,11 +502,15 @@ func (v *Version) bytes() []byte {
+ 
+ // Original returns the original parsed version as-is, including any
+ // potential whitespace, `v` prefix, etc.
++//
++//lean:requires v != nil
+ func (v *Version) Original() string {
+ 	return v.original
+ }
+ 
+ // Prefix returns the explicit prefix used with WithPrefix, if any.
++//
++//lean:requires v != nil
+ func (v *Version) Prefix() string {
+ 	return v.prefix
+ }
+@@ -483,6 +528,9 @@ func (v *Version) UnmarshalText(b []byte) error {
+ }
+ 
+ // MarshalText implements encoding.TextMarshaler interface.
++//
++//lean:requires v != nil
++//lean:requires len(v.segments) <= 1<<56 && len(v.pre) <= 1<<60 && len(v.metadata) <= 1<<60
+ func (v *Version) MarshalText() ([]byte, error) {
+ 	return []byte(v.String()), nil
+ }
+@@ -500,6 +548,9 @@ func (v *Version) Scan(src interface{}) error {
+ }
+ 
+ // Value implements the driver.Valuer interface.
++//
++//lean:requires v != nil
++//lean:requires len(v.segments) <= 1<<56 && len(v.pre) <= 1<<60 && len(v.metadata) <= 1<<60
+ func (v *Version) Value() (driver.Value, error) {
+ 	return v.String(), nil
+ }
+diff --git a/version_collection.go b/version_collection.go
+index 11bc8b1..cd7c5c1 100644
+--- a/version_collection.go
++++ b/version_collection.go
+@@ -11,10 +11,12 @@ func (v Collection) Len() int {
+ 	return len(v)
+ }
+ 
++//lean:may_panic
+ func (v Collection) Less(i, j int) bool {
+ 	return v[i].LessThan(v[j])
+ }
+ 
++//lean:may_panic
+ func (v Collection) Swap(i, j int) {
+ 	v[i], v[j] = v[j], v[i]
+ }
