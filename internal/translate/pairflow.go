@@ -1923,6 +1923,13 @@ func (fl *pairFlow) calls(n ast.Node, s shareState) shareState {
 				continue
 			}
 			for _, r := range s.sortedOf(p.v) {
+				if r.a.v == r.b.v && comparablePaths(r.a.path, p.path) && comparablePaths(r.b.path, p.path) {
+					// Two parts of the argument, as l.a and l.b. The call can cut one of
+					// them, l.a = l.a[:n], and an append to it then writes the other.
+					r.param = fl.onlyParam(r)
+					r.aLong, r.bLong = true, true
+					s.add(fl.ids, r)
+				}
 				for _, r := range []sharePair{r, r.flip()} {
 					if r.a.v == p.v && comparablePaths(r.a.path, p.path) && (r.b.v != p.v || !comparablePaths(r.b.path, p.path)) {
 						r.param = fl.onlyParam(r)

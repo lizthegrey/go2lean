@@ -84,6 +84,12 @@ structure listT where
   a : (Slice Int64) := default
   deriving Repr, DecidableEq, Inhabited
 
+/-- `type cutT struct` -/
+structure cutT where
+  a : (Slice Int64) := default
+  b : (Slice Int64) := default
+  deriving Repr, DecidableEq, Inhabited
+
 /-- `var Quiet` (no function changes it) -/
 def Quiet : (Option ((Slice Int64) → GoM Unit)) :=
   some (fun (v : (Slice Int64)) => do
@@ -1012,5 +1018,35 @@ def LitCallThenAppend : GoM Int64 := do
 /-- The contract of `LitCallThenAppend`. -/
 abbrev LitCallThenAppend.spec : Prop :=
   ⦃ True ⦄ LitCallThenAppend ⦃ fun _ => True ⦄
+
+/-- `func (t *cutT) cutA()` (input.go:593) -/
+def cutT.cutA (t : (Option cutT)) : GoM (Option cutT) := do
+  let mut t_1 := t
+  let v := (← ((← Ptr.get t_1).a).slice 0 1)
+  t_1 ← Ptr.modify t_1 (fun s0 => pure { s0 with a := v })
+  return t_1
+
+/-- The contract of `cutA`. -/
+abbrev cutT.cutA.spec : Prop :=
+  ∀ (t : (Option cutT)),
+    ⦃ (t ≠ none) ∧ ((((t.getD default).a).size : Int) > 0) ⦄ cutT.cutA t ⦃ fun _ => True ⦄
+
+/-- `func CutFields() int` (input.go:598) -/
+def CutFields : GoM Int64 := do
+  let s : (Slice Int64) := (Slice.ofList [1, 2] : (Slice Int64))
+  let mut t : (Option cutT) := some ({ a := s, b := s } : cutT)
+  let r ← cutT.cutA t
+  t := r
+  let mut u : (Option cutT) := some ({ a := (Slice.ofList [3, 4] : (Slice Int64)), b := (Slice.ofList [5, 6] : (Slice Int64)) } : cutT)
+  let r_1 ← cutT.cutA u
+  u := r_1
+  let v := 9
+  let v_1 := (← ((← Ptr.get u).a).push v)
+  u ← Ptr.modify u (fun s0 => pure { s0 with a := v_1 })
+  return (((((← Ptr.get t).a).len) + (← ((← Ptr.get t).b).get 1)) + (← ((← Ptr.get u).a).get 1)) + (← ((← Ptr.get u).b).get 1)
+
+/-- The contract of `CutFields`. -/
+abbrev CutFields.spec : Prop :=
+  ⦃ True ⦄ CutFields ⦃ fun _ => True ⦄
 
 end sharepairsok

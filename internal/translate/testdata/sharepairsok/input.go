@@ -586,3 +586,21 @@ func LitCallThenAppend() int {
 	y, x := func() int { return b[0] }(), append(a[:0], 5)
 	return x[0]*10 + y
 }
+
+type cutT struct{ a, b []int }
+
+//lean:requires t != nil && len(t.a) > 0
+func (t *cutT) cutA() { t.a = t.a[:1] }
+
+// cutA does not write the elements, and the fields of u share nothing.
+//
+//lean:ensures true
+func CutFields() int {
+	s := []int{1, 2}
+	t := &cutT{a: s, b: s}
+	t.cutA()
+	u := &cutT{a: []int{3, 4}, b: []int{5, 6}}
+	u.cutA()
+	u.a = append(u.a, 9)
+	return len(t.a) + t.b[1] + u.a[1] + u.b[1]
+}

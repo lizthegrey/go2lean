@@ -1338,3 +1338,24 @@ func AppendThenLenCall() int {
 	x, y := append(a[:0], 5), len(zeros(a[0]))
 	return len(x) + y
 }
+
+func (p *P) cutA() { p.a = p.a[:1] }
+
+func (p *P) addA() { p.a = append(p.a, 9) }
+
+// cutA makes p.a the shorter of two slices of one array, so the append writes p.b[1].
+func CutThenAppend() int {
+	s := []int{1, 2}
+	p := &P{a: s, b: s}
+	p.cutA()
+	p.a = append(p.a, 9)
+	return p.b[1]
+}
+
+func CutThenAppendCall() int {
+	s := []int{1, 2}
+	p := P{a: s, b: s}
+	p.cutA()
+	p.addA()
+	return p.b[1]
+}
