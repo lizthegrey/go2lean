@@ -282,8 +282,6 @@ Still to do:
 
   - another package gives a function a value of its own type for an interface that the package of the function declares ([an assumption](docs/trust.md))
 
-  - a `//lean:trusted` function that writes memory of its caller through a result of another package, when the variable for the result has another type than the result, a `return` converts the result, or `:=` or `var` defines an error ([#2011](https://github.com/kitproj/go2lean/issues/2011), [#2013](https://github.com/kitproj/go2lean/issues/2013))
-
 ### Errors
 
 Supported:
