@@ -1,0 +1,14 @@
+input.go:5:6: unsupported: the interface matcher: code that is left out of the model makes a value of it from a *rx, at input.go:13:23, and the model has a case only for the struct types of the package that implement it with value receivers (issue #1768)
+    Give the interface only such structs, or make the code translate, or use a struct with function fields.
+input.go:21:39: unsupported: the field list of Route, which the model leaves out (the interface matcher in a struct or in a named type (the sum type of an interface has a case for each struct)) (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:24:45: unsupported: the field list of Route, which the model leaves out (the interface matcher in a struct or in a named type (the sum type of an interface has a case for each struct)) (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:30:48: unsupported: the field list of Route, which the model leaves out (the interface matcher in a struct or in a named type (the sum type of an interface has a case for each struct)) (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:36:32: unsupported: a value of type Route as an any: the type is or has in it matcher, which has no form in an any
+    Give the any a type without it, or a basic type.
+input.go:36:32: unsupported: a value of type Route as an interface (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:40:6: unsupported: the interface matcher in a struct or in a named type (the sum type of an interface has a case for each struct)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

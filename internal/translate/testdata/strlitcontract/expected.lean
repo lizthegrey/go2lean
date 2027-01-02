@@ -59,7 +59,8 @@ def NoColon (s : GoString) : GoM Bool := do
   let mut i : Int64 := 0
   while i < s.len
     invariant done =>
-      ((0 ≤ i.toInt) ∧ (i.toInt ≤ (s.size : Int))) ∧
+      (ret = none → ((0 ≤ i.toInt) ∧ (i.toInt ≤ (s.size : Int)))) ∧
+        (¬ done → ret = none) ∧
         (match ret with | none => True | some result => (result = true) → (∀ (i : Int), ((0 ≤ i) ∧ (i < (s.size : Int))) → ((((s.at! i.toNat).toNat : Int) ≠ 58) ∧ (((Strings.indexGo s (GoString.ofList [58, 58, 41])).toInt) < 0)))) ∧
         (done → ret = none → ¬ (i < s.len))
     decreasing ((s.size : Int) - i.toInt).toNat

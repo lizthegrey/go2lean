@@ -23,6 +23,17 @@ structure P where
 /-- The zero value of `P`: its fields have the zero values of Go, which `default` of a fixed array does not give (issue #388). -/
 instance : Inhabited P := ⟨{}⟩
 
+/-- `type Out struct` -/
+structure Out where
+  b : (Slice Int64) := default
+  n : Int64 := 0
+  deriving Repr, DecidableEq, Inhabited
+
+/-- `type Holder struct` -/
+structure Holder where
+  o : (Option Out) := none
+  deriving Repr, DecidableEq, Inhabited
+
 /-- `func Sum_add(total *int, x int)` (input.go:11), a function literal in Sum -/
 def Sum_add (total : (Option Int64)) (x : Int64) : GoM (Option Int64) := do
   let mut total_1 := total
@@ -33,7 +44,7 @@ def Sum_add (total : (Option Int64)) (x : Int64) : GoM (Option Int64) := do
 /-- The contract of `Sum_add`. -/
 abbrev Sum_add.spec : Prop :=
   ∀ (total : (Option Int64)) (x : Int64),
-    ⦃ ((((x.toInt ≥ 0) ∧ (x.toInt ≤ 1000)) ∧ (((total.getD default).toInt) ≥ 0)) ∧ (((total.getD default).toInt) ≤ 1000000)) ∧ (total ≠ none) ⦄ Sum_add total x ⦃ fun total' => ((total'.getD default).toInt) = (((total.getD default).toInt) + x.toInt) ⦄
+    ⦃ ((((x.toInt ≥ 0) ∧ (x.toInt ≤ 1000)) ∧ (((total.getD default).toInt) ≥ 0)) ∧ (((total.getD default).toInt) ≤ 1000000)) ∧ (total ≠ none) ⦄ Sum_add total x ⦃ fun total' => (((total'.getD default).toInt) = (((total.getD default).toInt) + x.toInt)) ∧ (total' ≠ none) ⦄
 
 /-- `func Sum(a []int) int` (input.go:7) -/
 def Sum (a : (Slice Int64)) : GoM Int64 := do
@@ -106,12 +117,12 @@ decreasing_by all_goals exact rec_lt
 /-- The contract of `Down_f`. -/
 abbrev Down_f.spec : Prop :=
   ∀ (calls : (Option Int64)) (k : Int64),
-    ⦃ ((((k.toInt ≥ 0) ∧ (k.toInt ≤ 10)) ∧ (((calls.getD default).toInt) ≥ 0)) ∧ (((calls.getD default).toInt) ≤ (20 - k.toInt))) ∧ (calls ≠ none) ⦄ Down_f calls k ⦃ fun (result, calls') => (result.toInt = 0) ∧ (((calls'.getD default).toInt) = (((calls.getD default).toInt) + k.toInt)) ⦄
+    ⦃ ((((k.toInt ≥ 0) ∧ (k.toInt ≤ 10)) ∧ (((calls.getD default).toInt) ≥ 0)) ∧ (((calls.getD default).toInt) ≤ (20 - k.toInt))) ∧ (calls ≠ none) ⦄ Down_f calls k ⦃ fun (result, calls') => ((result.toInt = 0) ∧ (((calls'.getD default).toInt) = (((calls.getD default).toInt) + k.toInt))) ∧ (calls' ≠ none) ⦄
 
 /-- The contract of `Down_f` for the calls with a measure less than `bound`: a proof goes by induction on it. -/
 abbrev Down_f.specBelow (bound : Nat) : Prop :=
   ∀ (calls : (Option Int64)) (k : Int64), Down_f.measure calls k < bound →
-    ⦃ ((((k.toInt ≥ 0) ∧ (k.toInt ≤ 10)) ∧ (((calls.getD default).toInt) ≥ 0)) ∧ (((calls.getD default).toInt) ≤ (20 - k.toInt))) ∧ (calls ≠ none) ⦄ Down_f calls k ⦃ fun (result, calls') => (result.toInt = 0) ∧ (((calls'.getD default).toInt) = (((calls.getD default).toInt) + k.toInt)) ⦄
+    ⦃ ((((k.toInt ≥ 0) ∧ (k.toInt ≤ 10)) ∧ (((calls.getD default).toInt) ≥ 0)) ∧ (((calls.getD default).toInt) ≤ (20 - k.toInt))) ∧ (calls ≠ none) ⦄ Down_f calls k ⦃ fun (result, calls') => ((result.toInt = 0) ∧ (((calls'.getD default).toInt) = (((calls.getD default).toInt) + k.toInt))) ∧ (calls' ≠ none) ⦄
 
 /-- `func Down(n int) int` (input.go:35) -/
 def Down (n : Int64) : GoM Int64 := do
@@ -197,7 +208,7 @@ def Fields_set (p : (Option P)) (d : Int64) : GoM (Option P) := do
 /-- The contract of `Fields_set`. -/
 abbrev Fields_set.spec : Prop :=
   ∀ (p : (Option P)) (d : Int64),
-    ⦃ p ≠ none ⦄ Fields_set p d ⦃ fun _ => True ⦄
+    ⦃ p ≠ none ⦄ Fields_set p d ⦃ fun p' => p' ≠ none ⦄
 
 /-- `func Fields(k int) int` (input.go:85) -/
 def Fields (k : Int64) : GoM Int64 := do
@@ -226,7 +237,7 @@ def Nested_g (n : (Option Int64)) (m : (Option Int64)) : GoM ((Option Int64) × 
 /-- The contract of `Nested_g`. -/
 abbrev Nested_g.spec : Prop :=
   ∀ (n : (Option Int64)) (m : (Option Int64)),
-    ⦃ (n ≠ none) ∧ (m ≠ none) ⦄ Nested_g n m ⦃ fun _ => True ⦄
+    ⦃ (n ≠ none) ∧ (m ≠ none) ⦄ Nested_g n m ⦃ fun (n', m') => (n' ≠ none) ∧ (m' ≠ none) ⦄
 
 /-- `func Nested_f(n *int, x int) int` (input.go:101), a function literal in Nested -/
 def Nested_f (n : (Option Int64)) (x : Int64) : GoM (Int64 × (Option Int64)) := do
@@ -243,7 +254,7 @@ def Nested_f (n : (Option Int64)) (x : Int64) : GoM (Int64 × (Option Int64)) :=
 /-- The contract of `Nested_f`. -/
 abbrev Nested_f.spec : Prop :=
   ∀ (n : (Option Int64)) (x : Int64),
-    ⦃ n ≠ none ⦄ Nested_f n x ⦃ fun _ => True ⦄
+    ⦃ n ≠ none ⦄ Nested_f n x ⦃ fun (result, n') => n' ≠ none ⦄
 
 /-- `func Nested(k int) int` (input.go:99) -/
 def Nested (k : Int64) : GoM Int64 := do
@@ -311,22 +322,22 @@ end
 /-- The contract of `Mutual_even`. -/
 abbrev Mutual_even.spec : Prop :=
   ∀ (n : (Option Int64)) (i : Int64),
-    ⦃ n ≠ none ⦄ Mutual_even n i ⦃ fun _ => True ⦄
+    ⦃ n ≠ none ⦄ Mutual_even n i ⦃ fun (result, n') => n' ≠ none ⦄
 
 /-- The contract of `Mutual_even` for the calls with a measure less than `bound`: a proof goes by induction on it. -/
 abbrev Mutual_even.specBelow (bound : Nat) : Prop :=
   ∀ (n : (Option Int64)) (i : Int64), Mutual_even.measure n i < bound →
-    ⦃ n ≠ none ⦄ Mutual_even n i ⦃ fun _ => True ⦄
+    ⦃ n ≠ none ⦄ Mutual_even n i ⦃ fun (result, n') => n' ≠ none ⦄
 
 /-- The contract of `Mutual_odd`. -/
 abbrev Mutual_odd.spec : Prop :=
   ∀ (n : (Option Int64)) (i : Int64),
-    ⦃ n ≠ none ⦄ Mutual_odd n i ⦃ fun _ => True ⦄
+    ⦃ n ≠ none ⦄ Mutual_odd n i ⦃ fun (result, n') => n' ≠ none ⦄
 
 /-- The contract of `Mutual_odd` for the calls with a measure less than `bound`: a proof goes by induction on it. -/
 abbrev Mutual_odd.specBelow (bound : Nat) : Prop :=
   ∀ (n : (Option Int64)) (i : Int64), Mutual_odd.measure n i < bound →
-    ⦃ n ≠ none ⦄ Mutual_odd n i ⦃ fun _ => True ⦄
+    ⦃ n ≠ none ⦄ Mutual_odd n i ⦃ fun (result, n') => n' ≠ none ⦄
 
 /-- `func Mutual(k int) bool` (input.go:113) -/
 def Mutual (k : Int64) : GoM Bool := do
@@ -353,7 +364,7 @@ def InPlace_func1 (n : (Option Int64)) : GoM (Option Int64) := do
 /-- The contract of `InPlace_func1`. -/
 abbrev InPlace_func1.spec : Prop :=
   ∀ (n : (Option Int64)),
-    ⦃ n ≠ none ⦄ InPlace_func1 n ⦃ fun _ => True ⦄
+    ⦃ n ≠ none ⦄ InPlace_func1 n ⦃ fun n' => n' ≠ none ⦄
 
 /-- `func InPlace(a int) int` (input.go:136) -/
 def InPlace (a : Int64) : GoM Int64 := do
@@ -381,7 +392,7 @@ def Named_f (n : (Option Int64)) (xs : (Slice Int64)) : GoM (Int64 × Int64 × (
 /-- The contract of `Named_f`. -/
 abbrev Named_f.spec : Prop :=
   ∀ (n : (Option Int64)) (xs : (Slice Int64)),
-    ⦃ n ≠ none ⦄ Named_f n xs ⦃ fun _ => True ⦄
+    ⦃ n ≠ none ⦄ Named_f n xs ⦃ fun (q, r, n') => n' ≠ none ⦄
 
 /-- `func Named(a int) int` (input.go:148) -/
 def Named (a : Int64) : GoM Int64 := do
@@ -410,7 +421,7 @@ def PerPass_add (t : (Option Int64)) (k : (Option Int64)) : GoM ((Option Int64) 
 /-- The contract of `PerPass_add`. -/
 abbrev PerPass_add.spec : Prop :=
   ∀ (t : (Option Int64)) (k : (Option Int64)),
-    ⦃ (t ≠ none) ∧ (k ≠ none) ⦄ PerPass_add t k ⦃ fun _ => True ⦄
+    ⦃ (t ≠ none) ∧ (k ≠ none) ⦄ PerPass_add t k ⦃ fun (t', k') => (t' ≠ none) ∧ (k' ≠ none) ⦄
 
 /-- `func PerPass(a []int) int` (input.go:161) -/
 def PerPass (a : (Slice Int64)) : GoM Int64 := do
@@ -449,7 +460,9 @@ def Loop_count (a : (Slice Int64)) (i : (Option Int64)) (n : (Option Int64)) : G
   let mut i_2 : Int64 := 0
   while i_2 < a.len
     invariant done =>
-      ((i_2.toInt ≥ 0) ∧ ((((n_1.getD default).toInt) ≥ 0) ∨ (((n_1.getD default).toInt) < 0))) ∧
+      i_1 ≠ none ∧
+        n_1 ≠ none ∧
+        ((i_2.toInt ≥ 0) ∧ ((((n_1.getD default).toInt) ≥ 0) ∨ (((n_1.getD default).toInt) < 0))) ∧
         (done → ¬ (i_2 < a.len))
     decreasing ((a.size : Int) - i_2.toInt).toNat
   do
@@ -461,7 +474,7 @@ def Loop_count (a : (Slice Int64)) (i : (Option Int64)) (n : (Option Int64)) : G
 /-- The contract of `Loop_count`. -/
 abbrev Loop_count.spec : Prop :=
   ∀ (a : (Slice Int64)) (i : (Option Int64)) (n : (Option Int64)),
-    ⦃ (i ≠ none) ∧ (n ≠ none) ⦄ Loop_count a i n ⦃ fun _ => True ⦄
+    ⦃ (i ≠ none) ∧ (n ≠ none) ⦄ Loop_count a i n ⦃ fun (i', n') => (i' ≠ none) ∧ (n' ≠ none) ⦄
 
 /-- `func Loop(a []int) int` (input.go:174) -/
 def Loop (a : (Slice Int64)) : GoM Int64 := do
@@ -476,5 +489,134 @@ def Loop (a : (Slice Int64)) : GoM Int64 := do
 abbrev Loop.spec : Prop :=
   ∀ (a : (Slice Int64)),
     ⦃ True ⦄ Loop a ⦃ fun _ => True ⦄
+
+/-- `func WithGoto_put(b []int, n *int, v int) bool` (input.go:192), a function literal in WithGoto -/
+def WithGoto_put (b : (Slice Int64)) (n : (Option Int64)) (v : Int64) : GoM (Bool × (Slice Int64) × (Option Int64)) := do
+  let mut b_1 := b
+  let mut n_1 := n
+  if (← Ptr.get n_1) ≥ b_1.len then
+    return (false, b_1, n_1)
+  let i := (← Ptr.get n_1)
+  b_1 ← b_1.set i v
+  let v_1 := (← Ptr.get n_1) + 1
+  n_1 ← Ptr.modify n_1 (fun s0 => pure v_1)
+  return (true, b_1, n_1)
+
+/-- The contract of `WithGoto_put`. -/
+abbrev WithGoto_put.spec : Prop :=
+  ∀ (b : (Slice Int64)) (n : (Option Int64)) (v : Int64),
+    ⦃ n ≠ none ⦄ WithGoto_put b n v ⦃ fun (result, b', n') => n' ≠ none ⦄
+
+/-- `func WithGoto(b []int, a int) int` (input.go:190) -/
+def WithGoto (b : (Slice Int64)) (a : Int64) : GoM (Int64 × (Slice Int64)) := do
+  let mut b_1 := b
+  let mut ret : Option (Int64 × (Slice Int64)) := none
+  let mut n : Int64 := 0
+  let mut i : Int64 := 0
+  let mut label : Int64 := 1
+  while true
+    invariant done =>
+      (ret = none → (¬ done → label = 1 ∨ label = 2)) ∧
+        (¬ done → ret = none) ∧
+        (done → ret = none → ¬ true)
+    decreasing (if label = 1 then 2 * (a.toInt - i.toInt).toNat + 1 else 2 * 0)
+  do
+    if label = 1 then
+      let r ← WithGoto_put b_1 (some n) i
+      b_1 := r.2.1
+      n := r.2.2.getD default
+      if !r.1 then
+        label := 2
+        continue
+      if i < a then
+        i := i + 1
+        label := 1
+        continue
+      ret := some (n, b_1)
+      break
+    ret := some ((-n), b_1)
+    break
+  match ret with
+  | some retv => return retv
+  | none => pure ()
+  throw (.panic "unreachable")
+
+/-- The contract of `WithGoto`. -/
+abbrev WithGoto.spec : Prop :=
+  ∀ (b : (Slice Int64)) (a : Int64),
+    ⦃ True ⦄ WithGoto b a ⦃ fun _ => True ⦄
+
+/-- `func (o *Out) put(v int) int` (input.go:220) -/
+def Out.put (o : (Option Out)) (v : Int64) : GoM (Int64 × (Option Out)) := do
+  let mut o_1 := o
+  let i := (← Ptr.get o_1).n
+  o_1 ← Ptr.modify o_1 (fun s0 => (do return { s0 with b := (← s0.b.set i v) }))
+  let v_1 := ((← Ptr.get o_1).n) + 1
+  o_1 ← Ptr.modify o_1 (fun s0 => pure { s0 with n := v_1 })
+  return ((← Ptr.get o_1).n, o_1)
+
+/-- The contract of `put`. -/
+abbrev Out.put.spec : Prop :=
+  ∀ (o : (Option Out)) (v : Int64),
+    ⦃ True ⦄ Out.put o v ⦃ fun _ => True ⦄
+
+/-- `func Out_PointerMethod_put(o *Out, n *int, v int) bool` (input.go:230), a function literal in Out_PointerMethod -/
+def Out_PointerMethod_put (o : (Option Out)) (n : (Option Int64)) (v : Int64) : GoM (Bool × (Option Out) × (Option Int64)) := do
+  let mut o_1 := o
+  let mut n_1 := n
+  let r ← Out.put o_1 v
+  o_1 := r.2
+  n_1 ← Ptr.modify n_1 (fun s0 => pure r.1)
+  return (decide ((← Ptr.get n_1) > 1), o_1, n_1)
+
+/-- The contract of `Out_PointerMethod_put`. -/
+abbrev Out_PointerMethod_put.spec : Prop :=
+  ∀ (o : (Option Out)) (n : (Option Int64)) (v : Int64),
+    ⦃ n ≠ none ⦄ Out_PointerMethod_put o n v ⦃ fun (result, o', n') => n' ≠ none ⦄
+
+/-- `func (o *Out) PointerMethod(a int) int` (input.go:228) -/
+def Out.PointerMethod (o : (Option Out)) (a : Int64) : GoM (Int64 × (Option Out)) := do
+  let mut o_1 := o
+  let mut n : Int64 := 0
+  let r ← Out_PointerMethod_put o_1 (some n) a
+  o_1 := r.2.1
+  n := r.2.2.getD default
+  if r.1 then
+    return (0, o_1)
+  let r_1 ← Out_PointerMethod_put o_1 (some n) (a + (1 : Int64))
+  o_1 := r_1.2.1
+  n := r_1.2.2.getD default
+  return (n, o_1)
+
+/-- The contract of `PointerMethod`. -/
+abbrev Out.PointerMethod.spec : Prop :=
+  ∀ (o : (Option Out)) (a : Int64),
+    ⦃ True ⦄ Out.PointerMethod o a ⦃ fun _ => True ⦄
+
+/-- `func PointerField_put(s *Holder, v int)` (input.go:244), a function literal in PointerField -/
+def PointerField_put (s : (Option Holder)) (v : Int64) : GoM (Option Holder) := do
+  let mut s_1 := s
+  let r ← Out.put ((← Ptr.get s_1).o) v
+  s_1 ← Ptr.modify s_1 (fun s0 => pure { s0 with o := r.2 })
+  return s_1
+
+/-- The contract of `PointerField_put`. -/
+abbrev PointerField_put.spec : Prop :=
+  ∀ (s : (Option Holder)) (v : Int64),
+    ⦃ s ≠ none ⦄ PointerField_put s v ⦃ fun s' => s' ≠ none ⦄
+
+/-- `func PointerField(a int) int` (input.go:242) -/
+def PointerField (a : Int64) : GoM Int64 := do
+  let mut s : Holder := ({ o := (some ({ b := (← (Slice.make 2 : GoM (Slice Int64))) } : Out)) } : Holder)
+  let r ← PointerField_put (some s) a
+  s := r.getD default
+  let r_1 ← PointerField_put (some s) (a + (1 : Int64))
+  s := r_1.getD default
+  return (← Ptr.get s.o).n
+
+/-- The contract of `PointerField`. -/
+abbrev PointerField.spec : Prop :=
+  ∀ (a : Int64),
+    ⦃ True ⦄ PointerField a ⦃ fun _ => True ⦄
 
 end closurelift

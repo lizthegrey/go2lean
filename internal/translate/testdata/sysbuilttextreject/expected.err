@@ -1,0 +1,45 @@
+input.go:22:2: unsupported: a map with strings as keys, in a program that builds a string or an error (fmt.Sprintf, s + t): the model does not know the text in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:36:5: unsupported: a comparison of values with strings in them, in a program that builds a string or an error (compare the strings) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:36:15: unsupported: a comparison of values with strings in them, in a program that builds a string or an error (compare the strings) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:36:25: unsupported: a comparison of values with strings in them, in a program that builds a string or an error (compare the strings) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:42:15: //lean:always: a comparison of strings or errors, in a program that builds one (fmt.Sprintf, s + t), is not permitted in a condition of a concurrent program
+input.go:53:2: unsupported: the variable f of the type float64 in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:53:7: unsupported: this expression in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:55:18: unsupported: an argument of the type phase of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:55:34: unsupported: an argument of the type shout of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:55:50: unsupported: an argument of the type []phase of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:55:67: unsupported: an argument of the type float64 of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:55:83: unsupported: an argument of the type chan int of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:56:2: unsupported: the variable args of the type []any in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:56:10: unsupported: this expression in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:57:6: unsupported: a call of fmt.Sprint with a slice of arguments (args...) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:68:2: unsupported: a read of shared memory in a statement that also has a call, a receive or an atomic operation (Go does not say which one is first: give one of them to a variable in a statement of its own) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:87:11: unsupported: a use of the results of fmt.Println in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:88:14: unsupported: an argument of the type map[phase]int of a function of fmt (only integers, booleans, strings, errors, and arrays, slices, maps and structs of these, with no methods) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:90:14: unsupported: the struct t as a value (it has a lock in it, or the program shares it) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:91:6: unsupported: the variable m of the type node in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:92:10: unsupported: this nil (only a nil channel, slice, map, context, CancelFunc or error, and a nil pointer to an integer or a boolean, in an assignment or a comparison) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:102:14: unsupported: append to a slice that has another name, outside x = append(x, v) (use slices.Clone: the append can change the elements of that slice) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:113:2: unsupported: a map with strings as keys, in a program that builds a string or an error (fmt.Sprintf, s + t): the model does not know the text in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

@@ -1,0 +1,3 @@
+contract.go:6:17: //lean:requires: l.Head has a node of the //lean:heap type lib.Node of another package: the nodes are in the state of that package (issue #1785)
+contract.go:10:16: //lean:ensures: e.Node has a node of the //lean:heap type lib.Node of another package: the nodes are in the state of that package (issue #1785)
+contract.go:16:19: //lean:invariant: e.Node has a node of the //lean:heap type lib.Node of another package: the nodes are in the state of that package (issue #1785)

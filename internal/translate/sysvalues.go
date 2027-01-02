@@ -20,7 +20,8 @@ import (
 // elements. In the model each one is a value with one owner. The two are
 // the same when no value is copied, so a copy of a value with a slice or a
 // map in it is an error (copyCheck), and slices.Clone and maps.Clone make a
-// true copy in both.
+// true copy in both. A pointer to a struct in a map is no copy: see
+// sysmapptr.go.
 
 // sysVal says that a value of the type is one Conc.Val.
 func sysVal(ty types.Type) bool {
@@ -29,15 +30,18 @@ func sysVal(ty types.Type) bool {
 
 func sysValSeen(ty types.Type, seen map[types.Type]bool) bool {
 	ty = types.Unalias(ty)
-	if seen[ty] {
-		return false // a type that has itself as a part
+	if on, ok := seen[ty]; ok {
+		return !on // false for a type that has itself as a part
 	}
 	seen[ty] = true
-	defer delete(seen, ty)
+	defer func() { seen[ty] = false }()
 	if n, ok := ty.(*types.Named); ok && n.Obj().Pkg() != nil {
 		if p := n.Obj().Pkg().Path(); p == "sync" || p == "sync/atomic" {
 			return false
 		}
+	}
+	if sysContext(ty) || sysCancel(ty) || sysError(ty) || sysLogger(ty) || sysTimer(ty) || sysFileInfo(ty) {
+		return true // see sysctx.go, syslogger.go, sysafterfunc.go and sysstat.go
 	}
 	switch u := ty.Underlying().(type) {
 	case *types.Basic:
@@ -57,7 +61,32 @@ func sysValSeen(ty types.Type, seen map[types.Type]bool) bool {
 		return sysValSeen(u.Elem(), seen)
 	case *types.Map:
 		k, ok := u.Key().Underlying().(*types.Basic)
-		return ok && k.Info()&(types.IsInteger|types.IsBoolean|types.IsString) != 0 && sysValSeen(u.Elem(), seen)
+		return ok && k.Info()&(types.IsInteger|types.IsBoolean|types.IsString) != 0 && (sysPtr(u.Elem()) || sysValSeen(u.Elem(), seen))
+	}
+	return false
+}
+
+// sysVarType says that the model has the variables of a type. A variable of
+// another type, as any or float64, would keep a number and lose the rest: any(5)
+// and any(int64(5)) differ in Go.
+func sysVarType(ty types.Type) bool {
+	ty = types.Unalias(ty)
+	if p, ok := types.Unalias(ty).(*types.Pointer); ok && !isLogger(p.Elem()) && !isTimer(p.Elem()) {
+		ty = types.Unalias(p.Elem())
+		return sysIntBool(ty) || sysAtomic(ty) || sysSync(ty) || sysStruct(ty) != nil
+	}
+	return sysVal(ty) || sysAtomic(ty) || sysSync(ty) || sysStruct(ty) != nil
+}
+
+// sysSync says that the type is a WaitGroup or a lock of sync.
+func sysSync(ty types.Type) bool {
+	n, ok := ty.(*types.Named)
+	if !ok || n.Obj().Pkg() == nil || n.Obj().Pkg().Path() != "sync" {
+		return false
+	}
+	switch n.Obj().Name() {
+	case "WaitGroup", "Mutex", "RWMutex":
+		return true
 	}
 	return false
 }
@@ -141,14 +170,41 @@ func (sf *sysFunc) zero(ty types.Type) string {
 	return "(.lit 0)"
 }
 
+// sysBits gives the number of bits of an integer type: int and uint have 64.
+func sysBits(ty types.Type) int {
+	b, ok := ty.Underlying().(*types.Basic)
+	if !ok {
+		return 64
+	}
+	switch b.Kind() {
+	case types.Int8, types.Uint8:
+		return 8
+	case types.Int16, types.Uint16:
+		return 16
+	case types.Int32, types.Uint32:
+		return 32
+	}
+	return 64
+}
+
+// sysWrap gives the value of the integer type for a result that can be out of
+// its range, as the arithmetic of Go does (issue #993).
+func sysWrap(ty types.Type, e string) string {
+	signed := true
+	if b, ok := ty.Underlying().(*types.Basic); ok && b.Info()&types.IsUnsigned != 0 {
+		signed = false
+	}
+	return fmt.Sprintf("(.wrap %d %t %s)", sysBits(ty), signed, e)
+}
+
 // flat says that the variable is a struct with one local for each field
 // (sysshared.go), and not one value: a pointer to a struct, a struct with a
 // lock in it, and a struct whose address the program takes.
 func (sf *sysFunc) flat(obj types.Object) bool {
-	if sysStruct(obj.Type()) == nil {
+	if sf.t.sysHTTP.servers[obj] || sysStruct(obj.Type()) == nil {
 		return false
 	}
-	if _, ptr := obj.Type().(*types.Pointer); ptr {
+	if _, ptr := types.Unalias(obj.Type()).(*types.Pointer); ptr {
 		return true
 	}
 	return !sysVal(obj.Type()) || sf.t.sysFlat[obj]
@@ -159,7 +215,7 @@ func flatType(ty types.Type) bool {
 	if sysStruct(ty) == nil {
 		return false
 	}
-	_, ptr := ty.(*types.Pointer)
+	_, ptr := types.Unalias(ty).(*types.Pointer)
 	return ptr || !sysVal(ty)
 }
 
@@ -195,6 +251,7 @@ type placeStep struct {
 	index string
 	zero  string
 	check func(list string) // the check of an index
+	ref   bool              // the container is a slice or a map, not an array
 }
 
 // indexCheck gives the check of x[i], for the value list of x: a panic if
@@ -241,6 +298,9 @@ func (sf *sysFunc) placeOf(e ast.Expr) (place, bool) {
 			return place{addr: a}, true
 		}
 		xt := t.info.Types[e.X].Type
+		if xt == nil {
+			break // a variable of another package
+		}
 		st, ok := xt.Underlying().(*types.Struct)
 		if !ok || !sysVal(xt) {
 			break
@@ -265,9 +325,15 @@ func (sf *sysFunc) placeOf(e ast.Expr) (place, bool) {
 			break
 		}
 		step := placeStep{kind: "index", index: sf.expr(e.Index)}
+		if sf.freeze && t.info.Types[e.Index].Value == nil {
+			tmp := sf.tmp()
+			sf.emit(e, fmt.Sprintf(".assign %d %s", tmp, step.index))
+			step.index = fmt.Sprintf("(.var %d)", tmp)
+		}
 		if m, ok := xt.Underlying().(*types.Map); ok {
-			step.kind, step.zero = "key", sf.zero(m.Elem())
+			step.kind, step.zero, step.ref = "key", sf.zero(m.Elem()), true
 		} else {
+			_, step.ref = xt.Underlying().(*types.Slice)
 			step.check = sf.indexCheck(e, step.index)
 		}
 		p.steps = append(p.steps[:len(p.steps):len(p.steps)], step)
@@ -405,7 +471,10 @@ func (sf *sysFunc) localRoot(e ast.Expr) (types.Object, bool) {
 	case *ast.IndexExpr:
 		return sf.localRoot(e.X)
 	case *ast.SelectorExpr:
-		if _, ok := sf.t.info.Selections[e]; ok {
+		if sel, ok := sf.t.info.Selections[e]; ok {
+			if _, ptr := types.Unalias(sel.Recv()).(*types.Pointer); ptr {
+				return nil, false // m[k].f: the field is not in the map
+			}
 			return sf.localRoot(e.X)
 		}
 	}
@@ -447,12 +516,85 @@ func (sf *sysFunc) sendValue(s *ast.SendStmt) string {
 	return sf.expr(s.Value)
 }
 
+// maxMakeSize is the largest constant length or capacity in make. Go panics
+// if the memory for it is too large, and the model does not know the limit.
+const maxMakeSize = 1 << 16
+
+// hugeSize rejects a make of a slice or a channel with a constant size of more
+// than maxMakeSize.
+func (sf *sysFunc) hugeSize(c *ast.CallExpr) bool {
+	for _, a := range c.Args[1:] {
+		v := sf.t.info.Types[a].Value
+		if v == nil {
+			continue
+		}
+		if n, exact := constant.Int64Val(constant.ToInt(v)); !exact || n > maxMakeSize {
+			sf.errorf(c, fmt.Sprintf("make with a size of more than %d (Go can panic: out of range)", maxMakeSize))
+			return true
+		}
+	}
+	return false
+}
+
+// isLen says that the expression is a call of the builtin len.
+func (sf *sysFunc) isLen(e ast.Expr) bool {
+	c, ok := ast.Unparen(e).(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	id, _ := ast.Unparen(c.Fun).(*ast.Ident)
+	b, ok := sf.t.info.Uses[id].(*types.Builtin)
+	return ok && b.Name() == "len"
+}
+
+// sliceNilEq handles a local slice whose possible empty values have
+// the same nil status (slicenil.go). The model stores only the elements.
+// A comparison reads a shared cell even when its answer is constant.
+func (sf *sysFunc) sliceNilEq(x, y ast.Expr) (string, bool) {
+	t := sf.t
+	if t.info.Types[x].IsNil() {
+		x, y = y, x
+	}
+	if !t.info.Types[y].IsNil() || !isSliceType(t.info.TypeOf(x)) {
+		return "", false
+	}
+	id, ok := ast.Unparen(x).(*ast.Ident)
+	if !ok {
+		return "", false
+	}
+	if _, local := sf.locals[t.info.Uses[id]]; !local {
+		return "", false
+	}
+	if t.nilExprHas(id, nilIfEmpty) {
+		return "(.eq (.len " + sf.expr(id) + ") (.lit 0))", true
+	}
+	if t.nilExprHas(id, notNil) {
+		sf.expr(id)
+		return "(.lit 0)", true
+	}
+	return "", false
+}
+
 // operands checks the types of a binary operator: the model has the
 // arithmetic and the order of integers only, and no comparison of a slice.
 func (sf *sysFunc) operands(e *ast.BinaryExpr, info *types.Info) bool {
 	xt, yt := info.Types[e.X].Type, info.Types[e.Y].Type
 	if e.Op == token.EQL || e.Op == token.NEQ {
+		if sf.sameDone(info.Types[e.X], info.Types[e.Y]) {
+			sf.errorf(e, sameDoneMsg)
+			return false
+		}
+		if (fileInfoInside(xt) || fileInfoInside(yt)) && !info.Types[e.X].IsNil() && !info.Types[e.Y].IsNil() {
+			sf.errorf(e, fileInfoMsg)
+			return false
+		}
 		for _, ty := range []types.Type{xt, yt} {
+			if name := sf.lockValue(ty); name != "" {
+				// Go compares the state of the two, and reads it. The model has
+				// a number for each lock, and would compare the numbers.
+				sf.errorf(e, "a comparison of "+name)
+				return false
+			}
 			if _, ok := ty.Underlying().(*types.Slice); ok {
 				// An empty slice that is not nil is the same value as nil.
 				sf.errorf(e, "a comparison of a slice with nil (use len)")
@@ -460,6 +602,10 @@ func (sf *sysFunc) operands(e *ast.BinaryExpr, info *types.Info) bool {
 			}
 			if flatType(ty) {
 				sf.errorf(e, "a comparison of pointers to structs, or of structs with a lock in them")
+				return false
+			}
+			if blankInside(ty) {
+				sf.errorf(e, blankMsg)
 				return false
 			}
 		}
@@ -472,27 +618,63 @@ func (sf *sysFunc) operands(e *ast.BinaryExpr, info *types.Info) bool {
 	return true
 }
 
+const blankMsg = "a comparison of structs with a blank field (_), which Go does not compare,"
+
+// blankInside tells if == on two values of type ty compares two structs with a
+// blank field.
+func blankInside(ty types.Type) bool {
+	if n, ok := types.Unalias(ty).(*types.Named); ok && n.Obj().Pkg() != nil && (n.Obj().Pkg().Path() == "sync" || n.Obj().Pkg().Path() == "sync/atomic") {
+		return false // these have their own errors
+	}
+	switch u := ty.Underlying().(type) {
+	case *types.Struct:
+		for f := range u.Fields() {
+			if f.Name() == "_" || blankInside(f.Type()) {
+				return true
+			}
+		}
+	case *types.Array:
+		return blankInside(u.Elem())
+	}
+	return false
+}
+
 // rangeList translates for i, v := range x for a slice or an array x. Go
-// computes x once, and reads each element when its iteration starts. The
-// model reads x in each iteration, which is the same if the loop does not
-// change x and no other goroutine can.
+// computes x once, and reads each element when its iteration starts. For a
+// local we can repeat x if the loop cannot change it. For a shared field
+// or map entry we keep the original length and read each element from the cell.
 func (sf *sysFunc) rangeList(s *ast.RangeStmt, index map[*ast.FuncDecl]int) {
 	t := sf.t
 	if s.Tok == token.ASSIGN {
 		sf.errorf(s, "range with = (use :=)")
+		sf.insideRange(s)
 		return
 	}
 	var x string
+	var read func() string
 	if sf.owned(s.X) {
 		tmp := sf.tmp()
 		sf.assignTo(tmp, s.X, s)
 		x = fmt.Sprintf("(.var %d)", tmp)
+	} else if first, next := sf.sharedFieldRange(s); next != nil {
+		x, read = first, next
+	} else if first, next := sf.sharedEntryRange(s); next != nil {
+		x, read = first, next
 	} else {
 		obj, ok := sf.localRoot(s.X)
 		if !ok {
 			sf.errorf(s, "range over a shared slice or array (copy it to a variable with slices.Clone first)")
+			sf.insideRange(s)
 			return
 		}
+		// The variable, and the ones in its indexes: range xs[k].
+		inX := map[types.Object]bool{obj: true}
+		ast.Inspect(s.X, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok && t.info.Uses[id] != nil {
+				inX[t.info.Uses[id]] = true
+			}
+			return true
+		})
 		changed := false
 		ast.Inspect(s.Body, func(n ast.Node) bool {
 			var targets []ast.Expr
@@ -501,6 +683,18 @@ func (sf *sysFunc) rangeList(s *ast.RangeStmt, index map[*ast.FuncDecl]int) {
 				targets = n.Lhs
 			case *ast.IncDecStmt:
 				targets = []ast.Expr{n.X}
+			case *ast.CallExpr:
+				if id, ok := ast.Unparen(n.Fun).(*ast.Ident); ok {
+					if b, ok := t.info.Uses[id].(*types.Builtin); ok && b.Name() == "delete" {
+						targets = n.Args[:1]
+					}
+				}
+			case *ast.RangeStmt:
+				for _, l := range []ast.Expr{n.Key, n.Value} {
+					if l != nil {
+						targets = append(targets, l)
+					}
+				}
 			}
 			for _, l := range targets {
 				for {
@@ -512,7 +706,7 @@ func (sf *sysFunc) rangeList(s *ast.RangeStmt, index map[*ast.FuncDecl]int) {
 						l = u.X
 						continue
 					case *ast.Ident:
-						if t.info.Uses[u] == obj {
+						if inX[t.info.Uses[u]] {
 							changed = true
 						}
 					}
@@ -523,6 +717,7 @@ func (sf *sysFunc) rangeList(s *ast.RangeStmt, index map[*ast.FuncDecl]int) {
 		})
 		if changed {
 			sf.errorf(s, "range over "+obj.Name()+", which the loop changes (use a loop with an index)")
+			sf.insideRange(s)
 			return
 		}
 		x = sf.expr(s.X)
@@ -534,14 +729,12 @@ func (sf *sysFunc) rangeList(s *ast.RangeStmt, index map[*ast.FuncDecl]int) {
 	} else {
 		et = elem.(*types.Slice).Elem()
 	}
-	i := sf.tmp()
-	if id, ok := s.Key.(*ast.Ident); ok && id.Name != "_" {
-		i = sf.plain(sf.obj(id), s, "a loop variable")
-	}
+	i, key := sf.counter(s)
 	v := -1
 	if id, ok := s.Value.(*ast.Ident); ok && id.Name != "_" {
 		if sysHasRef(et) {
 			sf.errorf(s, "a loop variable that is a copy of a slice or a map (use the index)")
+			sf.insideRange(s)
 			return
 		}
 		v = sf.plain(sf.obj(id), s, "a loop variable")
@@ -550,7 +743,13 @@ func (sf *sysFunc) rangeList(s *ast.RangeStmt, index map[*ast.FuncDecl]int) {
 	sf.emit(s, fmt.Sprintf(".assign %d (.lit 0)", i))
 	sf.setLabel(top)
 	sf.jz(s, fmt.Sprintf("(.lt (.var %d) (.len %s))", i, x), end)
+	if key != i {
+		sf.emit(s, fmt.Sprintf(".assign %d (.var %d)", key, i))
+	}
 	if v >= 0 {
+		if read != nil {
+			x = read()
+		}
 		sf.emit(s, fmt.Sprintf(".assign %d (.index %s (.var %d))", v, x, i))
 	}
 	sf.loops = append(sf.loops, loopLabels{brk: end, cont: cont})
@@ -619,20 +818,66 @@ func isWord(c byte) bool {
 
 // samePlace says that an assignment x = append(x, ...) or x = x[a:b] has
 // the same place on both sides: the value has one owner before and after.
-func samePlace(l, r ast.Expr) bool {
-	return types.ExprString(ast.Unparen(l)) == types.ExprString(ast.Unparen(r))
+// The two sides must have the same form and the same variables, not only the
+// same text: in xs := append(xs, v) the new xs is another variable. A form that
+// is not here is not the same place: a call or a receive can give two places
+// (s[n.Add(1)] = s[n.Add(1)][:1], issue #1123).
+func (sf *sysFunc) samePlace(l, r ast.Expr) bool {
+	info := sf.t.info
+	switch l := ast.Unparen(l).(type) {
+	case *ast.Ident:
+		r, ok := ast.Unparen(r).(*ast.Ident)
+		return ok && info.ObjectOf(l) != nil && info.ObjectOf(l) == info.ObjectOf(r)
+	case *ast.BasicLit:
+		r, ok := ast.Unparen(r).(*ast.BasicLit)
+		return ok && l.Kind == r.Kind && l.Value == r.Value
+	case *ast.SelectorExpr:
+		r, ok := ast.Unparen(r).(*ast.SelectorExpr)
+		if !ok || !sf.samePlace(l.Sel, r.Sel) {
+			return false
+		}
+		if x, ok := l.X.(*ast.Ident); ok {
+			if _, pkg := info.Uses[x].(*types.PkgName); pkg {
+				return true // the objects of Sel are the same
+			}
+		}
+		return sf.samePlace(l.X, r.X)
+	case *ast.IndexExpr:
+		r, ok := ast.Unparen(r).(*ast.IndexExpr)
+		return ok && sf.samePlace(l.X, r.X) && sf.samePlace(l.Index, r.Index)
+	case *ast.StarExpr:
+		r, ok := ast.Unparen(r).(*ast.StarExpr)
+		return ok && sf.samePlace(l.X, r.X)
+	case *ast.UnaryExpr:
+		r, ok := ast.Unparen(r).(*ast.UnaryExpr)
+		return ok && l.Op == r.Op && l.Op != token.ARROW && sf.samePlace(l.X, r.X)
+	case *ast.BinaryExpr:
+		r, ok := ast.Unparen(r).(*ast.BinaryExpr)
+		return ok && l.Op == r.Op && sf.samePlace(l.X, r.X) && sf.samePlace(l.Y, r.Y)
+	case *ast.CallExpr:
+		r, ok := ast.Unparen(r).(*ast.CallExpr)
+		if !ok || len(l.Args) != 1 || len(r.Args) != 1 {
+			return false
+		}
+		return sf.isLen(l) && sf.samePlace(l.Fun, r.Fun) && sf.samePlace(l.Args[0], r.Args[0])
+	}
+	return false
 }
 
 // assignCheck is copyCheck for l = r.
 func (sf *sysFunc) assignCheck(l, r ast.Expr) {
 	switch r := ast.Unparen(r).(type) {
 	case *ast.SliceExpr:
-		if samePlace(l, r.X) {
+		if sf.samePlace(l, r.X) {
 			return
 		}
 	case *ast.CallExpr:
 		if id, ok := ast.Unparen(r.Fun).(*ast.Ident); ok && len(r.Args) > 0 {
-			if b, ok := sf.t.info.Uses[id].(*types.Builtin); ok && b.Name() == "append" && samePlace(l, r.Args[0]) {
+			if b, ok := sf.t.info.Uses[id].(*types.Builtin); ok && b.Name() == "append" && sf.samePlace(l, r.Args[0]) {
+				if sf.appends == nil {
+					sf.appends = map[*ast.CallExpr]bool{}
+				}
+				sf.appends[r] = true
 				for _, a := range r.Args[1:] {
 					sf.copyCheck(a)
 				}
@@ -641,6 +886,31 @@ func (sf *sysFunc) assignCheck(l, r ast.Expr) {
 		}
 	}
 	sf.copyCheck(r)
+}
+
+// litValue is a value of a struct literal, and the number of its field.
+type litValue struct {
+	field int
+	e     ast.Expr
+}
+
+// litValues gives the values of a literal of the struct st in the order of the
+// source, in which Go computes them (issue #1225).
+func litValues(st *types.Struct, lit *ast.CompositeLit) []litValue {
+	var out []litValue
+	for i, el := range lit.Elts {
+		kv, ok := el.(*ast.KeyValueExpr)
+		if !ok {
+			out = append(out, litValue{i, el})
+			continue
+		}
+		for k := 0; k < st.NumFields(); k++ {
+			if st.Field(k).Name() == kv.Key.(*ast.Ident).Name {
+				out = append(out, litValue{k, kv.Value})
+			}
+		}
+	}
+	return out
 }
 
 // valueExpr translates the expressions of step 4: a literal of a struct,
@@ -662,20 +932,17 @@ func (sf *sysFunc) valueExpr(e ast.Expr) (string, bool) {
 		}
 		switch u := ty.Underlying().(type) {
 		case *types.Struct:
-			vals := map[string]ast.Expr{}
-			for i, el := range e.Elts {
-				if kv, ok := el.(*ast.KeyValueExpr); ok {
-					vals[kv.Key.(*ast.Ident).Name] = kv.Value
-				} else {
-					vals[u.Field(i).Name()] = el
-				}
+			// Go computes the values in the order of the source, which can be
+			// another one than the order of the fields.
+			vals := map[int]string{}
+			for _, v := range litValues(u, e) {
+				vals[v.field] = sf.exprOf(v.e, u.Field(v.field).Type())
 			}
 			out := ".nil"
 			for i := 0; i < u.NumFields(); i++ {
-				f := u.Field(i)
-				v := sf.zero(f.Type())
-				if val := vals[f.Name()]; val != nil {
-					v = sf.exprOf(val, f.Type())
+				v, ok := vals[i]
+				if !ok {
+					v = sf.zero(u.Field(i).Type())
 				}
 				out = "(.snoc " + out + " " + v + ")"
 			}
@@ -711,6 +978,16 @@ func (sf *sysFunc) valueExpr(e ast.Expr) (string, bool) {
 		}
 	case *ast.CallExpr:
 		if sf.cloneCall(e) {
+			elem := false
+			switch u := t.info.Types[e.Args[0]].Type.Underlying().(type) {
+			case *types.Slice:
+				elem = sysHasRef(u.Elem())
+			case *types.Map:
+				elem = sysHasRef(u.Elem())
+			}
+			if elem {
+				sf.errorf(e, "slices.Clone or maps.Clone of elements with a slice or a map in them (Go copies each element as it is, so both places have the memory of the element, and the model has two values)")
+			}
 			return sf.expr(e.Args[0]), true
 		}
 		id, ok := ast.Unparen(e.Fun).(*ast.Ident)
@@ -733,11 +1010,28 @@ func (sf *sysFunc) valueExpr(e ast.Expr) (string, bool) {
 			if !sysVal(ty) {
 				return "", false
 			}
+			if _, m := ty.Underlying().(*types.Map); !m && sf.hugeSize(e) {
+				return "(.lit 0)", true
+			}
 			switch u := ty.Underlying().(type) {
 			case *types.Map:
+				if len(e.Args) == 2 && t.info.Types[e.Args[1]].Value == nil {
+					// The size changes nothing, but Go computes it: a receive
+					// in it waits.
+					sf.expr(e.Args[1])
+				}
 				return ".nil", true
 			case *types.Slice:
 				// make([]T, n) has n zero values; the capacity is not in the model.
+				if len(e.Args) == 3 && t.info.Types[e.Args[2]].Value == nil {
+					// Go panics if the capacity is less than the length.
+					length := t.info.Types[e.Args[1]].Value
+					if length == nil || constant.Sign(length) != 0 || !sf.isLen(e.Args[2]) {
+						sf.errorf(e, "a slice capacity that is not a constant (only len(x), with the length 0)")
+						return "(.lit 0)", true
+					}
+					sf.expr(e.Args[2])
+				}
 				n := int64(0)
 				if len(e.Args) >= 2 {
 					v := t.info.Types[e.Args[1]].Value
@@ -758,6 +1052,20 @@ func (sf *sysFunc) valueExpr(e ast.Expr) (string, bool) {
 				sf.errorf(e, "append of a slice to a slice (append(a, b...))")
 				return "(.lit 0)", true
 			}
+			first := ast.Unparen(e.Args[0])
+			for {
+				part, ok := first.(*ast.SliceExpr)
+				if !ok {
+					break
+				}
+				first = ast.Unparen(part.X) // a part of a new slice is new too
+			}
+			if !sf.appends[e] && !sf.owned(first) {
+				// Go can write the new elements in the array of the first
+				// argument, also if nothing uses the result (issue #1233).
+				sf.errorf(e, "append to a slice that has another name, outside x = append(x, v) (use slices.Clone: the append can change the elements of that slice)")
+				return "(.lit 0)", true
+			}
 			elem := t.info.Types[e].Type.Underlying().(*types.Slice).Elem()
 			out := sf.expr(e.Args[0])
 			for _, a := range e.Args[1:] {
@@ -769,6 +1077,9 @@ func (sf *sysFunc) valueExpr(e ast.Expr) (string, bool) {
 		xt := t.info.Types[e.X].Type
 		if xt == nil || !sysVal(xt) {
 			return "", false
+		}
+		if sysMapPtr(xt) {
+			return "", false // tupleOf and pack have the places for a pointer
 		}
 		x := sf.expr(e.X)
 		switch u := xt.Underlying().(type) {
@@ -818,6 +1129,9 @@ func (sf *sysFunc) valueExpr(e ast.Expr) (string, bool) {
 // exprOf translates an expression that gets the type ty: nil is the nil of
 // that type.
 func (sf *sysFunc) exprOf(e ast.Expr, ty types.Type) string {
+	if sysPtr(ty) {
+		return sf.pack(e, ty)
+	}
 	if sf.t.info.Types[e].IsNil() {
 		return sf.nilOf(ty, e)
 	}
@@ -839,4 +1153,112 @@ func (sf *sysFunc) recvZero(ch ast.Expr, dst, ok int, at ast.Node) {
 	sf.jz(at, fmt.Sprintf("(.not (.var %d))", ok), end)
 	sf.emit(at, fmt.Sprintf(".assign %d %s", dst, z))
 	sf.setLabel(end)
+}
+
+// targets gives the places of the targets of an assignment to more than one
+// variable: nil for an identifier. As in Go, the indexes and the pointers have
+// the values of before the assignment (issue #992): they go to new locals here.
+//
+// The model writes a part of a slice or a map to the variable that holds it.
+// So a target that is in a slice or a map that an earlier target replaces is
+// an error: Go writes the old one (xs, xs[0] = ys, 1).
+func (sf *sysFunc) targets(lhs []ast.Expr, at ast.Node) []*place {
+	places := make([]*place, len(lhs))
+	sf.freeze = true
+	for i, l := range lhs {
+		if _, isIdent := ast.Unparen(l).(*ast.Ident); isIdent {
+			continue
+		}
+		p, ok := sf.placeOf(l)
+		if !ok {
+			continue
+		}
+		if p.addr != "" {
+			tmp := sf.tmp()
+			sf.emit(l, fmt.Sprintf(".assign %d %s", tmp, p.addr))
+			p.addr = fmt.Sprintf("(.var %d)", tmp)
+		}
+		places[i] = &p
+	}
+	sf.freeze = false
+	for j, p := range places {
+		last := -1 // the last step into a slice or a map
+		if p != nil {
+			for k, step := range p.steps {
+				if step.ref {
+					last = k
+				}
+			}
+		}
+		if last < 0 {
+			continue
+		}
+		for i, l := range lhs[:j] {
+			if sf.replaces(l, places[i], p, last) {
+				sf.errorf(at, "an assignment that replaces a slice or a map and also writes a part of it (Go writes the part of the old one: write the part first, in a statement of its own)")
+				return places
+			}
+		}
+	}
+	return places
+}
+
+// replaces says that a write to the target l, with the place w, can give a new
+// value to a variable or a part that holds the slice or the map of step last
+// of p.
+func (sf *sysFunc) replaces(l ast.Expr, w, p *place, last int) bool {
+	if w == nil {
+		id, ok := ast.Unparen(l).(*ast.Ident)
+		return ok && p.obj != nil && sf.obj(id) == p.obj
+	}
+	if !sysHasRef(sf.t.info.TypeOf(l)) || len(w.steps) > last {
+		return false
+	}
+	// Two fields can be the same one, through two pointers.
+	return w.obj == p.obj
+}
+
+// dsts is dst for the targets of a call, a receive or a map lookup with more
+// than one result: Go assigns them from left to right, after the call.
+func (sf *sysFunc) dsts(lhs []ast.Expr, at ast.Node) ([]int, func()) {
+	var slots []int
+	var flush []func()
+	places := sf.targets(lhs, at)
+	parts := false
+	for _, p := range places {
+		parts = parts || p != nil
+	}
+	for i, l := range lhs {
+		if p := places[i]; p != nil {
+			tmp := sf.tmp()
+			slots = append(slots, tmp)
+			flush = append(flush, func() { sf.write(p, fmt.Sprintf("(.var %d)", tmp), at) })
+			continue
+		}
+		slot, f := sf.dst(l, at)
+		if parts {
+			// The write of the variable comes in its turn.
+			tmp, to, then := sf.tmp(), slot, f
+			slot = tmp
+			f = func() {
+				sf.emit(at, fmt.Sprintf(".assign %d (.var %d)", to, tmp))
+				then()
+			}
+		}
+		slots, flush = append(slots, slot), append(flush, f)
+	}
+	return slots, func() {
+		for _, f := range flush {
+			f()
+		}
+	}
+}
+
+// write gives the value v to a place.
+func (sf *sysFunc) write(p *place, v string, at ast.Node) {
+	if len(p.steps) == 0 {
+		sf.emit(at, fmt.Sprintf(".store %s %s false", p.addr, v))
+		return
+	}
+	sf.writePlace(*p, sf.rootValue(*p, at), func(string) string { return v }, at)
 }

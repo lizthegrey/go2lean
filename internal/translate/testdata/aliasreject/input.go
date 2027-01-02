@@ -91,3 +91,46 @@ func RangePart(a []int) int {
 	}
 	return s
 }
+
+// FieldSet: the field gets another slice while the name lives (issue #1943).
+func FieldSet(s *Box2) int {
+	b := s.out
+	b[0] = 1
+	s.out = []int{5}
+	return b[0]
+}
+
+// Through: a write through one name changes the path of the other.
+func Through(s *Box2) int {
+	p, q := &s.n, &s.n.Val
+	*q = 1
+	*p = &N{}
+	return *q
+}
+
+type Box2 struct {
+	out []int
+	n   *N
+}
+
+// renew writes through both fields, and then gives each a new value (issue #1969).
+func (s *Box2) renew() {
+	s.n.Val = 1
+	s.out[0] = 2
+	s.n = &N{}
+	s.more()
+}
+
+func (s *Box2) more() { s.out = []int{5} }
+
+func (s *Box2) PtrOverCall() int {
+	n := s.n
+	s.renew()
+	return n.Val
+}
+
+func (s *Box2) SliceOverCall() int {
+	b := s.out
+	s.renew()
+	return b[0]
+}

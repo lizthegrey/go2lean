@@ -1,0 +1,77 @@
+input.go:17:1: unsupported: the //lean:trusted function Field can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
+input.go:34:1: unsupported: the //lean:trusted function Variable can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
+input.go:46:1: unsupported: the //lean:trusted function Wrapped can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
+input.go:57:1: unsupported: the //lean:trusted function Alias can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
+input.go:67:1: unsupported: the //lean:trusted function Elem can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
+input.go:70:1: unsupported: the //lean:trusted function Switch can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
+input.go:81:1: unsupported: the //lean:trusted function As can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
+input.go:92:1: unsupported: the //lean:trusted function Library can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
+input.go:97:19: unsupported: assignment to this expression
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:100:1: unsupported: the //lean:trusted function Helper can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
+input.go:103:14: unsupported: recover that is not the first thing that the function does, or a second one (it can have a value only once, and a deferred function that does not get to it lets the panic go on)
+    Start the function with r := recover(), if r := recover(); r != nil or if recover() != nil.
+input.go:103:14: unsupported: builtin recover
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:109:1: unsupported: the //lean:trusted function Named can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
+input.go:114:1: unsupported: the //lean:trusted function Deep can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
+input.go:117:1: unsupported: the //lean:trusted function Result can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
+input.go:126:1: unsupported: the //lean:trusted function Own can keep the memory of its parameter s in the package-level variable trustedrecoverreject.last any: the model does not know that the two share memory, so a later write to one would not change the other (issue #911)
+    Store the value, or a copy of it, in code that go2lean translates. If the body does not keep the parameter, use it without a function literal that escapes, reflect or unsafe.
+input.go:126:1: unsupported: the //lean:trusted function Own can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
+input.go:137:34: unsupported: a panic with an error that has a function in it: a //lean:trusted function can recover it and write the memory that the function gives, and the model does not see the write (issue #1419)
+    Give the error what the function gives, or a string.
+input.go:140:41: unsupported: a panic with an error that has a function in it: a //lean:trusted function can recover it and write the memory that the function gives, and the model does not see the write (issue #1419)
+    Give the error what the function gives, or a string.
+input.go:142:5: unsupported: the package-level variable last, which a function changes: an interface other than error
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/134
+input.go:145:1: unsupported: the //lean:trusted function Keep can write memory that it gives away after it returns, in a goroutine or through a value that the library keeps: the model of a call has no effect after its return (issue #906)
+    Wait for the goroutine: go2lean sees it for a local sync.WaitGroup w, with w.Add(1) before the go statement, defer w.Done() first in the goroutine, and w.Wait() as a statement of the function body.
+input.go:145:1: unsupported: the //lean:trusted function Keep can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
+input.go:148:1: unsupported: the //lean:trusted function Append can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
+input.go:149:28: unsupported: a slice expression in a function that writes a slice (the copy and the slice share memory)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:154:1: unsupported: the //lean:trusted function Give can give a value of the interface any to the translated code, and the model of the interface has no case for a value such as a pointer, a generic struct or a type of another package, which the body can put in it (issue #867)
+    Give the struct itself, and convert it to the interface in code that go2lean translates.
+input.go:154:1: unsupported: the //lean:trusted function Give can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
+input.go:157:1: unsupported: the //lean:trusted function Later can write memory that it gives away after it returns, in a goroutine or through a value that the library keeps: the model of a call has no effect after its return (issue #906)
+    Wait for the goroutine: go2lean sees it for a local sync.WaitGroup w, with w.Add(1) before the go statement, defer w.Done() first in the goroutine, and w.Wait() as a statement of the function body.
+input.go:157:1: unsupported: the //lean:trusted function Later can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
+input.go:166:1: unsupported: channels
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:166:1: unsupported: the //lean:trusted function Send can write the memory in its parameter c of type chan any: go2lean does not know that each use of the parameter in the body only reads it, and the model gives back the final value only of a slice, a map or a pointer (issue #892)
+    Give the function the slice, the map or a pointer, or the parts that it needs (numbers and strings).
+input.go:166:1: unsupported: the //lean:trusted function Send can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
+input.go:169:1: unsupported: the //lean:trusted function Dynamic can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
+input.go:175:1: unsupported: the //lean:trusted function Closure can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.
+input.go:176:37: unsupported: the //lean:trusted function Closure can give the translated code a function with a state, because of a function literal that can write r, or give its memory away: a function value of the model gives the same result for the same arguments (issue #1077)
+    Give the values, not a function, or keep the state in a struct that the caller has, and give a function that gets a pointer to it.
+input.go:187:1: a recursive function needs a //lean:decreases comment in its doc comment, so that the proof shows that it terminates
+input.go:193:1: a recursive function needs a //lean:decreases comment in its doc comment, so that the proof shows that it terminates
+input.go:198:1: unsupported: the proof of a function with a deferred recover need not show that the //lean:decreases measure of a recursive call gets smaller, so a contract could be proved of a call that does not end (issue #797)
+    Remove a deferred recover, and exclude the inputs that panic with //lean:requires
+input.go:198:1: a recursive function needs a //lean:decreases comment in its doc comment, so that the proof shows that it terminates
+input.go:199:2: unsupported: a deferred call of done, which calls recover: the function is recursive, or returns an append to its parameter
+    Put the code after the defer in a function of its own.
+input.go:204:1: unsupported: the //lean:trusted function Loop can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.

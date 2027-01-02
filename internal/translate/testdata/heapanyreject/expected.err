@@ -1,0 +1,40 @@
+input.go:24:6: unsupported: the field m of the //lean:heap type keyed: a map with an any in its key
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
+input.go:27:12: unsupported: the type S in an any: it can hold memory, and the //lean:heap node heapanyreject.keyed of the program has an any in it. In Go a write to that memory is seen through the node, and the model of the heap does not have it
+    Put a basic type in the any, or a struct with no slice, map, pointer, interface or function in it.
+input.go:27:14: unsupported: a slice in a struct or a slice shares its memory
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:32:43: unsupported: the type Deep in an any: it can hold memory, and the //lean:heap node heapanyreject.keyed of the program has an any in it. In Go a write to that memory is seen through the node, and the model of the heap does not have it
+    Put a basic type in the any, or a struct with no slice, map, pointer, interface or function in it.
+input.go:32:54: unsupported: a slice in a struct or a slice shares its memory
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:32:60: unsupported: a slice in a struct or a slice shares its memory
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:34:35: unsupported: the type S in an any: it can hold memory, and the //lean:heap node heapanyreject.keyed of the program has an any in it. In Go a write to that memory is seen through the node, and the model of the heap does not have it
+    Put a basic type in the any, or a struct with no slice, map, pointer, interface or function in it.
+input.go:34:37: unsupported: a slice in a struct or a slice shares its memory
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:37:14: unsupported: the type S in an any: it can hold memory, and the //lean:heap node heapanyreject.keyed of the program has an any in it. In Go a write to that memory is seen through the node, and the model of the heap does not have it
+    Put a basic type in the any, or a struct with no slice, map, pointer, interface or function in it.
+input.go:37:27: unsupported: the name ok
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:38:14: unsupported: the name s
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:45:2: unsupported: the type S in an any: it can hold memory, and the //lean:heap node heapanyreject.keyed of the program has an any in it. In Go a write to that memory is seen through the node, and the model of the heap does not have it
+    Put a basic type in the any, or a struct with no slice, map, pointer, interface or function in it.
+input.go:47:2: unsupported: the type error in an any: it can hold memory, and the //lean:heap node heapanyreject.keyed of the program has an any in it. In Go a write to that memory is seen through the node, and the model of the heap does not have it
+    Put a basic type in the any, or a struct with no slice, map, pointer, interface or function in it.
+input.go:54:14: unsupported: the type Getter in an any: it can hold memory, and the //lean:heap node heapanyreject.keyed of the program has an any in it. In Go a write to that memory is seen through the node, and the model of the heap does not have it
+    Put a basic type in the any, or a struct with no slice, map, pointer, interface or function in it.
+input.go:54:32: unsupported: the name ok
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:55:10: unsupported: the name g
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:60:33: unsupported: the type error in an any: it can hold memory, and the //lean:heap node heapanyreject.keyed of the program has an any in it. In Go a write to that memory is seen through the node, and the model of the heap does not have it
+    Put a basic type in the any, or a struct with no slice, map, pointer, interface or function in it.
+input.go:62:48: unsupported: the type error in an any: it can hold memory, and the //lean:heap node heapanyreject.keyed of the program has an any in it. In Go a write to that memory is seen through the node, and the model of the heap does not have it
+    Put a basic type in the any, or a struct with no slice, map, pointer, interface or function in it.
+input.go:65:11: unsupported: the type error in an any: it can hold memory, and the //lean:heap node heapanyreject.keyed of the program has an any in it. In Go a write to that memory is seen through the node, and the model of the heap does not have it
+    Put a basic type in the any, or a struct with no slice, map, pointer, interface or function in it.
+input.go:66:9: unsupported: the name ok
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

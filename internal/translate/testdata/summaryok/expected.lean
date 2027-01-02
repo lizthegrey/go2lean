@@ -16,15 +16,15 @@ structure Node where
 /-- The number of nodes in the chain from `p`, along `Next`: `length(p)` in a contract. -/
 def Node.chainLength : Option Node → Nat
   | none => 0
-  | some n => Node.chainLength n.Next + 1
+  | some x' => Node.chainLength x'.Next + 1
 termination_by p => sizeOf p
-decreasing_by cases n; simp; omega
+decreasing_by cases x'; simp; omega
 
 @[simp, go_simp] theorem Node.chainLength_none : Node.chainLength none = 0 := by
   rw [Node.chainLength]
 
-@[simp, go_simp] theorem Node.chainLength_some (n : Node) :
-    Node.chainLength (some n) = Node.chainLength n.Next + 1 := by
+@[simp, go_simp] theorem Node.chainLength_some (x' : Node) :
+    Node.chainLength (some x') = Node.chainLength x'.Next + 1 := by
   rw [Node.chainLength]
 
 /-- `type List struct` -/
@@ -251,5 +251,30 @@ def CopyToCall : GoM Int64 := do
 /-- The contract of `CopyToCall`. -/
 abbrev CopyToCall.spec : Prop :=
   ⦃ True ⦄ CopyToCall ⦃ fun _ => True ⦄
+
+/-- `func (b *Box) SetN(n int) *Box` (input.go:154) -/
+def Box.SetN (b : (Option Box)) (n : Int64) : GoM ((Option Box) × (Option Box)) := do
+  let mut b_1 := b
+  b_1 ← Ptr.modify b_1 (fun s0 => pure { s0 with n := n })
+  return (b_1, b_1)
+
+/-- The contract of `SetN`. -/
+abbrev Box.SetN.spec : Prop :=
+  ∀ (b : (Option Box)) (n : Int64),
+    ⦃ True ⦄ Box.SetN b n ⦃ fun _ => True ⦄
+
+/-- `func (w *Wrap) IgnoredResult() int` (input.go:160) -/
+def Wrap.IgnoredResult (w : (Option Wrap)) : GoM (Int64 × (Option Wrap)) := do
+  let mut w_1 := w
+  let r ← Box.SetN (some ((← Ptr.get w_1).b)) 1
+  w_1 ← Ptr.modify w_1 (fun s0 => pure { s0 with b := r.2.getD default })
+  let r_1 ← Box.SetN (some ((← Ptr.get w_1).b)) 2
+  w_1 ← Ptr.modify w_1 (fun s0 => pure { s0 with b := r_1.2.getD default })
+  return (((← Ptr.get w_1).b).n, w_1)
+
+/-- The contract of `IgnoredResult`. -/
+abbrev Wrap.IgnoredResult.spec : Prop :=
+  ∀ (w : (Option Wrap)),
+    ⦃ True ⦄ Wrap.IgnoredResult w ⦃ fun _ => True ⦄
 
 end summaryok

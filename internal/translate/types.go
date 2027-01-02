@@ -4,18 +4,25 @@ import (
 	"fmt"
 	"go/ast"
 	"go/types"
+	"slices"
 	"strings"
 )
 
 // leanType gives the Lean type of a Go type. Go int and uint are 64 bits wide.
 func (t *translator) leanType(ty types.Type, at ast.Node) string {
 	ty = types.Unalias(t.substType(ty))
+	if t.tree() && (isAny(ty) || isReflectValue(ty)) {
+		return treeValueType
+	}
 	if isAny(ty) {
-		if t.noAny {
-			return t.unsupported(at, "the type any in a struct or in a named type (GoAny has a case for each struct)")
-		}
 		t.usesAny = true
 		return "GoAny"
+	}
+	switch ty.(type) {
+	case *types.Slice, *types.Array, *types.Map, *types.Signature:
+		if t.containsItself(ty) && !t.selfElem(ty) {
+			return t.unsupported(at, "a type that contains itself through a slice, an array, a map or a function (type T struct{ kids map[string]T }): Lean cannot define it (a field []T, []*T or *[]*T in the struct T translates; with //lean:heap on T, so do other forms with *T)")
+		}
 	}
 	switch ty := ty.(type) {
 	case *types.Basic:
@@ -48,14 +55,14 @@ func (t *translator) leanType(ty types.Type, at ast.Node) string {
 		}
 		return t.unsupported(at, "type "+ty.String())
 	case *types.TypeParam:
-		return leanName(ty.Obj().Name())
+		return typeParamName(ty)
 	case *types.Named:
 		if l, ok := sysType(ty); ok {
 			if isSyncMap(ty) {
 				if t.noAny {
-					// The values of a sync.Map are an any (GoAny), and GoAny has a case for
-					// each struct: the Lean types would be mutually recursive.
-					return t.unsupported(at, "a sync.Map in a struct or in a named type (its values are an any, and the sum type of any has a case for each struct: use a sync.Map variable)")
+					// A copy of a struct with one would copy the map: the model has it only
+					// as a variable.
+					return t.unsupported(at, "a sync.Map in a struct or in a named type (use a sync.Map variable)")
 				}
 				t.usesAny = true
 			}
@@ -73,7 +80,7 @@ func (t *translator) leanType(ty types.Type, at ast.Node) string {
 			if ty.TypeArgs().Len() > 0 {
 				args := []string{t.typeRef(ty.Obj().Name())}
 				for i := 0; i < ty.TypeArgs().Len(); i++ {
-					t.checkTypeArg(ty.TypeArgs().At(i), at)
+					t.checkTypeArg(ty.TypeArgs().At(i), ty.TypeParams().At(i), at)
 					args = append(args, atom(t.leanType(ty.TypeArgs().At(i), at)))
 				}
 				return "(" + strings.Join(args, " ") + ")"
@@ -88,17 +95,20 @@ func (t *translator) leanType(ty types.Type, at ast.Node) string {
 		}
 		if plainNamed(ty) {
 			if ty.Obj().Pkg() == t.pkg {
-				return t.typeRef(ty.Obj().Name())
+				return t.instance(t.typeRef(ty.Obj().Name()), ty, at)
 			}
 			if t.isDep(ty.Obj().Pkg()) {
 				if t.depLeftOut(at, ty.Obj()) {
 					return "sorry"
 				}
 				t.useDep(ty.Obj().Pkg())
-				return t.depModule(ty.Obj().Pkg()) + "." + leanName(ty.Obj().Name())
+				return t.instance(t.depModule(ty.Obj().Pkg())+"."+leanName(ty.Obj().Name()), ty, at)
 			}
 		}
 		if _, ok := ty.Underlying().(*types.Struct); ok && t.isDep(ty.Obj().Pkg()) {
+			if n := t.nodeType(ty); n != nil {
+				return t.rejectDepNode(at, n)
+			}
 			if t.depLeftOut(at, ty.Obj()) {
 				return "sorry"
 			}
@@ -111,7 +121,7 @@ func (t *translator) leanType(ty types.Type, at ast.Node) string {
 			// #146), as one of the package.
 			args := []string{name}
 			for i := 0; i < ty.TypeArgs().Len(); i++ {
-				t.checkTypeArg(ty.TypeArgs().At(i), at)
+				t.checkTypeArg(ty.TypeArgs().At(i), ty.TypeParams().At(i), at)
 				args = append(args, atom(t.leanType(ty.TypeArgs().At(i), at)))
 			}
 			return "(" + strings.Join(args, " ") + ")"
@@ -146,19 +156,25 @@ func (t *translator) leanType(ty types.Type, at ast.Node) string {
 		if isFloat(ty.Key()) {
 			return t.unsupported(at, "a map with float keys (NaN is not equal to itself, so the model of a map cannot look a key up)")
 		}
-		if keyHasInterface(ty.Key(), map[types.Type]bool{}) {
-			return t.unsupported(at, "a map with an interface key (any, error or another interface), or a key that holds one (issue #340): Go compares the dynamic types and values, and panics for a key that cannot be hashed, and the model of a map needs an equality of the keys that the sum types of go2lean do not have")
+		if !isAny(ty.Key()) && keyHasInterface(ty.Key(), map[types.Type]bool{}) {
+			return t.unsupported(at, "a map with an interface key (error, or another interface with methods), or a key that holds an interface (issue #340): Go compares the dynamic types and values, and panics for a key that cannot be hashed, and the model of a map needs an equality of the keys that the sum types of go2lean do not have")
 		}
 		switch ty.Elem().Underlying().(type) {
-		case *types.Slice, *types.Map, *types.Pointer:
+		case *types.Pointer:
 			if isHeapPtr(ty.Elem()) {
 				break // an address of the heap is a value (issue #90)
 			}
 			// m[k] would be a second name for the same memory.
-			return t.unsupportedShared(at, "a map of slices, maps or pointers (shared memory)", RuleUnclassified)
+			return t.unsupportedShared(at, "a map of pointers (shared memory)", RuleUnclassified)
+		}
+		if isAny(ty.Key()) {
+			return "(AnyMap " + atom(t.leanType(ty.Elem(), at)) + ")"
 		}
 		return "(GoMap " + atom(t.leanType(ty.Key(), at)) + " " + atom(t.leanType(ty.Elem(), at)) + ")"
 	case *types.Pointer:
+		if isNetipValue(ty.Elem()) {
+			return t.unsupported(at, "a pointer to netip.Addr or netip.Prefix (use the immutable value)")
+		}
 		if l, ok := sysType(ty); ok {
 			return l // *os.File
 		}
@@ -167,7 +183,7 @@ func (t *translator) leanType(ty types.Type, at ast.Node) string {
 			if n.Obj().Pkg() != t.pkg {
 				return t.heapNeeds(at, "a pointer to the //lean:heap type "+n.Obj().Name()+" of another package")
 			}
-			return "(Option (Ref " + t.typeRef(n.Obj().Name()) + "))"
+			return "(Option (" + t.heapRef(n, at) + "))"
 		}
 		// A pointer with one owner (see lean/Go2Lean/Ptr.lean).
 		t.noFuncIn(ty.Elem(), at, "a pointer")
@@ -184,6 +200,31 @@ func (t *translator) leanType(ty types.Type, at ast.Node) string {
 		return t.unsupported(at, "channels")
 	}
 	return t.unsupported(at, "type "+types.TypeString(ty, t.qualifier))
+}
+
+// instance gives the Lean type of ty, a named type that is not a struct, from
+// the Lean name of its declaration. An instance of a generic type is an
+// abbreviation of its underlying type, so it has the rules of that type too,
+// which the declaration cannot check: Mapper[string, *T] is a map of pointers,
+// and Mapper[float64, int] a map with float keys.
+func (t *translator) instance(name string, ty *types.Named, at ast.Node) string {
+	if ty.TypeArgs().Len() == 0 {
+		return name
+	}
+	t.checkTypeArgs(ty, at)
+	t.leanType(ty.Underlying(), at)
+	args := []string{name}
+	for arg := range ty.TypeArgs().Types() {
+		args = append(args, atom(t.leanType(arg, at)))
+	}
+	return "(" + strings.Join(args, " ") + ")"
+}
+
+// checkTypeArgs is checkTypeArg for each type argument of ty.
+func (t *translator) checkTypeArgs(ty *types.Named, at ast.Node) {
+	for i := range ty.TypeArgs().Len() {
+		t.checkTypeArg(ty.TypeArgs().At(i), ty.TypeParams().At(i), at)
+	}
 }
 
 // unitValue is struct{}{} in the model. It is not (), of which strip would
@@ -217,7 +258,7 @@ func (t *translator) defaultIsZero(ty types.Type) bool {
 	if _, ok := ty.(*types.TypeParam); ok {
 		return true
 	}
-	if t.ifaceOf(ty) != nil || isAny(ty) || isError(ty) {
+	if t.ifaceOf(ty) != nil || isAny(ty) || isError(ty) || isHTTPHandler(ty) {
 		return true
 	}
 	if holdsBytesReader(ty) {
@@ -242,17 +283,40 @@ func (t *translator) defaultIsZero(ty types.Type) bool {
 // checkTypeArg refuses a type argument of a generic function or type that
 // the model cannot give the zero value of: the Inhabited instance that Lean
 // finds for it is `default` (see defaultIsZero), and the body of the generic
-// code uses it for `var z T`, make([]T, n) and a missing key of a map.
-func (t *translator) checkTypeArg(ty types.Type, at ast.Node) {
+// code uses it for `var z T`, make([]T, n) and a missing key of a map. It also
+// refuses one that the generic code can compare with ==, where the model
+// compares other things than Go (issue #1122). tp is the type parameter, or
+// nil for a function of the standard library (checkLibElems has its rules).
+func (t *translator) checkTypeArg(ty types.Type, tp *types.TypeParam, at ast.Node) {
 	if holdsReflect(ty, map[types.Type]bool{}) {
 		// == in the generic code would compare reflect.Values, and the model
 		// of a Value has only its type (#620).
 		t.unsupported(at, "the type argument "+types.TypeString(ty, t.qualifier)+" (it has a reflect.Type or a reflect.Value in it: the generic code can compare it with ==, and the model of a reflect.Value has only its type)")
 		return
 	}
+	if tp != nil && types.Comparable(tp) && !isTypeParam(ty) {
+		if why := t.comparesOther(ty); why != "" {
+			t.unsupportedShared(at, "the type argument "+types.TypeString(ty, t.qualifier)+" of the comparable type parameter "+tp.Obj().Name()+" ("+why+")", RuleHeap)
+			return
+		}
+	}
 	if !t.defaultIsZero(ty) {
 		t.unsupported(at, "the type argument "+types.TypeString(ty, t.qualifier)+" (its zero value is not the default of its Lean type, which is what the generic code uses for var z T and make([]T, n); a fixed array has elements in its zero value)")
 	}
+}
+
+// comparesOther tells why == of two values of type ty compares other things in
+// the model than in Go, or gives "".
+func (t *translator) comparesOther(ty types.Type) string {
+	switch {
+	case containsTime(types.Unalias(ty), map[types.Type]bool{}):
+		return "it is or has a time.Time: == of the generic code compares the location and the monotonic clock too"
+	case t.equalNeedsIdentity(ty):
+		return "it is or has an interface, a channel, or a pointer that is not to a //lean:heap type: == of the generic code compares the addresses, and the model compares the values"
+	case containsFloat(types.Unalias(ty), map[types.Type]bool{}):
+		return "it is or has a float: a NaN is not equal to itself, and in the model it is"
+	}
+	return ""
 }
 
 // isBytesReader tells if ty is a bytes.Reader value.
@@ -290,10 +354,13 @@ func (t *translator) zero(ty types.Type, at ast.Node) string {
 	}
 	if isAny(ty) {
 		t.usesAny = true
-		return "GoAny.nil"
+		return t.anyNil()
 	}
-	if isError(ty) || reflectNamed(ty) == "Type" {
+	if isError(ty) || reflectNamed(ty) == "Type" || isHTTPHandler(ty) {
 		return "none"
+	}
+	if isNetipValue(ty) {
+		return "(default : " + t.leanType(ty, at) + ")"
 	}
 	if _, isStruct := ty.Underlying().(*types.Struct); isStruct && !isBytesReader(ty) && holdsBytesReader(ty) {
 		return t.unsupported(at, "the zero value of "+types.TypeString(ty, t.qualifier)+" (it has a bytes.Reader value inside, whose zero value words its errors as bytes.Reader and the model of a struct does not keep that: use a *bytes.Reader from bytes.NewReader)")
@@ -405,7 +472,7 @@ var leanKeywords = map[string]bool{
 	"theorem": true, "def": true, "where": true, "with": true, "from": true,
 	"structure": true, "class": true, "instance": true, "import": true,
 	"for": true, "unless": true, "try": true, "catch": true, "finally": true,
-	"break": true, "continue": true, "true": true, "false": true, "variable": true,
+	"break": true, "continue": true, "variable": true,
 	"universe": true, "section": true, "abbrev": true, "example": true,
 	"inductive": true, "deriving": true, "calc": true, "suffices": true,
 	"obtain": true, "λ": true, "Type": true, "Prop": true, "Sort": true,
@@ -448,36 +515,38 @@ func leanName(s string) string {
 }
 
 // structDeclNames are the names that Lean declares in the namespace of every
-// structure (T.rec, T.recOn, T.casesOn, T.noConfusion, ...): a field of one of
+// structure (T.mk, T.rec, T.recOn, T.casesOn, T.noConfusion, ...), and anyForm, which
+// go2lean makes for an any (dyn.go): a field of one of
 // them is a clash, so leanField writes it with a prime.
 var structDeclNames = map[string]bool{
 	"rec": true, "recOn": true, "casesOn": true, "noConfusion": true,
 	"noConfusionType": true, "below": true, "brecOn": true, "ibelow": true,
-	"binductionOn": true,
+	"binductionOn": true, "anyForm": true, "mk": true,
 }
 
-// leanField is the Lean name of a field of a struct. It is leanName, with the
-// prime of LeanReservedNames only for the names that a structure can read in
-// its own fields and defaults: the types (a field `Int64` hides the type of
-// the field after it: `zb : Int64 := 0` is "type expected") and `none`, `some`
-// and the values of a default. The other names of the list (`get`, `max`,
-// `Err`, ...) are fields as they are: a field is a name of the namespace of its
-// struct (`T.get`), a field `Err` or `max` is common, and the library names
-// that its methods use are not read as the field, or are a type error if they
-// are. `Err` is written `Go2Lean.Err` in a structure.
+// plainFields are the names of LeanReservedNames that a field keeps, as they are common. In a
+// method of T, Lean reads `max` as T.max before the max of the library, and T.max takes a T. The
+// model never gives one of these a T, or gives it nothing, so the wrong reading is a type error.
+// toErr and conv do get a T: `return toErr e` was the field toErr of e (issue #1831).
+var plainFields = map[string]bool{
+	"Err": true, // the model writes Go2Lean.Err in a structure
+	"get": true, "set": true, "modify": true, "max": true, "min": true, "done": true,
+}
+
+// leanField is the Lean name of a field of a struct: leanName, but for the names of plainFields,
+// and with a prime for those of structDeclNames. A field also hides a name in the fields after it
+// and their defaults: after a field `Int64`, `zb : Int64 := 0` is "type expected", and after a
+// field `false`, `b : Bool := false` is that field (issue #1831).
 func leanField(s string) string {
 	if structDeclNames[s] {
 		// A field `rec` is the recursor T.rec that Lean declares for the
 		// structure (issue #631): "constant has already been declared".
 		return s + "'"
 	}
-	if leanKeywords[s] || !plainLeanIdent(s) {
-		return "«" + s + "»"
+	if plainFields[s] {
+		return s
 	}
-	if leanReserved[s] && s != "Err" && (s[0] >= 'A' && s[0] <= 'Z' || s == "none" || s == "some" || s == "true" || s == "false") {
-		return s + "'"
-	}
-	return s
+	return leanName(s)
 }
 
 // modelField gives the Lean field name, including the names in Go2Lean.Net.
@@ -489,6 +558,25 @@ func modelField(ty types.Type, name string) string {
 		return "mtu"
 	}
 	return strings.ToLower(name[:1]) + name[1:]
+}
+
+// modelledFields are the structs of the standard library whose model does not
+// have all the exported fields, with the fields that it has.
+var modelledFields = map[string]map[string]bool{
+	"os/exec.ExitError": {},
+}
+
+const noModelFieldFix = "read or set it in a function with //lean:trusted and a contract that states what it does"
+
+// noModelField gives the full name of the field name of the struct ty, or of
+// the struct that ty points to, if its model does not have it, or "".
+func noModelField(ty types.Type, name string) string {
+	path, typ, _ := sysNamed(ty)
+	fields, ok := modelledFields[path+"."+typ]
+	if !ok || fields[name] {
+		return ""
+	}
+	return path + "." + typ + "." + name
 }
 
 // LeanName is leanName, for the code that writes Lean about a Go package
@@ -593,4 +681,161 @@ func keyHasInterface(ty types.Type, seen map[types.Type]bool) bool {
 		}
 	}
 	return false
+}
+
+// cycleThrough gives another struct of the package that ty, the type of a field
+// of the struct self, names, and whose declaration leads back to self, or nil.
+// Lean defines a structure from the structures before it, so two structs that
+// name each other, also in a pointer, have no order that works (issue #1810).
+// A struct that names itself is fine, also as a type argument (box[*T] in T), but
+// for a generic struct only with its own type parameters (otherInstance).
+func cycleThrough(self *types.TypeName, ty types.Type) *types.TypeName {
+	seen := map[*types.TypeName]bool{}
+	var leadsBack func(o *types.TypeName) bool
+	leadsBack = func(o *types.TypeName) bool {
+		if o == self {
+			return true
+		}
+		if seen[o] {
+			return false
+		}
+		seen[o] = true
+		return slices.ContainsFunc(structsNamed(o.Type().Underlying(), self.Pkg()), func(n *types.Named) bool { return leadsBack(n.Obj()) })
+	}
+	for _, n := range structsNamed(ty, self.Pkg()) {
+		if n.Obj() != self && leadsBack(n.Obj()) {
+			return n.Obj()
+		}
+	}
+	return nil
+}
+
+// otherInstance gives an instance of the generic struct self in ty, the type of
+// one of its fields, with other type arguments than its own type parameters
+// (*T[int] in T[X]), or nil. Lean defines no such structure (issue #1816).
+func otherInstance(self *types.TypeName, ty types.Type) *types.Named {
+	named := structsNamed(ty, self.Pkg())
+	if n := heapPtrElem(ty); n != nil && !heapTagged(self) {
+		named = append(named, n) // Ref (T X) names T, and Ref (T.Tag' X) does not
+	}
+	for _, n := range named {
+		if n.Obj() != self {
+			continue
+		}
+		params := n.Origin().TypeParams()
+		for i := range n.TypeArgs().Len() {
+			if types.Unalias(n.TypeArgs().At(i)) != types.Type(params.At(i)) {
+				return n
+			}
+		}
+	}
+	return nil
+}
+
+// structsNamed gives the structs of pkg that the Lean type of ty names. It looks
+// into a named type that is not a struct, and not into an address of the heap,
+// which does not hold its node.
+func structsNamed(ty types.Type, pkg *types.Package) []*types.Named {
+	var out []*types.Named
+	seen := map[types.Type]bool{}
+	var walk func(ty types.Type)
+	walk = func(ty types.Type) {
+		ty = types.Unalias(ty)
+		if seen[ty] || isHeapPtr(ty) || isTypeParam(ty) {
+			return
+		}
+		seen[ty] = true
+		if n, ok := ty.(*types.Named); ok {
+			for a := range n.TypeArgs().Types() {
+				walk(a)
+			}
+			if n.Obj().Pkg() != pkg {
+				return // a package does not import one that imports it
+			}
+			if _, ok := n.Underlying().(*types.Struct); ok {
+				out = append(out, n)
+				return
+			}
+		}
+		switch u := ty.Underlying().(type) {
+		case *types.Slice:
+			walk(u.Elem())
+		case *types.Array:
+			walk(u.Elem())
+		case *types.Pointer:
+			walk(u.Elem())
+		case *types.Map:
+			walk(u.Key())
+			walk(u.Elem())
+		case *types.Signature:
+			for v := range u.Params().Variables() {
+				walk(v.Type())
+			}
+			for v := range u.Results().Variables() {
+				walk(v.Type())
+			}
+		case *types.Struct:
+			for f := range u.Fields() {
+				walk(f.Type())
+			}
+		}
+	}
+	walk(ty)
+	return out
+}
+
+// containsItself tells whether a value of the type ty, a slice, an array, a
+// map or a function, can hold another value of the type: type T struct{ kids
+// []T }. Lean cannot define such a type, but for a field of T (selfslice.go).
+func (t *translator) containsItself(ty types.Type) bool {
+	if self, ok := t.selfTypes[ty]; ok {
+		return self
+	}
+	self := insideReaches(ty, ty, map[types.Type]bool{})
+	if t.selfTypes == nil {
+		t.selfTypes = map[types.Type]bool{}
+	}
+	t.selfTypes[ty] = self
+	return self
+}
+
+// insideReaches tells whether a part of a value of the type p can be a value of the type ty.
+func insideReaches(p, ty types.Type, seen map[types.Type]bool) bool {
+	switch u := p.Underlying().(type) {
+	case *types.Slice:
+		return reachesType(u.Elem(), ty, seen)
+	case *types.Array:
+		return reachesType(u.Elem(), ty, seen)
+	case *types.Pointer:
+		return reachesType(u.Elem(), ty, seen)
+	case *types.Map:
+		return reachesType(u.Key(), ty, seen) || reachesType(u.Elem(), ty, seen)
+	case *types.Signature:
+		return reachesType(u.Params(), ty, seen) || reachesType(u.Results(), ty, seen)
+	case *types.Struct:
+		for i := range u.NumFields() {
+			if reachesType(u.Field(i).Type(), ty, seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// reachesType tells whether a value of the type p, or a part of it, can be a value of the type
+// ty. An address of the heap does not hold its node.
+func reachesType(p, ty types.Type, seen map[types.Type]bool) bool {
+	if tup, ok := p.(*types.Tuple); ok {
+		for v := range tup.Variables() {
+			if reachesType(v.Type(), ty, seen) {
+				return true
+			}
+		}
+		return false
+	}
+	if seen[p] || isHeapPtr(p) {
+		return false
+	}
+	seen[p] = true
+	return types.Identical(p.Underlying(), ty) || insideReaches(p, ty, seen)
 }

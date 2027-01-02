@@ -29,7 +29,7 @@ bytes.Buffer.Write	modelled	assumption	State.lean:bufferWrite	Appends input byte
 bytes.Buffer.WriteByte	modelled	assumption	State.lean:bufferWriteByte	Appends one byte under the model size limit, excluding allocation failure
 bytes.Buffer.WriteRune	modelled	assumption	State.lean:bufferWriteRune	Appends UTF-8 bytes under the model size limit, excluding allocation failure
 bytes.Buffer.WriteString	modelled	assumption	State.lean:bufferWriteString	Appends string bytes under the model size limit, excluding allocation failure
-bytes.Buffer.WriteTo	havoc	havoc	State.lean:bufferWriteTo	External writer supplies count and error at a fresh input tick
+bytes.Buffer.WriteTo	havoc	havoc	State.lean:bufferWriteTo	With unread bytes, the writer can panic or return a count and error at a fresh input tick
 bytes.Clone	modelled	exact	Runes.lean:bytesClone	Within model preconditions
 bytes.Compare	modelled	exact	Bytes.lean:bytesCompare	Within model preconditions
 bytes.Contains	modelled	exact	Bytes.lean:bytesContains	Within model preconditions
@@ -71,7 +71,7 @@ bytes.Reader.Seek	modelled	exact	State.lean:strReaderSeek	Signed offset from sta
 bytes.Reader.Size	modelled	exact	State.lean:strReaderSize	Original byte length independent of the cursor
 bytes.Reader.UnreadByte	modelled	exact	State.lean:strReaderUnreadByte	Moves back one byte unless already at the start
 bytes.Reader.UnreadRune	modelled	exact	State.lean:strReaderUnreadRune	Restores the previous rune position after ReadRune
-bytes.Reader.WriteTo	havoc	havoc	State.lean:strReaderWriteTo	External writer supplies count and error at a fresh input tick
+bytes.Reader.WriteTo	havoc	havoc	State.lean:strReaderWriteTo	With unread bytes, the writer can panic or return a count and error at a fresh input tick
 bytes.Repeat	modelled	exact	Bytes.lean:bytesRepeat	Nonnegative count with len*count fitting int
 bytes.Replace	modelled	exact	Runes.lean:bytesReplace	Nonoverlapping replacements up to n, negative n means all, within size bounds
 bytes.ReplaceAll	modelled	exact	Runes.lean:bytesReplaceAll	All nonoverlapping matches, empty old inserts at rune boundaries, within size bounds
@@ -95,8 +95,14 @@ bytes.TrimSuffix	modelled	exact	Bytes.lean:bytesTrimSuffix	Within model precondi
 cmp.Compare	modelled	exact	Slices.lean:cmpCompare	Ordered or zero-comparable types accepted by the translator
 cmp.Less	modelled	exact	SlicesOrd.lean:cmpLess	Ordered or zero-comparable types accepted by the translator
 cmp.Or	modelled	exact	Slices.lean:cmpOr	Ordered or zero-comparable types accepted by the translator
+context.Canceled	modelled	exact	Errors.lean:contextCanceled	Sentinel identity and message; errors.Is and == work as for any sentinel
+context.DeadlineExceeded	modelled	exact	Errors.lean:contextDeadlineExceeded	Sentinel identity and message: the only value of an unexported type
 crypto/md5.New	not yet	unreviewed	HashState.lean:md5New	Owned standard hashes only, dispatch pending (#449)
 crypto/sha1.New	not yet	unreviewed	HashState.lean:sha1New	Owned standard hashes only, dispatch pending (#449)
+encoding/base64.Encoding.DecodeString	modelled	exact	Base64.lean:base64DecodeString	Direct unmodified StdEncoding only. Padded standard alphabet, decoded prefix and CorruptInputError offset
+encoding/base64.Encoding.Encode	modelled	exact	Base64.lean:base64Encode	Direct unmodified StdEncoding only. Fresh source converted from string, short destination panics
+encoding/base64.Encoding.EncodeToString	modelled	exact	Base64.lean:base64EncodeToString	Direct unmodified StdEncoding only. Padded output shorter than 2^63 bytes
+encoding/base64.Encoding.EncodedLen	modelled	exact	Base64.lean:base64EncodedLen	Direct unmodified StdEncoding only. Signed int64 length including overflow
 encoding/binary.bigEndian.AppendUint16	modelled	exact	Binary.lean:binaryBigAppendUint16	Big-endian 16-bit append in slice value model
 encoding/binary.bigEndian.AppendUint32	modelled	exact	Binary.lean:binaryBigAppendUint32	Big-endian 32-bit append in slice value model
 encoding/binary.bigEndian.AppendUint64	modelled	exact	Binary.lean:binaryBigAppendUint64	Big-endian 64-bit append in slice value model
@@ -130,6 +136,9 @@ encoding/hex.EncodeToString	modelled	exact	Hex.lean:hexEncodeToString	Two lowerc
 encoding/hex.EncodedLen	modelled	exact	Hex.lean:hexEncodedLen	Signed 64-bit multiplication by two with wraparound
 encoding/hex.ErrLength	modelled	exact	Hex.lean:hexErrLength	Named odd-length sentinel with Go error text
 encoding/json.Marshal	modelled	exact	Json.lean:jsonMarshalString	Plain string and map[string]string only (JsonCollections.lean also models map ordering and nil maps); the error is nil (#475)
+encoding/json.Number	modelled	exact	Str.lean:GoString	Defined string with byte semantics, independent of JSON codecs
+encoding/json.Number.Float64	havoc	havoc	Float.lean:strconvParseFloat	Direct values, ParseFloat at 64 bits with opaque result and the same error restrictions
+encoding/json.Number.Int64	modelled	assumption	Strings.lean:strconvParseInt	Direct values, ParseInt in base 10 at 64 bits with the same NumError quoting assumptions
 encoding/json.Unmarshal	modelled	assumption	Json.lean:decodeError	Into a local string or an owned local map[string]string or []string (JsonCollections.lean); the error is observed only as nil or non-nil; no codec calls (#475)
 errors.As	modelled	exact	Errors.lean:errorsAsF	Supported error targets and wrappers without custom matching methods
 errors.Is	modelled	exact	Errors.lean:errorsIs	Supported error targets and wrappers without custom matching methods
@@ -160,6 +169,7 @@ flag.NArg	havoc	havoc	Os.lean:flagNArg	Derived from an opaque positional argumen
 flag.NFlag	modelled	assumption	LogInputs.lean:flagNFlag	An input: a fresh value for each call (another goroutine can change it); the logger handle is non-nil, as for the other methods
 flag.NewFlagSet	modelled	exact	FlagSet.lean:flagNewFlagSet	Empty unparsed set with the given name for supported policies
 flag.Parse	modelled	assumption	Sys.lean:flagParse	Parsing effects and exits omitted, values supplied as inputs
+flag.PrintDefaults	modelled	assumption	LogInputs.lean:flagPrintDefaults	Default command line only, no custom flags or writers. Output discarded, fresh failure outcome per call
 flag.String	havoc	havoc	Sys.lean:flagString	Requires fresh registration and successful parsing, opaque value by name (#527)
 flag.StringVar	havoc	havoc	Os.lean:flagStringVar	Requires fresh registration and successful parsing, opaque value by name (#527)
 fmt.Errorf	havoc	havoc	Strings.lean:errorf	Exact known representable formats via errorfText, opaque text otherwise including %w
@@ -170,8 +180,8 @@ fmt.Print	modelled	assumption	Sys.lean:fmtPrint	Output effects ignored for exter
 fmt.Printf	modelled	assumption	Sys.lean:fmtPrintf	Output effects ignored for external sinks
 fmt.Println	modelled	assumption	Sys.lean:fmtPrintln	Output effects ignored for external sinks
 fmt.Sprint	havoc	havoc	Strings.lean:fmtSprint	Opaque for unsupported formats or values
-fmt.Sprintf	havoc	havoc	Strings.lean:fmtSprintf	Opaque for unsupported formats or values. Exact (not havoc) for plain %v of an error (FmtError.lean:fmtSprintfError), for literal text around %q of a string and %v of an error such as key %q: %v (FmtError.lean:fmtSprintfQuotedError), and for literal text around one plain %d of a *big.Int (BigInt.lean:bigIntFormatD); the Format, GoString, String and Error guards run first
-fmt.Sprintln	not yet	unreviewed	Strings.lean:sprintlnText	Lean helper only, no translator dispatch
+fmt.Sprintf	havoc	havoc	Strings.lean:fmtSprintf	Opaque for unsupported formats or values. Exact (not havoc) for plain %v of an error (FmtError.lean:fmtSprintfError), for literal text around %q of a string and %v of an error such as key %q: %v (FmtError.lean:fmtSprintfQuotedError), and for literal text around one plain %d of a *big.Int (BigInt.lean:bigIntFormatD); the Format, GoString, String and Error guards run first. With args...: a new unknown text for each call (FmtArgs.lean:fmtSprintfArgs)
+fmt.Sprintln	havoc	havoc	FmtArgs.lean:fmtSprintlnArgs	Only args... with checked formatting methods, fresh unknown bytes followed by a newline
 hash.Hash	not yet	unreviewed	HashState.lean:HashState	Owned standard hashes only, dispatch pending (#449)
 hash.Hash.BlockSize	not yet	unreviewed	HashState.lean:hashBlockSize	Owned standard hashes only, dispatch pending (#449)
 hash.Hash.Reset	not yet	unreviewed	HashState.lean:hashReset	Owned standard hashes only, dispatch pending (#449)
@@ -185,6 +195,7 @@ io.ErrNoProgress	modelled	exact	Errors.lean:errNoProgress	Package sentinel ident
 io.ErrShortBuffer	modelled	exact	Errors.lean:errShortBuffer	Package sentinel identity for the supported error tree
 io.ErrShortWrite	modelled	exact	Errors.lean:errShortWrite	Package sentinel identity for the supported error tree
 io.ErrUnexpectedEOF	modelled	exact	Errors.lean:errUnexpectedEOF	Package sentinel identity for the supported error tree
+io.MultiWriter	modelled	assumption	WriterResults.lean:ioMultiWriter	A new opaque writer; writers given one by one, no buffer, builder or slice of writers
 io.ReadAll	havoc	havoc	Os.lean:ioReadAllResult	External input
 io.ReadFull	havoc	havoc	Os.lean:readerReadFullResult	External input
 io.Reader	havoc	havoc	Sys.lean:Reader	Opaque source, each read supplies a fresh input
@@ -198,8 +209,9 @@ io/fs.ErrExist	modelled	exact	Errors.lean:errExist	Package sentinel identity for
 io/fs.ErrInvalid	modelled	exact	Errors.lean:errInvalid	Package sentinel identity for the supported error tree
 io/fs.ErrNotExist	modelled	exact	Errors.lean:errNotExist	Package sentinel identity for the supported error tree
 io/fs.ErrPermission	modelled	exact	Errors.lean:errPermission	Package sentinel identity for the supported error tree
-io/fs.FileInfo	havoc	havoc	Os.lean:FileInfo	Stat snapshot of presence, name, size and directory status
+io/fs.FileInfo	havoc	havoc	Os.lean:FileInfo	Stat snapshot of presence, name, size, directory status and modification time
 io/fs.FileInfo.IsDir	havoc	havoc	Os.lean:fileInfoIsDir	External input
+io/fs.FileInfo.ModTime	havoc	havoc	Os.lean:fileInfoModTime	Opaque time of a fresh read-only os.Stat result, panic on failure
 io/fs.FileInfo.Name	havoc	havoc	Os.lean:fileInfoName	External input
 io/fs.FileInfo.Size	havoc	havoc	Os.lean:fileInfoSize	External input
 log.Default	modelled	assumption	Os.lean:logDefault	Non-nil logger handle without identity or mutable output settings
@@ -376,6 +388,19 @@ net.Interfaces	havoc	havoc	Net.lean:netInterfaces	Fresh interface table or error
 net.ParseCIDR	modelled	assumption	NetCIDR.lean:netParseCIDR	Exact bytes and nil results; the error is a *net.ParseError by text only: tested against nil, not by type or identity (#608)
 net.ParseIP	modelled	exact	NetIP.lean:netParseIP	IPv4 and IPv6 syntax of Go 1.24, nil for invalid text, 16 bytes otherwise (#608)
 net/http.CanonicalHeaderKey	modelled	exact	HttpHeader.lean:httpCanonicalHeaderKey	ASCII token canonicalization, preserving every byte if any is invalid; closed constant arguments in private immutable package initializers
+net/http.ErrServerClosed	modelled	exact	Errors.lean:httpErrServerClosed	Sentinel identity and message; errors.Is and == work as for any sentinel
+net/http.Handler	modelled	assumption	HttpHandler.lean:HttpHandler	Nil or a value that the model knows nothing about; ServeHTTP, comparison of two handlers, assertions and conversions are rejected
+net/http.NotFoundHandler	havoc	havoc	HttpHandler.lean:httpNotFoundHandler	Not nil, with no other fact
+net/http.RedirectHandler	havoc	havoc	HttpHandler.lean:httpRedirectHandler	Not nil, with no other fact
+net/netip.Addr	modelled	exact	NetipValues.lean:Addr	Immutable invalid, IPv4 and IPv6 values, preserving mapped addresses and IPv6 zone bytes
+net/netip.Addr.IsValid	modelled	exact	NetipValues.lean:netipAddrIsValid	True for initialized IPv4 or IPv6 values including unspecified addresses
+net/netip.Addr.String	modelled	exact	NetipValues.lean:netipAddrString	Go address text including mapped IPv6 prefixes and raw zone bytes, for representable strings
+net/netip.Addr.Unmap	modelled	exact	NetipValues.lean:netipAddrUnmap	Drops the mapped prefix and zone of IPv4-mapped IPv6 only
+net/netip.Addr.WithZone	modelled	exact	NetipValues.lean:netipAddrWithZone	Replaces or clears the raw zone bytes of IPv6; IPv4 and invalid addresses are unchanged
+net/netip.MustParsePrefix	modelled	assumption	NetipValues.lean:netipMustParsePrefix	Preserves host bits and address family, rejects zones; invalid input panics with a model message
+net/netip.ParseAddr	modelled	assumption	NetipValues.lean:netipParseAddr	Exact address and error nilness; error may only be discarded or compared with nil in Go code
+net/netip.Prefix	modelled	exact	NetipValues.lean:Prefix	Immutable prefix with original address bits and width
+net/netip.Prefix.Contains	modelled	exact	NetipValues.lean:netipPrefixContains	Compares only the high prefix bits of same-family unscoped addresses; invalid prefixes never match
 net/url.Parse	modelled	assumption	Url.lean:urlParse	Parser port, result unknown where the Go versions differ, with what the error wraps (#903), error text uses Unicode 17, no concrete *url.Error
 net/url.ParseQuery	modelled	unreviewed	UrlValues.lean:urlParseQuery	Dispatched (#475); the map is an in-out variable, no second name for it; unknown for 10000 & or more: the Go versions differ there (#903)
 net/url.PathEscape	modelled	exact	Url.lean:urlPathEscape	Path segment byte escapes including slash, uppercase hex
@@ -406,6 +431,8 @@ net/url.Values.Get	modelled	unreviewed	UrlValues.lean:urlValuesGet	Dispatched (#
 net/url.Values.Has	modelled	unreviewed	UrlValues.lean:urlValuesHas	Dispatched (#475); the map is an in-out variable, no second name for it
 net/url.Values.Set	modelled	unreviewed	UrlValues.lean:urlValuesSet	Dispatched (#475); the map is an in-out variable, no second name for it
 os.Args	havoc	havoc	Os.lean:osArgs	Opaque initial command line, mutation unsupported
+os.Chdir	havoc	havoc	Os.lean:osChdir	Fresh error input, no relation to later working directory or file observations
+os.Chmod	havoc	havoc	Host.lean:osChmod	Fresh error input, the mode must be a constant
 os.Create	havoc	havoc	Os.lean:osCreate	External input or effect
 os.Environ	havoc	havoc	Os.lean:osEnviron	External input or effect
 os.ErrClosed	modelled	exact	Errors.lean:errClosed	Package sentinel identity for the supported error tree
@@ -427,10 +454,13 @@ os.IsNotExist	modelled	assumption	NotExist.lean:osIsNotExist	Only of nil, a sent
 os.LookupEnv	havoc	havoc	Os.lean:osLookupEnv	External input or effect
 os.Mkdir	havoc	havoc	Os.lean:osMkdir	External input or effect
 os.MkdirAll	havoc	havoc	Os.lean:osMkdirAll	External input or effect
+os.MkdirTemp	havoc	havoc	Host.lean:osMkdirTemp	Fresh name and error, no relation between them
 os.Open	havoc	havoc	Os.lean:osOpen	External input or effect
 os.OpenFile	havoc	havoc	Os.lean:osOpenFile	External input or effect
+os.ProcessState.ExitCode	modelled	assumption	Errors.lean:exitErrorExitCode	Only through an *exec.ExitError; no other *os.ProcessState
 os.ReadFile	havoc	havoc	Os.lean:osReadFile	External input or effect
 os.Remove	havoc	havoc	Os.lean:osRemove	External input or effect
+os.RemoveAll	havoc	havoc	Host.lean:osRemoveAll	Fresh error input
 os.Setenv	havoc	havoc	Os.lean:osSetenv	External input or effect
 os.Stat	havoc	havoc	Os.lean:osStat	External input or effect
 os.Stderr	modelled	assumption	Sys.lean:File	Fixed non-nil File.stderr handle
@@ -438,6 +468,8 @@ os.Stdin	modelled	assumption	Sys.lean:File	Fixed non-nil File.stdin handle
 os.Stdout	modelled	assumption	Sys.lean:File	Fixed non-nil File.stdout handle
 os.Unsetenv	havoc	havoc	Os.lean:osUnsetenv	External input or effect
 os.WriteFile	havoc	havoc	Os.lean:osWriteFile	External input or effect
+os/exec.ExitError	modelled	assumption	Errors.lean:Exec.ExitError	Only as the pointer target of errors.As, with ExitCode and the error text; no Stderr or ProcessState field
+os/exec.LookPath	havoc	havoc	Host.lean:execLookPath	Fresh path and error, no relation between them
 path.Base	modelled	exact	Path.lean:pathBase	last nonempty slash component with dot and root defaults
 path.Clean	modelled	exact	Path.lean:pathClean	lexical slash cleanup with rooted parent handling
 path.Dir	modelled	exact	Path.lean:pathDir	cleaned directory from final slash split
@@ -449,10 +481,13 @@ path/filepath.Abs	modelled	assumption	FilepathAbs.lean:filepathAbs	Unix only, ab
 path/filepath.Base	modelled	exact	Path.lean:pathBase	Unix only, last nonempty slash component with dot and root defaults
 path/filepath.Clean	modelled	exact	Path.lean:pathClean	Unix only, lexical slash cleanup with rooted parent handling
 path/filepath.Dir	modelled	exact	Path.lean:pathDir	Unix only, cleaned directory from final slash split
+path/filepath.ErrBadPattern	modelled	exact	FilepathMatch.lean:errBadPattern	Standard sentinel identity and text
 path/filepath.Ext	modelled	exact	Path.lean:pathExt	Unix only, last dot suffix in final component
 path/filepath.FromSlash	modelled	exact	Path.lean:filepathSlash	Unix only, slash is already the native separator
+path/filepath.Glob	havoc	havoc	Host.lean:filepathGlob	Fresh names and error, no relation between them
 path/filepath.IsAbs	modelled	exact	Path.lean:pathIsAbs	Unix only, leading slash test
 path/filepath.Join	modelled	exact	Path.lean:filepathJoin	Unix only, own dispatch apart from path.Join, panics on strings.Join length overflow
+path/filepath.Match	modelled	exact	FilepathMatch.lean:filepathMatch	Unix only, validates each reached chunk and retries stars by byte
 path/filepath.Split	modelled	exact	Path.lean:pathSplit	Unix only, splits after last slash, retaining directory separator
 path/filepath.ToSlash	modelled	exact	Path.lean:filepathSlash	Unix only, native separator is already slash
 reflect.Indirect	modelled	exact	Reflect.lean:Value	Immediate local field selection or validity observation of a known concrete pointer; no retained arbitrary result (#791)
@@ -526,6 +561,14 @@ regexp.Regexp.Split	modelled	assumption	Regexp.lean:regexpSplit	Split limits and
 regexp.Regexp.String	modelled	exact	Regexp.lean:regexpString	Original compiled pattern bytes
 regexp.Regexp.SubexpIndex	modelled	exact	Regexp.lean:regexpSubexpIndex	First named capture index, empty or absent name gives -1
 regexp.Regexp.SubexpNames	modelled	exact	Regexp.lean:regexpSubexpNames	Capture names in order including unnamed groups and slot zero
+runtime.Callers	havoc	havoc	Host.lean:runtimeCallers	Fresh return PCs, bounded prefix write to an owned destination, count and untouched suffix preserved
+runtime.Func	havoc	havoc	Host.lean:RuntimeFunc	Read-only metadata of a FuncForPC result, no pointer identity
+runtime.Func.FileLine	havoc	havoc	Host.lean:runtimeFuncFileLine	Opaque file and line for the given PC, panic on nil
+runtime.Func.Name	havoc	havoc	Host.lean:runtimeFuncName	Opaque name, empty on nil
+runtime.FuncForPC	havoc	havoc	Host.lean:runtimeFuncForPC	Fresh optional metadata for a nil test or direct observations, no escape
+runtime.NumCPU	havoc	havoc	Host.lean:runtimeNumCPU	One opaque value for the run, not known to be positive
+runtime.Version	havoc	havoc	Host.lean:runtimeVersion	One opaque value for the run
+runtime/debug.Stack	havoc	havoc	Host.lean:debugStack	Fresh bytes for each call
 slices.Backward	modelled	exact	Slice.lean:get	Direct range loops over a slice only; existing range alias checks apply, and system functions are excluded (#599)
 slices.BinarySearch	modelled	exact	SlicesOrd.lean:slicesBinarySearch	Supported element types in the slice value model, subject to the alias checks
 slices.BinarySearchFunc	modelled	assumption	SlicesFunc.lean:slicesBinarySearchFunc	Total effect-free callback satisfying the operation’s ordering or predicate contract
@@ -558,7 +601,7 @@ slices.Replace	modelled	exact	SlicesOrd.lean:slicesReplace	Supported element typ
 slices.Reverse	modelled	exact	Slices.lean:slicesReverse	Supported element types in the slice value model, subject to the alias checks
 slices.Sort	modelled	exact	Slices.lean:slicesSort	Supported element types in the slice value model, subject to the alias checks
 slices.SortFunc	havoc	havoc	Funcs.lean:slicesSortFunc	Sorted permutation under a total strict weak ordering, unknown tie order
-slices.SortStableFunc	modelled	assumption	Funcs.lean:slicesSortStableFunc	Total effect-free callback satisfying the operation’s ordering or predicate contract
+slices.SortStableFunc	modelled	assumption	Funcs.lean:slicesSortStableFunc	Stable sort under a total strict weak ordering, else an unknown permutation or panic
 slices.Sorted	modelled	assumption	Slices.lean:slicesSort	Slice contents only, excluding capacity, nil identity and observable sharing
 slices.SortedFunc	havoc	havoc	Funcs.lean:slicesSortFunc	Sorted permutation under a total strict weak ordering, unknown tie order
 slices.SortedStableFunc	modelled	assumption	Funcs.lean:slicesSortStableFunc	Stable on slice values, map iterators use a permutation with unknown tie order
@@ -571,12 +614,15 @@ sort.SearchInts	modelled	exact	SlicesOrd.lean:sortSearchOrd	Supported element ty
 sort.SearchStrings	modelled	exact	SlicesOrd.lean:sortSearchOrd	Supported element types in the slice value model, subject to the alias checks
 sort.Slice	havoc	havoc	Funcs.lean:sortSlice	Sorted permutation under a total strict weak ordering, unknown tie order
 sort.SliceIsSorted	modelled	assumption	SlicesFunc.lean:sortSliceIsSorted	Total effect-free callback satisfying the operation’s ordering or predicate contract
-sort.SliceStable	modelled	assumption	Funcs.lean:sortSliceStable	Total effect-free callback satisfying the operation’s ordering or predicate contract
+sort.SliceStable	modelled	assumption	Funcs.lean:sortSliceStable	Stable sort under a total strict weak ordering, else an unknown permutation or panic
 sort.Sort	havoc	havoc	Funcs.lean:sortSlice	Sorted permutation under a total strict weak ordering, unknown tie order
-sort.Stable	modelled	assumption	Funcs.lean:sortSliceStable	Total effect-free callback satisfying the operation’s ordering or predicate contract
+sort.Stable	modelled	assumption	Funcs.lean:sortSliceStable	Stable sort under a total strict weak ordering, else an unknown permutation or panic
+sort.StringSlice	modelled	exact	Slice.lean:Slice	Only a fresh local made with make, no aliases
+sort.StringSlice.Sort	modelled	exact	Slices.lean:slicesSort	Direct calls on a fresh local with checked receiver write-back
 sort.Strings	modelled	exact	Slices.lean:slicesSort	Supported element types in the slice value model, subject to the alias checks
 sort.StringsAreSorted	modelled	exact	SlicesOrd.lean:slicesIsSorted	Supported element types in the slice value model, subject to the alias checks
 strconv.AppendBool	modelled	exact	Runes.lean:strconvAppendBool	Append lowercase boolean, len(dst)+5 fits int under slice sharing restrictions
+strconv.AppendFloat	havoc	havoc	Float.lean:strconvAppendFloat	Append opaque formatted bytes under slice sharing checks, opaque outcome for large destinations or precision after checking bit size
 strconv.AppendInt	modelled	exact	Runes.lean:strconvAppendInt	Append signed digits in bases 2 through 36, len(dst)+66 fits int under slice sharing restrictions
 strconv.AppendQuote	modelled	assumption	Quote.lean:strconvAppendQuote	Appends string literal with invalid bytes escaped, Unicode 17 printable tables differ from Go 1.24
 strconv.AppendQuoteRune	modelled	assumption	Quote.lean:strconvAppendQuoteRune	Appends rune literal, Unicode 17 printable tables differ from Go 1.24
@@ -657,7 +703,7 @@ strings.Reader.Seek	modelled	exact	State.lean:strReaderSeek	Signed offset from s
 strings.Reader.Size	modelled	exact	State.lean:strReaderSize	Original byte length independent of the cursor
 strings.Reader.UnreadByte	modelled	exact	State.lean:strReaderUnreadByte	Moves back one byte unless already at the start
 strings.Reader.UnreadRune	modelled	exact	State.lean:strReaderUnreadRune	Restores the previous rune position after ReadRune
-strings.Reader.WriteTo	havoc	havoc	State.lean:strReaderWriteTo	External writer supplies count and error at a fresh input tick
+strings.Reader.WriteTo	havoc	havoc	State.lean:strReaderWriteTo	With unread bytes, the writer can panic or return a count and error at a fresh input tick
 strings.Repeat	modelled	exact	StringsMore.lean:stringsRepeat	Nonnegative count with len*count fitting int
 strings.Replace	modelled	exact	StringsMore.lean:stringsReplace	Nonoverlapping replacements up to n, negative n means all, within size bounds
 strings.ReplaceAll	modelled	exact	StringsMore.lean:stringsReplaceAll	All nonoverlapping matches, empty old inserts at rune boundaries, within size bounds
@@ -693,8 +739,10 @@ sync.Map.Swap	rejected	rejected		Unsupported sync.Map operation in internal/tran
 sync.Mutex	modelled	assumption	Sys.lean:Mutex	Sequential model omits lock scheduling and cross-call misuse checks
 sync.Mutex.Lock	modelled	assumption	Sys.lean:mutexLock	Sequential lock discipline, shared state can change
 sync.Mutex.Unlock	modelled	assumption	Sys.lean:mutexUnlock	Sequential lock discipline, shared state can change
-sync.Once	modelled	assumption	Os.lean:Once	Sequential done flag, no recovered panic or competing calls
-sync.Once.Do	modelled	assumption	Os.lean:onceDo	Sequential done flag, no recovered panic or competing calls
+sync.Once	modelled	assumption	Os.lean:Once	A done flag, no recovered panic, and the function of a competing call changes only the struct that holds the Once
+sync.Once.Do	modelled	assumption	Os.lean:onceDo	A done flag, no recovered panic, and the function of a competing call changes only the struct that holds the Once
+sync.Pool.Get	havoc	havoc	Sync.lean:poolGet	Arrays of numbers, unknown contents, and only if no Put of the package gives memory with another name
+sync.Pool.Put	havoc	havoc	Sync.lean:poolGet	No effect, because the table has no other name
 sync.RWMutex	modelled	assumption	Sys.lean:RWMutex	Sequential model omits lock scheduling and cross-call misuse checks
 sync.RWMutex.Lock	modelled	assumption	Sys.lean:rwLock	Sequential lock discipline, shared state can change
 sync.RWMutex.RLock	modelled	assumption	Sys.lean:rwRLock	Sequential lock discipline, shared state can change
@@ -744,6 +792,7 @@ sync/atomic.Uint64.CompareAndSwap	modelled	assumption	Sync.lean:atomicCompareAnd
 sync/atomic.Uint64.Load	modelled	assumption	Sync.lean:atomicLoad	Sequential operation within synchronization model
 sync/atomic.Uint64.Store	modelled	assumption	Sync.lean:atomicStore	Sequential operation within synchronization model
 sync/atomic.Uint64.Swap	modelled	assumption	Sync.lean:atomicSwap	Sequential operation within synchronization model
+syscall.Getenv	havoc	havoc	Os.lean:osLookupEnv	The value of os.LookupEnv, not after os.Setenv in the same function
 time.Date	havoc	havoc	Time.lean:timeDateNew	Normalizes UTC fields with opaque fallback for extreme dates and field values
 time.Duration	modelled	exact	Time.lean:Duration	Signed 64-bit nanoseconds
 time.Duration.Abs	modelled	exact	Time.lean:durationAbs	Saturates the minimum signed duration

@@ -18,14 +18,6 @@ func Alias() bool {
 	return false
 }
 
-func ShortCircuit(run bool) int {
-	a := []int{0}
-	if run && add(a, 1) {
-		return a[0]
-	}
-	return 0
-}
-
 func zero() int { return 0 }
 
 func BadBorrow() int {

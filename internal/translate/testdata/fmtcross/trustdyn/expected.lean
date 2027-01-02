@@ -86,26 +86,30 @@ abbrev A.Fill.spec : Prop :=
   | .A v => A.Fill v a0
 
 /-- `func Call(x J, s []int)` (trustdyn.go:17), trusted: go2lean did not translate its body. -/
-opaque Call (x : J) (s : (Slice Int64)) : GoM (Slice Int64) :=
+opaque Call (x : J) (s : (Slice Int64)) : (HeapM Mem) (Slice Int64) :=
   placeholder "Call" fun _ => default
 
 /-- The contract of `Call`. -/
 abbrev Call.spec : Prop :=
-  ∀ (x : J) (s : (Slice Int64)),
-    ⦃ True ⦄ Call x s ⦃ fun _ => True ⦄
+  ∀ (x : J) (s : (Slice Int64)) (h0 : Mem),
+    ⦃ fun h => h = h0 ∧ True ⦄ Call x s
+    ⦃ fun _ h => True ∧
+        (h.world = h0.world) ⦄
 
 /-- The contract of `Call` is trusted (//lean:trusted). -/
 axiom Call.trusted : Call.spec
 go_spec Call.trusted
 
 /-- `func Give(s []int)` (trustdyn.go:14), trusted: go2lean did not translate its body. -/
-opaque Give (s : (Slice Int64)) : GoM (Slice Int64) :=
+opaque Give (s : (Slice Int64)) : (HeapM Mem) (Slice Int64) :=
   placeholder "Give" fun _ => default
 
 /-- The contract of `Give`. -/
 abbrev Give.spec : Prop :=
-  ∀ (s : (Slice Int64)),
-    ⦃ True ⦄ Give s ⦃ fun _ => True ⦄
+  ∀ (s : (Slice Int64)) (h0 : Mem),
+    ⦃ fun h => h = h0 ∧ True ⦄ Give s
+    ⦃ fun _ h => True ∧
+        (h.world = h0.world) ⦄
 
 /-- The contract of `Give` is trusted (//lean:trusted). -/
 axiom Give.trusted : Give.spec
@@ -197,7 +201,7 @@ axiom Clear.trusted : Clear.spec
 go_spec Clear.trusted
 
 /-- `func Run() int` (trustdyn.go:46) -/
-def Run : GoM Int64 := do
+def Run : (HeapM Mem) Int64 := do
   let mut s : (Slice Int64) := (Slice.ofList [1] : (Slice Int64))
   let r ← Call (J.A ({ N := 1 } : A)) s
   s := r
@@ -205,6 +209,9 @@ def Run : GoM Int64 := do
 
 /-- The contract of `Run`. -/
 abbrev Run.spec : Prop :=
-  ⦃ True ⦄ Run ⦃ fun _ => True ⦄
+  ∀ (h0 : Mem),
+    ⦃ fun h => h = h0 ∧ True ⦄ Run
+    ⦃ fun _ h => True ∧
+        (h.world = h0.world) ⦄
 
 end trustdyn

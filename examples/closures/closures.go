@@ -79,3 +79,33 @@ func (d *Graph[N]) Walk(start string, n int) map[string]bool {
 	visit(start, n)
 	return seen
 }
+
+// Times calls f n times, and stops if f says so.
+//
+//lean:requires forall i int :: returns(f(i))
+func Times(n int, f func(i int) bool) {
+	//lean:invariant 0 <= i
+	//lean:decreases n - i
+	for i := 0; i < n; i++ {
+		if !f(i) {
+			return
+		}
+	}
+}
+
+// Tens adds in a literal that is an argument of Times. go2lean makes a copy of
+// Times for the literal. The lines with callee are of that copy: an invariant
+// of its loop, and its contract. The other line is of the literal.
+//
+//lean:requires 0 <= n && n <= 100
+//lean:ensures result == 10*n
+func Tens(n int) int {
+	total := 0
+	//lean:callee requires total == 0 && 0 <= n && n <= 100
+	//lean:callee ensures total == 10*n
+	//lean:callee invariant total == 10*i && i <= n
+	//lean:requires 0 <= total && total <= 1000
+	//lean:ensures total == old(total) + 10 && result
+	Times(n, func(int) bool { total += 10; return true })
+	return total
+}

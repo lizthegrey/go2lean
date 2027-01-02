@@ -396,7 +396,8 @@ def RuneCount (p : (Slice UInt8)) : GoM Int64 := do
   let mut n : Int64 := 0
   while n < np
     invariant done =>
-      (((0 ≤ n.toInt) ∧ (n.toInt ≤ np.toInt)) ∧ (np.toInt = (p.size : Int))) ∧
+      (ret = none → (((0 ≤ n.toInt) ∧ (n.toInt ≤ np.toInt)) ∧ (np.toInt = (p.size : Int)))) ∧
+        (¬ done → ret = none) ∧
         (match ret with | none => True | some result => (0 ≤ result.toInt) ∧ (result.toInt ≤ (p.size : Int))) ∧
         (done → ret = none → ¬ (n < np))
     decreasing (np.toInt - n.toInt).toNat

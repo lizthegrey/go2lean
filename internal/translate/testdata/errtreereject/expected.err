@@ -1,0 +1,6 @@
+input.go:37:6: unsupported: a call of errors.Is can run the method Is of E: it has a statement other than return, if, switch, range and an assignment to a local variable (input.go:16). The model does not run it, so an effect of it (a write of a variable, a panic, another answer the next time) is lost (issue #872)
+    Make the method only read its receiver and its argument: return e.err, t == ErrX, or o, ok := t.(*T)
+input.go:45:6: unsupported: a call of errors.As can run the method As of A: it has a statement other than return, if, switch, range and an assignment to a local variable (input.go:22). The model does not run it, so an effect of it (a write of a variable, a panic, another answer the next time) is lost (issue #872)
+    Make the method only read its receiver and its argument: return e.err, t == ErrX, or o, ok := t.(*T)
+input.go:52:6: unsupported: a call of errors.Unwrap can run the method Unwrap of U[T any]: it has a statement other than return, if, switch, range and an assignment to a local variable (input.go:28). The model does not run it, so an effect of it (a write of a variable, a panic, another answer the next time) is lost (issue #872)
+    Make the method only read its receiver and its argument: return e.err, t == ErrX, or o, ok := t.(*T)

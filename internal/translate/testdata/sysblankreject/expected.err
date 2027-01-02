@@ -1,0 +1,13 @@
+input.go:20:5: unsupported: a comparison of structs with a blank field (_), which Go does not compare, in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:28:5: unsupported: a comparison of structs with a blank field (_), which Go does not compare, in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:37:5: unsupported: a comparison of structs with a blank field (_), which Go does not compare, in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:45:5: unsupported: a comparison of structs with a blank field (_), which Go does not compare, in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:57:7: unsupported: a comparison of structs with a blank field (_), which Go does not compare, in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:65:5: unsupported: a comparison of structs with a blank field (_), which Go does not compare, in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:71:15: //lean:always: a comparison of structs with a blank field (_), which Go does not compare, is not permitted in a condition of a concurrent program

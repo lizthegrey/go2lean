@@ -33,7 +33,7 @@ abbrev «show».spec : Prop :=
 
 /-- `func Run()` (input.go:17) -/
 def Run : GoM Unit := do
-  let _ ← «show» ({ N := 1 } : (W Int64))
+  let _ ← «show» (T := (W Int64)) ({ N := 1 } : (W Int64))
   pure ()
 
 /-- The contract of `Run`. -/

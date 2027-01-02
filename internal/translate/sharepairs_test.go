@@ -23,10 +23,10 @@ func shareVar(name string) *types.Var {
 // each one, in both orders.
 func TestSharePairAdd(t *testing.T) {
 	x, y := shareVar("x"), shareVar("y")
-	strong := sharePair{a: sharePlace{x, nil}, b: sharePlace{y, nil}, exact: true, param: true}
-	weak := sharePair{a: sharePlace{x, nil}, b: sharePlace{y, nil}, cell: true, aLong: true, bLong: true}
+	strong := sharePair{a: sharePlace{v: x}, b: sharePlace{v: y}, exact: true, param: true}
+	weak := sharePair{a: sharePlace{v: x}, b: sharePlace{v: y}, cell: true, aLong: true, bLong: true}
 	for _, order := range [][]sharePair{{strong, weak}, {weak, strong}, {strong, weak.flip()}} {
-		ids, s := newShareIDs(), shareState{}
+		ids, s := newShareIDs(), newShareState()
 		for _, p := range order {
 			s.add(ids, p)
 		}
@@ -48,10 +48,10 @@ func TestSharePairCut(t *testing.T) {
 	x, y := shareVar("x"), shareVar("y")
 	long := []string{".a", "*", ".a", "*", ".a", "*", ".a"}
 	for _, p := range []sharePair{
-		{a: sharePlace{x, long}, b: sharePlace{y, nil}, exact: true},
-		{a: sharePlace{x, nil}, b: sharePlace{y, long}, exact: true},
+		{a: sharePlace{v: x, path: long}, b: sharePlace{v: y}, exact: true},
+		{a: sharePlace{v: x}, b: sharePlace{v: y, path: long}, exact: true},
 	} {
-		s := shareState{}
+		s := newShareState()
 		s.add(newShareIDs(), p)
 		got := s.sorted()[0]
 		if got.exact || len(got.a.path)+len(got.b.path) != maxShareSteps {
@@ -59,12 +59,52 @@ func TestSharePairCut(t *testing.T) {
 		}
 	}
 	// A state with too many pairs is cut, and no memory is lost.
-	ids, s := newShareIDs(), shareState{}
+	ids, s := newShareIDs(), newShareState()
 	for i := 0; i <= maxSharePairs; i++ {
-		s.add(ids, sharePair{a: sharePlace{x, []string{"s[]"}}, b: sharePlace{shareVar("v"), []string{".a", "*", ".a"}}, exact: true})
+		s.add(ids, sharePair{a: sharePlace{v: x, path: []string{"s[]"}}, b: sharePlace{v: shareVar("v"), path: []string{".a", "*", ".a"}}, exact: true})
 	}
-	if got := s.bound(ids, 0); len(got) != maxSharePairs+1 {
-		t.Errorf("%d pairs, want one for each variable", len(got))
+	if got := s.bound(ids, 0); got.size() != maxSharePairs+1 {
+		t.Errorf("%d pairs, want one for each variable", got.size())
+	}
+}
+
+// TestShareReduced: a summary for a call has no pair that an inexact pair of the
+// values around the two places has in it, and keeps each one that says more.
+func TestShareReduced(t *testing.T) {
+	x, y := shareVar("x"), shareVar("y")
+	at := func(v *types.Var, path ...string) sharePlace { return sharePlace{v: v, path: path} }
+	wide := sharePair{a: at(x, "*"), b: at(y), aLong: true, bLong: true}
+	for _, c := range []struct {
+		name    string
+		wide, p sharePair
+		stays   bool
+	}{
+		{"parts of both", wide, sharePair{a: at(x, "*", ".f"), b: at(y, ".g"), aLong: true}, false},
+		{"an exact pair of parts", wide, sharePair{a: at(x, "*", ".f"), b: at(y, ".f"), exact: true}, false},
+		{"the other order", wide, sharePair{a: at(y, ".g"), b: at(x, "*", ".f"), bLong: true}, false},
+		{"the first place is not a part", wide, sharePair{a: at(x), b: at(y, ".g")}, true},
+		{"the second place is not a part", sharePair{a: at(x), b: at(y, "*"), aLong: true, bLong: true}, sharePair{a: at(x, ".f"), b: at(y)}, true},
+		{"another second variable", wide, sharePair{a: at(x, "*", ".f"), b: at(x, "*", ".g")}, true},
+		{"another first variable", wide, sharePair{a: at(y, "*", ".f"), b: at(y, ".g")}, true},
+		{"one variable by two names", wide, sharePair{a: at(x, "*", ".f"), b: at(y, ".g"), cell: true}, true},
+		{"one variable next to one variable", sharePair{a: at(x), b: at(y), cell: true, aLong: true, bLong: true}, sharePair{a: at(x, ".f"), b: at(y, ".g"), cell: true}, true},
+		{"next to an exact pair", sharePair{a: at(x, "*"), b: at(y), exact: true, aLong: true, bLong: true}, sharePair{a: at(x, "*", ".f"), b: at(y, ".g")}, true},
+		{"exact next to an exact pair", sharePair{a: at(x, "*"), b: at(y), exact: true, aLong: true, bLong: true}, sharePair{a: at(x, "*", ".f"), b: at(y, ".g"), exact: true}, true},
+		{"next to one of a type parameter", sharePair{a: at(x, "*"), b: at(y), param: true, aLong: true, bLong: true}, sharePair{a: at(x, "*", ".f"), b: at(y, ".g")}, true},
+		{"a longer slice", sharePair{a: at(x, "*"), b: at(y), aLong: true}, sharePair{a: at(x, "*", ".f"), b: at(y, ".g"), bLong: true}, true},
+		{"parts of one variable", sharePair{a: at(x), b: at(x, ".f"), aLong: true, bLong: true}, sharePair{a: at(x, ".f", ".q"), b: at(x, ".g")}, false},
+		{"a longer slice in one variable", sharePair{a: at(x), b: at(x, ".f"), aLong: true}, sharePair{a: at(x, ".f", ".q"), b: at(x, ".g"), aLong: true}, true},
+		{"a longer slice in the other order", sharePair{a: at(x, "*"), b: at(y), aLong: true}, sharePair{a: at(y, ".g"), b: at(x, "*", ".f"), aLong: true}, true},
+	} {
+		ids, s := newShareIDs(), newShareState()
+		s.add(ids, c.wide)
+		s.add(ids, c.p)
+		if got := s.reduced().size() == 2; got != c.stays {
+			t.Errorf("%s: the pair stays: %v, want %v", c.name, got, c.stays)
+		}
+		if s.size() != 2 {
+			t.Errorf("%s: reduced changed the state", c.name)
+		}
 	}
 }
 
@@ -95,13 +135,13 @@ func TestShareMeets(t *testing.T) {
 	x, y := shareVar("x"), shareVar("y")
 	for _, exact := range []bool{true, false} {
 		for _, flip := range []bool{true, false} {
-			p := sharePair{a: sharePlace{x, nil}, b: sharePlace{y, nil}, exact: exact, aLong: true}
+			p := sharePair{a: sharePlace{v: x}, b: sharePlace{v: y}, exact: exact, aLong: true}
 			if flip {
 				p = p.flip()
 			}
-			s := shareState{}
+			s := newShareState()
 			s.add(newShareIDs(), p)
-			m := s.meets(sharePlace{x, []string{"*", ".a"}})
+			m := s.meets(sharePlace{v: x, path: []string{"*", ".a"}})
 			if len(m) != 1 {
 				t.Fatalf("%d places, want 1", len(m))
 			}
@@ -112,7 +152,7 @@ func TestShareMeets(t *testing.T) {
 			if m[0].y.v != y || len(m[0].y.path) != want || m[0].pair.cell != exact || m[0].pair.aLong == exact {
 				t.Errorf("exact %v: %+v", exact, m[0])
 			}
-			if len(s.meets(sharePlace{shareVar("z"), nil})) != 0 {
+			if len(s.meets(sharePlace{v: shareVar("z")})) != 0 {
 				t.Error("another variable has a pair")
 			}
 		}
@@ -227,6 +267,84 @@ again:
 }`},
 		{"many-pairs", "type big struct {\n" + fields.String() + "}\n//lean:trusted\nfunc Many(b, c *big, n int) *big {\nfor range n {\nfor range n {\n" +
 			sets.String() + takes.String() + "}\n}\nreturn c\n}"},
+		// Methods that write a type with pointers to its own type, as those of the
+		// Command of cobra do: the summaries have many pairs of its parts (#1605).
+		{"own-type", `type Set struct {
+	actual, formal map[string]*Flag
+	sorted         []*Flag
+	norm           func(string) string
+}
+
+type Flag struct {
+	name string
+	vals []string
+}
+
+type Cmd struct {
+	parent *Cmd
+	kids   []*Cmd
+	help   *Cmd
+	args   []string
+	set0   *Set
+	set1   *Set
+}
+
+//lean:trusted
+func (s *Set) Add(f *Flag) {
+	s.formal[f.name] = f
+	s.sorted = append(s.sorted, f)
+}
+
+//lean:trusted
+func (s *Set) Join(o *Set) {
+	for _, f := range o.sorted {
+		s.Add(f)
+	}
+}
+
+//lean:trusted
+func (c *Cmd) Set0() *Set {
+	if c.set0 == nil {
+		c.set0 = &Set{}
+	}
+	if c.parent != nil {
+		c.set0.Join(c.parent.Set1())
+	}
+	return c.set0
+}
+
+//lean:trusted
+func (c *Cmd) Set1() *Set {
+	if c.set1 == nil {
+		c.set1 = &Set{}
+	}
+	if c.parent != nil {
+		c.set1.Join(c.parent.Set0())
+	}
+	return c.set1
+}
+
+//lean:trusted
+func (c *Cmd) Child(k *Cmd) {
+	k.parent = c
+	c.kids = append(c.kids, k)
+	c.help = k
+}
+
+//lean:trusted
+func (c *Cmd) Run0(k *Cmd) {
+	c.Child(k)
+	c.Set0().Join(k.Set0())
+	c.Set1().Join(k.Set1())
+}
+
+//lean:trusted
+func (c *Cmd) Run1(k *Cmd) {
+	c.Child(k)
+	c.Set0().Join(k.Set1())
+	c.Set1().Join(k.Set0())
+	k.Run0(c.help)
+}`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()

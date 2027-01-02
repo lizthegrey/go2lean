@@ -14,8 +14,8 @@ import (
 // the program shows which one an empty s is. Two facts about a slice do:
 //
 //   - nilIfEmpty: the slice is nil if it is empty. Then s == nil is
-//     len(s) == 0. This is so for nil, a literal with elements, and
-//     append(s, x);
+//     len(s) == 0. This is so for nil, a literal with elements,
+//     append(s, x), and a match of a regular expression (isRegexpMatch);
 //   - notNil: the slice is not nil. Then s == nil is false. This is so for
 //     make, each literal, and a part of a slice that is not nil.
 //
@@ -30,7 +30,11 @@ import (
 // All other slices have no fact: a parameter, a field, an element, a
 // variable of the package, a variable whose address the program takes, the
 // result of a function value, an interface method, a //lean:trusted function
-// or a function of another package. There s == nil is an error.
+// or a function of another package. There an empty s can be nil or not, and
+// s == nil is an input (inputs.go, issue #948): false if s has an element,
+// and else a value that a proof does not know, new at each comparison
+// (Std.sliceIsNil). So the proof holds for both empty slices. A contract, and
+// a place that cannot read an input, have an error.
 
 type nilFact int
 
@@ -86,8 +90,16 @@ func (t *translator) sliceNilFacts() *nilFacts {
 	var values []nilValue
 	for _, file := range t.files {
 		for _, d := range file.Decls {
-			if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil && !docHas(fd.Doc, "//lean:trusted") {
+			if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil {
 				values = append(values, t.nilValuesIn(fd, nf)...)
+				if docHas(fd.Doc, "//lean:trusted") {
+					// The model does not have its body. showsHidden asks about its
+					// variables.
+					sig := t.funcObj(fd).Type().(*types.Signature)
+					for i := range sig.Results().Len() {
+						nf.known[nilResult{t.funcObj(fd), i}] = false
+					}
+				}
 			}
 		}
 	}
@@ -265,7 +277,28 @@ func (t *translator) nilCallHas(c *ast.CallExpr, i int, fact nilFact) bool {
 		return false
 	}
 	fn, ok := t.info.Uses[id].(*types.Func)
-	return ok && t.nilKnown(nilResult{fn.Origin(), i}, fact)
+	if !ok {
+		return false
+	}
+	if i == 0 && isRegexpMatch(fn) {
+		return fact == nilIfEmpty
+	}
+	return t.nilKnown(nilResult{fn.Origin(), i}, fact)
+}
+
+// isRegexpMatch tells if fn is a method of regexp.Regexp whose result is nil
+// if there is no match, and else has an element: the whole match, or its two
+// indexes. Find is not one: a match of the empty text gives an empty slice
+// that is not nil.
+// [Go 1.24.11, src/regexp/regexp.go:844–1061](https://github.com/golang/go/blob/go1.24.11/src/regexp/regexp.go#L844-L1061)
+func isRegexpMatch(fn *types.Func) bool {
+	switch fn.FullName() {
+	case "(*regexp.Regexp).FindIndex", "(*regexp.Regexp).FindStringIndex",
+		"(*regexp.Regexp).FindSubmatch", "(*regexp.Regexp).FindSubmatchIndex",
+		"(*regexp.Regexp).FindStringSubmatch", "(*regexp.Regexp).FindStringSubmatchIndex":
+		return true
+	}
+	return false
 }
 
 // nilExprHas tells if the slice e has the fact.
@@ -320,13 +353,73 @@ func (t *translator) nilExprHas(e ast.Expr, fact nilFact) bool {
 	return false
 }
 
-// sliceNilReason is the error of a comparison with nil that has no model.
+// sliceNilReason is the error of a comparison with nil in a contract that has
+// no model.
 const sliceNilReason = "comparison of a slice with nil where an empty slice can be nil or not nil: the model has one empty slice (it has the comparison for a local variable and the result of a function of the package whose values are all nil, make, a literal or an append to one of these; use len(s) == 0 if the two are the same to the program)"
 
-// sliceNil translates s == nil (or s != nil, if not) for the slice e, with
-// the Lean term s.
-func (t *translator) sliceNil(e ast.Expr, s string, not bool) (string, bool) {
-	return sliceNilTerm(s, not, t.nilExprHas(e, nilIfEmpty), t.nilExprHas(e, notNil))
+// sliceNil translates s == nil (or s != nil, if not) for the slice s, one of
+// the sides of e.
+func (f *funcCtx) sliceNil(e *ast.BinaryExpr, s ast.Expr, not bool) string {
+	t := f.t
+	term := atom(f.value(s))
+	if c, ok := sliceNilTerm(term, not, t.nilExprHas(s, nilIfEmpty), t.nilExprHas(s, notNil)); ok {
+		return c
+	}
+	if where := f.noIO(); where != "" {
+		t.unsupportedIn(e, "comparison of a slice with nil "+where+", where an empty slice can be nil or not nil: the model has one empty slice, and reads which one it is as an input, only in a function or a method that is called directly (use len(s) == 0 if the two are the same to the program)", issueLanguage)
+	}
+	c := "(← Std.sliceIsNil " + term + ")"
+	if not {
+		c = "(!" + c + ")"
+	}
+	return c
+}
+
+// writerWithNil gives w if e compares an io.Writer w with nil, and else nil.
+func (t *translator) writerWithNil(e *ast.BinaryExpr) ast.Expr {
+	for _, pair := range [][2]ast.Expr{{e.X, e.Y}, {e.Y, e.X}} {
+		if isNil(t.info, pair[1]) && sinkType(t.info.TypeOf(pair[0])) == "Writer" {
+			return pair[0]
+		}
+	}
+	return nil
+}
+
+// writerNil translates w == nil or w != nil for an io.Writer w, one of the
+// sides of e. The model has one writer and does not know if it is nil, so the
+// comparison is an input, new each time, and a proof holds for a nil writer and
+// for one that is not nil. A write to a nil writer panics in Go, and
+// Std.writerWriteResult and the others can panic for each writer.
+func (f *funcCtx) writerNil(e *ast.BinaryExpr, w ast.Expr) string {
+	term := atom(f.value(w))
+	if where := f.noIO(); where != "" {
+		return f.t.unsupported(e, "comparison of io.Writer with nil "+where+" (the model does not know if a value of the type is nil: the comparison is an input, which only a function or a method that is called directly can read)")
+	}
+	c := "(← Std.writerIsNil " + term + ")"
+	if e.Op == token.NEQ {
+		c = "(!" + c + ")"
+	}
+	return c
+}
+
+// inputCompare tells if e is a comparison that is an input: of an io.Writer
+// with nil, of a slice with nil where an empty slice can be nil or not, or of
+// the addresses of the first elements of two slices (slicefirst.go).
+func (t *translator) inputCompare(e *ast.BinaryExpr) bool {
+	if a, _ := t.firstElems(e); a != nil {
+		return true
+	}
+	if t.writerWithNil(e) != nil {
+		return true
+	}
+	s := e.X
+	if isNil(t.info, s) {
+		s = e.Y
+	} else if !isNil(t.info, e.Y) {
+		return false
+	}
+	ty := t.info.TypeOf(s)
+	return isSliceType(ty) && !isNetBytes(ty) && !t.nilExprHas(s, nilIfEmpty) && !t.nilExprHas(s, notNil)
 }
 
 func sliceNilTerm(s string, not, ifEmpty, never bool) (string, bool) {
