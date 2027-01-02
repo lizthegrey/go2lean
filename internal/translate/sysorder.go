@@ -247,6 +247,9 @@ func (o *sysOrder) expr(e ast.Expr) sysEffects {
 		if _, ok := sf.t.afterFunc(e); ok {
 			out.op, out.change = true, true // the function can run at once
 		}
+		if sf.isDirCall(e) != nil {
+			out.panics = true // for a nil interface
+		}
 		if sf.contextFunc(e) == "WithCancel" {
 			out.op, out.change = true, true
 		}

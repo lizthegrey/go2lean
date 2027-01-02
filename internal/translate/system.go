@@ -730,6 +730,9 @@ func (sf *sysFunc) stateExpr(e ast.Expr, info *types.Info, d directive) string {
 			if sf.sameDone(info.Types[e.X], info.Types[e.Y]) {
 				return bad(sameDoneMsg)
 			}
+			if fileInfoInside(info.Types[e.X].Type) {
+				return bad(fileInfoMsg)
+			}
 			if t.sysText && sysHasText(info.Types[e.X].Type) {
 				return bad("a comparison of strings or errors, in a program that builds one (fmt.Sprintf, s + t),")
 			}
@@ -1798,6 +1801,12 @@ func (sf *sysFunc) assignStmt(s *ast.AssignStmt) {
 		sf.withCancel(s.Lhs, ast.Unparen(s.Rhs[0]).(*ast.CallExpr), s)
 		return
 	}
+	if len(s.Lhs) == 2 && len(s.Rhs) == 1 && (s.Tok == token.DEFINE || s.Tok == token.ASSIGN) {
+		if c := sf.t.statCall(s.Rhs[0]); c != nil {
+			sf.stat(s.Lhs, c, s)
+			return
+		}
+	}
 	if len(s.Lhs) != len(s.Rhs) {
 		// ctx, cancel := context.WithTimeout(parent, d)
 		if c, ok := ast.Unparen(s.Rhs[0]).(*ast.CallExpr); ok && sf.libraryCall(c) {
@@ -2168,6 +2177,9 @@ func (sf *sysFunc) expr(e ast.Expr) string {
 		}
 		if r, ok := sf.timerCall(e, false); ok {
 			return r
+		}
+		if x := sf.isDirCall(e); x != nil {
+			return sf.isDir(x, e)
 		}
 		if !sf.cloneCall(e) && sf.libraryCall(e) {
 			return "(.lit 0)"

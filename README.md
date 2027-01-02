@@ -476,6 +476,8 @@ Supported:
 
 - a `*log.Logger` from `log.New` for `os.Stdout`, `os.Stderr` or `io.Discard`, with `Print`, `Printf` and `Println` ([the rules](docs/subset.md#concurrency))
 
+- `os.Stat` and `os.Lstat` in a concurrent program, with `IsDir`: a proof holds for each state of the disk ([the rules](docs/subset.md#concurrency))
+
 - methods with a value receiver in a concurrent program: a copy reads each field, as in Go ([the rules](docs/subset.md#concurrency))
 
 - calls of the functions and the methods of the other packages of the module in a concurrent program ([the rules](docs/subset.md#concurrency))
@@ -507,6 +509,8 @@ Still to do:
   - a read of shared memory in a statement with a call, a receive or an atomic operation
 
   - a method with a pointer receiver of a type that is not a struct, and a method value ([#928](https://github.com/kitproj/go2lean/issues/928))
+
+  - the other functions of `os`, the other methods of an `fs.FileInfo`, and `time.Time` ([#928](https://github.com/kitproj/go2lean/issues/928))
 
   - a function of another package that uses a package-level variable, and a function of another module ([#928](https://github.com/kitproj/go2lean/issues/928))
 

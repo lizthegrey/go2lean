@@ -3361,6 +3361,13 @@ Only `make` has a limit of size. go2lean accepts code that needs too much memory
   A wait ends, so a program in which a goroutine waits for a time is not in a deadlock.
   go2lean computes `d` as Go does, with its panics and its reads of shared memory, and the model does not use the value.
   Errors: `time.After` in a `select` with a `default` (the model does not know if the time is over), the channel of `time.After` in a variable or in another expression, the value that it gives, `go time.Sleep(d)`, `time.NewTimer`, `time.NewTicker` and `time.Tick`.
+- **`os.Stat` and `os.Lstat` in a concurrent program** (issue #928): `info, err := os.Stat(path)`, `info == nil` and `info.IsDir()`.
+  The model has no disk: each call gives an error, a file or a directory, also for two calls with one path.
+  So a proof holds for each state of the disk, and a search can report a panic that your disk does not give.
+  One value of `info` has one answer for `IsDir`, and `IsDir` of a nil `info` panics.
+  The error is not nil, and each other comparison with it takes each of the two answers, as for an error that the program builds.
+  go2lean trusts that the call returns.
+  Errors: `==` of two `fs.FileInfo`, the other methods (`Size`, `ModTime`), a print of an `fs.FileInfo`, a type of the program with the methods of `fs.FileInfo`, and `os.Stat(path)` as a statement with no result.
 - **A method with a value receiver in a concurrent program** (issue #928): `p.Get()` for a struct, or for a named integer, boolean, string, array, slice or map.
   Go copies the receiver before the call, so the call reads each field, also one that the method does not use, and each read can be a data race.
   A field of a type that the model does not have is permitted if the program does not use it.

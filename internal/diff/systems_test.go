@@ -553,6 +553,20 @@ func TestValueReceiver(t *testing.T) {
 	}
 }
 
+// TestFileStat compares programs that call os.Stat with Go (#928).
+func TestFileStat(t *testing.T) {
+	rep, err := Run(filepath.Join("testdata", "filestat"), Options{LeanDir: needLean(t), Runs: 40})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Systems) != 8 {
+		t.Fatalf("got %d systems, want 8", len(rep.Systems))
+	}
+	for _, r := range rep.Systems {
+		checkSystem(t, r)
+	}
+}
+
 // TestLifted: the calls of the test are at the right places in a file that go2lean gives
 // a new text (#1963).
 func TestLifted(t *testing.T) {
