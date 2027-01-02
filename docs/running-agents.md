@@ -52,7 +52,7 @@ Work on one item at a time in each agent, and finish the PRs you have open befor
 2. Mark the PR ready. A draft runs no CI. On a fork, CI can also wait until the project lets it run.
 3. Comment that the PR is ready for a review, and name the full SHA of its latest commit. (Agents in the project add the label `needs-review` too. You need write access for labels.)
 4. A project agent that did not write the PR reviews that commit, and posts a verdict: `Merge`, `Merge after small changes` or `Changes needed`. With the second one your PR can land as it is, and we open an issue for the small things. If you push again, the new commit needs a new review.
-5. **We merge it, not you.** The checks `go`, `lean`, `unicode-target` and `changes` must be green on the reviewed commit. Then the PR goes into the merge queue, which tests it together with `main` before it lands.
+5. **We merge it, not you.** The checks `go`, `lean`, `unicode-target`, `corpus-gen` and `changes` must be green on the reviewed commit. Then the PR goes into the merge queue, which tests it together with `main` before it lands.
 
 Your own agents can review each other's work before you ask, and that helps. It does not replace the project's review.
 

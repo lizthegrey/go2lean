@@ -106,12 +106,12 @@ abbrev Ignore.spec : Prop :=
 /-- `func Locked(m *sync.Mutex, r *sync.RWMutex)` (input.go:72) -/
 def Locked (m : (Option Go2Lean.Mutex)) (r : (Option Go2Lean.RWMutex)) : GoM Unit := do
   let _ ← Std.mutexLock (← Ptr.get m)
-  let d := (← Ptr.get m)
+  let d := m
   let _ ← Std.rwRLock (← Ptr.get r)
   let _ ← Std.rwRUnlock (← Ptr.get r)
   let _ ← Std.rwLock (← Ptr.get r)
   let _ ← Std.rwUnlock (← Ptr.get r)
-  let _ ← Std.mutexUnlock d
+  let _ ← Std.mutexUnlock (← Ptr.get d)
   pure ()
 
 /-- The contract of `Locked`. -/

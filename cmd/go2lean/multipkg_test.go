@@ -148,11 +148,11 @@ func TestMultiPkg(t *testing.T) {
 	// A struct of another package with a field that the model leaves out (issue #1789): the
 	// other fields can be used, and a place that can see that one is an error.
 	out, code = go2lean("check", "-no-lock", "./useomits")
-	if code != 0 || !strings.Contains(out, "checked 5 contracts, 0 without a proof") || !strings.Contains(out, "note: the model leaves out the field S.Out (") {
+	if code != 0 || !strings.Contains(out, "checked 6 contracts, 0 without a proof") || !strings.Contains(out, "note: the model leaves out the field S.Out (") {
 		t.Fatalf("check ./useomits = %d:\n%s", code, out)
 	}
 	out, code = go2lean("run-diff", "./useomits")
-	if code != 0 || !strings.Contains(out, ": 40 calls, 0 with different results") || strings.Count(out, "skipped") != 4 || strings.Count(out, "the model leaves out a field of a struct in") != 4 {
+	if code != 0 || !strings.Contains(out, ": 80 calls, 0 with different results") || strings.Count(out, "skipped") != 4 || strings.Count(out, "the model leaves out a field of a struct in") != 4 {
 		t.Errorf("run-diff ./useomits = %d:\n%s", code, out)
 	}
 	out, code = go2lean("refute", "./useomits.Next", "omits.S{N: 1}")
@@ -173,6 +173,25 @@ func TestMultiPkg(t *testing.T) {
 	// does not use is no error (issue #1853).
 	if out, code = go2lean("check", "-no-lock", "./sysomits"); code != 0 {
 		t.Errorf("check ./sysomits = %d:\n%s", code, out)
+	}
+
+	// A function of another package as a value.
+	out, code = go2lean("check", "-no-lock", "./usecmps")
+	if code != 0 || !strings.Contains(out, " contracts, 0 without a proof") {
+		t.Errorf("check ./usecmps = %d:\n%s", code, out)
+	}
+	out, code = go2lean("run-diff", "./usecmps")
+	if code != 0 || !strings.Contains(out, " calls, 0 with different results") {
+		t.Errorf("run-diff ./usecmps = %d:\n%s", code, out)
+	}
+	out, code = go2lean("gen", "./badcmps")
+	if code != 1 {
+		t.Errorf("gen ./badcmps = %d:\n%s", code, out)
+	}
+	for _, line := range []string{"6", "8", "10", "12", "14", "16", "18", "20", "25"} {
+		if !strings.Contains(out, "badcmps.go:"+line+":") {
+			t.Errorf("gen ./badcmps: no error for line %s in:\n%s", line, out)
+		}
 	}
 
 	// go_verify unfolds the constant variables of another package.

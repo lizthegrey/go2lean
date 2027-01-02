@@ -25,11 +25,8 @@ structure edge where
   -- The model leaves out the field node: the field node of edge names node, and the fields of node lead back to edge: Lean defines a structure from the ones before it, so it has no order for these (issue #1810).
   deriving Repr, Inhabited
 
-/-- `type item struct` -/
-structure item (T : Type) [Inhabited T] where
-  -- The model leaves out the field kids: a field with the type list, which contains itself through a slice, an array, a map or a function: Lean cannot define list.
-  v : T := default
-  deriving Inhabited
+/-- `type edges []edge` -/
+abbrev edges := (Slice edge)
 
 /-- `type tree struct` -/
 structure tree where
@@ -50,6 +47,18 @@ structure tree where
 /-- The zero value of `tree`: its fields have the zero values of Go, which `default` of a fixed array does not give (issue #388). -/
 instance : Inhabited tree := ⟨{}⟩
 
+/-- `type item struct` -/
+structure item (T : Type) [Inhabited T] where
+  kids'raw : Array (item T) := #[]
+  v : T := default
+  deriving Inhabited
+
+/-- The field `kids` of `item`. The structure has its array, as Lean permits no `Slice` of a type in the type itself. -/
+@[simp, go_simp] def item.kids {T : Type} [Inhabited T] (x' : item T) : Slice (item T) := Slice.ofArray x'.kids'raw
+
+/-- `type list[T any] []item[T]` -/
+abbrev list (T : Type) [Inhabited T] := (Slice (item T))
+
 /-- `type idle struct` -/
 structure idle where
   -- The model leaves out the field kids: a field with the type edges, which contains itself through a slice, an array, a map or a function: Lean cannot define edges.
@@ -67,6 +76,15 @@ def Skip (p : (Option parser)) : GoM (Option parser) := do
 abbrev Skip.spec : Prop :=
   ∀ (p : (Option parser)),
     ⦃ (p ≠ none) ∧ (((p.getD default).mark.toInt) < 100) ⦄ Skip p ⦃ fun p' => ((p'.getD default).mark.toInt) = (((p.getD default).mark.toInt) + 1) ⦄
+
+/-- `func (e edges) Len() int` (input.go:22) -/
+def edges.Len (e : edges) : GoM Int64 := do
+  return e.len
+
+/-- The contract of `Len`. -/
+abbrev edges.Len.spec : Prop :=
+  ∀ (e : edges),
+    ⦃ True ⦄ edges.Len e ⦃ fun _ => True ⦄
 
 /-- `func Count(x *node) int` (input.go:36) -/
 def Count (x : (Option node)) : GoM Int64 := do

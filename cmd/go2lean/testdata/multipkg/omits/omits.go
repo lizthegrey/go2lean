@@ -31,9 +31,19 @@ type Holder struct {
 }
 
 // Kids contains itself, so no model has it, and the one of Kid has the other field.
-type Kids []Kid
+type Kids map[string]Kid
 
 type Kid struct {
 	Kids Kids
 	N    int
 }
+
+// Tree contains itself through a slice, and its model has the field (issue #1566).
+type Tree struct {
+	Kids []*Tree
+	N    int
+}
+
+//lean:requires t != nil && len(t.Kids) < 1000
+//lean:ensures t != nil && len(t.Kids) == len(old(t.Kids))+1
+func (t *Tree) Add(n int) { t.Kids = append(t.Kids, &Tree{N: n}) }

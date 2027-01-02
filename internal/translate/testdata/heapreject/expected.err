@@ -18,21 +18,19 @@ input.go:60:11: unsupported: a slice or a map that is not new, written to a //le
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
 input.go:60:11: unsupported: a copy of a slice or map shares its memory
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:65:2: unsupported: an assignment of two or more values where a target is in the heap (write one assignment for each)
-    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
-input.go:71:2: unsupported: a read of n.Next in a statement that calls Set, which writes the field Next of a node: Go does not say which is first
+input.go:66:2: unsupported: a read of n.Next in a statement that calls Set, which writes the field Next of a node: Go does not say which is first
     Read the field in a statement of its own.
-input.go:71:2: unsupported: an assignment to the heap through a pointer that is read from the heap, with a value that calls a function that uses the heap (Go reads the pointer first: write it to a variable)
+input.go:66:2: unsupported: an assignment to the heap through a pointer that is read from the heap, with a value that calls a function that uses the heap (Go reads the pointer first: write it to a variable)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
-input.go:82:2: unsupported: a value of the //lean:heap type Node (use a pointer *Node)
+input.go:77:2: unsupported: a value of the //lean:heap type Node (use a pointer *Node)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
-input.go:82:7: unsupported: *p of the //lean:heap type Node, which has a slice, a map or a pointer (a copy of the node would share memory)
+input.go:77:7: unsupported: *p of the //lean:heap type Node, which has a slice, a map or a pointer (a copy of the node would share memory)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
-input.go:88:9: unsupported: a pointer to a //lean:heap type as an interface value (the sum type of an interface has values of the value model)
+input.go:83:9: unsupported: a pointer to a //lean:heap type as an interface value (the sum type of an interface has values of the value model)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
-input.go:94:19: //lean:decreases: length(p) of a //lean:heap pointer needs a loop that steps by p = p.f, or a function that calls itself with p.f for one field f, with p a variable of the function
-input.go:94:19: //lean:decreases needs an integer expression
-input.go:114:6: unsupported: the //lean:heap type Generic has size zero (no fields, or only fields of size zero, or an array of length zero): Go may give two allocations of it the same address, so a comparison of two pointers to it is unspecified, and the model has distinct addresses; add a field, or do not use a pointer to it (issue #450)
+input.go:89:19: //lean:decreases: length(p) of a //lean:heap pointer needs a loop that steps by p = p.f, or a function that calls itself with p.f for one field f, with p a variable of the function
+input.go:89:19: //lean:decreases needs an integer expression
+input.go:109:6: unsupported: the //lean:heap type Generic has size zero (no fields, or only fields of size zero, or an array of length zero): Go may give two allocations of it the same address, so a comparison of two pointers to it is unspecified, and the model has distinct addresses; add a field, or do not use a pointer to it (issue #450)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90
-input.go:118:18: unsupported: a pointer to a //lean:heap type as an interface value (the sum type of an interface has values of the value model)
+input.go:113:18: unsupported: a pointer to a //lean:heap type as an interface value (the sum type of an interface has values of the value model)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/90

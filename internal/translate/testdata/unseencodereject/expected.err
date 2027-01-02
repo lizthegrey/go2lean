@@ -65,6 +65,8 @@ input.go:253:51: unsupported: a call that can run a function value that go2lean 
     Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
 input.go:258:9: unsupported: a read of p.n in a statement that calls runIndex, which writes the field n of a node: Go does not say which is first
     Read the field in a statement of its own.
+input.go:258:9: unsupported: the operand p.n can panic, and the call in runIndex(slices.IndexFunc[[]int], xs, f) need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
 input.go:258:15: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
     Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
 input.go:258:24: unsupported: index of func[S ~[]E, E any](s S, f func(E) bool) int

@@ -43,10 +43,6 @@ theorem le_of_not_lt {a b : α} (h : ¬ a < b) : b ≤ a := (le_iff b a).2 h
 end GoOrdered
 
 /-- The elements of a slice literal. -/
-theorem Slice.ofList_data_size {α : Type} (l : List α) (h : l.length < 2 ^ 63) :
-    (Slice.ofList l h).data.size = l.length := by
-  simp [Slice.ofList]
-
 theorem Slice.ofList_data_getElem! {α : Type} [Inhabited α] (l : List α) (h : l.length < 2 ^ 63)
     (k : Nat) : (Slice.ofList l h).data[k]! = l[k]! := by
   simp [Slice.ofList]

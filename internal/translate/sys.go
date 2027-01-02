@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/kitproj/go2lean/internal/statcall"
+	"github.com/kitproj/go2lean/internal/stringslicesort"
 )
 
 // The output, process and synchronisation functions (lean/Go2Lean/Sys.lean).
@@ -447,7 +448,7 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 	sig := fn.Type().(*types.Signature)
 	path := fn.Pkg().Path()
 	// The type checker uses the current package's short name as its path.
-	if (path == "flag" || path == "net/netip") && fn.Pkg() == t.pkg {
+	if (path == "flag" || path == "net/netip" || path == "sort") && fn.Pkg() == t.pkg {
 		return "", 0, false
 	}
 	name := fn.Name()
@@ -693,6 +694,11 @@ func (f *funcCtx) sysCallTerm(c *ast.CallExpr) (term string, kind sysKind, ok bo
 	}
 	rpath, rname, _ := sysNamed(sig.Recv().Type())
 	switch rpath + "." + rname + "." + name {
+	case "sort.StringSlice.Sort":
+		if f.fd == nil || !stringslicesort.Direct(f.fd, c, t.info) {
+			return t.unsupported(c, "sort.StringSlice.Sort requires a fresh local without aliases"), sysValue, true
+		}
+		return "Std.slicesSort " + atom(f.value(sel.X)), sysValue, true
 	case "runtime.Func.Name", "runtime.Func.FileLine":
 		s := t.info.Selections[sel]
 		if s == nil || s.Kind() != types.MethodVal || len(s.Index()) != 1 || !f.runtimeFuncReceiver(sel.X) {

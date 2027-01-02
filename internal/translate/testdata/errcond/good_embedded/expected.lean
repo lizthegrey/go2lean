@@ -44,7 +44,7 @@ instance : ErrType w where
   unwrap x := none
 
 /-- The pointer method set includes `Unwrap`. -/
-def w.errTypePtr.dictionary : ErrType w :=
+@[instance_reducible] def w.errTypePtr.dictionary : ErrType w :=
   { (inferInstance : ErrType w) with unwrap := fun x => (w.Unwrap (some x)).valueD none }
 
 @[simp, go_simp] theorem w.errTypePtr.model_name : @ErrType.name w w.errTypePtr.dictionary = "local:errcond.w" := rfl

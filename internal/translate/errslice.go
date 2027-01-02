@@ -145,6 +145,12 @@ func (t *translator) unsafeInProgram() string {
 			}
 		}
 	}
+	// The library gives a reflect.Value to code that does not import reflect: json.UnsupportedValueError has one.
+	for e, tv := range t.info.Types {
+		if tv.Type != nil && ofReflect(tv.Type) {
+			return "the package has a value of the type " + tv.Type.String() + " (" + t.shortPos(e.Pos()) + "), which can write the slice through the error"
+		}
+	}
 	// A package of another module has no model, and the packages of importerLooks are not for one.
 	if t.opts.Dir == "" || t.opts.source || t.opts.looks.off {
 		return ""
@@ -168,6 +174,15 @@ func (t *translator) unsafeInProgram() string {
 		return "the package in " + at + ", which can be in one program with this one, uses unsafe, reflect, cgo or assembly, which can write the slice through the error"
 	}
 	return ""
+}
+
+// ofReflect tells if ty is a type of package reflect, or a pointer to one.
+func ofReflect(ty types.Type) bool {
+	if p, ok := types.Unalias(ty).(*types.Pointer); ok {
+		ty = p.Elem()
+	}
+	n, ok := types.Unalias(ty).(*types.Named)
+	return ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "reflect"
 }
 
 // errSliceUse tells which use of the slice type tn, in the expression e of the

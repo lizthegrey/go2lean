@@ -87,7 +87,7 @@ func (t *translator) rejectDepNode(at ast.Node, n *types.Named) string {
 	}
 	name := n.Obj().Pkg().Name() + "." + n.Obj().Name()
 	return t.unsupportedFix(at, "a node of a //lean:heap type of another package",
-		"a node of the //lean:heap type "+name+" of another package: the nodes are in the state of that package, and the model of this one does not see its writes (issue #1785)",
+		"a node of the //lean:heap type "+name+" of another package: the nodes are in the state of that package, and the model of this one does not see its writes (issue #1785)"+t.copies.reason(n.Obj().Pkg()),
 		"Put the code that reads or writes the node in the package of the type, and call it with values that are not nodes.")
 }
 

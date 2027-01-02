@@ -56,9 +56,10 @@ var stdSentinels = map[string]stdSentinel{
 	// context.DeadlineExceeded is not an errors.New value: it is a value of
 	// the type context.deadlineExceededError, an empty struct that no other
 	// package can name. So only the variable has a value equal to it.
-	"context.Canceled":         {"Std.contextCanceled", "context.Canceled"},
-	"context.DeadlineExceeded": {"Std.contextDeadlineExceeded", "context.DeadlineExceeded"},
-	"net/http.ErrServerClosed": {"Std.httpErrServerClosed", "net/http.ErrServerClosed"},
+	"context.Canceled":            {"Std.contextCanceled", "context.Canceled"},
+	"context.DeadlineExceeded":    {"Std.contextDeadlineExceeded", "context.DeadlineExceeded"},
+	"net/http.ErrServerClosed":    {"Std.httpErrServerClosed", "net/http.ErrServerClosed"},
+	"path/filepath.ErrBadPattern": {"_root_.Go2Lean.FilepathMatch.errBadPattern", "path/filepath.ErrBadPattern"},
 }
 
 // stdSentinel is a sentinel of the standard library: its Lean name and its
@@ -918,7 +919,7 @@ func (t *translator) errTypeInstance(tn *types.TypeName) string {
 	}
 	fmt.Fprintf(&b, "  unwrap x := %s\n", unwrap)
 	if splitUnwrap {
-		fmt.Fprintf(&b, "\n/-- The pointer method set includes `Unwrap`. -/\ndef %s.errTypePtr.dictionary : ErrType %s :=\n", name, name)
+		fmt.Fprintf(&b, "\n/-- The pointer method set includes `Unwrap`. -/\n@[instance_reducible] def %s.errTypePtr.dictionary : ErrType %s :=\n", name, name)
 		fmt.Fprintf(&b, "  { (inferInstance : ErrType %s) with unwrap := fun x => %s }\n", name, unwrapCall)
 		ptrRef := errRef{lean: name, dict: name + ".errTypePtr.dictionary"}
 		writeErrTypeLemmas(&b, name+".errTypePtr.model", ptrRef, t.sentinelID(tn), errCall, unwrapCall)

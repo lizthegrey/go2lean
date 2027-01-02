@@ -45,9 +45,10 @@ var goSentinels = map[string]error{
 	"flag.ErrHelp":           flag.ErrHelp,
 	"bufio.ErrTooLong":       bufio.ErrTooLong,
 
-	"context.Canceled":         context.Canceled,
-	"context.DeadlineExceeded": context.DeadlineExceeded,
-	"net/http.ErrServerClosed": http.ErrServerClosed,
+	"context.Canceled":            context.Canceled,
+	"context.DeadlineExceeded":    context.DeadlineExceeded,
+	"net/http.ErrServerClosed":    http.ErrServerClosed,
+	"path/filepath.ErrBadPattern": filepath.ErrBadPattern,
 }
 
 // TestStdSentinels checks the sentinels of the standard library against Go
@@ -56,7 +57,7 @@ var goSentinels = map[string]error{
 // definition with the identity and the text.
 func TestStdSentinels(t *testing.T) {
 	var lean strings.Builder
-	for _, f := range []string{"Errors.lean", "Strings.lean", "Hex.lean", "Scanner.lean"} {
+	for _, f := range []string{"Errors.lean", "Strings.lean", "Hex.lean", "Scanner.lean", "FilepathMatch.lean"} {
 		b, err := os.ReadFile(filepath.Join("..", "..", "lean", "Go2Lean", f))
 		if err != nil {
 			t.Fatal(err)
@@ -93,7 +94,7 @@ func TestStdSentinels(t *testing.T) {
 		if m[1] != g.Error() {
 			t.Errorf("%s: Lean text %q, Go text %q", key, m[1], g.Error())
 		}
-		name := ss.lean[strings.Index(ss.lean, ".")+1:]
+		name := ss.lean[strings.LastIndex(ss.lean, ".")+1:]
 		if !strings.Contains(src, "def "+name+" ") && !strings.Contains(src, "def "+name+"\n") {
 			t.Errorf("%s: no Lean definition %s", key, ss.lean)
 		}

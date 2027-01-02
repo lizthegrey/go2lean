@@ -127,11 +127,16 @@ func (t *translator) declOf(fn *types.Func) *ast.FuncDecl {
 
 // impurity gives why fn is not pure, or "" if it is.
 func (t *translator) impurity(fn *types.Func) string {
-	fn = fn.Origin()
+	return t.impurityAt(purityKey{fn: fn.Origin()})
+}
+
+// impurityAt is impurity for a function that gets a verb (fmtfree.go).
+func (t *translator) impurityAt(at purityKey) string {
+	fn := at.fn
 	if t.fmtPure == nil {
-		t.fmtPure = map[*types.Func]*purity{}
+		t.fmtPure = map[purityKey]*purity{}
 	}
-	if p := t.fmtPure[fn]; p != nil {
+	if p := t.fmtPure[at]; p != nil {
 		switch p.state {
 		case purityImpure:
 			return p.reason
@@ -140,7 +145,7 @@ func (t *translator) impurity(fn *types.Func) string {
 			// need not end (issue #769), unless it goes down an error
 			// (shrinkCycle). Not cached: fn is decided by its own body,
 			// which this makes impure.
-			if t.fmtShrink && t.shrinkCycle(fn) {
+			if t.fmtShrink && t.shrinkCycle(at) {
 				return ""
 			}
 			return "it can call " + t.funcLabel(fn) + " again before that returns (a recursion that does not end is a fatal stack overflow, which fmt does not recover)"
@@ -148,12 +153,19 @@ func (t *translator) impurity(fn *types.Func) string {
 		return ""
 	}
 	p := &purity{state: purityRunning, shrinks: t.fmtShrink}
-	t.fmtPure[fn] = p
-	t.fmtStack = append(t.fmtStack, fn)
-	shrink := t.fmtShrink
-	t.fmtShrink = false
+	t.fmtPure[at] = p
+	t.fmtStack = append(t.fmtStack, at)
+	shrink, verb, frame := t.fmtShrink, t.fmtVerb, t.fmtFrame
+	t.fmtShrink, t.fmtFrame = false, nil
+	if t.fmtFree && hasState(fn) && fn.Pkg() == t.pkg {
+		f := &fmtFrame{states: map[types.Object]bool{}, verbVar: t.verbVarOf(fn), verb: at.verb}
+		for v := range fn.Signature().Params().Variables() {
+			f.states[v] = isFmtState(v.Type())
+		}
+		t.fmtFrame = f
+	}
 	reason := t.bodyImpurity(fn)
-	t.fmtShrink = shrink
+	t.fmtShrink, t.fmtVerb, t.fmtFrame = shrink, verb, frame
 	t.fmtStack = t.fmtStack[:len(t.fmtStack)-1]
 	switch {
 	case reason != "":
@@ -161,7 +173,7 @@ func (t *translator) impurity(fn *types.Func) string {
 	case p.provisional:
 		// Pure if a function that is still being decided is: decide it
 		// again when it is asked for next.
-		delete(t.fmtPure, fn)
+		delete(t.fmtPure, at)
 	default:
 		p.state = purityPure
 	}
@@ -169,7 +181,8 @@ func (t *translator) impurity(fn *types.Func) string {
 }
 
 // shrinkCycle tells if a recursion back to fn, which is being decided,
-// ends: fn and each function after it on fmtStack is an Error method, and
+// ends: fn and each function after it on fmtStack is an Error method (or a
+// Format method, fmtfree.go), and
 // each call in the cycle (fmtShrink, and shrinks of each one after fn) is
 // an Error call on an error field of the receiver of the caller. The
 // errors of the model are finite trees (Err in lean/Go2Lean/Str.lean; a
@@ -178,18 +191,18 @@ func (t *translator) impurity(fn *types.Func) string {
 // the one before it, so the cycle cannot go on forever (it can go as deep as
 // the error, which can overflow the stack: not detected). Each function after
 // fn is then pure only if fn is: it is marked provisional.
-func (t *translator) shrinkCycle(fn *types.Func) bool {
+func (t *translator) shrinkCycle(fn purityKey) bool {
 	k := -1
 	for i, g := range t.fmtStack {
 		if g == fn {
 			k = i
 		}
 	}
-	if k < 0 || !isErrorMethod(fn) {
+	if k < 0 || !t.goesDown(fn.fn) {
 		return false
 	}
 	for _, g := range t.fmtStack[k+1:] {
-		if p := t.fmtPure[g]; p == nil || !p.shrinks || !isErrorMethod(g) {
+		if p := t.fmtPure[g]; p == nil || !p.shrinks || !t.goesDown(g.fn) {
 			return false
 		}
 	}
@@ -197,6 +210,11 @@ func (t *translator) shrinkCycle(fn *types.Func) bool {
 		t.fmtPure[g].provisional = true
 	}
 	return true
+}
+
+// goesDown tells if a recursion of fn can go down an error.
+func (t *translator) goesDown(fn *types.Func) bool {
+	return isErrorMethod(fn) || t.fmtFree && fn.Signature().Recv() != nil && fn.Name() == "Format" && isFormatMethod(fn)
 }
 
 // isErrorMethod tells if fn is a method Error() string.
@@ -212,19 +230,21 @@ func (t *translator) shrinkArg(e ast.Expr) bool {
 	if len(t.fmtStack) == 0 {
 		return false
 	}
-	fn := t.fmtStack[len(t.fmtStack)-1]
-	if !isErrorMethod(fn) {
+	fn := t.fmtStack[len(t.fmtStack)-1].fn
+	if !t.goesDown(fn) {
 		return false
 	}
-	sel, ok := ast.Unparen(e).(*ast.SelectorExpr)
-	if !ok {
-		return false
+	var x ast.Expr
+	var s *types.Selection
+	if sel, ok := ast.Unparen(e).(*ast.SelectorExpr); ok {
+		x, s = sel.X, t.info.Selections[sel]
+	} else if t.fmtFree {
+		x, s, _ = t.givesErrorField(e)
 	}
-	s := t.info.Selections[sel]
 	if s == nil || s.Kind() != types.FieldVal || len(s.Index()) != 1 {
 		return false
 	}
-	id, ok := ast.Unparen(sel.X).(*ast.Ident)
+	id, ok := ast.Unparen(x).(*ast.Ident)
 	if !ok {
 		return false
 	}
@@ -297,14 +317,25 @@ func (t *translator) printsErrorText(c *ast.CallExpr, fn *types.Func, a ast.Expr
 	if !strings.HasSuffix(fn.Name(), "f") {
 		return true // as %v
 	}
+	v, ok := t.verbOfArg(c, fn, a)
+	return ok && v.printsText(fn.Name() == "Errorf")
+}
+
+// verbOfArg gives the verb for a, an argument of c, a call of the function fn of
+// fmt with a format. ok is false if the format is not a constant with one verb for
+// each argument.
+func (t *translator) verbOfArg(c *ast.CallExpr, fn *types.Func, a ast.Expr) (v fmtVerb, ok bool) {
 	first := fn.Signature().Params().Len() - 1 // the first argument after the format
 	if len(c.Args) < first {
-		return false // f(g())
+		return v, false // f(g())
 	}
 	args := c.Args[first:]
 	verbs := t.constFmtVerbs(c.Args[first-1])
 	i := slices.Index(args, a)
-	return i >= 0 && len(verbs) == len(args) && verbs[i].printsText(fn.Name() == "Errorf")
+	if i < 0 || len(verbs) != len(args) {
+		return v, false
+	}
+	return verbs[i], true
 }
 
 // errorHook is fmtHook for a value of static type error that shrinkArg
@@ -343,6 +374,7 @@ func (t *translator) errorHook(errType *types.Interface) (string, types.Type) {
 			}
 		}
 	}
+	t.fmtVerb = verbAny
 	return t.stdErrorHook()
 }
 
@@ -436,7 +468,9 @@ func (t *translator) bodyImpurity(fn *types.Func) string {
 		}
 		return true
 	})
-	ast.Inspect(fd.Body, func(n ast.Node) bool {
+	states := t.fmtStateUses(fd.Body)
+	var visit func(n ast.Node) bool
+	visit = func(n ast.Node) bool {
 		if reason != "" {
 			return false
 		}
@@ -495,6 +529,9 @@ func (t *translator) bodyImpurity(fn *types.Func) string {
 				}
 			}
 		case *ast.Ident:
+			if t.isState(n) && !states[n] {
+				return fail(n, "it uses its fmt.State other than to write a text or to read a flag, the width or the precision")
+			}
 			if v, ok := t.info.Uses[n].(*types.Var); ok && !v.IsField() && v.Pkg() != nil && v.Parent() == v.Pkg().Scope() {
 				if v.Pkg() != t.pkg {
 					return fail(n, "it reads the variable "+n.Name+" of another package")
@@ -539,9 +576,20 @@ func (t *translator) bodyImpurity(fn *types.Func) string {
 			if why := t.callImpurity(n, isLocal); why != "" {
 				return fail(n, why)
 			}
+		case *ast.SwitchStmt:
+			if run, ok := t.verbClauses(n); ok {
+				if n.Init != nil {
+					ast.Inspect(n.Init, visit)
+				}
+				for _, c := range run {
+					ast.Inspect(c, visit)
+				}
+				return false
+			}
 		}
 		return true
-	})
+	}
+	ast.Inspect(fd.Body, visit)
 	return reason
 }
 
@@ -610,6 +658,11 @@ func (t *translator) callImpurity(c *ast.CallExpr, isLocal func(types.Object) bo
 			return "it calls the builtin " + b.Name()
 		}
 	}
+	if called := t.callee(c); called != nil {
+		if ok, prints := t.freeCall(c, called); ok && !prints {
+			return ""
+		}
+	}
 	// A method of an interface: each implementation must be pure.
 	if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok {
 		if s := t.info.Selections[sel]; s != nil && s.Kind() == types.MethodVal {
@@ -640,7 +693,22 @@ func (t *translator) callImpurity(c *ast.CallExpr, isLocal func(types.Object) bo
 	path := fn.Pkg().Path()
 	sig := fn.Type().(*types.Signature)
 	if fn.Pkg() == t.pkg {
-		if why := t.impurity(fn); why != "" {
+		why := ""
+		if t.fmtFree && hasState(fn) {
+			verb := int64(verbAny)
+			for i, a := range c.Args {
+				if i == verbParam(fn) {
+					verb = t.argVerb(a)
+				}
+				if i < sig.Params().Len() && isFmtState(sig.Params().At(i).Type()) && !t.isState(a) {
+					return "it gives " + t.funcLabel(fn) + " a fmt.State that is not the one that it got"
+				}
+			}
+			why = t.stateImpurity(fn, verb)
+		} else {
+			why = t.impurity(fn)
+		}
+		if why != "" {
 			return "it calls " + t.funcLabel(fn) + ", which is not pure: " + why
 		}
 		return ""
@@ -650,7 +718,7 @@ func (t *translator) callImpurity(c *ast.CallExpr, isLocal func(types.Object) bo
 			return ""
 		}
 		if path == "fmt" {
-			ok := false
+			ok, _ := t.freeCall(c, fn)
 			switch fn.Name() {
 			case "Sprint", "Sprintf", "Sprintln", "Errorf":
 				ok = true
@@ -673,7 +741,10 @@ func (t *translator) callImpurity(c *ast.CallExpr, isLocal func(types.Object) bo
 				// fmt calls the methods of the arguments: the same rule as
 				// for any print call, and a method that is being decided
 				// is a recursion (impurity).
+				verb := t.fmtVerb
+				defer func() { t.fmtVerb = verb }()
 				hookOf := func(a ast.Expr, at types.Type) (string, types.Type) {
+					t.fmtVerb = t.printVerb(c, fn, a)
 					if t.shrinkArg(a) && t.printsErrorText(c, fn, a) {
 						return t.errorHook(at.Underlying().(*types.Interface))
 					}
@@ -1142,7 +1213,7 @@ func (t *translator) depTextMethods(f func(*types.Func) string) (out map[string]
 // (fmtNoIface), without the results of the guard of this package, until the
 // function that it gives runs.
 func (t *translator) asDep() func() {
-	pure, stack, shrink, noIface := t.fmtPure, t.fmtStack, t.fmtShrink, t.fmtNoIface
+	pure, stack, shrink, noIface := t.fmtPure, t.fmtStack, t.fmtShrink, t.fmtNoIface // fmtFree is off
 	t.fmtPure, t.fmtStack, t.fmtShrink, t.fmtNoIface = nil, nil, false, true
 	return func() { t.fmtPure, t.fmtStack, t.fmtShrink, t.fmtNoIface = pure, stack, shrink, noIface }
 }

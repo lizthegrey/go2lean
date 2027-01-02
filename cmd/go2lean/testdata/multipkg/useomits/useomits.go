@@ -24,3 +24,11 @@ func Number(n int) int {
 //lean:requires k.N < 100
 //lean:ensures result == k.N+1
 func NextKid(k omits.Kid) int { return k.N + 1 }
+
+// Grow writes the field Kids of a struct of another package, which that package writes too.
+func Grow(n int) (int, int) {
+	t := &omits.Tree{N: n, Kids: []*omits.Tree{&omits.Tree{N: 1}}}
+	t.Kids = append(t.Kids, &omits.Tree{N: n})
+	t.Add(2)
+	return len(t.Kids), t.N
+}

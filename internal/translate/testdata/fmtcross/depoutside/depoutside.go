@@ -26,3 +26,6 @@ func Make(e error) Texter { return Box{e} }
 
 // Len calls nothing of it.
 func Len(es []error) int { return len(es) }
+
+// Show calls Text through the interface, so the model has the method (issue #1856).
+func Show(t Texter) string { return t.Text() }

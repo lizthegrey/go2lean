@@ -174,7 +174,7 @@ func (t *translator) importerOf(dir string) *importerPkg {
 		return sh.importers[dir]
 	}
 	im := &importerPkg{}
-	srcs, opts, err := Load(dir, Options{Version: t.opts.Version, Session: t.opts.Session, Imported: true, looks: t.opts.looks})
+	srcs, opts, err := Load(dir, Options{Version: t.opts.Version, Session: t.opts.Session, Imported: true, looks: t.opts.looks, noCopies: true})
 	if err == nil {
 		im.t, err = check(srcs, opts)
 	}

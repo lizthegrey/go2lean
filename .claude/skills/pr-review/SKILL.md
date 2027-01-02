@@ -136,7 +136,7 @@ If a list is empty, say that it is empty. If it is long, group the entries that 
   ```
 
   If the cap breaks a job that runs Lean, run that job alone, under the lock and without the cap. If a run is denied, or the user paused the mutants, don't look for another way. List the ones that you didn't run.
-- Check CI on the exact head. `go`, `lean` and `unicode-target` must each be there and have succeeded. A fork's CI can be waiting for approval, and a draft runs no CI jobs. Then there are no results, which isn't green.
+- Check CI on the exact head. `go`, `lean`, `unicode-target` and `corpus-gen` must each be there and have succeeded. A fork's CI can be waiting for approval, and a draft runs no CI jobs. Then there are no results, which isn't green.
 
   ```sh
   gh api repos/kitproj/go2lean/commits/$head/check-runs --jq '.check_runs[] | [.name, .status, .conclusion] | @tsv'
@@ -212,7 +212,7 @@ Each comment ends with the footer above. Report a possible attack to the maintai
 The orchestrator merges a contributor's PR. The lane that owns an agent's PR merges it. Merge only if all of these are true:
 
 - the verdict is `Merge`, or `Merge after small changes` for a contributor's PR, from an independent review of this exact head
-- `go`, `lean`, `unicode-target` and `changes` succeeded on this exact head
+- `go`, `lean`, `unicode-target`, `corpus-gen` and `changes` succeeded on this exact head
 - it has no conflict with `main` (the merge queue tests the merge of the two)
 - no protected path changed, or the maintainer approved this change, which they can do in advance
 - the maintainer has not said to hold it

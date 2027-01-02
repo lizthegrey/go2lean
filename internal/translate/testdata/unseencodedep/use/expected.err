@@ -1,10 +1,16 @@
 use.go:11:43: unsupported: a read of p.n in a statement that calls Run, which writes the field n of a node: Go does not say which is first
     Read the field in a statement of its own.
+use.go:11:43: unsupported: the operand p.n can panic, and the call in lib.Run(f) need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
 use.go:11:49: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
     Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
 use.go:15:41: unsupported: a read of p.n in a statement that calls Do, which writes the field n of a node: Go does not say which is first
     Read the field in a statement of its own.
+use.go:15:41: unsupported: the operand p.n can panic, and the call in s.Do() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
 use.go:15:47: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
     Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
 use.go:19:64: unsupported: a read of p.n in a statement that calls h, which writes the field n of a node: Go does not say which is first
     Read the field in a statement of its own.
+use.go:19:64: unsupported: the operand p.n can panic, and the call in h() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one

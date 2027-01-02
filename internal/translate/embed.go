@@ -86,12 +86,12 @@ func lowerEmbedded(pkg *types.Package, info *types.Info, files []*ast.File, meth
 	}
 }
 
-// nameResult declares name for result i of fd in the package before the change,
-// so that a contract can use it there.
-func (l *embedLowering) nameResult(fd *ast.FuncDecl, name string, i int) {
-	fn, _ := l.info.Defs[fd.Name].(*types.Func)
-	if scope := l.info.Scopes[fd.Type]; fn != nil && scope != nil {
-		scope.Insert(types.NewVar(token.NoPos, l.pkg, name, fn.Type().(*types.Signature).Results().At(i).Type()))
+// nameResult declares name for result i of fd in pkg, the package before a change, so that
+// a contract can use it there.
+func nameResult(pkg *types.Package, info *types.Info, fd *ast.FuncDecl, name string, i int) {
+	fn, _ := info.Defs[fd.Name].(*types.Func)
+	if scope := info.Scopes[fd.Type]; fn != nil && scope != nil {
+		scope.Insert(types.NewVar(token.NoPos, pkg, name, fn.Type().(*types.Signature).Results().At(i).Type()))
 	}
 }
 

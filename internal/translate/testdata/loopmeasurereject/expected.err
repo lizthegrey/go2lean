@@ -31,3 +31,5 @@ input.go:186:2: a for loop needs a //lean:decreases comment, so that the proof s
 input.go:194:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
 input.go:200:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
 input.go:208:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:221:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates
+input.go:229:2: a for loop needs a //lean:decreases comment, so that the proof shows that it terminates

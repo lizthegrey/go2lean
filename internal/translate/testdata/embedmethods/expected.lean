@@ -88,7 +88,7 @@ instance : ErrType withError where
   unwrap x := none
 
 /-- The pointer method set includes `Unwrap`. -/
-def withError.errTypePtr.dictionary : ErrType withError :=
+@[instance_reducible] def withError.errTypePtr.dictionary : ErrType withError :=
   { (inferInstance : ErrType withError) with unwrap := fun x => (withError.Unwrap (some x)).valueD none }
 
 @[simp, go_simp] theorem withError.errTypePtr.model_name : @ErrType.name withError withError.errTypePtr.dictionary = "local:embedmethods.withError" := rfl

@@ -53,7 +53,7 @@ Library code with no model: 13, at 23 places
        no issue: search https://github.com/kitproj/go2lean/issues?q=time.Timer or open https://github.com/kitproj/go2lean/issues/new?title=Model+for+time.Timer
        at: inside.go:20:2
 
-Unsupported constructs: 54, at 94 places
+Unsupported constructs: 51, at 90 places
 
    12  channels
        at: inside.go:19:1, inside.go:21:2, inside.go:29:14, inside.go:31:7, inside.go:58:1 and 7 more
@@ -91,10 +91,6 @@ Unsupported constructs: 54, at 94 places
     2  a call of os.Getuid in a concurrent program
        at: system.go:36:27, system.go:80:3
 
-    2  a call of time.AfterFunc in a concurrent program
-       and 2 uses of the names it sets, not counted
-       at: inside.go:97:2, inside.go:132:8
-
     2  range over a shared slice or array (copy it to a variable with slices.Clone first) in a concurrent program
        at: system.go:34:2, system.go:93:2
 
@@ -107,9 +103,6 @@ Unsupported constructs: 54, at 94 places
     1  a //lean:system function with parameters or results
        and 4 uses of the names it sets, not counted
        at: system.go:44:1
-
-    1  a call of (*time.Timer).Stop in a concurrent program
-       at: inside.go:132:8
 
     1  a call of (time.Time).Add in a concurrent program
        at: system.go:33:2
@@ -156,17 +149,14 @@ Unsupported constructs: 54, at 94 places
     1  a call of strings.ToTitle in a concurrent program
        at: system.go:103:12
 
-    1  a call of time.After in a concurrent program
-       at: inside.go:108:10
-
-    1  a call of time.Sleep in a concurrent program
-       at: inside.go:98:3
-
     1  a call of time.Unix in a concurrent program
        at: system.go:33:2
 
     1  a call of time.Until in a concurrent program
        at: system.go:33:66
+
+    1  a function of time.AfterFunc that is not a function literal (write func() { f() }) in a concurrent program
+       at: inside.go:132:26
 
     1  a loop variable that is a copy of a slice or a map (use the index) in a concurrent program
        at: system.go:76:2
@@ -185,6 +175,7 @@ Unsupported constructs: 54, at 94 places
        at: inside.go:79:2
 
     1  defer of a function literal in a concurrent program
+       and 2 uses of the names it sets, not counted
        at: inside.go:102:3
 
     1  defer of net.Dial, which has no model as a deferred call

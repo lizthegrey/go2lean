@@ -64,6 +64,8 @@ func (t *translator) markHeapTypes() {
 					}
 					if obj, ok := t.info.Defs[ts.Name].(*types.TypeName); ok {
 						heapMarked.Store(obj, true)
+						t.inner.mark(obj)
+						t.copies.mark(obj)
 					}
 				}
 			}
@@ -146,6 +148,9 @@ func (t *translator) checkHeapType(s *ast.TypeSpec) {
 			continue // structDecl gives the error
 		}
 		if why := heapFieldWhy(f.Type(), true); why != "" {
+			if t.inner != nil && t.inner.why[s.Name.Name] != "" && heapNamed(f.Type()) != nil {
+				why = "a //lean:heap node in a node, which go2lean only knows if the code uses its address and its fields alone (" + t.inner.why[s.Name.Name] + ")"
+			}
 			t.heapNeeds(s, fmt.Sprintf("the field %s of the //lean:heap type %s: %s", f.Name(), s.Name.Name, why))
 		}
 	}
@@ -238,7 +243,15 @@ func heapFieldWhy(ty types.Type, top bool) string {
 	}
 	if n, ok := types.Unalias(ty).(*types.Named); ok && n.Obj().Pkg() != nil {
 		switch n.Obj().Pkg().Path() {
-		case "sync", "sync/atomic", "time", "os", "io", "bytes", "strings":
+		case "time":
+			switch n.Obj().Name() {
+			case "Time", "Duration", "Month", "Weekday":
+				// Plain values in the model: a Time is a number of nanoseconds, and
+				// not its *Location, which no code can write through it.
+				return ""
+			}
+			return "a type of the package time that is not Time, Duration, Month or Weekday"
+		case "sync", "sync/atomic", "os", "io", "bytes", "strings":
 			return "a type of the package " + n.Obj().Pkg().Path()
 		}
 	}
@@ -309,6 +322,10 @@ func heapReach(ty types.Type, seen map[types.Type]bool) []*types.TypeName {
 		out = append(heapReach(u.Key(), seen), heapReach(u.Elem(), seen)...)
 	case *types.Struct:
 		for i := 0; i < u.NumFields(); i++ {
+			if n := heapNamed(u.Field(i).Type()); n != nil {
+				// A node in a node, as another package sees it: a pointer in the model (innernode.go).
+				out = append(out, n.Obj())
+			}
 			out = append(out, heapReach(u.Field(i).Type(), seen)...)
 		}
 	}
@@ -474,6 +491,13 @@ func (t *translator) findHeap(funcs []*ast.FuncDecl) {
 				t.heapFuncs[fn] = true
 				changed = true
 			}
+		}
+	}
+	for _, fd := range funcs {
+		// The loop can find a trusted function that does not use the state itself: it calls a
+		// function of another package with a state (issue #1885).
+		if u := t.trustedState(fd); u != nil && !u.uses && t.heapFuncs[t.funcObj(fd)] {
+			t.openState(t.funcObj(fd), u)
 		}
 	}
 	t.findOutsideCalls(funcs)
@@ -907,7 +931,7 @@ func (f *funcCtx) heapAssign(l ast.Expr, value string, ind int) bool {
 				t.heapNeeds(x, "a write through a pointer that is not //lean:heap in a //lean:heap node")
 				return true
 			}
-			steps = append(steps, step{kind: 'f', name: leanField(x.Sel.Name)})
+			steps = append(steps, step{kind: 'f', name: x.Sel.Name, owner: t.typeOf(x.X), at: x})
 		case *ast.StarExpr:
 			// *p = v: the whole node.
 		case *ast.IndexExpr:
@@ -917,11 +941,11 @@ func (f *funcCtx) heapAssign(l ast.Expr, value string, ind int) bool {
 				f.line(ind, fmt.Sprintf("let %s := %s", tn, strip(i)))
 				i = tn
 			}
-			kind := byte('i')
 			if isMap(t.typeOf(x.X)) {
-				kind = 'm'
+				steps = append(steps, step{kind: 'm', index: atom(i)})
+			} else {
+				steps = append(steps, step{kind: 'i', index: f.toIndex(x.Index, atom(i))})
 			}
-			steps = append(steps, step{kind: kind, index: atom(i)})
 		}
 	}
 	if strings.Contains(value, "(←") {
@@ -1006,7 +1030,11 @@ func (f *funcCtx) heapMeasure(obj types.Object, tn *types.Named, at ast.Node) (s
 				return true
 			}
 			if l, ok := ast.Unparen(as.Lhs[0]).(*ast.Ident); ok && t.info.Uses[l] == obj {
-				if x := t.fieldOf(as.Rhs[0], obj); x != "" {
+				r := as.Rhs[0]
+				if id, ok := r.(*ast.Ident); ok && t.kept[t.info.Uses[id]] != nil {
+					r = t.kept[t.info.Uses[id]] // prev, p.next, p = p, prev, p.next
+				}
+				if x := t.fieldOf(r, obj); x != "" {
 					field = x
 				}
 			}

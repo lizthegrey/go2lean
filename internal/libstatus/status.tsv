@@ -180,7 +180,7 @@ fmt.Print	modelled	assumption	Sys.lean:fmtPrint	Output effects ignored for exter
 fmt.Printf	modelled	assumption	Sys.lean:fmtPrintf	Output effects ignored for external sinks
 fmt.Println	modelled	assumption	Sys.lean:fmtPrintln	Output effects ignored for external sinks
 fmt.Sprint	havoc	havoc	Strings.lean:fmtSprint	Opaque for unsupported formats or values
-fmt.Sprintf	havoc	havoc	Strings.lean:fmtSprintf	Opaque for unsupported formats or values. Exact (not havoc) for plain %v of an error (FmtError.lean:fmtSprintfError), for literal text around %q of a string and %v of an error such as key %q: %v (FmtError.lean:fmtSprintfQuotedError), and for literal text around one plain %d of a *big.Int (BigInt.lean:bigIntFormatD); the Format, GoString, String and Error guards run first
+fmt.Sprintf	havoc	havoc	Strings.lean:fmtSprintf	Opaque for unsupported formats or values. Exact (not havoc) for plain %v of an error (FmtError.lean:fmtSprintfError), for literal text around %q of a string and %v of an error such as key %q: %v (FmtError.lean:fmtSprintfQuotedError), and for literal text around one plain %d of a *big.Int (BigInt.lean:bigIntFormatD); the Format, GoString, String and Error guards run first. With args...: a new unknown text for each call (FmtArgs.lean:fmtSprintfArgs)
 fmt.Sprintln	not yet	unreviewed	Strings.lean:sprintlnText	Lean helper only, no translator dispatch
 hash.Hash	not yet	unreviewed	HashState.lean:HashState	Owned standard hashes only, dispatch pending (#449)
 hash.Hash.BlockSize	not yet	unreviewed	HashState.lean:hashBlockSize	Owned standard hashes only, dispatch pending (#449)
@@ -478,11 +478,13 @@ path/filepath.Abs	modelled	assumption	FilepathAbs.lean:filepathAbs	Unix only, ab
 path/filepath.Base	modelled	exact	Path.lean:pathBase	Unix only, last nonempty slash component with dot and root defaults
 path/filepath.Clean	modelled	exact	Path.lean:pathClean	Unix only, lexical slash cleanup with rooted parent handling
 path/filepath.Dir	modelled	exact	Path.lean:pathDir	Unix only, cleaned directory from final slash split
+path/filepath.ErrBadPattern	modelled	exact	FilepathMatch.lean:errBadPattern	Standard sentinel identity and text
 path/filepath.Ext	modelled	exact	Path.lean:pathExt	Unix only, last dot suffix in final component
 path/filepath.FromSlash	modelled	exact	Path.lean:filepathSlash	Unix only, slash is already the native separator
 path/filepath.Glob	havoc	havoc	Host.lean:filepathGlob	Fresh names and error, no relation between them
 path/filepath.IsAbs	modelled	exact	Path.lean:pathIsAbs	Unix only, leading slash test
 path/filepath.Join	modelled	exact	Path.lean:filepathJoin	Unix only, own dispatch apart from path.Join, panics on strings.Join length overflow
+path/filepath.Match	modelled	exact	FilepathMatch.lean:filepathMatch	Unix only, validates each reached chunk and retries stars by byte
 path/filepath.Split	modelled	exact	Path.lean:pathSplit	Unix only, splits after last slash, retaining directory separator
 path/filepath.ToSlash	modelled	exact	Path.lean:filepathSlash	Unix only, native separator is already slash
 reflect.Indirect	modelled	exact	Reflect.lean:Value	Immediate local field selection or validity observation of a known concrete pointer; no retained arbitrary result (#791)
@@ -612,6 +614,8 @@ sort.SliceIsSorted	modelled	assumption	SlicesFunc.lean:sortSliceIsSorted	Total e
 sort.SliceStable	modelled	assumption	Funcs.lean:sortSliceStable	Stable sort under a total strict weak ordering, else an unknown permutation or panic
 sort.Sort	havoc	havoc	Funcs.lean:sortSlice	Sorted permutation under a total strict weak ordering, unknown tie order
 sort.Stable	modelled	assumption	Funcs.lean:sortSliceStable	Stable sort under a total strict weak ordering, else an unknown permutation or panic
+sort.StringSlice	modelled	exact	Slice.lean:Slice	Only a fresh local made with make, no aliases
+sort.StringSlice.Sort	modelled	exact	Slices.lean:slicesSort	Direct calls on a fresh local with checked receiver write-back
 sort.Strings	modelled	exact	Slices.lean:slicesSort	Supported element types in the slice value model, subject to the alias checks
 sort.StringsAreSorted	modelled	exact	SlicesOrd.lean:slicesIsSorted	Supported element types in the slice value model, subject to the alias checks
 strconv.AppendBool	modelled	exact	Runes.lean:strconvAppendBool	Append lowercase boolean, len(dst)+5 fits int under slice sharing restrictions

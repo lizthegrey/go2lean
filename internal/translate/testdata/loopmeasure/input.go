@@ -189,3 +189,15 @@ func TwoCounters(x []int) uint8 {
 	}
 	return n
 }
+
+func (b *buf) has(i int) bool { return b != nil && i > 2 }
+
+// A method in the condition that only reads.
+//
+//lean:requires b != nil
+//lean:ensures result == 7
+func Reads(b *buf) int {
+	for i := 0; i < b.n && b.has(i); i++ {
+	}
+	return 7
+}

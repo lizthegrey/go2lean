@@ -121,6 +121,13 @@ macro "go_defers" : tactic => `(tactic| (
     | (vcgen <;> (go_auto; done))
     | (go_auto; done)))
 
+/-- `go_heap_cases` proves a condition about nodes that can be one node (`a.v = x; b.v = y`,
+where `a` and `b` have no `a != b`): `simp_all` reads each field through the writes, which
+gives an `if` on the two addresses, and `grind` splits it. It also knows the length of a
+slice that a literal makes. -/
+macro "go_heap_cases" : tactic => `(tactic|
+  (go_norm <;> simp_all [Go2Lean.Slice.ofList_data_size] <;> grind))
+
 /-- `go_vcs` tries the automatic steps of `go_verify` on each verification
 condition, and fails with a message on the first one that it cannot
 prove. -/
@@ -140,6 +147,7 @@ macro "go_vcs" : tactic => `(tactic| (
     | go_nodeep (go_norm <;> go_subst_toInt <;> grind)
     | go_nodeep grind
     | go_nodeep go_after_ret
+    | go_nodeep go_heap_cases
     | go_nodeep bv_decide
     | ((first | go_nodeep go_norm | skip) <;> fail "go_verify could not prove this condition. \
         Write its proof by hand in the proof file, or correct the contract or the code.")))

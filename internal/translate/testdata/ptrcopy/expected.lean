@@ -22,15 +22,15 @@ structure Node where
 /-- The number of nodes in the chain from `p`, along `next`: `length(p)` in a contract. -/
 def Node.chainLength : Option Node → Nat
   | none => 0
-  | some n => Node.chainLength n.next + 1
+  | some x' => Node.chainLength x'.next + 1
 termination_by p => sizeOf p
-decreasing_by cases n; simp; omega
+decreasing_by cases x'; simp; omega
 
 @[simp, go_simp] theorem Node.chainLength_none : Node.chainLength none = 0 := by
   rw [Node.chainLength]
 
-@[simp, go_simp] theorem Node.chainLength_some (n : Node) :
-    Node.chainLength (some n) = Node.chainLength n.next + 1 := by
+@[simp, go_simp] theorem Node.chainLength_some (x' : Node) :
+    Node.chainLength (some x') = Node.chainLength x'.next + 1 := by
   rw [Node.chainLength]
 
 /-- `type List struct` -/

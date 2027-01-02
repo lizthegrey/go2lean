@@ -49,7 +49,7 @@ func UnicodeUses(gen string) []string {
 	var out []string
 	for _, m := range unicodeUseRE.FindAllString(gen, -1) {
 		m = strings.TrimPrefix(m, "Go2Lean.")
-		if !seen[m] {
+		if !seen[m] && m != "Std.fmtSprintfArgs" { // its text is not known at all
 			seen[m] = true
 			out = append(out, m)
 		}

@@ -263,3 +263,21 @@ func init() { log.SetOutput(writer{}) }
 		})
 	}
 }
+
+// The writers of log.New are variables, which a program can assign.
+func TestNewLoggerRejectsAnotherWriter(t *testing.T) {
+	for _, tc := range []struct{ name, declarations, want string }{
+		{"no change", "", ""},
+		{"os.Stdout", "func init() { os.Stdout = nil }", "a use of os.Stdout"},
+		{"io.Discard", "func init() { io.Discard = nil }", "a use of io.Discard"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "package p\nimport (\n\"io\"\n\"log\"\n\"os\"\n)\n" + tc.declarations +
+				"\n//lean:system\nfunc Run() {\nl := log.New(os.Stdout, \"\", 0)\nl.Print(\"x\")\nlog.New(io.Discard, \"\", 0).Print(\"x\")\n}\n"
+			_, err := Sources(map[string][]byte{"input.go": []byte(src)}, Options{})
+			if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+				t.Fatalf("translate = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}

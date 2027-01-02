@@ -85,6 +85,8 @@ func (t *translator) inputCall(c *ast.CallExpr) bool {
 			return true
 		case "maps.EqualFunc", "maps.DeleteFunc", "slices.Collect", "slices.SortedFunc", "slices.SortedStableFunc":
 			return t.mapOrderCall(c)
+		case "fmt.Sprintf":
+			return t.printsAnyText(c)
 		case "io.ReadAll":
 			// A new buffer or reader (io.ReadAll(strings.NewReader(s))) is a value.
 			if len(c.Args) == 1 && t.freshReader(c.Args[0]) {

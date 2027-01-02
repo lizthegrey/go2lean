@@ -248,7 +248,7 @@ func TestNeedsOmittedField(t *testing.T) {
 	dir := t.TempDir()
 	src := `package p
 
-type edges []edge
+type edges map[string]edge
 
 type edge struct {
 	kids edges

@@ -22,15 +22,15 @@ structure Task where
 /-- The number of nodes in the chain from `p`, along `Next`: `length(p)` in a contract. -/
 def Task.chainLength : Option Task → Nat
   | none => 0
-  | some n => Task.chainLength n.Next + 1
+  | some x' => Task.chainLength x'.Next + 1
 termination_by p => sizeOf p
-decreasing_by cases n; simp; omega
+decreasing_by cases x'; simp; omega
 
 @[simp, go_simp] theorem Task.chainLength_none : Task.chainLength none = 0 := by
   rw [Task.chainLength]
 
-@[simp, go_simp] theorem Task.chainLength_some (n : Task) :
-    Task.chainLength (some n) = Task.chainLength n.Next + 1 := by
+@[simp, go_simp] theorem Task.chainLength_some (x' : Task) :
+    Task.chainLength (some x') = Task.chainLength x'.Next + 1 := by
   rw [Task.chainLength]
 
 /-- `func (t *Task) GetCommand() Strings` (input.go:18) -/

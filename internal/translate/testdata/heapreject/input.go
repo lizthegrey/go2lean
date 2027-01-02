@@ -60,11 +60,6 @@ func CopyIn(n *Node, xs []int) {
 	n.Tags = xs
 }
 
-// Two assigns two places of the heap at one time.
-func Two(n, m *Node) {
-	n.Val, m.Val = m.Val, n.Val
-}
-
 // Order reads the pointer from the heap, and the value calls a function
 // that writes the heap.
 func Order(n *Node) {

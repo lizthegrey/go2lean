@@ -23,13 +23,15 @@ import (
 // so these see the statements in the order in which Go runs them. The new nodes have the places
 // of the condition in the text.
 type condSplitter struct {
-	t *translator
+	t  *translator
+	fd *ast.FuncDecl // the function that it rewrites
 }
 
 func (t *translator) splitConds(funcs []*ast.FuncDecl) {
-	s := &condSplitter{t}
+	s := &condSplitter{t: t}
 	for _, fd := range funcs {
 		if fd.Body != nil {
+			s.fd = fd
 			s.block(fd.Body)
 		}
 	}
@@ -154,7 +156,16 @@ func (s *condSplitter) stmt(st ast.Stmt) []ast.Stmt {
 		if len(st.Results) == 1 && s.lazy(st.Results[0]) {
 			return append(s.value(&st.Results[0]), st)
 		}
+		if s.twoCalls(st.Results) && s.ordered(nil, nil, st.Results) {
+			return s.returnCalls(st)
+		}
 	case *ast.AssignStmt:
+		if l := s.tuple(st); l != nil {
+			return l
+		}
+		if st.Tok == token.DEFINE && len(st.Lhs) == len(st.Rhs) && s.twoCalls(st.Rhs) && s.ordered(nil, nil, st.Rhs) {
+			return s.defineCalls(st)
+		}
 		if len(st.Lhs) == 1 && len(st.Rhs) == 1 && s.lazy(st.Rhs[0]) {
 			if _, ok := ast.Unparen(st.Lhs[0]).(*ast.Ident); ok {
 				return append(s.value(&st.Rhs[0]), st)

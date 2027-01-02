@@ -797,13 +797,13 @@ func (f *funcCtx) lostMemory(ty types.Type, v, place string, depth int) string {
 			}
 			if f.kept[fld.Origin()] && strings.Count(place, ".") == 1 {
 				keeps = true
-				fields = append(fields, leanField(fld.Name())+" := "+v+"."+leanField(fld.Name()))
+				fields = append(fields, t.fieldInit(ty, fld.Name(), v+"."+leanField(fld.Name()), f.fd))
 				continue
 			}
 			if hasArray(fld.Type()) {
 				keeps = true
 			}
-			fields = append(fields, leanField(fld.Name())+" := "+strip(f.lostMemory(fld.Type(), v+"."+leanField(fld.Name()), place+"."+fld.Name(), depth-1)))
+			fields = append(fields, t.fieldInit(ty, fld.Name(), strip(f.lostMemory(fld.Type(), v+"."+leanField(fld.Name()), place+"."+fld.Name(), depth-1)), f.fd))
 		}
 		if keeps {
 			return fmt.Sprintf("({ %s } : %s)", strings.Join(fields, ", "), t.leanType(ty, f.fd))

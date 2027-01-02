@@ -84,6 +84,8 @@ input.go:54:53: unsupported: a value of type S as an any: the type is or has in 
     Give the any a type without it, or a basic type.
 input.go:54:53: unsupported: a value of type S as an interface (issue #1789)
     The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:55:54: unsupported: a value of type S as an any: the type is or has in it io.Writer, which has no form in an any
+    Give the any a type without it, or a basic type.
 input.go:55:54: unsupported: a value of type S as an interface (issue #1789)
     The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
 input.go:56:50: unsupported: a value of type S as an any: the type is or has in it io.Writer, which has no form in an any

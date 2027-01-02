@@ -1,6 +1,6 @@
 # What the headline functions need from the standard library
 
-Made by `scripts/stdlib-demand.sh` from [headlines.tsv](headlines.tsv), with go2lean at 44016001ff14 of 2027-01-01. Don't edit it by hand. It helps to choose the next models of the standard library ([#1646](https://github.com/kitproj/go2lean/issues/1646)).
+Made by `scripts/stdlib-demand.sh` from [headlines.tsv](headlines.tsv), with go2lean at 9c45df04a0e6 of 2027-01-01. Don't edit it by hand. It helps to choose the next models of the standard library ([#1646](https://github.com/kitproj/go2lean/issues/1646)).
 
 - A **headline function** is a function that the headline theorems of a popular library are about. For a row with the status `guess`, nobody has written the theorems yet, and the function is only the likely main entry point.
 - A **gap** is a function or a type of the standard library that the headline function reaches and that has no model.
@@ -14,62 +14,62 @@ By the MVP functions that they block, then the GA functions, then the modules of
 
 | Gap | MVP functions | GA functions | Closest function (other gaps, other blockers) | Survey: modules | Survey: places |
 |---|---:|---:|---|---:|---:|
-| `reflect.StructField` | 4 | 1 | github.com/kelseyhightower/envconfig `Process` (4, 40) | 6 | 14 |
+| `reflect.StructField` | 4 | 1 | github.com/kelseyhightower/envconfig `Process` (4, 41) | 6 | 14 |
 | `context.Context` | 3 | 2 | github.com/gorilla/mux `Router.ServeHTTP` (10, 11) | 6 | 34 |
-| `encoding.TextUnmarshaler.UnmarshalText` | 3 | 2 | github.com/kelseyhightower/envconfig `Process` (4, 40) | 6 | 10 |
-| `encoding.TextUnmarshaler` | 2 | 1 | github.com/kelseyhightower/envconfig `Process` (4, 40) | 3 | 12 |
-| `sync.Pool` | 1 | 2 | github.com/go-chi/chi/v5 `Mux.ServeHTTP` (12, 14) | 3 | 11 |
-| `sync.Pool.Put` | 1 | 2 | github.com/go-chi/chi/v5 `Mux.ServeHTTP` (12, 14) | 3 | 9 |
-| `sync.Pool.Get` | 1 | 2 | github.com/go-chi/chi/v5 `Mux.ServeHTTP` (12, 14) | 3 | 7 |
+| `encoding.TextUnmarshaler.UnmarshalText` | 3 | 2 | github.com/kelseyhightower/envconfig `Process` (4, 41) | 6 | 10 |
+| `encoding.TextUnmarshaler` | 2 | 1 | github.com/kelseyhightower/envconfig `Process` (4, 41) | 3 | 12 |
+| `sync.Pool` | 1 | 2 | github.com/go-chi/chi/v5 `Mux.ServeHTTP` (12, 13) | 3 | 11 |
+| `sync.Pool.Put` | 1 | 2 | github.com/go-chi/chi/v5 `Mux.ServeHTTP` (12, 13) | 3 | 9 |
+| `sync.Pool.Get` | 1 | 2 | github.com/go-chi/chi/v5 `Mux.ServeHTTP` (12, 13) | 3 | 7 |
 | `net/http.Request` | 1 | 1 | github.com/gorilla/mux `Router.ServeHTTP` (10, 11) | 3 | 90 |
-| `context.Background` | 1 | 1 | github.com/spf13/cobra `Command.Execute` (3, 121) | 3 | 4 |
+| `context.Background` | 1 | 1 | github.com/spf13/cobra `Command.Execute` (3, 120) | 3 | 4 |
 | `net/http.Handler` | 1 | 1 | github.com/gorilla/mux `Router.ServeHTTP` (10, 11) | 2 | 112 |
 | `net/http.ResponseWriter` | 1 | 1 | github.com/gorilla/mux `Router.ServeHTTP` (10, 11) | 2 | 66 |
 | `net/http.Handler.ServeHTTP` | 1 | 1 | github.com/gorilla/mux `Router.ServeHTTP` (10, 11) | 2 | 50 |
 | `net/http.Request.WithContext` | 1 | 1 | github.com/gorilla/mux `Router.ServeHTTP` (10, 11) | 2 | 11 |
-| `time.ParseInLocation` | 1 | 1 | github.com/urfave/cli/v2 `App.Run` (37, 235) | 2 | 2 |
-| `encoding/json.Encoder` | 1 | 0 | github.com/sirupsen/logrus `Logger.Log` (13, 86) | 3 | 5 |
-| `encoding/json.Encoder.Encode` | 1 | 0 | github.com/sirupsen/logrus `Logger.Log` (13, 86) | 3 | 5 |
-| `encoding/json.Encoder.SetIndent` | 1 | 0 | github.com/sirupsen/logrus `Logger.Log` (13, 86) | 3 | 5 |
-| `encoding/json.NewEncoder` | 1 | 0 | github.com/sirupsen/logrus `Logger.Log` (13, 86) | 3 | 5 |
+| `time.ParseInLocation` | 1 | 1 | github.com/BurntSushi/toml `Decode` (3, 214) | 2 | 2 |
+| `encoding/json.Encoder` | 1 | 0 | github.com/sirupsen/logrus `Logger.Log` (13, 87) | 3 | 5 |
+| `encoding/json.Encoder.Encode` | 1 | 0 | github.com/sirupsen/logrus `Logger.Log` (13, 87) | 3 | 5 |
+| `encoding/json.Encoder.SetIndent` | 1 | 0 | github.com/sirupsen/logrus `Logger.Log` (13, 87) | 3 | 5 |
+| `encoding/json.NewEncoder` | 1 | 0 | github.com/sirupsen/logrus `Logger.Log` (13, 87) | 3 | 5 |
 | `context.WithValue` | 1 | 0 | github.com/gorilla/mux `Router.ServeHTTP` (10, 11) | 3 | 4 |
 | `net/http.ResponseWriter.WriteHeader` | 1 | 0 | github.com/gorilla/mux `Router.ServeHTTP` (10, 11) | 2 | 14 |
 | `net/http.Header.Set` | 1 | 0 | github.com/gorilla/mux `Router.ServeHTTP` (10, 11) | 2 | 9 |
-| `fmt.Sprintln` | 1 | 0 | github.com/spf13/cobra `Command.Execute` (3, 121) | 2 | 3 |
-| `encoding/json.Encoder.SetEscapeHTML` | 1 | 0 | github.com/sirupsen/logrus `Logger.Log` (13, 86) | 2 | 2 |
-| `io.StringWriter` | 1 | 0 | github.com/spf13/cobra `Command.Execute` (3, 121) | 1 | 21 |
-| `runtime.Frame` | 1 | 0 | github.com/sirupsen/logrus `Logger.Log` (13, 86) | 1 | 11 |
-| `encoding.BinaryUnmarshaler` | 1 | 0 | github.com/kelseyhightower/envconfig `Process` (4, 40) | 1 | 4 |
-| `runtime.Frames.Next` | 1 | 0 | github.com/sirupsen/logrus `Logger.Log` (13, 86) | 1 | 3 |
-| `encoding.BinaryUnmarshaler.UnmarshalBinary` | 1 | 0 | github.com/kelseyhightower/envconfig `Process` (4, 40) | 1 | 1 |
-| `fmt.Stringer` | 1 | 0 | github.com/sirupsen/logrus `Logger.Log` (13, 86) | 1 | 1 |
+| `fmt.Sprintln` | 1 | 0 | github.com/spf13/cobra `Command.Execute` (3, 120) | 2 | 3 |
+| `encoding/json.Encoder.SetEscapeHTML` | 1 | 0 | github.com/sirupsen/logrus `Logger.Log` (13, 87) | 2 | 2 |
+| `io.StringWriter` | 1 | 0 | github.com/spf13/cobra `Command.Execute` (3, 120) | 1 | 21 |
+| `runtime.Frame` | 1 | 0 | github.com/sirupsen/logrus `Logger.Log` (13, 87) | 1 | 11 |
+| `encoding.BinaryUnmarshaler` | 1 | 0 | github.com/kelseyhightower/envconfig `Process` (4, 41) | 1 | 4 |
+| `runtime.Frames.Next` | 1 | 0 | github.com/sirupsen/logrus `Logger.Log` (13, 87) | 1 | 3 |
+| `encoding.BinaryUnmarshaler.UnmarshalBinary` | 1 | 0 | github.com/kelseyhightower/envconfig `Process` (4, 41) | 1 | 1 |
+| `fmt.Stringer` | 1 | 0 | github.com/sirupsen/logrus `Logger.Log` (13, 87) | 1 | 1 |
 | `net/http.NotFoundHandler` | 1 | 0 | github.com/gorilla/mux `Router.ServeHTTP` (10, 11) | 1 | 1 |
 | `net/http.RedirectHandler` | 1 | 0 | github.com/gorilla/mux `Router.ServeHTTP` (10, 11) | 1 | 1 |
-| `runtime.CallersFrames` | 1 | 0 | github.com/sirupsen/logrus `Logger.Log` (13, 86) | 1 | 1 |
-| `runtime.Frames` | 1 | 0 | github.com/sirupsen/logrus `Logger.Log` (13, 86) | 1 | 1 |
-| `flag.Value` | 0 | 2 | github.com/spf13/pflag `FlagSet.Parse` (8, 60) | 2 | 5 |
-| `flag.FlagSet.Parse` | 0 | 2 | github.com/spf13/pflag `FlagSet.Parse` (8, 60) | 2 | 4 |
+| `runtime.CallersFrames` | 1 | 0 | github.com/sirupsen/logrus `Logger.Log` (13, 87) | 1 | 1 |
+| `runtime.Frames` | 1 | 0 | github.com/sirupsen/logrus `Logger.Log` (13, 87) | 1 | 1 |
+| `flag.Value` | 0 | 2 | github.com/spf13/pflag `FlagSet.Parse` (6, 60) | 2 | 5 |
+| `flag.FlagSet.Parse` | 0 | 2 | github.com/spf13/pflag `FlagSet.Parse` (6, 60) | 2 | 4 |
 | `encoding/json.Unmarshal` | 0 | 1 | github.com/urfave/cli/v2 `App.Run` (37, 235) | 7 | 27 |
 | `text/template.FuncMap` | 0 | 1 | github.com/urfave/cli/v2 `App.Run` (37, 235) | 4 | 7 |
 | `text/template.Template` | 0 | 1 | github.com/urfave/cli/v2 `App.Run` (37, 235) | 4 | 7 |
 | `text/template.Template.Execute` | 0 | 1 | github.com/urfave/cli/v2 `App.Run` (37, 235) | 4 | 4 |
 | `encoding/json.Marshal` | 0 | 1 | github.com/urfave/cli/v2 `App.Run` (37, 235) | 3 | 21 |
-| `context.Context.Value` | 0 | 1 | github.com/go-chi/chi/v5 `Mux.ServeHTTP` (12, 14) | 3 | 10 |
+| `context.Context.Value` | 0 | 1 | github.com/go-chi/chi/v5 `Mux.ServeHTTP` (12, 13) | 3 | 10 |
 | `text/tabwriter.NewWriter` | 0 | 1 | github.com/urfave/cli/v2 `App.Run` (37, 235) | 3 | 3 |
 | `text/tabwriter.Writer` | 0 | 1 | github.com/urfave/cli/v2 `App.Run` (37, 235) | 3 | 3 |
 | `text/tabwriter.Writer.Flush` | 0 | 1 | github.com/urfave/cli/v2 `App.Run` (37, 235) | 3 | 3 |
 | `flag.FlagSet.Var` | 0 | 1 | github.com/urfave/cli/v2 `App.Run` (37, 235) | 2 | 13 |
 | `flag.Value.String` | 0 | 1 | github.com/urfave/cli/v2 `App.Run` (37, 235) | 2 | 13 |
-| `encoding/csv.Reader.Read` | 0 | 1 | github.com/spf13/pflag `FlagSet.Parse` (8, 60) | 2 | 7 |
+| `encoding/csv.Reader.Read` | 0 | 1 | github.com/spf13/pflag `FlagSet.Parse` (6, 60) | 2 | 7 |
 | `flag.Flag` | 0 | 1 | github.com/urfave/cli/v2 `App.Run` (37, 235) | 2 | 7 |
-| `encoding/csv.NewReader` | 0 | 1 | github.com/spf13/pflag `FlagSet.Parse` (8, 60) | 2 | 5 |
+| `encoding/csv.NewReader` | 0 | 1 | github.com/spf13/pflag `FlagSet.Parse` (6, 60) | 2 | 5 |
 | `text/template.Template.Parse` | 0 | 1 | github.com/urfave/cli/v2 `App.Run` (37, 235) | 2 | 4 |
 | `flag.FlagSet.VisitAll` | 0 | 1 | github.com/urfave/cli/v2 `App.Run` (37, 235) | 2 | 2 |
 | `fmt.Stringer.String` | 0 | 1 | github.com/urfave/cli/v2 `App.Run` (37, 235) | 2 | 2 |
-| `net/http.HandlerFunc` | 0 | 1 | github.com/go-chi/chi/v5 `Mux.ServeHTTP` (12, 14) | 1 | 21 |
-| `net/http.Request.Context` | 0 | 1 | github.com/go-chi/chi/v5 `Mux.ServeHTTP` (12, 14) | 1 | 13 |
+| `net/http.HandlerFunc` | 0 | 1 | github.com/go-chi/chi/v5 `Mux.ServeHTTP` (12, 13) | 1 | 21 |
+| `net/http.Request.Context` | 0 | 1 | github.com/go-chi/chi/v5 `Mux.ServeHTTP` (12, 13) | 1 | 13 |
 | `flag.FlagSet.Set` | 0 | 1 | github.com/urfave/cli/v2 `App.Run` (37, 235) | 1 | 12 |
-| `net/http.HandlerFunc.ServeHTTP` | 0 | 1 | github.com/go-chi/chi/v5 `Mux.ServeHTTP` (12, 14) | 1 | 5 |
+| `net/http.HandlerFunc.ServeHTTP` | 0 | 1 | github.com/go-chi/chi/v5 `Mux.ServeHTTP` (12, 13) | 1 | 5 |
 | `flag.FlagSet.Visit` | 0 | 1 | github.com/urfave/cli/v2 `App.Run` (37, 235) | 1 | 4 |
 | `flag.FlagSet.String` | 0 | 1 | github.com/urfave/cli/v2 `App.Run` (37, 235) | 1 | 2 |
 | `flag.FlagSet.StringVar` | 0 | 1 | github.com/urfave/cli/v2 `App.Run` (37, 235) | 1 | 2 |
@@ -87,11 +87,9 @@ By the MVP functions that they block, then the GA functions, then the modules of
 | `flag.FlagSet.Uint64` | 0 | 1 | github.com/urfave/cli/v2 `App.Run` (37, 235) | 1 | 1 |
 | `flag.FlagSet.Uint64Var` | 0 | 1 | github.com/urfave/cli/v2 `App.Run` (37, 235) | 1 | 1 |
 | `flag.FlagSet.UintVar` | 0 | 1 | github.com/urfave/cli/v2 `App.Run` (37, 235) | 1 | 1 |
-| `flag.Value.Set` | 0 | 1 | github.com/spf13/pflag `FlagSet.Parse` (8, 60) | 1 | 1 |
+| `flag.Value.Set` | 0 | 1 | github.com/spf13/pflag `FlagSet.Parse` (6, 60) | 1 | 1 |
 | `flag.VisitAll` | 0 | 1 | github.com/urfave/cli/v2 `App.Run` (37, 235) | 1 | 1 |
-| `sort.StringSlice` | 0 | 1 | github.com/spf13/pflag `FlagSet.Parse` (8, 60) | 1 | 1 |
-| `sort.StringSlice.Sort` | 0 | 1 | github.com/spf13/pflag `FlagSet.Parse` (8, 60) | 1 | 1 |
-| `time.FixedZone` | 0 | 1 | github.com/pelletier/go-toml/v2 `Unmarshal` (5, 134) | 1 | 1 |
+| `time.FixedZone` | 0 | 1 | github.com/pelletier/go-toml/v2 `Unmarshal` (5, 137) | 1 | 1 |
 
 ## The headline functions
 
@@ -99,7 +97,7 @@ By the MVP functions that they block, then the GA functions, then the modules of
 
 | Library | Function | Bar | Status | Gaps | Other blockers (places) | Hidden |
 |---|---|---|---|---:|---:|---|
-| github.com/BurntSushi/toml | `Decode` | MVP | guess | 4 | 296 (808) |  |
+| github.com/BurntSushi/toml | `Decode` | MVP | guess | 4 | 214 (717) |  |
 | github.com/Masterminds/semver/v3 | `NewVersion` | MVP | proved | 0 | 0 (0) |  |
 | github.com/Masterminds/semver/v3 | `Version.Compare` | MVP | proved | 0 | 0 (0) |  |
 | github.com/armon/go-radix | `Tree.Insert` | GA | guess | 0 | 8 (30) |  |
@@ -108,7 +106,7 @@ By the MVP functions that they block, then the GA functions, then the modules of
 | github.com/cespare/xxhash/v2 | `Sum64` | MVP | proved | 0 | 0 (0) |  |
 | github.com/dustin/go-humanize | `ParseBytes` | MVP | proved | 0 | 0 (0) |  |
 | github.com/emirpasic/gods | `List.Add` | GA | guess | 0 | 2 (2) |  |
-| github.com/go-chi/chi/v5 | `Mux.ServeHTTP` | GA | guess | 13 | 14 (30) |  |
+| github.com/go-chi/chi/v5 | `Mux.ServeHTTP` | GA | guess | 13 | 13 (29) |  |
 | github.com/google/btree | `BTreeG.ReplaceOrInsert` | GA | guess | 0 | 16 (40) |  |
 | github.com/google/uuid | `Parse` | MVP | proved | 0 | 0 (0) |  |
 | github.com/google/uuid | `UUID.String` | MVP | proved | 0 | 0 (0) |  |
@@ -118,21 +116,21 @@ By the MVP functions that they block, then the GA functions, then the modules of
 | github.com/hashicorp/golang-lru/v2 | `Cache.Get` | MVP | guess | 0 | 2 (2) | yes |
 | github.com/iancoleman/strcase | `ToSnake` | MVP | proved | 0 | 0 (0) |  |
 | github.com/joho/godotenv | `UnmarshalBytes` | MVP | proved | 0 | 0 (0) |  |
-| github.com/kelseyhightower/envconfig | `Process` | MVP | guess | 5 | 40 (61) |  |
+| github.com/kelseyhightower/envconfig | `Process` | MVP | guess | 5 | 41 (62) |  |
 | github.com/mitchellh/mapstructure | `Decode` | MVP | guess | 1 | 71 (288) |  |
 | github.com/oklog/ulid/v2 | `ULID.String` | MVP | proved | 0 | 0 (0) |  |
 | github.com/oklog/ulid/v2 | `ULID.UnmarshalText` | MVP | proved | 0 | 0 (0) |  |
-| github.com/olekukonko/tablewriter | `Table.Render` | GA | guess | 0 | 110 (868) | yes |
-| github.com/pelletier/go-toml/v2 | `Unmarshal` | GA | guess | 6 | 134 (684) | yes |
-| github.com/pkg/errors | `Cause` | MVP | guess | 0 | 2 (3) |  |
-| github.com/pkg/errors | `Wrap` | MVP | guess | 0 | 3 (4) |  |
-| github.com/sirupsen/logrus | `Logger.Log` | MVP | guess | 14 | 86 (149) |  |
-| github.com/spf13/cobra | `Command.Execute` | MVP | guess | 4 | 121 (466) |  |
-| github.com/spf13/pflag | `FlagSet.Parse` | GA | planned | 9 | 60 (122) |  |
+| github.com/olekukonko/tablewriter | `Table.Render` | GA | guess | 0 | 83 (868) | yes |
+| github.com/pelletier/go-toml/v2 | `Unmarshal` | GA | guess | 6 | 137 (682) | yes |
+| github.com/pkg/errors | `Cause` | MVP | proved | 0 | 2 (3) |  |
+| github.com/pkg/errors | `Wrap` | MVP | proved | 0 | 2 (3) |  |
+| github.com/sirupsen/logrus | `Logger.Log` | MVP | guess | 14 | 87 (150) |  |
+| github.com/spf13/cobra | `Command.Execute` | MVP | guess | 4 | 120 (463) |  |
+| github.com/spf13/pflag | `FlagSet.Parse` | GA | planned | 7 | 60 (122) |  |
 | github.com/tidwall/btree | `Map.Set` | GA | guess | 0 | 28 (92) |  |
 | github.com/tidwall/gjson | `ValidBytes` | MVP | proved | 0 | 0 (0) |  |
 | github.com/urfave/cli/v2 | `App.Run` | GA | guess | 38 | 235 (587) |  |
-| gopkg.in/yaml.v3 | `Unmarshal` | MVP | guess | 2 | 110 (709) |  |
+| gopkg.in/yaml.v3 | `Unmarshal` | MVP | guess | 2 | 110 (643) |  |
 
 ## Limits
 

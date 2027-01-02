@@ -8,8 +8,8 @@ type P struct{ n int }
 
 //lean:may_panic
 //lean:ensures true
-func run(p *P) int { return p.n + lib.Run(func() int { return 1 }) }
+func run(p *P) int { n := p.n; return n + lib.Run(func() int { return 1 }) }
 
 //lean:may_panic
 //lean:ensures true
-func result(p *P) int { h := lib.Add(2); return p.n + h() }
+func result(p *P) int { h := lib.Add(2); n := p.n; return n + h() }

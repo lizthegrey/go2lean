@@ -194,7 +194,11 @@ func (f *funcCtx) readsBeside(c *ast.CallExpr, exprs []ast.Expr) string {
 
 // addressed tells if the function takes the address of the variable v or of a
 // place in it, also for the receiver of a method.
-func (f *funcCtx) addressed(v *types.Var) bool {
+func (f *funcCtx) addressed(v *types.Var) bool { return f.addressTaken(v, true) }
+
+// addressTaken is addressed. nodes tells if a method call on a pointer to a //lean:heap node
+// counts too: it does not take the address of the variable, but it can write the node.
+func (f *funcCtx) addressTaken(v *types.Var, nodes bool) bool {
 	t := f.t
 	found := false
 	is := func(e ast.Expr) {
@@ -209,7 +213,7 @@ func (f *funcCtx) addressed(v *types.Var) bool {
 				is(n.X)
 			}
 		case *ast.CallExpr:
-			if _, args, addrRecv := t.callArgs(n); addrRecv {
+			if _, args, addrRecv := t.callArgs(n); addrRecv && (nodes || !isPointerType(t.typeOf(args[0]))) {
 				is(args[0])
 			}
 		case *ast.SliceExpr:

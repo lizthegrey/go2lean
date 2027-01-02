@@ -85,6 +85,51 @@ func (t *translator) ifaceCall(c *ast.CallExpr) (*types.TypeName, *types.Func) {
 	return it, m
 }
 
+// depIfaceCall gives the interface type of x in a call x.M(), if it is one of another package of
+// the program, or nil.
+func (t *translator) depIfaceCall(c *ast.CallExpr) *types.Named {
+	sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr)
+	if !ok {
+		return nil
+	}
+	if s := t.info.Selections[sel]; s == nil || s.Kind() != types.MethodVal {
+		return nil
+	}
+	it, ok := types.Unalias(t.info.Types[sel.X].Type).(*types.Named)
+	if !ok || !types.IsInterface(it) || !t.isDep(it.Obj().Pkg()) {
+		return nil
+	}
+	return it
+}
+
+// dispatchName gives the Lean name of the dispatcher of fn in a call x.M() where x has an
+// interface type of the program, or "". It is on the interface of x, and not on the one that
+// declares the method, if the interface of x embeds that one (issue #342).
+func (t *translator) dispatchName(c *ast.CallExpr, fn *types.Func) string {
+	if it, m := t.ifaceCall(c); it != nil && m == fn {
+		return leanName(it.Name()) + "." + t.methodName(it.Type().(*types.Named), m.Name())
+	}
+	if it := t.depIfaceCall(c); it != nil {
+		t.useDep(it.Obj().Pkg())
+		return t.depModule(it.Obj().Pkg()) + "." + leanName(it.Obj().Name()) + "." + t.methodName(it, fn.Name())
+	}
+	return ""
+}
+
+// checkDispatched records an error if the model of the package of the interface it does not
+// have its method m, and tells if it has it. The model has the dispatcher of a method only if
+// a function of the package calls the method through the interface.
+func (t *translator) checkDispatched(c *ast.CallExpr, it *types.Named, m *types.Func) bool {
+	name := it.Obj().Name() + "." + m.Name()
+	if dep := t.depModelOf(it.Obj()); dep.err == nil && dep.dispatched[name] {
+		return true
+	}
+	t.unsupportedFix(c, "a call of a method of an interface of another package",
+		"a call of "+types.TypeString(it, t.qualifier)+"."+m.Name()+", a method of an interface of another package: that package has the method in its model only if a function of the model calls it through "+it.Obj().Name(),
+		"Add a function to the package "+it.Obj().Pkg().Name()+" that calls the method, and call that function.")
+	return false
+}
+
 // implMethods gives the methods that a call of an interface method can call.
 func (t *translator) implMethods(c *ast.CallExpr) []*types.Func {
 	it, m := t.ifaceCall(c)
@@ -144,6 +189,14 @@ func (t *translator) dispatchers(fd *ast.FuncDecl) string {
 		key := it.Name() + "." + m.Name()
 		for _, im := range t.implsOf(it) {
 			if fn, _, _ := types.LookupFieldOrMethod(im.Type(), true, im.Pkg(), m.Name()); fn != nil {
+				if fn, ok := fn.(*types.Func); ok && t.scope.dropped[fn.Origin()] {
+					why := "a call of " + it.Name() + "." + m.Name() + " through the interface: the method of " + im.Name() + " is left out of the model"
+					if w := t.scope.why[fn.Origin()]; w != "" {
+						why += " (" + w + ")"
+					}
+					t.unsupported(c, why)
+					return true
+				}
 				if fn, ok := fn.(*types.Func); ok && t.heapFuncs[fn.Origin()] {
 					t.heapNeeds(c, "a call through an interface of a method that uses the heap")
 					return true

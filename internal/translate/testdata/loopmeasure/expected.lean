@@ -335,4 +335,33 @@ abbrev TwoCounters.spec : Prop :=
   ∀ (x : (Slice Int64)),
     ⦃ True ⦄ TwoCounters x ⦃ fun _ => True ⦄
 
+/-- `func (b *buf) has(i int) bool` (input.go:193) -/
+def buf.has (b : (Option buf)) (i : Int64) : GoM Bool := do
+  return b.isSome && (decide (i > 2))
+
+/-- The contract of `has`. -/
+abbrev buf.has.spec : Prop :=
+  ∀ (b : (Option buf)) (i : Int64),
+    ⦃ True ⦄ buf.has b i ⦃ fun _ => True ⦄
+
+/-- `func Reads(b *buf) int` (input.go:199) -/
+def Reads (b : (Option buf)) : GoM Int64 := do
+  let mut i : Int64 := 0
+  -- go2lean supplies the measure of this loop. A //lean:decreases line before it replaces the measure.
+  while true
+    invariant done =>
+      True
+    decreasing (((b.getD default).n.toInt) - i.toInt).toNat
+  do
+    if ¬ (← if (i < ((← Ptr.get b).n)) then (do return (← buf.has b i)) else pure false) then
+      break
+    pure ()
+    i := i + 1
+  return 7
+
+/-- The contract of `Reads`. -/
+abbrev Reads.spec : Prop :=
+  ∀ (b : (Option buf)),
+    ⦃ b ≠ none ⦄ Reads b ⦃ fun result => result.toInt = 7 ⦄
+
 end loopmeasure

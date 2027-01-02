@@ -21,19 +21,19 @@ input.go:56:35: unsupported: a call of a function value, which gets or gives a v
     The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
 input.go:56:37: unsupported: the field h of parser, which the model leaves out (a field with the type handler, which contains itself through a slice, an array, a map or a function: Lean cannot define handler) (issue #1789)
     The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
-input.go:59:6: unsupported: a type that contains itself through a slice, an array, a map or a function (type T struct{ kids []T }): Lean cannot define it (with //lean:heap on T, a field []*T translates; or use a field *T, as first child and next sibling)
+input.go:59:6: unsupported: a type that contains itself through a slice, an array, a map or a function (type T struct{ kids map[string]T }): Lean cannot define it (a field []T, []*T or *[]*T in the struct T translates; with //lean:heap on T, so do other forms with *T)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:72:6: unsupported: a type that contains itself through a slice, an array, a map or a function (type T struct{ kids []T }): Lean cannot define it (with //lean:heap on T, a field []*T translates; or use a field *T, as first child and next sibling)
+input.go:72:6: unsupported: a type that contains itself through a slice, an array, a map or a function (type T struct{ kids map[string]T }): Lean cannot define it (a field []T, []*T or *[]*T in the struct T translates; with //lean:heap on T, so do other forms with *T)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:93:6: unsupported: a type that contains itself through a slice, an array, a map or a function (type T struct{ kids []T }): Lean cannot define it (with //lean:heap on T, a field []*T translates; or use a field *T, as first child and next sibling)
+input.go:93:6: unsupported: a type that contains itself through a slice, an array, a map or a function (type T struct{ kids map[string]T }): Lean cannot define it (a field []T, []*T or *[]*T in the struct T translates; with //lean:heap on T, so do other forms with *T)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:108:6: unsupported: a type that contains itself through a slice, an array, a map or a function (type T struct{ kids []T }): Lean cannot define it (with //lean:heap on T, a field []*T translates; or use a field *T, as first child and next sibling)
+input.go:108:6: unsupported: a type that contains itself through a slice, an array, a map or a function (type T struct{ kids map[string]T }): Lean cannot define it (a field []T, []*T or *[]*T in the struct T translates; with //lean:heap on T, so do other forms with *T)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:110:6: unsupported: type unsafe.Pointer
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:110:6: unsupported: zero value of unsafe.Pointer
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
-input.go:126:6: unsupported: a type that contains itself through a slice, an array, a map or a function (type T struct{ kids []T }): Lean cannot define it (with //lean:heap on T, a field []*T translates; or use a field *T, as first child and next sibling)
+input.go:126:6: unsupported: a type that contains itself through a slice, an array, a map or a function (type T struct{ kids map[string]T }): Lean cannot define it (a field []T, []*T or *[]*T in the struct T translates; with //lean:heap on T, so do other forms with *T)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:139:6: unsupported: embedded field self of type self in struct embeds
     give the field a name, for example `self self`, and go through it where the code uses its promoted methods or fields

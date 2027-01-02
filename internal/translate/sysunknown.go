@@ -199,11 +199,20 @@ func (sf *sysFunc) textCall(c *ast.CallExpr, stmt bool) (string, bool) {
 		sf.errorf(c, "a use of the results of "+sf.t.callee(c).FullName())
 		return "(.lit 0)", true
 	}
+	sf.textArgs(c, sf.t.callee(c).Pkg().Path())
+	if kind == "bool" {
+		return sf.choice(c), true
+	}
+	return unknownText, true
+}
+
+// textArgs computes the arguments of a function of sysTextFuncs, or of a method of a
+// logger, of the package path.
+func (sf *sysFunc) textArgs(c *ast.CallExpr, path string) {
 	if c.Ellipsis.IsValid() {
 		sf.errorf(c, "a call of "+sf.t.callee(c).FullName()+" with a slice of arguments (args...)")
-		return "(.lit 0)", true
+		return
 	}
-	path := sf.t.callee(c).Pkg().Path()
 	if path == "log" {
 		sf.t.httpEnvChanges(c, "concurrent logging")
 	}
@@ -226,10 +235,6 @@ func (sf *sysFunc) textCall(c *ast.CallExpr, stmt bool) (string, bool) {
 		// an index that can be out of range in it are.
 		sf.expr(a)
 	}
-	if kind == "bool" {
-		return sf.choice(c), true
-	}
-	return unknownText, true
 }
 
 func sysLogArg(ty types.Type) bool {

@@ -22,6 +22,8 @@ origin.go:50:1: unsupported: type deporigin.Runner
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 origin.go:50:38: unsupported: calls of methods of interfaces of other packages
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+origin.go:50:38: unsupported: a call of deporigin.Runner.Run, a method of an interface of another package: that package has the method in its model only if a function of the model calls it through Runner
+    Add a function to the package deporigin that calls the method, and call that function.
 origin.go:53:36: unsupported: deporigin.Box.Send is left out of the model of package example.com/fmtcross/deporigin (deporigin.go:16:23: it uses Send, which is left out (deporigin.go:8:7: unsupported: make of this type))
     Make it translate in package deporigin, or use it only in the bodies of functions with //lean:trusted, whose parameters and results have types that go2lean translates
 origin.go:68:81: unsupported: an argument of the method Run of an interface has the type Str, which can be printed by the String method of Str (String method that is not pure: it writes the variable N, which is not local (origin.go:21)). That code can print it with fmt, its fmt guard does not see this type, and the model of the print call does not run the method, so an effect of it (a write of a variable, a panic) is lost (issue #667)

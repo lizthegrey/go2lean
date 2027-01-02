@@ -4,7 +4,9 @@
 # For each module dir corpus/<name>/ (or the dirs given as arguments):
 #   1. fetch module.txt (path@version) with go mod download, and copy it to a
 #      scratch module. If the entry has a goflags.txt, all the steps run with
-#      it in GOFLAGS: one -tags flag, for a proof of one build of the module;
+#      it in GOFLAGS: one -tags flag, for a proof of one build of the module.
+#      If it has a package.txt, the entry is about that package: one directory
+#      in the module, such as simplelru. Else it is the one at the root;
 #   2. check that contracts.patch adds or removes only Go comment lines (the
 #      code of the library does not change), and apply it;
 #   3. make the Lake project with go2lean init, with the Go2Lean library of
@@ -59,6 +61,15 @@ if [ "${1:-}" = "--one" ]; then
 		export GOFLAGS="${GOFLAGS:+$GOFLAGS }$tags"
 		echo "   build: $tags (the proofs are for this build only)"
 	fi
+	sub=.
+	package=""
+	if [ -f "$dir/package.txt" ]; then
+		sub=$(tr -d '[:space:]' < "$dir/package.txt")
+		[[ "$sub" =~ ^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$ ]] || { echo "package.txt: want a directory in the module, got $sub"; false; }
+		echo "   package: $sub"
+		package=$sub
+		sub="./$sub"
+	fi
 	src=$(go mod download -json "$mod" | sed -n 's/^[[:space:]]*"Dir": "\(.*\)",$/\1/p')
 	[ -n "$src" ] || { echo "go mod download $mod: no Dir"; false; }
 	scratch="$work/$name"
@@ -66,6 +77,11 @@ if [ "${1:-}" = "--one" ]; then
 	mkdir -p "$scratch"
 	cp -R "$src/." "$scratch/"
 	chmod -R u+w "$scratch"
+	if [ ! -f "$scratch/go.mod" ]; then
+		# A module from before Go modules. Go gives a dependency with no go line
+		# the language of Go 1.16.
+		printf 'module %s\n\ngo 1.16\n' "${mod%@*}" > "$scratch/go.mod"
+	fi
 
 	comment_only "$dir/contracts.patch"
 	(cd "$scratch" && git apply "$dir/contracts.patch")
@@ -79,13 +95,15 @@ if [ "${1:-}" = "--one" ]; then
 		{ print }
 	' lakefile.toml > lakefile.toml.new
 	mv lakefile.toml.new lakefile.toml
-	pkg=$(go list -f '{{.Name}}' .)
+	# The path of the files that go2lean makes for the package: <pkg>, with its directory.
+	pkg=$(go list -f '{{.Name}}' "$sub")
+	[ "$sub" = . ] || pkg="${sub#./}/$pkg"
 	if [ -f "$dir/proofs.lean" ]; then
 		cp "$dir/proofs.lean" "${pkg}_proofs.lean"
 	fi
 
 	if [ -n "${CORPUS_GEN_ONLY:-}" ]; then
-		"$go2lean" gen . > gen.log 2>&1 || { tail -40 gen.log; false; }
+		"$go2lean" gen "$sub" > gen.log 2>&1 || { tail -40 gen.log; false; }
 		if ! cmp -s "$dir/proofs.lean" "${pkg}_proofs.lean"; then
 			echo "   gen added proofs, so these functions translate now and $dir/proofs.lean has no proof of them:"
 			{ diff "$dir/proofs.lean" "${pkg}_proofs.lean" || true; } | sed -n 's/^> theorem \([^ ]*\)\.correct .*/     \1/p'
@@ -108,11 +126,11 @@ if [ "${1:-}" = "--one" ]; then
 			echo "$lost" | sed 's/^/     /'
 			false
 		fi
-		echo "$name ($mod${tags:+, $tags}): ok — it translates (no proof was checked)" > "$work/$name.summary"
+		echo "$name ($mod${tags:+, $tags}${package:+, package $package}): ok — it translates (no proof was checked)" > "$work/$name.summary"
 		exit
 	fi
 
-	"$go2lean" check . > check.log 2>&1 || { tail -40 check.log; false; }
+	"$go2lean" check "$sub" > check.log 2>&1 || { tail -40 check.log; false; }
 	theorems=$(grep '^checked .* theorems' check.log)
 	contracts=$(grep '^checked .* contracts' check.log)
 	trusted=$(grep '^the proofs trust these contracts' check.log | sed 's/.*: //' || true)
@@ -120,7 +138,7 @@ if [ "${1:-}" = "--one" ]; then
 	echo "   $contracts"
 	echo "   trusted: ${trusted:-none}"
 
-	"$go2lean" run-diff . > diff.log 2>&1 || { tail -40 diff.log; false; }
+	"$go2lean" run-diff "$sub" > diff.log 2>&1 || { tail -40 diff.log; false; }
 	diffs=$(head -1 diff.log | sed 's/^[^:]*: //')
 	echo "   run-diff: $diffs"
 
@@ -156,23 +174,25 @@ if [ "${1:-}" = "--one" ]; then
 		echo "   probes: $probed of $probes the same in Go and Lean, $((probes - probed)) not compared (a placeholder)"
 	fi
 
-	"$go2lean" needs -all . > needs.log 2>&1 || true
+	"$go2lean" needs -all "$sub" > needs.log 2>&1 || true
 	models=$(grep '^Library code with no model:' needs.log | sed 's/^Library code with no model: //' || true)
 	constructs=$(grep '^Unsupported constructs:' needs.log | sed 's/^Unsupported constructs: //' || true)
 	echo "   needs -all: library code with no model ${models:-0}; unsupported constructs ${constructs:-0}"
 
 	# The translate share (item 3 of issue #255): the functions and methods
 	# that gen translates, of all those in the Go files of the package.
-	translated=$(grep -c '^/-- `func ' "${pkg}_gen.lean" || true)
+	# The model can also have copies of functions of another package, from its files.
+	translated=0
 	total=0
-	for f in $(go list -f '{{join .GoFiles " "}}' .); do
-		total=$((total + $(grep -c '^func ' "$f" || true)))
+	for f in $(go list -f '{{join .GoFiles " "}}' "$sub"); do
+		total=$((total + $(grep -c '^func ' "$sub/$f" || true)))
+		translated=$((translated + $(grep -c '^/-- `func .* ('"$f"':[0-9]*)' "${pkg}_gen.lean" || true)))
 	done
 	echo "   translated: $translated of $total functions"
 
 	case "$diffs" in *", 0 with different results"*) result="ok" ;; *) result="FAIL (run-diff)" ;; esac
 	notes="$theorems; trusted: ${trusted:-none}; run-diff: $diffs; probes: $probed of $probes the same; needs -all: no model ${models:-0}, unsupported ${constructs:-0}; translated: $translated of $total functions"
-	echo "$name ($mod${tags:+, $tags}): $result — $notes" > "$work/$name.summary"
+	echo "$name ($mod${tags:+, $tags}${package:+, package $package}): $result — $notes" > "$work/$name.summary"
 	[ "$result" = ok ]
 	exit
 fi

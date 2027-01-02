@@ -107,7 +107,10 @@ func (f *funcCtx) contracts() (requires, ensures []string) {
 		scope.Insert(v)
 		resObjs[v] = f.resultNames[i]
 		if t.embedLow != nil {
-			t.embedLow.nameResult(f.fd, name, i)
+			nameResult(t.embedLow.pkg, t.embedLow.info, f.fd, name, i)
+		}
+		if t.inner != nil {
+			nameResult(t.inner.pkg, t.inner.info, f.fd, name, i)
 		}
 	}
 
@@ -343,6 +346,10 @@ func (f *funcCtx) specExpr(d directive, scopePos token.Pos, resObjs map[types.Ob
 		Scopes:     map[ast.Node]*types.Scope{},
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
 	}
+	if name := t.copies.otherName(t.pkg, e, scopePos); name != "" {
+		return t.errorf(d.pos, "//lean:%s: the name %s means something else with the copy of the nodes of another package (issue #1892)", d.kind, name)
+	}
+	e, innerErr := t.inner.contract(t.fset, e, scopePos)
 	// The promoted fields of the source, as in the code (embed.go).
 	pkg, promoted := t.pkg, &types.Info{Selections: map[*ast.SelectorExpr]*types.Selection{}, Uses: map[*ast.Ident]types.Object{}}
 	if t.embedLow != nil {
@@ -357,6 +364,9 @@ func (f *funcCtx) specExpr(d directive, scopePos token.Pos, resObjs map[types.Ob
 			msg = te.Msg
 		}
 		return t.errorf(d.pos, "//lean:%s: %s", d.kind, msg)
+	}
+	if innerErr != nil && t.inner.uses(info) {
+		return t.errorf(d.pos, "//lean:%s: %v", d.kind, innerErr)
 	}
 	if x, n := t.exprNode(e, info); n != nil {
 		return t.errorf(d.pos, "//lean:%s: %s has a node of the //lean:heap type %s.%s of another package: the nodes are in the state of that package (issue #1785)", d.kind, types.ExprString(x), n.Obj().Pkg().Name(), n.Obj().Name())
@@ -391,6 +401,9 @@ func (f *funcCtx) specExpr(d directive, scopePos token.Pos, resObjs map[types.Ob
 	if measure {
 		if v.kind != kInt {
 			return t.errorf(d.pos, "//lean:decreases needs an integer expression")
+		}
+		if strings.Trim(v.s, "0123456789") == "" {
+			return v.s // 0.toNat is not a Lean term
 		}
 		return atom(v.s) + ".toNat"
 	}
@@ -1155,6 +1168,14 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 			}
 		}
 	}
+	if sel, ok := ast.Unparen(e.Fun).(*ast.SelectorExpr); ok && len(e.Args) == 0 && sel.Sel.Name == "Error" && isError(c.info.Types[sel.X].Type) {
+		// err.Error(): the text that the model has for the error, "" for nil.
+		// It is the text of a call only if no Error method has an effect.
+		if why := c.f.t.errorCallEffect(); why != "" {
+			return c.errorf("Error() of an error can run the Error method of %s, which the model does not run", why)
+		}
+		return c.typed("(Err.textOf "+atom(c.expr(sel.X).s)+")", types.Typ[types.String])
+	}
 	if sel, ok := ast.Unparen(e.Fun).(*ast.SelectorExpr); ok && len(e.Args) == 0 && sel.Sel.Name == "Load" {
 		// c.Load() of an atomic.Int64 and the like: the value.
 		if s := c.info.Selections[sel]; s != nil && s.Kind() == types.MethodVal && len(s.Index()) == 1 {
@@ -1282,11 +1303,14 @@ func (c *specCtx) call(e *ast.CallExpr) specVal {
 		}
 		pt, ok := c.info.Types[e.Args[0]].Type.Underlying().(*types.Pointer)
 		if !ok {
-			return c.errorf("length needs a pointer to a struct with one field that points to the same struct")
+			return c.errorf("length needs a pointer to a struct with a field that points to the same struct")
 		}
 		named, ok := pt.Elem().(*types.Named)
 		if !ok {
 			return c.errorf("length needs a pointer to a struct type")
+		}
+		if len(selfPointers(named)) == 0 {
+			return c.errorf("length needs a struct with a field that points to the same struct, and %s has none", named.Obj().Name())
 		}
 		x := c.expr(e.Args[0])
 		return specVal{s: "(" + leanName(named.Obj().Name()) + ".chainLength " + atom(x.s) + " : Int)", kind: kInt}

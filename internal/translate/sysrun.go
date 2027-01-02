@@ -130,7 +130,7 @@ func sysPrints(ty types.Type) bool {
 		return false
 	}
 	switch u := types.Unalias(ty).Underlying().(type) {
-	case *types.Chan, *types.Interface, *types.Signature:
+	case *types.Chan, *types.Interface, *types.Signature, *types.Pointer:
 		return false
 	case *types.Struct:
 		for i := 0; i < u.NumFields(); i++ {

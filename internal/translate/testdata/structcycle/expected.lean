@@ -54,6 +54,20 @@ structure node (K V : Type) [Inhabited K] [DecidableEq K] [Inhabited V] where
   val : V := default
   deriving Inhabited
 
+/-- The number of nodes in the chain from `p`, along `next`: `length(p)` in a contract. -/
+def node.chainLength {K V : Type} [Inhabited K] [DecidableEq K] [Inhabited V] : Option (node K V) → Nat
+  | none => 0
+  | some x' => node.chainLength x'.next + 1
+termination_by p => sizeOf p
+decreasing_by cases x'; simp; omega
+
+@[simp, go_simp] theorem node.chainLength_none {K V : Type} [Inhabited K] [DecidableEq K] [Inhabited V] : node.chainLength (none : Option (node K V)) = 0 := by
+  rw [node.chainLength]
+
+@[simp, go_simp] theorem node.chainLength_some {K V : Type} [Inhabited K] [DecidableEq K] [Inhabited V] (x' : node K V) :
+    node.chainLength (some x') = node.chainLength x'.next + 1 := by
+  rw [node.chainLength]
+
 /-- `type lru struct` -/
 structure lru (K V : Type) [Inhabited K] [DecidableEq K] [Inhabited V] where
   -- The model leaves out the field root: the field root of lru names node, and the fields of node lead back to lru: Lean defines a structure from the ones before it, so it has no order for these (issue #1810).

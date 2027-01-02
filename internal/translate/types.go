@@ -17,8 +17,8 @@ func (t *translator) leanType(ty types.Type, at ast.Node) string {
 	}
 	switch ty.(type) {
 	case *types.Slice, *types.Array, *types.Map, *types.Signature:
-		if t.containsItself(ty) {
-			return t.unsupported(at, "a type that contains itself through a slice, an array, a map or a function (type T struct{ kids []T }): Lean cannot define it (with //lean:heap on T, a field []*T translates; or use a field *T, as first child and next sibling)")
+		if t.containsItself(ty) && !t.selfElem(ty) {
+			return t.unsupported(at, "a type that contains itself through a slice, an array, a map or a function (type T struct{ kids map[string]T }): Lean cannot define it (a field []T, []*T or *[]*T in the struct T translates; with //lean:heap on T, so do other forms with *T)")
 		}
 	}
 	switch ty := ty.(type) {
@@ -512,13 +512,13 @@ func leanName(s string) string {
 }
 
 // structDeclNames are the names that Lean declares in the namespace of every
-// structure (T.rec, T.recOn, T.casesOn, T.noConfusion, ...), and anyForm, which
+// structure (T.mk, T.rec, T.recOn, T.casesOn, T.noConfusion, ...), and anyForm, which
 // go2lean makes for an any (dyn.go): a field of one of
 // them is a clash, so leanField writes it with a prime.
 var structDeclNames = map[string]bool{
 	"rec": true, "recOn": true, "casesOn": true, "noConfusion": true,
 	"noConfusionType": true, "below": true, "brecOn": true, "ibelow": true,
-	"binductionOn": true, "anyForm": true,
+	"binductionOn": true, "anyForm": true, "mk": true,
 }
 
 // plainFields are the names of LeanReservedNames that a field keeps, as they are common. In a
@@ -783,53 +783,56 @@ func structsNamed(ty types.Type, pkg *types.Package) []*types.Named {
 
 // containsItself tells whether a value of the type ty, a slice, an array, a
 // map or a function, can hold another value of the type: type T struct{ kids
-// []T }. Lean cannot define such a type.
+// []T }. Lean cannot define such a type, but for a field of T (selfslice.go).
 func (t *translator) containsItself(ty types.Type) bool {
 	if self, ok := t.selfTypes[ty]; ok {
 		return self
 	}
-	seen := map[types.Type]bool{}
-	var reaches func(p types.Type) bool
-	inside := func(p types.Type) bool {
-		switch u := p.Underlying().(type) {
-		case *types.Slice:
-			return reaches(u.Elem())
-		case *types.Array:
-			return reaches(u.Elem())
-		case *types.Pointer:
-			return reaches(u.Elem())
-		case *types.Map:
-			return reaches(u.Key()) || reaches(u.Elem())
-		case *types.Signature:
-			return reaches(u.Params()) || reaches(u.Results())
-		case *types.Struct:
-			for i := range u.NumFields() {
-				if reaches(u.Field(i).Type()) {
-					return true
-				}
-			}
-		}
-		return false
-	}
-	reaches = func(p types.Type) bool {
-		if tup, ok := p.(*types.Tuple); ok {
-			for i := range tup.Len() {
-				if reaches(tup.At(i).Type()) {
-					return true
-				}
-			}
-			return false
-		}
-		if seen[p] || isHeapPtr(p) {
-			return false // an address of the heap does not hold its node
-		}
-		seen[p] = true
-		return types.Identical(p.Underlying(), ty) || inside(p)
-	}
-	self := inside(ty)
+	self := insideReaches(ty, ty, map[types.Type]bool{})
 	if t.selfTypes == nil {
 		t.selfTypes = map[types.Type]bool{}
 	}
 	t.selfTypes[ty] = self
 	return self
+}
+
+// insideReaches tells whether a part of a value of the type p can be a value of the type ty.
+func insideReaches(p, ty types.Type, seen map[types.Type]bool) bool {
+	switch u := p.Underlying().(type) {
+	case *types.Slice:
+		return reachesType(u.Elem(), ty, seen)
+	case *types.Array:
+		return reachesType(u.Elem(), ty, seen)
+	case *types.Pointer:
+		return reachesType(u.Elem(), ty, seen)
+	case *types.Map:
+		return reachesType(u.Key(), ty, seen) || reachesType(u.Elem(), ty, seen)
+	case *types.Signature:
+		return reachesType(u.Params(), ty, seen) || reachesType(u.Results(), ty, seen)
+	case *types.Struct:
+		for i := range u.NumFields() {
+			if reachesType(u.Field(i).Type(), ty, seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// reachesType tells whether a value of the type p, or a part of it, can be a value of the type
+// ty. An address of the heap does not hold its node.
+func reachesType(p, ty types.Type, seen map[types.Type]bool) bool {
+	if tup, ok := p.(*types.Tuple); ok {
+		for v := range tup.Variables() {
+			if reachesType(v.Type(), ty, seen) {
+				return true
+			}
+		}
+		return false
+	}
+	if seen[p] || isHeapPtr(p) {
+		return false
+	}
+	seen[p] = true
+	return types.Identical(p.Underlying(), ty) || insideReaches(p, ty, seen)
 }

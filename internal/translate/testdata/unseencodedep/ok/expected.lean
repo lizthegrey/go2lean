@@ -34,7 +34,8 @@ instance : HasStore Mem P := ⟨Mem.heapP, fun h s => { h with heapP := s }, fun
 
 /-- `func run(p *P) int` (ok.go:11) -/
 def run (p : (Option (Ref P))) : (HeapM Mem) Int64 := do
-  return ((← Heap.load p).n) + (← _root_.lib.Run (some (fun (_ : Unit) => do
+  let n : Int64 := (← Heap.load p).n
+  return n + (← _root_.lib.Run (some (fun (_ : Unit) => do
       return 1)))
 
 /-- The contract of `run`. -/
@@ -48,7 +49,8 @@ abbrev run.spec : Prop :=
 /-- `func result(p *P) int` (ok.go:15) -/
 def result (p : (Option (Ref P))) : (HeapM Mem) Int64 := do
   let h_1 : (Option (Unit → GoM Int64)) := (← _root_.lib.Add 2)
-  return ((← Heap.load p).n) + (← GoFunc.call0 h_1)
+  let n : Int64 := (← Heap.load p).n
+  return n + (← GoFunc.call0 h_1)
 
 /-- The contract of `result`. -/
 abbrev result.spec : Prop :=

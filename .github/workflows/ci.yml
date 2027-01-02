@@ -23,7 +23,7 @@ concurrency:
 
 # A draft pull request runs no job. GitHub counts a skipped required job as
 # passed, so a skipped job must not have the name of a required check (go,
-# unicode-target, lean). The name of each is an expression for that: it is
+# unicode-target, lean, corpus-gen). The name of each is an expression for that: it is
 # another name on a draft, and GitHub shows the text of the expression, not
 # its value, for a job that it skips. A required name that is missing blocks a
 # merge, until the run of ready_for_review reports it.
@@ -76,7 +76,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        check: [go, unicode-target, lean]
+        check: [go, unicode-target, lean, corpus-gen]
     steps:
       - run: echo "Only documents that no check reads have changed."
 
@@ -269,13 +269,12 @@ jobs:
           test "$BUILD" = success && test "$TEST" = success
 
   # Does each module of corpus/ still translate, with the same functions as the
-  # proofs there (issue #1651)? About half a minute, with no
-  # Lean, so it checks no proof: the nightly run does. It runs only in the
-  # merge queue. It is NOT a required check: it reports, and does not stop a
-  # merge.
+  # proofs there (issue #1651)? About a minute, with no Lean, so it checks no
+  # proof: the nightly run does.
   corpus-gen:
-    name: corpus-gen (report only)
-    if: ${{ github.event_name == 'merge_group' }}
+    name: ${{ github.event.pull_request.draft && 'corpus-gen (draft, not run)' || 'corpus-gen' }}
+    needs: changes
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

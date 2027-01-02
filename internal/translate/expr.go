@@ -918,7 +918,7 @@ func (f *funcCtx) callValue(c *ast.CallExpr) val {
 							return val{s: fmt.Sprintf("(← %s.pushAll %s)", cur, atom(f.spreadValue(c.Args[1])))}
 						}
 						for _, x := range c.Args[1:] {
-							cur = fmt.Sprintf("(← %s.push %s)", atom(cur), atom(f.value(x)))
+							cur = fmt.Sprintf("(← %s.push %s)", atom(cur), atom(f.appended(c, x)))
 						}
 						return val{s: cur}
 					}
@@ -933,7 +933,7 @@ func (f *funcCtx) callValue(c *ast.CallExpr) val {
 				}
 				cur := f.value(c.Args[0])
 				for _, x := range c.Args[1:] {
-					cur = fmt.Sprintf("(← %s.push %s)", atom(cur), atom(f.value(x)))
+					cur = fmt.Sprintf("(← %s.push %s)", atom(cur), atom(f.appended(c, x)))
 				}
 				return val{s: cur}
 			case "copy":
@@ -1054,14 +1054,15 @@ func (f *funcCtx) seenTerm(c *ast.CallExpr) string {
 	if t.isInputFunc(fn) {
 		f.needIO(c)
 	}
+	if it := t.depIfaceCall(c); it != nil && !t.checkDispatched(c, it, fn) {
+		return "sorry"
+	}
 	if !t.checkGenericCall(c, fn) {
 		return "sorry"
 	}
 	s := t.callableLeanName(fn)
-	if it, m := t.ifaceCall(c); it != nil && m == fn {
-		// A method that the interface embeds (issue #342): the dispatcher
-		// is on the interface of x, not on the one that declares the method.
-		s = leanName(it.Name()) + "." + t.methodName(it.Type().(*types.Named), m.Name())
+	if name := t.dispatchName(c, fn); name != "" {
+		s = name
 	}
 	if suffix := t.callInstance(c, fn); suffix != "" {
 		// An instance of a function with union constraints: no type arguments.
@@ -1505,12 +1506,12 @@ func (f *funcCtx) compositeLitOf(e *ast.CompositeLit, ty types.Type) string {
 			if v, ok := t.info.Uses[id].(*types.Var); ok {
 				ft = v.Type()
 			}
-			fields = append(fields, modelField(ty, id.Name)+" := "+fieldValue(kv.Value, ft))
+			fields = append(fields, t.fieldInit(ty, id.Name, fieldValue(kv.Value, ft), kv))
 		} else {
 			if name := noModelField(ty, st.Field(i).Name()); name != "" {
 				return t.missingModel(el, "field "+name, name, 0, noModelFieldFix)
 			}
-			fields = append(fields, modelField(ty, st.Field(i).Name())+" := "+fieldValue(el, st.Field(i).Type()))
+			fields = append(fields, t.fieldInit(ty, st.Field(i).Name(), fieldValue(el, st.Field(i).Type()), el))
 		}
 	}
 	for _, fd := range fields[:len(fields)-1] {

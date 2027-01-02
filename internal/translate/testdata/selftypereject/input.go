@@ -4,7 +4,7 @@ package selftypereject
 
 type (
 	list  []list
-	tree  struct{ kids []tree }
+	tree  struct{ kids [][]tree }
 	node  struct{ kids map[string]node }
 	inner struct{ kids map[string]map[string]inner }
 	array map[string][2]array

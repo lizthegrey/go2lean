@@ -483,6 +483,40 @@ func TestGoParams(t *testing.T) {
 	}
 }
 
+// TestLogger: a *log.Logger of a concurrent program, also a nil one (#928).
+func TestLogger(t *testing.T) {
+	rep, err := Run(filepath.Join("testdata", "logger"), Options{LeanDir: needLean(t), Runs: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Systems) != 12 {
+		t.Fatalf("got %d systems, want 12", len(rep.Systems))
+	}
+	for _, r := range rep.Systems {
+		checkSystem(t, r)
+		if want := missingOutcome(r); want != "" {
+			t.Errorf("%s: missing %s in %v", r.Name, want, r.Seen)
+		}
+	}
+}
+
+// TestTimers: time.Sleep, a receive from time.After, and time.AfterFunc (#710).
+func TestTimers(t *testing.T) {
+	rep, err := Run(filepath.Join("testdata", "timers"), Options{LeanDir: needLean(t), Runs: 40})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Systems) != 33 {
+		t.Fatalf("got %d systems, want 33", len(rep.Systems))
+	}
+	for _, r := range rep.Systems {
+		checkSystem(t, r)
+		if want := missingOutcome(r); want != "" {
+			t.Errorf("%s: missing %s in %v", r.Name, want, r.Seen)
+		}
+	}
+}
+
 // TestAliasPointer: an alias of a pointer type is the pointer type (#1552).
 func TestAliasPointer(t *testing.T) {
 	rep, err := Run(filepath.Join("testdata", "aliasptr"), Options{LeanDir: needLean(t), Runs: 20})
@@ -556,6 +590,22 @@ func TestStringKeysWithErrors(t *testing.T) {
 	}
 	if len(rep.Systems) != 3 {
 		t.Fatalf("got %d systems, want 3", len(rep.Systems))
+	}
+	for _, r := range rep.Systems {
+		checkSystem(t, r)
+		if want := missingOutcome(r); want != "" {
+			t.Errorf("%s: missing %s in %v", r.Name, want, r.Seen)
+		}
+	}
+}
+
+func TestDeferredText(t *testing.T) {
+	rep, err := Run(filepath.Join("testdata", "defertext"), Options{LeanDir: needLean(t), Runs: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Systems) != 2 {
+		t.Fatalf("got %d systems, want 2", len(rep.Systems))
 	}
 	for _, r := range rep.Systems {
 		checkSystem(t, r)

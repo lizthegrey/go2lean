@@ -159,7 +159,8 @@ abbrev D.Do.spec : Prop :=
 def literal (p : (Option (Ref P))) : (HeapM Mem) Int64 := do
   let f : (Option (Int64 → GoM Int64)) := some (fun (x : Int64) => do
       return x + (1 : Int64))
-  return ((← Heap.load p).n) + (← GoFunc.call1 f 1)
+  let n : Int64 := (← Heap.load p).n
+  return n + (← GoFunc.call1 f 1)
 
 /-- The contract of `literal`. -/
 abbrev literal.spec : Prop :=
@@ -172,7 +173,8 @@ abbrev literal.spec : Prop :=
 
 /-- `func toHelper(p *P, xs []int) int` (input.go:50) -/
 def toHelper (p : (Option (Ref P))) (xs : (Slice Int64)) : (HeapM Mem) Int64 := do
-  return ((← Heap.load p).n) + (← each xs (some (fun (x : Int64) => do
+  let n : Int64 := (← Heap.load p).n
+  return n + (← each xs (some (fun (x : Int64) => do
       return x)))
 
 /-- The contract of `toHelper`. -/
@@ -186,7 +188,8 @@ abbrev toHelper.spec : Prop :=
 
 /-- `func named(p *P, xs []int) int` (input.go:54) -/
 def named (p : (Option (Ref P))) (xs : (Slice Int64)) : (HeapM Mem) Int64 := do
-  return ((← Heap.load p).n) + (← each xs (some inc))
+  let n : Int64 := (← Heap.load p).n
+  return n + (← each xs (some inc))
 
 /-- The contract of `named`. -/
 abbrev named.spec : Prop :=
@@ -200,7 +203,8 @@ abbrev named.spec : Prop :=
 /-- `func made(p *P) int` (input.go:58) -/
 def made (p : (Option (Ref P))) : (HeapM Mem) Int64 := do
   let f : (Option (Int64 → GoM Int64)) := (← add 2)
-  return ((← Heap.load p).n) + (← GoFunc.call1 f 1)
+  let n : Int64 := (← Heap.load p).n
+  return n + (← GoFunc.call1 f 1)
 
 /-- The contract of `made`. -/
 abbrev made.spec : Prop :=
@@ -214,7 +218,8 @@ abbrev made.spec : Prop :=
 /-- `func passed(p *P) int` (input.go:62) -/
 def passed (p : (Option (Ref P))) : (HeapM Mem) Int64 := do
   let f : (Option (Int64 → GoM Int64)) := (← same (some inc))
-  return ((← Heap.load p).n) + (← GoFunc.call1 f 1)
+  let n : Int64 := (← Heap.load p).n
+  return n + (← GoFunc.call1 f 1)
 
 /-- The contract of `passed`. -/
 abbrev passed.spec : Prop :=
@@ -227,7 +232,8 @@ abbrev passed.spec : Prop :=
 
 /-- `func variable(p *P) int` (input.go:66) -/
 def «variable» (p : (Option (Ref P))) : (HeapM Mem) Int64 := do
-  return ((← Heap.load p).n) + (← GoFunc.call1 double 1)
+  let n : Int64 := (← Heap.load p).n
+  return n + (← GoFunc.call1 double 1)
 
 /-- The contract of `variable`. -/
 abbrev «variable».spec : Prop :=
@@ -283,7 +289,8 @@ abbrev noState.spec : Prop :=
 
 /-- `func iface(p *P, i I) int` (input.go:84) -/
 def iface (p : (Option (Ref P))) (i : I) : (HeapM Mem) Int64 := do
-  return ((← Heap.load p).n) + (← I.Do i p)
+  let n : Int64 := (← Heap.load p).n
+  return n + (← I.Do i p)
 
 /-- The contract of `iface`. -/
 abbrev iface.spec : Prop :=

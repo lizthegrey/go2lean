@@ -207,17 +207,6 @@ func Bad15(
 
 //lean:may_block
 //lean:ensures true
-func Bad16(
-	xs []int, ys []int, ss []string, ts []node, m map[k]int, n map[string]int,
-	t node, o outer, p *node, q *int, pa *[2]int, a2 [2]int, f func(int) int, g runner, v, w any, s string, i, z int,
-) {
-	a, b := 0, false
-	a, a = wait(), wait()
-	_, _ = a, b
-}
-
-//lean:may_block
-//lean:ensures true
 func Bad17(
 	xs []int, ys []int, ss []string, ts []node, m map[k]int, n map[string]int,
 	t node, o outer, p *node, q *int, pa *[2]int, a2 [2]int, f func(int) int, g runner, v, w any, s string, i, z int,

@@ -43,27 +43,27 @@ func (d D) Do(p *P) int { return d.k }
 
 //lean:may_panic
 //lean:ensures true
-func literal(p *P) int { f := func(x int) int { return x + 1 }; return p.n + f(1) }
+func literal(p *P) int { f := func(x int) int { return x + 1 }; n := p.n; return n + f(1) }
 
 //lean:may_panic
 //lean:ensures true
-func toHelper(p *P, xs []int) int { return p.n + each(xs, func(x int) int { return x }) }
+func toHelper(p *P, xs []int) int { n := p.n; return n + each(xs, func(x int) int { return x }) }
 
 //lean:may_panic
 //lean:ensures true
-func named(p *P, xs []int) int { return p.n + each(xs, inc) }
+func named(p *P, xs []int) int { n := p.n; return n + each(xs, inc) }
 
 //lean:may_panic
 //lean:ensures true
-func made(p *P) int { f := add(2); return p.n + f(1) }
+func made(p *P) int { f := add(2); n := p.n; return n + f(1) }
 
 //lean:may_panic
 //lean:ensures true
-func passed(p *P) int { f := same(inc); return p.n + f(1) }
+func passed(p *P) int { f := same(inc); n := p.n; return n + f(1) }
 
 //lean:may_panic
 //lean:ensures true
-func variable(p *P) int { return p.n + double(1) }
+func variable(p *P) int { n := p.n; return n + double(1) }
 
 //lean:may_panic
 //lean:ensures true
@@ -81,7 +81,7 @@ func noState(f func(*P) int, p *P) int { return f(p) }
 
 //lean:may_panic
 //lean:ensures true
-func iface(p *P, i I) int { return p.n + i.Do(p) }
+func iface(p *P, i I) int { n := p.n; return n + i.Do(p) }
 
 // The trusted functions have no frame.
 
@@ -99,7 +99,7 @@ func tField(p *P, s S) int { _ = s.f(nil); return p.n }
 
 //lean:trusted
 //lean:ensures true
-func tHelper(p *P, f func(int) int) int { return p.n + each(nil, f) }
+func tHelper(p *P, f func(int) int) int { n := p.n; return n + each(nil, f) }
 
 //lean:trusted
 //lean:ensures true
@@ -123,7 +123,7 @@ func tSwitch(p *P, x any) int {
 
 //lean:trusted
 //lean:ensures true
-func tKnown(p *P, xs []int) int { return p.n + each(xs, inc) }
+func tKnown(p *P, xs []int) int { n := p.n; return n + each(xs, inc) }
 
 //lean:may_panic
 //lean:ensures true

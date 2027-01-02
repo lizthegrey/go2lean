@@ -450,3 +450,33 @@ func F(other os.FileInfo) {
 		t.Fatalf("unexpected counts %+v", r)
 	}
 }
+
+func TestStringSliceSortRestricted(t *testing.T) {
+	dir := t.TempDir()
+	for name, source := range map[string]string{
+		"go.mod": "module p\n\ngo 1.24\n",
+		"p.go": `package p
+import "sort"
+func F(p sort.StringSlice) {
+	x := make(sort.StringSlice, 3)
+	x.Sort()
+	y := make(sort.StringSlice, 2)
+	z := y
+	y.Sort()
+	_ = z
+	p.Sort()
+	sort.StringSlice.Sort(p)
+}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := &row{Package: "sort", Status: "modelled", Fidelity: "exact"}
+	if err := calls(dir, map[string]*row{"sort.StringSlice.Sort": r}, true); err != nil {
+		t.Fatal(err)
+	}
+	if r.Survey != 4 || r.SurveyRestricted != 3 {
+		t.Fatalf("unexpected counts %+v", r)
+	}
+}

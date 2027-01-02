@@ -99,6 +99,15 @@ func (t *translator) fmtHookKind(ty types.Type, goOnly bool) string {
 		fn := s.Obj().(*types.Func)
 		switch {
 		case fn.Name() == "Format" && isFormatMethod(fn):
+			if t.fmtFree && fn.Pkg() == t.pkg && fn.Signature().Params().At(0) != nil && isFmtState(fn.Signature().Params().At(0).Type()) && verbParam(fn) == 1 {
+				if t.fmtWhy = t.stateImpurity(fn, t.fmtVerb); t.fmtWhy == "" {
+					continue
+				}
+				t.fmtWhy = "Format method that is not pure: " + t.fmtWhy
+			}
+			if !t.fmtFree || fn.Pkg() != t.pkg {
+				t.fmtWhy = ""
+			}
 			return "Format"
 		case fn.Name() == "GoString" && isGoStringMethod(fn):
 			return "GoString"
@@ -340,7 +349,17 @@ func (t *translator) fmtHookOf(ty types.Type, seen map[types.Type]bool) (hook st
 
 // fmtHookIn is fmtHookOf; with goOnly, only for Format and GoString.
 func (t *translator) fmtHookIn(ty types.Type, goOnly bool, seen map[types.Type]bool) (hook string, holder types.Type) {
+	std := t.fmtStd
+	defer func() { t.fmtStd = std }()
+	t.fmtStd = false
 	t.fmtReach(ty, t.hookWalk(goOnly, seen, &hook, &holder))
+	if t.fmtFree && hook == "" && t.fmtStd && t.fmtVerb != verbAny {
+		// A value of the standard library prints what it holds with a verb of its own.
+		verb := t.fmtVerb
+		t.fmtVerb = verbAny
+		t.fmtReach(ty, t.hookWalk(goOnly, map[types.Type]bool{}, &hook, &holder))
+		t.fmtVerb = verb
+	}
 	return hook, holder
 }
 
@@ -435,6 +454,7 @@ func (t *translator) fmtReach(ty types.Type, w *fmtWalk) bool {
 		return true
 	}
 	for _, u := range t.stdHeld(ty) {
+		t.fmtStd = true
 		if t.fmtReachInterface(u, false, w) {
 			return true
 		}
@@ -622,6 +642,7 @@ func (t *translator) fmtReachInterface(u *types.Interface, byName bool, w *fmtWa
 		w.depsDone[key] = true
 	}
 	for _, v := range t.stdInside(u) {
+		t.fmtStd = true
 		if t.fmtReachInterface(v, byName, w) {
 			return true
 		}
@@ -872,6 +893,9 @@ func (t *translator) checkFmtHooks(n ast.Node) {
 		if p := fn.Pkg().Path(); p != "fmt" && p != "log" {
 			return true
 		}
+		if t.printsAnyText(c) {
+			defer t.freeFormat()()
+		}
 		a, at, h, holder := t.fmtCallHook(c, fn, nil)
 		if h != "" {
 			what := t.fmtHookWhat(h)
@@ -960,6 +984,9 @@ func (t *translator) fmtHookWhat(h string) string {
 	case "GoString":
 		return "GoString() string (fmt.GoStringer), which fmt calls for %#v"
 	case "String", "Error":
+		return t.fmtWhy
+	}
+	if t.fmtFree && t.fmtWhy != "" {
 		return t.fmtWhy
 	}
 	return "Format(fmt.State, rune) (fmt.Formatter), which fmt calls for every verb"

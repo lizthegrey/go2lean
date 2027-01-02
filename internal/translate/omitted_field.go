@@ -141,11 +141,15 @@ func (t *translator) selfNamed(ty types.Type) *types.Named {
 // the type of f (selfNamed). It needs no translation, so the scope can use it: the struct does
 // not need the declaration of that type. structDecl refuses an embedded and a blank field first.
 func (t *translator) omitNamed(tn *types.TypeName, f *types.Var) bool {
+	if raw, _ := rawField(tn.Type(), f.Name()); raw {
+		return false
+	}
 	return t.selfNamed(f.Type()) != nil && t.omitField(tn, f)
 }
 
 // omittedField tells if omitNamed is true for the fields that the line n of the struct s
-// declares. They have one type.
+// declares, or if the model has their array (selfslice.go), which does not need the name of
+// their type either. They have one type.
 func (t *translator) omittedField(s *ast.TypeSpec, n ast.Node) bool {
 	f, ok := n.(*ast.Field)
 	if !ok || len(f.Names) == 0 {
@@ -157,7 +161,11 @@ func (t *translator) omittedField(s *ast.TypeSpec, n ast.Node) bool {
 		return false
 	}
 	v, ok := t.info.Defs[f.Names[0]].(*types.Var)
-	return ok && t.omitNamed(tn, v)
+	if !ok {
+		return false
+	}
+	raw, _ := rawField(tn.Type(), v.Name())
+	return raw || t.omitNamed(tn, v)
 }
 
 // guardsType tells if ty has a type in it that other rules look for, and that must not become

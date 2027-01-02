@@ -64,8 +64,6 @@ github.com/spf13/pflag	FlagSet.Parse	GA	encoding/csv.Reader.Read	3
 github.com/spf13/pflag	FlagSet.Parse	GA	flag.FlagSet.Parse	1
 github.com/spf13/pflag	FlagSet.Parse	GA	flag.Value	1
 github.com/spf13/pflag	FlagSet.Parse	GA	flag.Value.Set	1
-github.com/spf13/pflag	FlagSet.Parse	GA	sort.StringSlice	1
-github.com/spf13/pflag	FlagSet.Parse	GA	sort.StringSlice.Sort	1
 github.com/urfave/cli/v2	App.Run	GA	context.Background	2
 github.com/urfave/cli/v2	App.Run	GA	context.Context	1
 github.com/urfave/cli/v2	App.Run	GA	encoding/json.Marshal	6

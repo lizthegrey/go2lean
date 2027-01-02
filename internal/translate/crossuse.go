@@ -37,6 +37,7 @@ func CrossUses(dir string, opts Options) (uses []CrossUse, err error) {
 		return nil, err
 	}
 	opts.Dir = dir
+	opts.noCopies = true
 	t, err := check(srcs, opts)
 	if err != nil {
 		return nil, err

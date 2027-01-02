@@ -40,8 +40,8 @@ func sysValSeen(ty types.Type, seen map[types.Type]bool) bool {
 			return false
 		}
 	}
-	if sysContext(ty) || sysCancel(ty) || sysError(ty) {
-		return true // see sysctx.go
+	if sysContext(ty) || sysCancel(ty) || sysError(ty) || sysLogger(ty) || sysTimer(ty) {
+		return true // see sysctx.go, syslogger.go and sysafterfunc.go
 	}
 	switch u := ty.Underlying().(type) {
 	case *types.Basic:
@@ -71,7 +71,7 @@ func sysValSeen(ty types.Type, seen map[types.Type]bool) bool {
 // and any(int64(5)) differ in Go.
 func sysVarType(ty types.Type) bool {
 	ty = types.Unalias(ty)
-	if p, ok := types.Unalias(ty).(*types.Pointer); ok {
+	if p, ok := types.Unalias(ty).(*types.Pointer); ok && !isLogger(p.Elem()) && !isTimer(p.Elem()) {
 		ty = types.Unalias(p.Elem())
 		return sysIntBool(ty) || sysAtomic(ty) || sysSync(ty) || sysStruct(ty) != nil
 	}

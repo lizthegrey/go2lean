@@ -9,9 +9,11 @@ import (
 )
 
 // defaultMeasure gives the //lean:decreases of a counting loop that has none (issue #1829), as
-// the text of a contract: for for …; i < e; i++ it is e - i, also if the condition is
-// i < e && … or if i++ is a statement of the body. Lean proves it, as one that the user
-// writes, so a wrong one gives a proof that fails, and not a false proof.
+// the text of a contract: for for …; i < e; i++ it is e - i, also with another constant step
+// (i += 2), if the condition is i < e && …, or if the step is a statement of the body. For
+// for v > 9 { …; v /= 10 } it is v, and for for i < j { …; i, j = i+1, j-1 } it is j - i. Lean
+// proves it, as one that the user writes, so a wrong one gives a proof that fails, and not a false
+// proof: i += 2 can wrap in Go, and then the loop may not end.
 //
 // It gives "" in a declaration that no contract uses, if the package has contracts: such a
 // declaration is left out if it does not translate. With a measure it would translate, and a
@@ -24,26 +26,85 @@ func (t *translator) defaultMeasure(n ast.Node) string {
 	if !ok || fs.Cond == nil || t.cur != nil && t.scope.skippable(t.objOf(t.cur)) {
 		return ""
 	}
-	step, rest := loopStep(fs)
-	if step == nil {
-		return ""
-	}
+	steps, rest := t.loopStep(fs)
 	// Each part of a && b holds in the body, so one of them is enough.
 	for _, c := range conjuncts(fs.Cond) {
-		if text := t.countMeasure(c, step, rest); text != "" {
+		if text := t.countMeasure(fs.Cond, c, steps, rest); text != "" {
 			return text
 		}
 	}
 	return ""
 }
 
-// loopStep gives the i++ or i-- that each pass of the loop runs one time, and the other
+// A varStep is a change of an integer variable by a positive constant k: op is + for v++, v += k
+// and v = v + k, and - , / or >> for the others.
+type varStep struct {
+	op token.Token
+	k  constant.Value
+}
+
+// stepsOf gives the steps of the variables that s changes, and nil if s does something else too.
+func (t *translator) stepsOf(s ast.Stmt) map[types.Object]varStep {
+	steps := map[types.Object]varStep{}
+	add := func(x ast.Expr, op token.Token, k constant.Value) bool {
+		id, ok := ast.Unparen(x).(*ast.Ident)
+		if !ok || t.info.Uses[id] == nil || !isInteger(t.info.TypeOf(id)) || k == nil || constant.Sign(constant.ToInt(k)) <= 0 {
+			return false
+		}
+		switch op {
+		case token.ADD, token.SUB, token.SHR:
+		case token.QUO:
+			if constant.Compare(constant.ToInt(k), token.EQL, constant.MakeInt64(1)) {
+				return false
+			}
+		default:
+			return false
+		}
+		steps[t.info.Uses[id]] = varStep{op, k}
+		return true
+	}
+	switch s := s.(type) {
+	case *ast.IncDecStmt:
+		op := token.ADD
+		if s.Tok == token.DEC {
+			op = token.SUB
+		}
+		if add(s.X, op, constant.MakeInt64(1)) {
+			return steps
+		}
+	case *ast.AssignStmt:
+		ops := map[token.Token]token.Token{token.ADD_ASSIGN: token.ADD, token.SUB_ASSIGN: token.SUB, token.QUO_ASSIGN: token.QUO, token.SHR_ASSIGN: token.SHR}
+		if op, ok := ops[s.Tok]; ok {
+			if add(s.Lhs[0], op, t.info.Types[s.Rhs[0]].Value) {
+				return steps
+			}
+			return nil
+		}
+		if s.Tok != token.ASSIGN || len(s.Lhs) != len(s.Rhs) {
+			return nil
+		}
+		for k, l := range s.Lhs {
+			b, ok := ast.Unparen(s.Rhs[k]).(*ast.BinaryExpr)
+			if !ok {
+				return nil
+			}
+			x, ok := ast.Unparen(b.X).(*ast.Ident)
+			id, ok2 := ast.Unparen(l).(*ast.Ident)
+			if !ok || !ok2 || t.info.Uses[x] != t.info.Uses[id] || !add(l, b.Op, t.info.Types[b.Y].Value) {
+				return nil
+			}
+		}
+		return steps
+	}
+	return nil
+}
+
+// loopStep gives the steps that each pass of the loop runs one time, and the other
 // statements of the body: the post statement, or a statement of the body itself if the loop has
 // no post statement and no jump can go around it.
-func loopStep(fs *ast.ForStmt) (*ast.IncDecStmt, []ast.Stmt) {
+func (t *translator) loopStep(fs *ast.ForStmt) (map[types.Object]varStep, []ast.Stmt) {
 	if fs.Post != nil {
-		step, _ := fs.Post.(*ast.IncDecStmt)
-		return step, fs.Body.List
+		return t.stepsOf(fs.Post), fs.Body.List
 	}
 	jumps := false
 	ast.Inspect(fs.Body, func(n ast.Node) bool {
@@ -56,60 +117,102 @@ func loopStep(fs *ast.ForStmt) (*ast.IncDecStmt, []ast.Stmt) {
 		return nil, nil
 	}
 	for k, s := range fs.Body.List {
-		if step, ok := s.(*ast.IncDecStmt); ok {
-			if _, ok := ast.Unparen(step.X).(*ast.Ident); ok && countsIn(fs.Cond, step) {
-				return step, slices.Concat(fs.Body.List[:k], fs.Body.List[k+1:])
-			}
+		if steps := t.stepsOf(s); t.countsIn(fs.Cond, steps) {
+			return steps, slices.Concat(fs.Body.List[:k], fs.Body.List[k+1:])
 		}
 	}
 	return nil, nil
 }
 
-// countsIn tells if the condition compares the variable of step, by its name.
-func countsIn(cond ast.Expr, step *ast.IncDecStmt) bool {
+// countsIn tells if the condition compares a variable of steps.
+func (t *translator) countsIn(cond ast.Expr, steps map[types.Object]varStep) bool {
 	return slices.ContainsFunc(conjuncts(cond), func(c ast.Expr) bool {
 		b, ok := ast.Unparen(c).(*ast.BinaryExpr)
 		if !ok {
 			return false
 		}
 		x, ok := ast.Unparen(b.X).(*ast.Ident)
-		return ok && x.Name == ast.Unparen(step.X).(*ast.Ident).Name
+		if !ok {
+			return false
+		}
+		_, ok = steps[t.info.Uses[x]]
+		return ok
 	})
 }
 
-// countMeasure gives the measure of a loop whose condition has the part c, whose passes end with
-// step, and whose other statements are body.
-func (t *translator) countMeasure(c ast.Expr, step *ast.IncDecStmt, body []ast.Stmt) string {
+// countMeasure gives the measure of a loop whose condition whole has the part c, and whose
+// passes have the steps and the statements body.
+func (t *translator) countMeasure(whole, c ast.Expr, steps map[types.Object]varStep, body []ast.Stmt) string {
 	cond, ok := ast.Unparen(c).(*ast.BinaryExpr)
 	if !ok {
 		return ""
 	}
 	i, ok := ast.Unparen(cond.X).(*ast.Ident)
-	p, ok2 := ast.Unparen(step.X).(*ast.Ident)
-	if !ok || !ok2 || t.info.Uses[i] == nil || t.info.Uses[i] != t.info.Uses[p] || !isInteger(t.info.TypeOf(i)) {
+	if !ok {
+		return ""
+	}
+	step, ok := steps[t.info.Uses[i]]
+	if !ok {
 		return ""
 	}
 	reads := map[types.Object]bool{t.info.Uses[i]: true}
-	if !t.simpleBound(cond.Y, reads) || t.changesIn(&ast.BlockStmt{List: body}, reads) {
+	if !t.simpleBound(cond.Y, reads) {
+		return ""
+	}
+	// The bound can have a step too, if it is a variable that goes toward i.
+	for v := range reads {
+		other, ok := steps[v]
+		if !ok || v == t.info.Uses[i] {
+			continue
+		}
+		j, isVar := ast.Unparen(cond.Y).(*ast.Ident)
+		if !isVar || t.info.Uses[j] != v || !(step.op == token.ADD && other.op == token.SUB || step.op == token.SUB && other.op == token.ADD) {
+			return ""
+		}
+	}
+	if t.changesIn(&ast.BlockStmt{List: body}, reads) || t.readsNode(cond.Y) && t.changesIn(whole, reads) {
 		return ""
 	}
 	text := types.ExprString(cond.Y)
-	if v := t.info.Types[cond.Y].Value; v != nil {
+	bound := t.info.Types[cond.Y].Value
+	if bound != nil {
 		// The condition of the model has the value, also for the len of an array.
-		text = constant.ToInt(v).ExactString()
+		bound = constant.ToInt(bound)
+		text = bound.ExactString()
 	}
 	e := "(" + text + ")"
 	switch {
-	case step.Tok == token.INC && cond.Op == token.LSS:
+	case step.op == token.ADD && cond.Op == token.LSS:
 		return e + " - " + i.Name
-	case step.Tok == token.INC && cond.Op == token.LEQ:
+	case step.op == token.ADD && cond.Op == token.LEQ:
 		return e + " - " + i.Name + " + 1"
-	case step.Tok == token.DEC && cond.Op == token.GTR:
+	case step.op == token.SUB && cond.Op == token.GTR:
 		return i.Name + " - " + e
-	case step.Tok == token.DEC && cond.Op == token.GEQ:
+	case step.op == token.SUB && cond.Op == token.GEQ:
 		return i.Name + " - " + e + " + 1"
+	case (step.op == token.QUO || step.op == token.SHR) && bound != nil:
+		// v / k is less than v only if v is positive.
+		sign := constant.Sign(bound)
+		if cond.Op == token.GTR && sign >= 0 || cond.Op == token.GEQ && sign > 0 || cond.Op == token.NEQ && sign == 0 && isUnsignedInt(t.info.TypeOf(i)) {
+			return i.Name
+		}
 	}
 	return ""
+}
+
+// readsNode tells if e reads a field through a pointer to a //lean:heap node. Only then can a call
+// in the condition change the bound: splitConds has moved each other condition with a call that
+// writes an argument into the body.
+func (t *translator) readsNode(e ast.Expr) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		if x, ok := n.(ast.Expr); ok {
+			ty := t.info.TypeOf(x)
+			found = found || ty != nil && isHeapPtr(ty)
+		}
+		return !found
+	})
+	return found
 }
 
 // simpleBound tells if e is a constant, a variable, a field, len of one that is not a map (a
@@ -204,4 +307,10 @@ func (t *translator) changesIn(body ast.Node, vars map[types.Object]bool) bool {
 		return !changes
 	})
 	return changes
+}
+
+// isUnsignedInt tells if ty is an unsigned integer type.
+func isUnsignedInt(ty types.Type) bool {
+	b, ok := underlying(ty).(*types.Basic)
+	return ok && b.Info()&types.IsUnsigned != 0
 }

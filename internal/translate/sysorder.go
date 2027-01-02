@@ -211,10 +211,18 @@ func (o *sysOrder) expr(e ast.Expr) sysEffects {
 	case *ast.CallExpr:
 		var parts []sysEffects
 		if sel, ok := ast.Unparen(e.Fun).(*ast.SelectorExpr); ok && sf.t.info.Selections[sel] != nil {
-			if types.IsInterface(sf.t.info.TypeOf(sel.X)) {
+			ty := sf.t.info.TypeOf(sel.X)
+			if types.IsInterface(ty) {
 				parts = append(parts, o.expr(sel.X)) // the value of ctx is read
 			} else {
 				recv := o.place(sel.X)
+				if _, ok := ty.Underlying().(*types.Pointer); ok {
+					// Go reads the pointer, and can do so after the calls in the
+					// arguments: l.Print(f()) if f changes l.
+					// This is the type of sel.X, and not of an embedded pointer that a
+					// promoted method reads: such a call is an error in another place.
+					recv = o.expr(sel.X)
+				}
 				recv.panics = recv.panics || sf.derefs(sel.X) ||
 					sf.t.sysNilPtr && len(sf.t.info.Selections[sel].Index()) > 1 && sf.throughPointer(sel.X) != nil
 				parts = append(parts, recv)
@@ -228,6 +236,9 @@ func (o *sysOrder) expr(e ast.Expr) sysEffects {
 		}
 		if _, name := sf.contextMethod(e); name == "Err" {
 			out.op = true
+		}
+		if _, ok := sf.t.afterFunc(e); ok {
+			out.op, out.change = true, true // the function can run at once
 		}
 		if sf.contextFunc(e) == "WithCancel" {
 			out.op, out.change = true, true

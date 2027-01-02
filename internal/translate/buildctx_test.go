@@ -57,6 +57,7 @@ func TestBuildContext(t *testing.T) {
 		{name: "not cgo", files: map[string]string{"app/app.go": app, "dep/a.go": two, "dep/b.go": "//go:build !cgo\n\npackage dep\n"},
 			err: "package example.com/m/dep has the file b.go not with cgo on"},
 		{name: "32 bits", files: map[string]string{"app/app.go": app, "dep/a.go": two}, env: map[string]string{"GOARCH": "386"}, err: "GOARCH=386: the model is for an int of 64 bits"},
+		{name: "filepath Match on Windows", files: map[string]string{"app/app.go": "package app\nimport \"path/filepath\"\nfunc Run(p,s string) (bool,error) { return filepath.Match(p,s) }\n"}, env: map[string]string{"GOOS": "windows"}, err: "path/filepath for Windows or Plan 9"},
 		{name: "filepath on Windows", files: map[string]string{"app/app.go": slash}, env: map[string]string{"GOOS": "windows"}, err: "app.go:6:37: unsupported: path/filepath for Windows"},
 		{name: "filepath", files: map[string]string{"app/app.go": slash}},
 		{name: "trusted filepath on Windows", files: map[string]string{"app/app.go": strings.Replace(slash, "//lean:ensures true", "//lean:trusted", 1)}, env: map[string]string{"GOOS": "windows"}},

@@ -1,4 +1,4 @@
-given.go:11:41: unsupported: the //lean:trusted function Named can give the translated code the function Fill, which can write its argument: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
+given.go:11:36: unsupported: the //lean:trusted function Named can give the translated code a function literal that can write or keep its argument: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.
 given.go:14:42: unsupported: the //lean:trusted function Result can give the translated code a function from give.Left that can write its argument: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
     Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.

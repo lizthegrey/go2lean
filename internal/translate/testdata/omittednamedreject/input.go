@@ -8,7 +8,7 @@ import (
 	"unsafe"
 )
 
-type edges []edge
+type edges map[string]edge
 
 type edge struct {
 	kids edges
@@ -69,7 +69,7 @@ func mk() seq { return nil }
 func Infer(u useSeq) int { x := mk(); return len(x) + u.n }
 
 // The type has a lock, a node or an unsafe.Pointer in it: the struct is left out.
-type locks []lock
+type locks map[string]lock
 
 type lock struct {
 	kids locks
@@ -90,7 +90,7 @@ type node struct {
 	v    int
 }
 
-type nodes []holder
+type nodes map[string]holder
 
 type holder struct {
 	kids nodes

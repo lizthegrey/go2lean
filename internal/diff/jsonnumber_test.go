@@ -7,6 +7,7 @@ import (
 )
 
 func TestJSONNumber(t *testing.T) {
+	needJSONv1(t)
 	const cases = 20
 	r, err := Run(filepath.Join("testdata", "jsonnumber"), Options{LeanDir: needLean(t), Cases: cases, Seed: 1})
 	if err != nil {

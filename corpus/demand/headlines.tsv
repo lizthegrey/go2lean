@@ -10,8 +10,8 @@ github.com/blang/semver/v4	v4.0.0	MVP	.	Version.Compare	-	proved
 github.com/dustin/go-humanize	v1.1.0	MVP	.	ParseBytes	-	proved
 github.com/google/uuid	v1.6.0	MVP	.	Parse	-	proved
 github.com/google/uuid	v1.6.0	MVP	.	UUID.String	-	proved
-github.com/pkg/errors	v0.9.1	MVP	.	Wrap	-	guess
-github.com/pkg/errors	v0.9.1	MVP	.	Cause	-	guess
+github.com/pkg/errors	v0.9.1	MVP	.	Wrap	-	proved
+github.com/pkg/errors	v0.9.1	MVP	.	Cause	-	proved
 github.com/Masterminds/semver/v3	v3.5.0	MVP	.	NewVersion	-	proved
 github.com/Masterminds/semver/v3	v3.5.0	MVP	.	Version.Compare	-	proved
 github.com/kelseyhightower/envconfig	v1.4.0	MVP	.	Process	-	guess

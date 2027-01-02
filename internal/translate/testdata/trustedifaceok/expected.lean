@@ -26,15 +26,15 @@ structure L where
 /-- The number of nodes in the chain from `p`, along `Next`: `length(p)` in a contract. -/
 def L.chainLength : Option L → Nat
   | none => 0
-  | some n => L.chainLength n.Next + 1
+  | some x' => L.chainLength x'.Next + 1
 termination_by p => sizeOf p
-decreasing_by cases n; simp; omega
+decreasing_by cases x'; simp; omega
 
 @[simp, go_simp] theorem L.chainLength_none : L.chainLength none = 0 := by
   rw [L.chainLength]
 
-@[simp, go_simp] theorem L.chainLength_some (n : L) :
-    L.chainLength (some n) = L.chainLength n.Next + 1 := by
+@[simp, go_simp] theorem L.chainLength_some (x' : L) :
+    L.chainLength (some x') = L.chainLength x'.Next + 1 := by
   rw [L.chainLength]
 
 /-- The form of `S` in an `any`. -/

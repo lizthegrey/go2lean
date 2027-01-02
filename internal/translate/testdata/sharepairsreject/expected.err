@@ -250,6 +250,8 @@ input.go:1249:10: unsupported: an append that writes the elements of b, in a sta
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:1255:10: unsupported: an append that writes the elements of b, in a statement that also uses b out of the append: Go can read them after the write, and the model reads them before it (use two statements)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:1267:5: unsupported: a write to memory that has a second name, a: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:1267:12: unsupported: an append that writes the elements of b, in a statement that also uses b out of the append: Go can read them after the write, and the model reads them before it (use two statements)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 input.go:1267:12: unsupported: append other than a = append(a, …)

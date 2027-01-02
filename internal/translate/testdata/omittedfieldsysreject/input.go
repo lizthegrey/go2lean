@@ -80,3 +80,17 @@ func Slice() {
 	s := []S{{N: 1}}
 	s[0].N = 2
 }
+
+// Same has both models: it has a contract, and a concurrent program calls it. Each model refuses
+// the comparison.
+//
+//lean:requires a != nil && b != nil
+//lean:ensures true
+func Same(a, b *S) bool { return *a == *b }
+
+//lean:system
+func Both() {
+	a, b := &S{N: 1}, &S{N: 1}
+	c := make(chan bool, 1)
+	c <- Same(a, b)
+}

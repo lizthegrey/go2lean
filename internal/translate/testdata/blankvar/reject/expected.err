@@ -28,12 +28,16 @@ reject.go:43:19: unsupported: a value of the type *T as the interface lib.Q of a
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 reject.go:45:1: unsupported: type lib.Q
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+reject.go:45:34: unsupported: a call of lib.Q.Len, a method of an interface of another package: that package has the method in its model only if a function of the model calls it through Q
+    Add a function to the package lib that calls the method, and call that function.
 reject.go:49:6: unsupported: zero value of lib.Q
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 reject.go:49:6: unsupported: type lib.Q
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 reject.go:49:16: unsupported: a value of the type *T as the interface lib.Q of another package
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+reject.go:50:2: unsupported: a call of lib.Q.Add, a method of an interface of another package: that package has the method in its model only if a function of the model calls it through Q
+    Add a function to the package lib that calls the method, and call that function.
 reject.go:54:12: unsupported: type lib.Q
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
 reject.go:54:19: unsupported: conversion from untyped nil to lib.Q

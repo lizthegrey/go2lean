@@ -31,7 +31,7 @@ func (v order) Less(i, j int) bool { return helper(v[i], v[j]) }
 		}
 	})
 	const blocked = `func helper(x, y int) bool {
-	for x < y { x += 2 }
+	for x < y { x *= 2 }
 	return x < y
 }
 `

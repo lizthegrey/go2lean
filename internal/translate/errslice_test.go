@@ -167,6 +167,7 @@ func TestErrSliceUnsafe(t *testing.T) {
 
 		"own unsafe":              {map[string]string{"p/p.go": own(leak)}, "imports unsafe"},
 		"own reflect":             {map[string]string{"p/p.go": own(clear)}, "imports reflect"},
+		"own value":               {map[string]string{"p/p.go": own("import \"encoding/json\"\n\nfunc Wipe(e *json.UnsupportedValueError) { e.Value.Clear() }\n")}, "has a value of the type reflect.Value"},
 		"own tagged":              {map[string]string{"p/x.go": "//go:build other\n\npackage p\n\n" + leak}, "the package in ./p,"},
 		"own no body":             {map[string]string{"p/x.go": "package p\n\nfunc wipe(err error)\n", "p/x.s": ""}, "has no body"},
 		"importer":                {map[string]string{"q/q.go": "package q\n\nimport \"m/p\"\n" + leak + "\nvar E = p.Mk()\n"}, "the package in ./q,"},
