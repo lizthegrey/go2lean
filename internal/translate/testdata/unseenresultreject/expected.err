@@ -1,0 +1,46 @@
+input.go:16:8: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:27:2: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:36:48: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:40:49: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:44:52: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:44:52: unsupported: a function value that a call gives and that holds the memory of an argument: in Go the function reads the memory when it is called, and the model reads it when the function value is made
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:48:36: unsupported: defer of a call of the function value f (call it before each return)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:48:42: unsupported: a call of a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes, in a defer or a go statement: the function can write them, and the model takes them as unknown only after a call in the body (issue #1566)
+    Make the call before each return.
+input.go:53:27: unsupported: a call of a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes, in a function literal: the function can write them, and the model takes them as unknown only after a call in the body (issue #1566)
+    Make the call in the function itself.
+input.go:64:48: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:70:48: unsupported: a read of n.N in a statement that calls f, which writes the field N of a node: Go does not say which is first
+    Read the field in a statement of its own.
+input.go:70:48: unsupported: the operand n.N can panic, and the call in f() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:79:7: unsupported: a write in the body of a range loop over n.S, in the call of f, that can change what the loop reads: in Go the loop reads the elements from the node at each pass, and the model reads them from a copy before the loop (issue #1754)
+    Write after the loop, or use a loop over the indexes that reads the element itself (for i := range p.s { x := p.s[i] … }).
+input.go:89:8: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:96:28: unsupported: a call of a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes, in a function literal: the function can write them, and the model takes them as unknown only after a call in the body (issue #1566)
+    Make the call in the function itself.
+input.go:105:49: unsupported: a call of a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes, in a function literal: the function can write them, and the model takes them as unknown only after a call in the body (issue #1566)
+    Make the call in the function itself.
+input.go:107:15: unsupported: an assertion or a case of type func() int on an any (go2lean has basic types, the error types of the package, structs, named types that are not functions and have no Error method, and interfaces)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:107:19: unsupported: a value of type T as an any (go2lean has basic types, errors, structs, and named types that are not functions and have no Error method)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:107:36: unsupported: the name ok
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:108:11: unsupported: a call of a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes, in a function literal: the function can write them, and the model takes them as unknown only after a call in the body (issue #1566)
+    Make the call in the function itself.
+input.go:108:11: unsupported: the name f
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:116:74: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.
+input.go:129:9: unsupported: a call that can run a function value that go2lean does not see, in a function that uses the heap or a package-level variable that changes: a caller can give a function that writes them, and the model does not have the write (issue #1151)
+    Call the function value in a function that does not use them, and give this function the result. A function literal or a named function is fine here.

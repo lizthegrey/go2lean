@@ -1,0 +1,62 @@
+input.go:84:13: unsupported: the operand s[0] can panic, and the call in stop() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:88:34: unsupported: the operand p.Add can panic, and the call in stop() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:91:34: unsupported: the operand p.n can panic, and the call in calls() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:94:33: unsupported: the operand *p can panic, and the call in fatal() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:97:40: unsupported: the operand a / b can panic, and the call in trusted() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:100:37: unsupported: the operand s[0] can panic, and the call in spin(-1) need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:103:44: unsupported: the operand s[0] can panic, and the call in stop() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:106:35: unsupported: the operand p.n can panic, and the call in []int{…} need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:109:39: unsupported: the operand p.n can panic, and the call in stop() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:113:10: unsupported: the operand p.n can panic, and the call in stop() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:118:24: unsupported: the operand s[0] can panic, and the call in stop() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:121:31: unsupported: the operand p.s can panic, and the call in stop() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:124:35: unsupported: the operand p.s can panic, and the call in stop() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:127:52: unsupported: the operand s[0] can panic, and the call in f() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:131:4: unsupported: the operand u[0] can panic, and the call in stop() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:141:35: unsupported: helper (or a function that it uses) has such an operand: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    In the function with the operand, put the operand or the call in a statement of its own before that one
+input.go:144:32: unsupported: the operand p.n can panic, and the call in opaque() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:147:35: unsupported: the operand p.n can panic, and the call in down(-1) need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:147:41: unsupported: the proof of a function with //lean:may_panic need not show that the //lean:decreases measure of a recursive call gets smaller, so a contract could be proved of a call that does not end (issue #797)
+    Do not use it in a function with //lean:may_panic
+input.go:151:13: unsupported: the operand p.n can panic, and the call in stop() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:156:19: unsupported: the operand p.next can panic, and the call in stop() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:159:26: unsupported: the operand p.next.s can panic, and the call in stop() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:165:1: //lean:may_block and //lean:on_panic on Waits: the model can wait at a call where Go panics first, so it does not show that the condition is true at each panic. Use //lean:may_panic
+input.go:165:1: //lean:may_block on Waits, which has no loop of its own without a //lean:decreases, and calls no function with the directive. Remove it: it only makes the contract weaker
+input.go:165:34: unsupported: the operand s[0] can panic, and the call in stop() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:199:7: unsupported: the address of a variable (two names for one value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:203:3: unsupported: a write to memory that has a second name, k: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:223:35: unsupported: the operand s[0] can panic, and the call in global() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:226:36: unsupported: the operand s[0] can panic, and the call in element(s) need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:229:34: unsupported: the operand s[0] can panic, and the call in grows() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:232:36: unsupported: the operand s[0] can panic, and the call in address(1) need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one
+input.go:235:34: unsupported: the operand s[0] can panic, and the call in named() need not return: Go runs the call before the operand panics, and the model does not, so a contract could be proved of a call that ends the program or does not end (issue #1855)
+    Put the operand or the call in a statement of its own before this one

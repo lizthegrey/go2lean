@@ -1,0 +1,20 @@
+input.go:12:16: //lean:ensures: OneField takes an any, and the contract of a //lean:trusted function cannot call such a definition: it is assumed for each value of the Lean type of any, also for those that no Go value has (issue #1618). Give the function a parameter of the type itself
+input.go:12:16: //lean:ensures needs a condition
+input.go:32:16: //lean:ensures: Same takes an any in this call, and the contract of a //lean:trusted function cannot call such a definition: it is assumed for each value of the Lean type of any, also for those that no Go value has (issue #1618). Give the function a parameter of the type itself
+input.go:32:16: //lean:ensures needs a condition
+input.go:36:16: //lean:ensures: OK takes an any in this call, and the contract of a //lean:trusted function cannot call such a definition: it is assumed for each value of the Lean type of any, also for those that no Go value has (issue #1618). Give the function a parameter of the type itself
+input.go:36:16: //lean:ensures needs a condition
+input.go:42:16: //lean:ensures: Same takes a value of a type parameter (it can be an any), and the contract of a //lean:trusted function cannot call such a definition: it is assumed for each value of the Lean type of any, also for those that no Go value has (issue #1618). Give the function a parameter of the type itself
+input.go:42:16: //lean:ensures needs a condition
+input.go:46:16: //lean:ensures: OK takes a value of a type parameter (it can be an any), and the contract of a //lean:trusted function cannot call such a definition: it is assumed for each value of the Lean type of any, also for those that no Go value has (issue #1618). Give the function a parameter of the type itself
+input.go:46:16: //lean:ensures needs a condition
+input.go:55:16: //lean:ensures: contracts cannot call functions
+input.go:55:16: //lean:ensures needs a condition
+input.go:59:16: //lean:ensures: contracts cannot call functions
+input.go:59:16: //lean:ensures needs a condition
+input.go:76:16: //lean:ensures: Inside takes an any, and the contract of a //lean:trusted function cannot call such a definition: it is assumed for each value of the Lean type of any, also for those that no Go value has (issue #1618). Give the function a parameter of the type itself
+input.go:76:16: //lean:ensures needs a condition
+input.go:85:16: //lean:ensures: All takes an any, and the contract of a //lean:trusted function cannot call such a definition: it is assumed for each value of the Lean type of any, also for those that no Go value has (issue #1618). Give the function a parameter of the type itself
+input.go:85:16: //lean:ensures needs a condition
+input.go:98:16: //lean:ensures: OfShape takes an any, and the contract of a //lean:trusted function cannot call such a definition: it is assumed for each value of the Lean type of any, also for those that no Go value has (issue #1618). Give the function a parameter of the type itself
+input.go:98:16: //lean:ensures needs a condition

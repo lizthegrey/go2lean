@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -529,6 +530,21 @@ var placeSources = []placeSource{
 		call: func(v string) string { return "fill(b, " + v + ")" },
 		mids: map[string]string{"root": "t.sl = mk()", "index": "i = 1", "grow": "t.sl = append(t.sl, 6)",
 			"place": "t.sl[1] = 5"}},
+	{name: "slicefield", def: "b := t.sl",
+		aW: func(v string) string { return "b[0] = " + v }, aR: "first(b) + 10*b[len(b)-1]",
+		rW: func(v string) string { return "t.sl[0] = " + v }, rR: "t.sl[0] + 10*t.sl[1]",
+		call: func(v string) string { return "fill(b[1:], " + v + ")" },
+		mids: map[string]string{"root": "t = u", "index": "t.sl = mk()", "grow": "t.sl = append(t.sl, 6)", "place": "t.sl[1] = 5"}},
+	{name: "twonames", def: "p, n := &t.n, t.pt",
+		aW: func(v string) string { return "p.x = " + v + "\n\tn.x = p.x + 1" }, aR: "p.x + 3*n.x",
+		rW: func(v string) string { return "t.n.x = " + v + "\n\tt.pt.x = t.n.x + 1" }, rR: "t.n.x + 3*t.pt.x",
+		call: func(v string) string { return "setN(p, " + v + ")\n\tsetN(n, p.x+1)" },
+		mids: map[string]string{"root": "t = u", "index": "t.pt = &N{x: 5}", "grow": "*n = N{x: 6}", "place": "*p = N{x: 5}"}},
+	{name: "twoloop", def: "p := &t.n\n\tb := t.sl\n\tfor i := 0; i < 2; i++ {\n\t\tp.x += b[i]\n\t\tb[i] = p.x\n\t}",
+		aW: func(v string) string { return "b[1] = " + v + "\n\tp.x = b[1] + 1" }, aR: "p.x + 3*b[1]",
+		rW: func(v string) string { return "t.sl[1] = " + v }, rR: "t.n.x + 3*t.sl[1]",
+		call: func(v string) string { return "fill(b, " + v + ")" },
+		mids: map[string]string{"root": "t = u", "index": "t.sl = mk()", "place": "*p = N{x: 5}"}},
 	{name: "partparam", params: ", a []int", arg: "mk()", dig: "at(a) + 10*at1(a)", pre: "\ti := 1\n", def: "b := a[i:]",
 		aW: func(v string) string { return "b[0] = " + v }, aR: "b[0] + 10*len(b)",
 		rW: func(v string) string { return "a[1] = " + v }, rR: "a[1]",
@@ -629,9 +645,13 @@ func TestAliasing(t *testing.T) {
 	lean := needLean(t)
 	cases := append(aliasCases(), placeCases()...)
 	cases = append(cases, sumCases()...)
+	cases = append(cases, callNamesCases()...)
 	cases = append(cases, spreadCases()...)
 	cases = append(cases, ffCases()...)
 	cases = append(cases, awCases()...)
+	cases = append(cases, holdCases()...)
+	cases = append(cases, nilParamCases()...)
+	cases = append(cases, storeNewCases()...)
 	all := t.TempDir()
 	writeAliasPkg(t, all, cases)
 	// The cases that go2lean rejects: an error in the file of a case.
@@ -680,6 +700,13 @@ func TestAliasing(t *testing.T) {
 		}
 		if n == 0 {
 			t.Errorf("no case of %s is accepted", k.name)
+		}
+	}
+	// A call that gets two names for one memory and writes it is an error, and
+	// one that gets names for different memory is not (issue #1581).
+	for _, c := range cases {
+		if strings.HasPrefix(c.name, "cn_") && strings.HasSuffix(c.name, "_read") && rejected[c.name] != strings.Contains(c.name, "_same_") {
+			t.Errorf("%s: rejected is %v", c.name, rejected[c.name])
 		}
 	}
 	// Each form of alias has cases that go2lean accepts (issue #86).
@@ -745,6 +772,9 @@ func TestAliasing(t *testing.T) {
 				all++
 				if !rejected[c.name] {
 					n++
+					if use := parts[len(parts)-1]; len(b.uses) > 0 && !slices.Contains(b.uses, use) {
+						t.Errorf("%s is accepted, and it writes memory with a second name", c.name)
+					}
 				}
 			}
 		}
@@ -754,6 +784,41 @@ func TestAliasing(t *testing.T) {
 		}
 		if n > 0 && b.rejected {
 			t.Errorf("%d cases of the append function %s are accepted, want none", n, b.name)
+		}
+	}
+	// A caller with no other name for the memory that a new local holds is
+	// accepted (issue #1572).
+	held, heldAll := 0, 0
+	for _, c := range cases {
+		if strings.HasPrefix(c.name, "hd_") {
+			heldAll++
+			if !rejected[c.name] {
+				held++
+			}
+		}
+	}
+	t.Logf("memory in a new local: %d of %d cases accepted", held, heldAll)
+	if held == 0 {
+		t.Error("no case of memory in a new local is accepted")
+	}
+	// A copy of a parameter that the function sets to nil: each use that writes is an
+	// error, and one that only reads is not (issue #1624).
+	for _, c := range cases {
+		if strings.HasPrefix(c.name, "np_") && rejected[c.name] != !strings.HasSuffix(c.name, "_read") {
+			t.Errorf("%s: rejected is %v", c.name, rejected[c.name])
+		}
+	}
+	// A parameter in a new struct: a caller that only reads is accepted, also if the
+	// function writes through the new struct, and one that writes one of the two names
+	// is not (#1566).
+	for _, c := range cases {
+		parts := strings.Split(c.name, "_")
+		if parts[0] != "sn" || parts[3] != "none" {
+			continue
+		}
+		want := parts[1] != "old" && (parts[2] == "through" || parts[2] == "before") && parts[4] == "read"
+		if rejected[c.name] == want {
+			t.Errorf("%s: rejected is %v", c.name, rejected[c.name])
 		}
 	}
 	// Each function value that uses memory of its own has cases in fields

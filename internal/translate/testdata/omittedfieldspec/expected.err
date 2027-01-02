@@ -1,0 +1,7 @@
+input.go:12:16: //lean:ensures: a comparison of two values of type S: the type has a field that the model leaves out, and the contract would not see it (issue #1789)
+input.go:15:16: //lean:ensures: invalid operation: xs == lean_old(xs) (slice can only be compared to nil)
+input.go:18:16: //lean:ensures: the field w of S, which the model leaves out (zero value of io.Writer): the type has a field that the model leaves out, and the contract would not see it (issue #1789)
+input.go:22:1: unsupported: the //lean:def function same, with a value of a type with an omitted field (issue #1789)
+    The struct has a field that go2lean has no model for, so this place is not supported. Use the other fields, or give the code the fields that it needs
+input.go:24:16: //lean:ensures: a call with a value of type S: the type has a field that the model leaves out, and the contract would not see it (issue #1789)
+input.go:27:16: //lean:ensures: a comparison of two values of type S: the type has a field that the model leaves out, and the contract would not see it (issue #1789)

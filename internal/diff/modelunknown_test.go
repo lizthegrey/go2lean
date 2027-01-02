@@ -118,7 +118,7 @@ func R(name string) int {
 	for _, leanDir := range []string{lib, mod, filepath.Join("..", "..")} {
 		wantUnknown := []string{"P(3)", "P(5)", `R("a")`, `R("c")`, "U(1)", `F("y")`, "Env(1)"}
 		r := &Report{}
-		r.compare(leanDir, res, calls, goOut, leanOut, nil, phs, inputs)
+		r.compare(leanDir, res, nil, calls, goOut, leanOut, nil, phs, inputs)
 		var differ, unknown []string
 		for _, m := range r.Mismatches {
 			differ = append(differ, m.Call)
@@ -161,10 +161,10 @@ func TestFixedPlaceholders(t *testing.T) {
 	slices.Sort(fixed)
 	// Only the constants: a stand-in that ignores the arguments of its
 	// function uses placeholderOn, which is printed at each call (#660).
-	if want := []string{"environList", "flagArgList", "flagParseExit", "osArgs"}; !slices.Equal(fixed, want) {
+	if want := []string{"cpuCount", "environList", "flagArgList", "flagParseExit", "goVersionText", "osArgs"}; !slices.Equal(fixed, want) {
 		t.Errorf("fixed placeholders %v, want %v", fixed, want)
 	}
-	for _, p := range []string{"parseFloatError", "parseFloatValue", "envText", "nanBits64", "extremeDate", "erfValue", "bytes.Buffer.Grow", "sprintfOther", "sprintOther", "sprintlnOther", "errorfOther", "powValue", "hypotValue", "writerCount", "unstableOrder", "hashDigest", "readerAbort", "fileBytes"} {
+	for _, p := range []string{"parseFloatError", "parseFloatValue", "envText", "nanBits64", "extremeDate", "erfValue", "bytes.Buffer.Grow", "sprintfOther", "sprintOther", "sprintlnOther", "errorfOther", "powValue", "hypotValue", "writerCount", "unstableOrder", "stableOrder", "hashDigest", "readerAbort", "fileBytes", "globNames", "lookPathText", "stackText", "tempDirText"} {
 		if lib.fixed[p] {
 			t.Errorf("%s is fixed", p)
 		}

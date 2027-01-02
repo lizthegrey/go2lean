@@ -136,42 +136,11 @@ func (t *translator) packageProjections(b *strings.Builder) {
 	}
 }
 
-// packageValueType allows values with no reference to another package's
-// storage in a cross-package heap call. In particular, the export importer
-// does not retain //lean:heap directives on foreign pointer types.
-func packageValueType(ty types.Type) bool {
-	if _, ok := types.Unalias(ty).(*types.TypeParam); ok {
-		return false
-	}
-	switch u := ty.Underlying().(type) {
-	case *types.Basic:
-		return u.Kind() != types.UnsafePointer
-	case *types.Array:
-		return packageValueType(u.Elem())
-	case *types.Struct:
-		for i := 0; i < u.NumFields(); i++ {
-			if !packageValueType(u.Field(i).Type()) {
-				return false
-			}
-		}
-		return true
-	}
-	return false
-}
-
 func (t *translator) checkPackageCall(c *ast.CallExpr, fn *types.Func) bool {
 	sig := fn.Origin().Signature()
-	if sig.Recv() != nil || sig.TypeParams().Len() > 0 {
-		t.unsupportedIn(c, "a cross-package heap call of a method or generic function", issuePackageHeap)
+	if sig.TypeParams().Len() > 0 || sig.RecvTypeParams().Len() > 0 {
+		t.unsupportedIn(c, "a cross-package heap call of a generic function or method", issuePackageHeap)
 		return false
-	}
-	for _, tuple := range []*types.Tuple{sig.Params(), sig.Results()} {
-		for i := 0; i < tuple.Len(); i++ {
-			if !packageValueType(tuple.At(i).Type()) {
-				t.unsupportedIn(c, "a cross-package heap call with a parameter or result that may carry shared memory", issuePackageHeap)
-				return false
-			}
-		}
 	}
 	return true
 }

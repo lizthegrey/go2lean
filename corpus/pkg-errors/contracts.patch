@@ -1,0 +1,137 @@
+diff --git a/errors.go b/errors.go
+index 161aea2..13fed78 100644
+--- a/errors.go
++++ b/errors.go
+@@ -99,6 +99,8 @@ import (
+ 
+ // New returns an error with the supplied message.
+ // New also records the stack trace at the point it was called.
++//
++//lean:ensures result != nil && result.Error() == message
+ func New(message string) error {
+ 	return &fundamental{
+ 		msg:   message,
+@@ -109,6 +111,8 @@ func New(message string) error {
+ // Errorf formats according to a format specifier and returns the string
+ // as a value that satisfies error.
+ // Errorf also records the stack trace at the point it was called.
++//
++//lean:ensures result != nil
+ func Errorf(format string, args ...interface{}) error {
+ 	return &fundamental{
+ 		msg:   fmt.Sprintf(format, args...),
+@@ -122,6 +126,8 @@ type fundamental struct {
+ 	*stack
+ }
+ 
++//lean:requires f != nil
++//lean:ensures result == f.msg
+ func (f *fundamental) Error() string { return f.msg }
+ 
+ func (f *fundamental) Format(s fmt.State, verb rune) {
+@@ -142,6 +148,9 @@ func (f *fundamental) Format(s fmt.State, verb rune) {
+ 
+ // WithStack annotates err with a stack trace at the point WithStack was called.
+ // If err is nil, WithStack returns nil.
++//
++//lean:ensures (result == nil) == (err == nil)
++//lean:ensures err == nil || result.Error() == err.Error()
+ func WithStack(err error) error {
+ 	if err == nil {
+ 		return nil
+@@ -157,9 +166,11 @@ type withStack struct {
+ 	*stack
+ }
+ 
++//lean:requires w != nil
+ func (w *withStack) Cause() error { return w.error }
+ 
+ // Unwrap provides compatibility for Go 1.13 error chains.
++//lean:requires w != nil
+ func (w *withStack) Unwrap() error { return w.error }
+ 
+ func (w *withStack) Format(s fmt.State, verb rune) {
+@@ -181,6 +192,9 @@ func (w *withStack) Format(s fmt.State, verb rune) {
+ // Wrap returns an error annotating err with a stack trace
+ // at the point Wrap is called, and the supplied message.
+ // If err is nil, Wrap returns nil.
++//
++//lean:requires err == nil || len(message) <= 1<<61 && len(err.Error()) <= 1<<62
++//lean:ensures (result == nil) == (err == nil)
+ func Wrap(err error, message string) error {
+ 	if err == nil {
+ 		return nil
+@@ -198,6 +212,9 @@ func Wrap(err error, message string) error {
+ // Wrapf returns an error annotating err with a stack trace
+ // at the point Wrapf is called, and the format specifier.
+ // If err is nil, Wrapf returns nil.
++//
++//lean:requires err == nil || len(err.Error()) <= 1<<62
++//lean:ensures (result == nil) == (err == nil)
+ func Wrapf(err error, format string, args ...interface{}) error {
+ 	if err == nil {
+ 		return nil
+@@ -214,6 +231,9 @@ func Wrapf(err error, format string, args ...interface{}) error {
+ 
+ // WithMessage annotates err with a new message.
+ // If err is nil, WithMessage returns nil.
++//
++//lean:requires err == nil || len(message) <= 1<<61 && len(err.Error()) <= 1<<62
++//lean:ensures (result == nil) == (err == nil)
+ func WithMessage(err error, message string) error {
+ 	if err == nil {
+ 		return nil
+@@ -226,6 +246,9 @@ func WithMessage(err error, message string) error {
+ 
+ // WithMessagef annotates err with the format specifier.
+ // If err is nil, WithMessagef returns nil.
++//
++//lean:requires err == nil || len(err.Error()) <= 1<<62
++//lean:ensures (result == nil) == (err == nil)
+ func WithMessagef(err error, format string, args ...interface{}) error {
+ 	if err == nil {
+ 		return nil
+@@ -241,10 +264,13 @@ type withMessage struct {
+ 	msg   string
+ }
+ 
++//lean:requires w != nil && w.cause != nil && len(w.msg) <= 1<<61 && len(w.cause.Error()) <= 1<<62
+ func (w *withMessage) Error() string { return w.msg + ": " + w.cause.Error() }
++//lean:requires w != nil
+ func (w *withMessage) Cause() error  { return w.cause }
+ 
+ // Unwrap provides compatibility for Go 1.13 error chains.
++//lean:requires w != nil
+ func (w *withMessage) Unwrap() error { return w.cause }
+ 
+ func (w *withMessage) Format(s fmt.State, verb rune) {
+@@ -272,11 +298,16 @@ func (w *withMessage) Format(s fmt.State, verb rune) {
+ // If the error does not implement Cause, the original error will
+ // be returned. If the error is nil, nil will be returned without further
+ // investigation.
++//
++//lean:requires err == nil
++//lean:ensures result == nil
+ func Cause(err error) error {
+ 	type causer interface {
+ 		Cause() error
+ 	}
+ 
++	//lean:invariant err == nil
++	//lean:decreases 0
+ 	for err != nil {
+ 		cause, ok := err.(causer)
+ 		if !ok {
+diff --git a/stack.go b/stack.go
+index 779a834..9e89982 100644
+--- a/stack.go
++++ b/stack.go
+@@ -85,6 +85,8 @@ func (f Frame) Format(s fmt.State, verb rune) {
+ 
+ // MarshalText formats a stacktrace Frame as a text string. The output is the
+ // same as that of fmt.Sprintf("%+v", f), but without newlines or tabs.
++//
++//lean:may_panic
+ func (f Frame) MarshalText() ([]byte, error) {
+ 	name := f.name()
+ 	if name == "unknown" {

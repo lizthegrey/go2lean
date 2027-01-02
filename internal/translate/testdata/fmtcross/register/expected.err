@@ -1,0 +1,2 @@
+register.go:15:1: unsupported: the function F can run code that the program registers in the standard library (log.SetOutput at depregister.go:15:27), and this code writes memory that other code can have: the model of log.Print, flag.Parse and crypto/rand.Reader runs no code of the program (issue #1399)
+    Register code that changes only memory of its own, or do not call the library in this function.

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -116,6 +117,67 @@ func (t T) M(n int) float64 { return math.Erf(0.5) }
 				t.Errorf("R, K, K2 and T.M: %d calls model unknown, want %d (erfValue printed at each call)", unknown, 4*cases)
 			}
 		})
+	}
+}
+
+// TestArgsUnknown reads os.Args, a constant that the compiled model computes once, at the first
+// call that uses it. Each other call was a difference (issue #660).
+func TestArgsUnknown(t *testing.T) {
+	lib, err := filepath.Abs(needLean(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mod := newUntakenInputModule(t, `package untaken
+
+import "os"
+
+func count(n int) int { return len(os.Args) + n - n }
+
+func Direct(n int) int { return len(os.Args) + n - n }
+
+func Through(n int) int { return count(n) }
+
+func None(n int) int { return n }
+
+func Panics(n int) int {
+	if n == n {
+		return len(os.Args) / (n - n)
+	}
+	return 0
+}
+`)
+	toolchain, err := os.ReadFile(filepath.Join(filepath.Dir(lib), "lean-toolchain"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, contents := range map[string]string{
+		"lakefile.toml":  fmt.Sprintf("name = \"untaken\"\n\n[[require]]\nname = \"go2lean\"\npath = %q\n", filepath.ToSlash(lib)),
+		"lean-toolchain": string(toolchain),
+	} {
+		if err := os.WriteFile(filepath.Join(mod, name), []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, leanDir := range []string{filepath.Dir(lib), mod} {
+		const cases = 4
+		r, err := Run(mod, Options{LeanDir: leanDir, Cases: cases, Seed: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range r.Mismatches {
+			t.Errorf("%s: unexpected mismatch %+v", leanDir, m)
+		}
+		unknown := map[string]int{}
+		for _, u := range r.Unknown {
+			fn, _, _ := strings.Cut(u.Call, "(")
+			unknown[fn]++
+			if !slices.Equal(u.Placeholders, []string{"osArgs"}) {
+				t.Errorf("%s: unexpected model unknown %+v", leanDir, u)
+			}
+		}
+		if unknown["Direct"] != cases || unknown["Through"] != cases || unknown["None"] != 0 {
+			t.Errorf("%s: model unknown %v, want %d calls of each function that returns len(os.Args)", leanDir, unknown, cases)
+		}
 	}
 }
 

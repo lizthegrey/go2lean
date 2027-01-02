@@ -120,3 +120,49 @@ func Views(a []int, bs []byte, parts []string) (int, string, string) {
 	a[0] = len(a[1:])
 	return a[1:][0], string(bs[1:]), strings.Join(parts[1:], ",")
 }
+
+type Buf struct {
+	out       []byte
+	head      [4]int
+	tail      [4]int
+	n         int
+	limited   bool
+	firstPart *P
+}
+
+// FieldSlice: b is the place h.out, a slice in a field (issue #1943).
+func (h *Buf) FieldSlice(src []byte, i int) int {
+	b := h.out
+	if h.limited && i >= len(b) {
+		return -1
+	}
+	b[i] = 1
+	h.out[i]++
+	sum8(b[i:])
+	return i + copy(b[i:], src)
+}
+
+func sum8(b []byte) { b[0] += b[1] }
+
+// TwoNames: two names and a value in one statement, and a write through each one in a
+// loop.
+func (h *Buf) TwoNames(k int) int {
+	head, tail, n := &h.head, &h.tail, h.n
+	//lean:decreases 4 - i
+	for i := 0; i < 4; i++ {
+		tail[i] = head[i]
+		head[i] = n
+		n++
+	}
+	h.n = n
+	return tail[k]
+}
+
+// Chain: q is the place of a name.
+func (h *Buf) Chain() int {
+	p := h.firstPart
+	q := &p.y
+	p.x = 2
+	*q = 3
+	return h.firstPart.x + h.firstPart.y
+}

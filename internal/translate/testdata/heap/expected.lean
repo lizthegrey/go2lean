@@ -20,7 +20,7 @@ structure List where
   head : (Option (Ref Node)) := none
   tail : (Option (Ref Node)) := none
   n : Int64 := 0
-  deriving Repr, Inhabited
+  deriving Repr, DecidableEq, Inhabited
 
 /-- `type LRU struct` (`//lean:heap`: its values are in the heap) -/
 structure LRU where

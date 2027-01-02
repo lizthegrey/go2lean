@@ -1,0 +1,14 @@
+input.go:10:1: unsupported: the use of the variable ErrV, which has a value of an error type, before the Error and Unwrap methods of the error type: the model has the methods first, then the variables with a value of the type
+    Do not use the variable in the Error and Unwrap methods, in the functions that they call, in an init function or in a //lean:def, and do not change it
+input.go:23:1: unsupported: the use of the variable ErrU, which has a value of an error type, before the Error and Unwrap methods of the error type: the model has the methods first, then the variables with a value of the type
+    Do not use the variable in the Error and Unwrap methods, in the functions that they call, in an init function or in a //lean:def, and do not change it
+input.go:36:5: unsupported: the use of the variable ErrI in an init function, a variable that changes or a //lean:def, before the Error and Unwrap methods of the error type: the model has the methods first, then the variables with a value of the type
+    Do not use the variable in the Error and Unwrap methods, in the functions that they call, in an init function or in a //lean:def, and do not change it
+input.go:39:5: unsupported: the variable last, which changes, with a value of an error type of the package before the Error and Unwrap methods of the error type: the model has the methods first, then the variables with a value of the type
+    Do not use the variable in the Error and Unwrap methods, in the functions that they call, in an init function or in a //lean:def, and do not change it
+input.go:49:1: unsupported: an init function with a value of an error type of the package before the Error and Unwrap methods of the error type: the model has the methods first, then the variables with a value of the type
+    Do not use the variable in the Error and Unwrap methods, in the functions that they call, in an init function or in a //lean:def, and do not change it
+input.go:51:1: unsupported: an init function with a value of an error type of the package before the Error and Unwrap methods of the error type: the model has the methods first, then the variables with a value of the type
+    Do not use the variable in the Error and Unwrap methods, in the functions that they call, in an init function or in a //lean:def, and do not change it
+input.go:51:15: unsupported: a variable of the package gets memory that has a second name, ErrI: in Go a write through one name is seen through the other, and the model has two copies (store a new value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

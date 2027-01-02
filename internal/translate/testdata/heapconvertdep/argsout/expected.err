@@ -1,0 +1,2 @@
+argsout.go:3:9: unsupported: a conversion of a pointer to a pointer to the //lean:heap type B, at argsout.go:9:21 (also in code that is left out of the model): the pointer has another type with the same fields, so the node has two names, and the model has two values (issue #1730)
+    Use one type for the node, or copy it.

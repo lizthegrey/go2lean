@@ -1,0 +1,4 @@
+ifacearg.go:21:6: unsupported: the interface ITo: code that is left out of the model makes a value of it from a any, at ifacearg.go:27:48, and the model has a case only for the struct types of the package that implement it with value receivers (issue #1768)
+    Give the interface only such structs, or make the code translate, or use a struct with function fields.
+ifacearg.go:29:6: unsupported: the interface IBox: code that is left out of the model makes a value of it from a any, at ifacearg.go:35:38, and the model has a case only for the struct types of the package that implement it with value receivers (issue #1768)
+    Give the interface only such structs, or make the code translate, or use a struct with function fields.
