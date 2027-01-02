@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"go/types"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -50,6 +51,18 @@ func (s *scope) skippable(obj types.Object) bool {
 
 var identRE = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*`)
 
+// recvTypeName gives the name of the type that has the method m.
+func recvTypeName(m types.Object) string {
+	ty := m.Type().(*types.Signature).Recv().Type()
+	if p, ok := ty.(*types.Pointer); ok {
+		ty = p.Elem()
+	}
+	if n, ok := types.Unalias(ty).(*types.Named); ok {
+		return n.Obj().Name()
+	}
+	return ""
+}
+
 // newScope finds the reachable declarations of the package.
 func (t *translator) newScope() *scope {
 	s := &scope{reach: map[types.Object]bool{}, dropped: map[types.Object]bool{}, why: map[types.Object]string{}}
@@ -76,7 +89,7 @@ func (t *translator) newScope() *scope {
 				if d.Recv != nil {
 					methods[d.Name.Name] = append(methods[d.Name.Name], obj)
 				}
-				if hasDirective(d.Doc) {
+				if hasDirective(d.Doc) && !t.embedLow.wrapper(d) {
 					roots = append(roots, obj)
 				}
 				if d.Recv == nil && d.Name.Name == "init" {
@@ -129,14 +142,27 @@ func (t *translator) newScope() *scope {
 			}
 			if fd, ok := node.(*ast.FuncDecl); ok && fd.Doc != nil {
 				// A contract can name functions, as in //lean:ensures result == f(x).
+				for _, name := range contractNames(fd, obj) {
+					mark(t.pkg.Scope().Lookup(name))
+				}
 				for _, c := range fd.Doc.List {
 					if !strings.HasPrefix(c.Text, "//lean:") {
 						continue
 					}
-					for _, name := range identRE.FindAllString(c.Text, -1) {
-						mark(t.pkg.Scope().Lookup(name))
+					for _, at := range identRE.FindAllStringIndex(c.Text, -1) {
+						name := c.Text[at[0]:at[1]]
+						if c.Text[at[0]-1] != '.' {
+							continue
+						}
+						// The text of //lean:def is Lean, where s.size is a field of
+						// the library, and T.size the method. In the other lines
+						// s.size is a field, and s.size() calls the method.
+						isDef := strings.HasPrefix(c.Text, "//lean:def ")
+						isCall := strings.HasPrefix(strings.TrimLeft(c.Text[at[1]:], " "), "(")
 						for _, m := range methods[name] {
-							mark(m)
+							if isDef && strings.HasSuffix(c.Text[:at[0]], recvTypeName(m)+".") || !isDef && isCall {
+								mark(m)
+							}
 						}
 					}
 				}
@@ -152,8 +178,17 @@ func (t *translator) newScope() *scope {
 					walk = append(walk, fd.Recv)
 				}
 			}
+			ts, _ := node.(*ast.TypeSpec)
 			for _, w := range walk {
 				t.inspectSortCallbacks(w, func(n ast.Node) bool {
+					if ts != nil && t.omittedField(ts, n) {
+						return false
+					}
+					if call, ok := n.(*ast.CallExpr); ok {
+						for _, m := range t.httpJSONCalls().methods[call] {
+							mark(t.info.Defs[m.Name])
+						}
+					}
 					if call, ok := n.(*ast.CallExpr); ok && jsonTextCalls {
 						// The encoding/json MarshalText edge has no identifier in Go.
 						if method, _ := t.jsonMarshalTextMethod(call); method != nil {
@@ -229,6 +264,33 @@ func (t *translator) newScope() *scope {
 	return s
 }
 
+// contractNames gives the names in the //lean: lines of the function obj that can
+// be of the package: not its parameters and results, and not what follows a dot.
+func contractNames(fd *ast.FuncDecl, obj types.Object) []string {
+	if fd.Doc == nil {
+		return nil
+	}
+	params := map[string]bool{}
+	if fn, ok := obj.(*types.Func); ok {
+		sig := fn.Type().(*types.Signature)
+		for _, v := range append(allParams(sig), slices.Collect(sig.Results().Variables())...) {
+			params[v.Name()] = true
+		}
+	}
+	var names []string
+	for _, c := range fd.Doc.List {
+		if !strings.HasPrefix(c.Text, "//lean:") {
+			continue
+		}
+		for _, at := range identRE.FindAllStringIndex(c.Text, -1) {
+			if name := c.Text[at[0]:at[1]]; c.Text[at[0]-1] != '.' && !params[name] {
+				names = append(names, name)
+			}
+		}
+	}
+	return names
+}
+
 // hasDirective tells if a doc comment has a //lean: line. It does not mark
 // the comment as read (see translator.directives).
 func hasDirective(g *ast.CommentGroup) bool {
@@ -298,7 +360,7 @@ func (t *translator) dropFailedUnreachable() {
 	}
 	kept := t.errs[:0]
 	for _, e := range t.errs {
-		if d := t.declAt(e.Pos); d != nil && t.scope.skippable(d.obj) {
+		if d := t.declAt(e); d != nil && t.scope.skippable(d.obj) {
 			t.dropErr(d.obj, e)
 			// A variable spec can declare several names.
 			for _, o := range t.scope.decls {
@@ -313,12 +375,22 @@ func (t *translator) dropFailedUnreachable() {
 	t.errs = kept
 }
 
-// declAt finds the package-level declaration that contains a position.
-func (t *translator) declAt(p token.Position) *scopeDecl {
+// errorIn tells if an error is in a node. It compares the places in the text:
+// a function can be a copy of one of another file, with the file name and the
+// lines of that one (closurearg.go).
+func (t *translator) errorIn(e *Error, n ast.Node) bool {
+	if e.at.IsValid() {
+		return within(n, e.at)
+	}
+	from, to := t.fset.Position(n.Pos()), t.fset.Position(n.End())
+	return from.Filename == e.Pos.Filename && from.Offset <= e.Pos.Offset && e.Pos.Offset < to.Offset
+}
+
+// declAt finds the package-level declaration that contains an error.
+func (t *translator) declAt(e *Error) *scopeDecl {
 	for i := range t.scope.decls {
 		d := &t.scope.decls[i]
-		start, end := t.fset.Position(d.node.Pos()), t.fset.Position(d.node.End())
-		if start.Filename == p.Filename && start.Offset <= p.Offset && p.Offset < end.Offset {
+		if t.errorIn(e, d.node) {
 			return d
 		}
 	}
@@ -332,8 +404,9 @@ func (t *translator) usesDropped(n ast.Node) *ast.Ident {
 		return nil
 	}
 	var found *ast.Ident
+	ts, _ := n.(*ast.TypeSpec)
 	t.inspectSortCallbacks(n, func(x ast.Node) bool {
-		if found != nil {
+		if found != nil || ts != nil && t.omittedField(ts, x) {
 			return false
 		}
 		if id, ok := x.(*ast.Ident); ok {
@@ -377,11 +450,14 @@ func (t *translator) attempt(obj types.Object, node ast.Node, step func()) bool 
 		defer func() {
 			// A bug of go2lean in one declaration must not stop the others.
 			if r := recover(); r != nil {
-				t.errs = append(t.errs, &Error{Pos: t.fset.Position(node.Pos()), Kind: Internal,
+				t.errs = append(t.errs, &Error{Pos: t.fset.Position(node.Pos()), at: node.Pos(), Kind: Internal,
 					Msg: fmt.Sprintf("internal error: %v (a bug of go2lean: please open an issue)", r)})
 			}
 		}()
 		step()
+		if _, isType := node.(*ast.TypeSpec); !isType {
+			t.checkOmitted(node)
+		}
 	}()
 	if len(t.errs) > before && t.scope.skippable(obj) {
 		t.dropErr(obj, t.errs[before])

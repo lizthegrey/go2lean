@@ -37,7 +37,7 @@ Rattle is stronger in **depth**: its trust base is smaller, and its guarantees r
 3. **List how a contract can mislead.** Rattle's threat model lists its known holes, for example that "`Some LIMIT` in a pattern binds a new variable and matches any `Some`". The section "Known limits of the model" in `docs/trust.md` lists where the model differs from Go. It doesn't list the ways that a contract that is proved can still say less than its author meant. Go has its own cases worth checking and, where real, writing down: a contract about a name that `:=` shadows, and a `requires` that is false for every input, which makes each `ensures` true.
 4. **Ship agent skills, not only documents.** Rattle gives agents two skills in the Agent Skills format. The workflow in `docs/agents.md` and the index in `llms.txt` could become an installable skill too.
 5. **Name the toolchain in the trust base.** Rattle lists each part of its trusted base. The table in `docs/trust.md` begins at the Lean kernel and doesn't say that the Go compiler and runtime are trusted to run the code as the model says. One more row would close that gap.
-6. **Not this: no axioms.** Rattle allows no axioms of its own. go2lean uses `Classical.choose` in the model (`GoMap.order`, for the order of `range` over a map), so dropping `Classical.choice` isn't cheap. Lean's three standard axioms are a reasonable base, and the axiom check already holds it.
+6. **Not this: no axioms.** Rattle allows no axioms of its own. The library's proofs use classical logic, so dropping `Classical.choice` isn't cheap. Lean's three standard axioms are a reasonable base, and the axiom check already holds it.
 
 ## What Rattle can learn from go2lean
 

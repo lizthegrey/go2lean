@@ -1,0 +1,61 @@
+diff --git a/snake.go b/snake.go
+index df018bc..2f337d0 100644
+--- a/snake.go
++++ b/snake.go
+@@ -30,31 +30,42 @@ import (
+ )
+ 
+ // ToSnake converts a string to snake_case
++//
++//lean:requires len(s) <= 1<<39
+ func ToSnake(s string) string {
+ 	return ToDelimited(s, '_')
+ }
+ 
++//lean:requires len(s) <= 1<<39
+ func ToSnakeWithIgnore(s string, ignore string) string {
+ 	return ToScreamingDelimited(s, '_', ignore, false)
+ }
+ 
+ // ToScreamingSnake converts a string to SCREAMING_SNAKE_CASE
++//
++//lean:requires len(s) <= 1<<39
+ func ToScreamingSnake(s string) string {
+ 	return ToScreamingDelimited(s, '_', "", true)
+ }
+ 
+ // ToKebab converts a string to kebab-case
++//
++//lean:requires len(s) <= 1<<39
+ func ToKebab(s string) string {
+ 	return ToDelimited(s, '-')
+ }
+ 
+ // ToScreamingKebab converts a string to SCREAMING-KEBAB-CASE
++//
++//lean:requires len(s) <= 1<<39
+ func ToScreamingKebab(s string) string {
+ 	return ToScreamingDelimited(s, '-', "", true)
+ }
+ 
+ // ToDelimited converts a string to delimited.snake.case
+ // (in this case `delimiter = '.'`)
++//
++//lean:requires len(s) <= 1<<39
+ func ToDelimited(s string, delimiter uint8) string {
+ 	return ToScreamingDelimited(s, delimiter, "", false)
+ }
+@@ -63,10 +74,13 @@ func ToDelimited(s string, delimiter uint8) string {
+ // (in this case `delimiter = '.'; screaming = true`)
+ // or delimited.snake.case
+ // (in this case `delimiter = '.'; screaming = false`)
++//
++//lean:requires len(s) <= 1<<39
+ func ToScreamingDelimited(s string, delimiter uint8, ignore string, screaming bool) string {
+ 	s = strings.TrimSpace(s)
+ 	n := strings.Builder{}
+ 	n.Grow(len(s) + 2) // nominal 2 bytes of extra space for inserted delimiters
++	//lean:invariant len(n.String()) <= 3*i
+ 	for i, v := range []byte(s) {
+ 		vIsCap := v >= 'A' && v <= 'Z'
+ 		vIsLow := v >= 'a' && v <= 'z'

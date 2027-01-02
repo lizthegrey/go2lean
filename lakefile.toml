@@ -6,7 +6,7 @@ defaultTargets = ["Verify"]
 
 [leanOptions]
 autoImplicit = false
-# Std.WP, vcgen and the loop invariant syntax are experimental in Lean 4.36.
+# Std.WP, vcgen and the loop invariant syntax are experimental in Lean 4.37.
 experimental.vcgen = true
 experimental.intrinsic = true
 
@@ -26,6 +26,8 @@ roots = [
   "examples.abs.abs_proofs",
   "examples.aliases.aliases_gen",
   "examples.aliases.aliases_proofs",
+  "examples.anykeys.anykeys_gen",
+  "examples.anykeys.anykeys_proofs",
   "examples.appends.appends_gen",
   "examples.appends.appends_proofs",
   "examples.binsearch.binsearch_gen",
@@ -34,10 +36,10 @@ roots = [
   "examples.borrow.borrow_proofs",
   "examples.cancel.cancel_gen",
   "examples.cancel.cancel_proofs",
-  "examples.closures.closures_gen",
-  "examples.closures.closures_proofs",
   "examples.clock.clock_gen",
   "examples.clock.clock_proofs",
+  "examples.closures.closures_gen",
+  "examples.closures.closures_proofs",
   "examples.collections.collections_gen",
   "examples.collections.collections_proofs",
   "examples.copies.copies_gen",
@@ -60,10 +62,16 @@ roots = [
   "examples.funcnil.funcnil_proofs",
   "examples.funcs.funcs_gen",
   "examples.funcs.funcs_proofs",
+  "examples.graph.graph_gen",
+  "examples.graph.graph_proofs",
+  "examples.handlers.handlers_gen",
+  "examples.handlers.handlers_proofs",
   "examples.httpget.httpget_gen",
   "examples.httpget.httpget_proofs",
   "examples.iosync.iosync_gen",
   "examples.iosync.iosync_proofs",
+  "examples.labels.labels_gen",
+  "examples.labels.labels_proofs",
   "examples.lang.lang_gen",
   "examples.lang.lang_proofs",
   "examples.list.list_gen",
@@ -72,6 +80,8 @@ roots = [
   "examples.lru.lru_proofs",
   "examples.mathfuncs.mathfuncs_gen",
   "examples.mathfuncs.mathfuncs_proofs",
+  "examples.mayblock.mayblock_gen",
+  "examples.mayblock.mayblock_proofs",
   "examples.moves.moves_gen",
   "examples.moves.moves_proofs",
   "examples.mutex.mutex_gen",
@@ -80,6 +90,8 @@ roots = [
   "examples.numbers.numbers_proofs",
   "examples.osfiles.osfiles_gen",
   "examples.osfiles.osfiles_proofs",
+  "examples.outside.outside_gen",
+  "examples.outside.outside_proofs",
   "examples.parse.parse_gen",
   "examples.parse.parse_proofs",
   "examples.pipeline.pipeline_gen",
@@ -94,6 +106,8 @@ roots = [
   "examples.progress.progress_proofs",
   "examples.readers.readers_gen",
   "examples.readers.readers_proofs",
+  "examples.recovers.recovers_gen",
+  "examples.recovers.recovers_proofs",
   "examples.recursion.recursion_gen",
   "examples.recursion.recursion_proofs",
   "examples.regexps.regexps_gen",
@@ -114,6 +128,8 @@ roots = [
   "examples.shapes.shapes_proofs",
   "examples.shared.shared_gen",
   "examples.shared.shared_proofs",
+  "examples.shutdown.shutdown_gen",
+  "examples.shutdown.shutdown_proofs",
   "examples.sort.sort_gen",
   "examples.sort.sort_proofs",
   "examples.stack.stack_gen",
@@ -153,4 +169,5 @@ roots = [
   "spike.heap.heap_diff",
   "spike.heap.heap_translated",
   "spike.heap.heap_verify",
+  "spike.reflect.reflect_model",
 ]

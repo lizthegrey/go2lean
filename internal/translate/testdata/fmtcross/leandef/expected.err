@@ -1,0 +1,2 @@
+leandef.go:8:40: unsupported: depleandef.Pos is left out of the model of package example.com/fmtcross/depleandef (it is a //lean:def function, a definition for contracts: the code cannot use it (issue #1435))
+    Make it translate in package depleandef, or use it only in the bodies of functions with //lean:trusted, whose parameters and results have types that go2lean translates

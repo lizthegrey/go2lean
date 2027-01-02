@@ -20,15 +20,17 @@ The tool uses `go list -deps -export` and the selected toolchain's
 
 ## Reference measurement
 
-With the pinned toolchain, 824 of 11,123 declarations have mappings.
-The table counts 77 translations, 642 hand models and 105 entries with
-unknown results. In the survey below, 4,979 of 6,133 direct call sites
-target a mapped declaration (81.18%). Of those same 6,133 calls, 1,525
-target entries marked exact after excluding known restrictions (24.86%),
+With the pinned toolchain, 873 of 11,123 declarations have mappings.
+The table counts 77 translations, 669 hand models and 127 entries with
+unknown results. In the survey below, 5,078 of 6,133 direct call sites
+target a mapped declaration (82.79%). Of those same 6,133 calls, 1,545
+target entries marked exact after excluding known restrictions (25.19%),
 including seven `html.EscapeString` calls, six `http.CanonicalHeaderKey`
-calls, 20 `reflect.StructTag.Get` calls, and two `reflect.StructTag.Lookup`
-calls. Three of the header calls have dynamic arguments, and three are
-closed package initializers with constant string arguments.
+calls, 20 `reflect.StructTag.Get` calls, two `reflect.StructTag.Lookup`
+calls, and nine `net/netip` value operations. Three of the header calls have dynamic arguments, and three are
+closed package initializers with constant string arguments. The survey has
+three more mapped `net/netip` calls: two `ParseAddr` calls that compare the
+error with nil, and one `MustParsePrefix` call.
 The 37 `reflect` mappings account for 1,171 mapped sites, of which
 1,079 are restricted. The scan accepts represented concrete operands,
 methods on their direct results, and closed immutable package initializers.
@@ -43,8 +45,89 @@ The scan treats all 14 `flag.FlagSet.Var` sites as restricted because it
 cannot verify ownership or callback behavior.
 Closed concrete metadata admits 18 more `reflect.TypeOf` calls and one
 `reflect.Type.Elem` call. These are shape checks at the call site.
-The README uses 3,886 sites (63.36%) after subtracting the restricted
-`reflect` and `flag.FlagSet.Var` sites. Two restricted `hash.Hash.Write` calls
+One of the two `os.ProcessState.ExitCode` sites is restricted: it is not the
+promoted method of an `*exec.ExitError`.
+The one `io.MultiWriter` site is restricted: it gives a slice of writers.
+The seven `sync.Pool.Get` and nine `sync.Pool.Put` sites are not supported
+either: the model covers only pools of arrays of numbers, and these pools (in
+chi, go-toml and logrus) hold structs, buffers or encoders. The scan does not
+mark them as restricted, so they were read by hand.
+Of 11 `os.Chdir` calls in urfave/cli, `needs -all` rejects the call in
+the function literal in `topRunAction` (internal/build/build.go:182).
+The other ten map to fresh error inputs. This says nothing about
+whether the surrounding functions translate.
+The models of `Host.lean` and `syscall.Getenv` map 14 sites, and 12 of them
+count: three `filepath.Glob`, two `exec.LookPath`, two `syscall.Getenv`, and one
+each of `debug.Stack`, `os.MkdirTemp`, `os.RemoveAll`, `runtime.NumCPU` and
+`runtime.Version`. The other two are the `os.Chmod` call in urfave/cli, whose
+mode is not a constant, and the `debug.Stack` call in a function literal in chi
+(middleware/recoverer.go:34). The scan does not mark them as restricted.
+All seven direct `base64.StdEncoding` sites pass the call checks. The scan
+checks the receiver and the fresh source of `Encode`. The translator also
+checks for replacement and escape of the encoding. On the same 25 pins,
+`needs -all` loses seven missing calls and pflag's `bytesBase64Value.String`
+and `Set` translate. Other diagnostics remain in pflag's conversion helper,
+chi's initializer and yaml's decoder and encoder. In particular, yaml uses
+a fresh `[]byte(s)` source, but creating the two slices of its destination
+buffer still fails the shared-memory check.
+
+The scan maps all seven `flag.PrintDefaults` calls. Six `usage` functions
+now translate, three in BurntSushi/toml and three in pelletier/go-toml/v2.
+Exclude the seventh call by hand. In tablewriter's cmd/csv2table/csv2table.go:48
+it reads an input in a function literal, which `needs -all` rejects (#138).
+The six counted calls assume discarded output and leave the exact count unchanged.
+
+Of three mapped `runtime.Callers` calls, count pkg/errors stack.go:166 and
+logrus entry.go:257. Exclude logrus entry.go:241 by hand because it reads an
+input in a function literal (#138). The two direct calls still have later
+slice expressions that fail the shared-memory check at stack.go:167 and
+entry.go:258. Neither enclosing function becomes translatable.
+The addresses are opaque, so the exact count stays the same.
+
+Count six direct calls on `json.Number` values. BurntSushi/toml
+(encode.go:265,268), mapstructure (mapstructure.go:649,784) and
+pelletier/go-toml/v2 (marshaler.go:1469,1472) each call `Int64` and `Float64`.
+The first two modules obtain numbers through unsupported type assertions.
+The inventory counts the method calls independently of those assertions.
+Neither parser adds an exact site. The scan excludes pointer receivers,
+promoted methods and method expressions.
+
+The scan maps five `runtime.FuncForPC`, three `Name` and two `FileLine`
+calls. Count the six in pkg/errors (stack.go:24–49). Exclude both
+calls on each of two lines by hand. In logrus entry.go:245 the lookup
+reads an input in a function literal (#138). In BurntSushi/toml lex.go:1176
+the PC comes from an unsupported reflected function pointer. No result
+contributes to the exact count.
+
+The one `FileInfo.ModTime` call in urfave/cli (app.go:143) reads a fresh
+local from `os.Stat`. The inventory and translator check the binding and
+all uses of that local. The modification time is opaque and adds no exact site.
+
+The one `sort.StringSlice.Sort` call in pflag (flag.go:255) sorts a fresh
+local created by `make`. It adds one exact call. The map of pointers in
+`sortFlags` still blocks translation. The scan checks the receiver before
+the translator simplifies local aliases, so it can exclude a call that
+translates after that rewrite.
+
+The three `filepath.Match` calls in BurntSushi/toml (internal/toml-test/runner.go
+lines 279, 303 and 334) count as exact on Unix. The separate needs survey
+reported only two missing uses, at lines 303 and 334. The inventory counts
+direct calls even in functions with other blockers.
+
+The two mapped gorilla/mux calls to `http.NotFoundHandler` and
+`http.RedirectHandler` count as non-nil handlers with unknown behavior.
+Neither adds an exact site.
+
+The scan maps all three `fmt.Sprintln(args...)` calls. It checks the slice
+form and excludes an untyped nil. Count only logrus entry.go:300. Exclude
+Cobra command.go:1441 and 1456 by hand because `needs -all` still rejects
+a possible user-defined String method at both calls. No enclosing function
+becomes translatable. The text is opaque apart from the final newline and
+the size bound.
+
+The README uses 3,956 sites (64.50%) after subtracting the restricted
+`reflect`, `flag.FlagSet.Var`, `ExitCode`, `os.Chdir`, `os.Chmod`, `debug.Stack`, `flag.PrintDefaults`, `runtime.Callers`, runtime function metadata, `fmt.Sprintln`
+and `io.MultiWriter` sites and the 16 `sync.Pool` sites. Two restricted `hash.Hash.Write` calls
 stay in the bar. The scan checks selected argument shapes. The named pointer and closed
 initializer forms in #688 account for the increase from 19 to 51 counted
 reflection metadata sites.
@@ -87,9 +170,9 @@ table. Percentages are truncated to two decimal places.
   restrictions. Use `go2lean needs -all` to check actual translation.
 
 For example, google/uuid v1.6.0 has 86 direct call sites in this scope.
-80 refer to mapped declarations, including two calls of `Write` through
+82 refer to mapped declarations, including two calls of `Write` through
 `hash.Hash` that the translator rejects. This does not establish that all
-77 other sites translate.
+80 other sites translate.
 
 ## Reproducing the survey
 

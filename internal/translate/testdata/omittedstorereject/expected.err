@@ -1,0 +1,36 @@
+input.go:11:5: unsupported: the package-level variable cur, which can share memory with other code: SetCur at input.go:14:25 gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)
+    Give the variable a copy: slices.Clone(x) or maps.Clone(x).
+input.go:35:5: unsupported: the package-level variable field, which can share memory with other code: SetField at input.go:37:27 gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)
+    Give the variable a copy: slices.Clone(x) or maps.Clone(x).
+input.go:42:5: unsupported: the package-level variable made, which can share memory with other code: Make at input.go:47:2 gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)
+    Give the variable a copy: slices.Clone(x) or maps.Clone(x).
+input.go:54:5: unsupported: the package-level variable conv, which can share memory with other code: Convert at input.go:57:32 gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)
+    Give the variable a copy: slices.Clone(x) or maps.Clone(x).
+input.go:62:5: unsupported: the package-level variable pair, which can share memory with other code: SetPair at input.go:67:2 gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)
+    Give the variable a copy: slices.Clone(x) or maps.Clone(x).
+input.go:74:5: unsupported: the package-level variable lit, which can share memory with other code: Setter at input.go:77:31 gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)
+    Give the variable a copy: slices.Clone(x) or maps.Clone(x).
+input.go:86:5: unsupported: the package-level variable twice, which can share memory with other code: Twice at input.go:91:2 gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)
+    Give the variable a copy: slices.Clone(x) or maps.Clone(x).
+input.go:97:5: unsupported: the package-level variable slots, which can share memory with other code: Slots at input.go:102:3 gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)
+    Give the variable a copy: slices.Clone(x) or maps.Clone(x).
+input.go:109:5: unsupported: the package-level variable gen, which can share memory with other code: Generic at input.go:112:32 gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)
+    Give the variable a copy: slices.Clone(x) or maps.Clone(x).
+input.go:117:5: unsupported: the package-level variable genLit, which can share memory with other code: GenericField at input.go:120:50 gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)
+    Give the variable a copy: slices.Clone(x) or maps.Clone(x).
+input.go:127:5: unsupported: the package-level variable arr, which can share memory with other code: Use at input.go:130:26 gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)
+    Give the variable a copy: slices.Clone(x) or maps.Clone(x).
+input.go:135:5: unsupported: the package-level variable arrAppend, which can share memory with other code: Append at input.go:137:29 gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)
+    Give the variable a copy: slices.Clone(x) or maps.Clone(x).
+input.go:142:5: unsupported: the package-level variable arrLocal, which can share memory with other code: Local at input.go:146:2 gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)
+    Give the variable a copy: slices.Clone(x) or maps.Clone(x).
+input.go:152:5: unsupported: the package-level variable arrCall, which can share memory with other code: Cut at input.go:154:23 gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)
+    Give the variable a copy: slices.Clone(x) or maps.Clone(x).
+input.go:159:5: unsupported: the package-level variable arrOwn, which can share memory with other code: Own at input.go:164:2 gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)
+    Give the variable a copy: slices.Clone(x) or maps.Clone(x).
+input.go:171:5: unsupported: the package-level variable args, which can share memory with other code: Args at input.go:174:15 gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)
+    Give the variable a copy: slices.Clone(x) or maps.Clone(x).
+input.go:179:5: unsupported: the package-level variable named, which can share memory with other code: Named at input.go:184:2 gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)
+    Give the variable a copy: slices.Clone(x) or maps.Clone(x).
+input.go:191:5: unsupported: the package-level variable arrParam, which can share memory with other code: Use at input.go:195:34 gives it a slice or a map that is not new, and the model, which leaves that code out, would not see a change through the other name (issue #1431)
+    Give the variable a copy: slices.Clone(x) or maps.Clone(x).

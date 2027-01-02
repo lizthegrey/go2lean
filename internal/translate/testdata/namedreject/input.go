@@ -1,6 +1,6 @@
 package namedreject
 
-type List[T any] []T
+type Grid[T any] [3]T
 
 type P *int
 
@@ -16,7 +16,7 @@ func (o *Op) Set(f func(int) int) { *o = f }
 // A named type of a function in an any.
 func OpAny(o Op) any { return o }
 
-func (l List[T]) Len() int { return len(l) }
+func (g Grid[T]) Len() int { return len(g) }
 
 type Shape interface{ Area() int }
 

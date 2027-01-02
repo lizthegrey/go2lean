@@ -16,15 +16,15 @@ structure N where
 /-- The number of nodes in the chain from `p`, along `Next`: `length(p)` in a contract. -/
 def N.chainLength : Option N → Nat
   | none => 0
-  | some n => N.chainLength n.Next + 1
+  | some x' => N.chainLength x'.Next + 1
 termination_by p => sizeOf p
-decreasing_by cases n; simp; omega
+decreasing_by cases x'; simp; omega
 
 @[simp, go_simp] theorem N.chainLength_none : N.chainLength none = 0 := by
   rw [N.chainLength]
 
-@[simp, go_simp] theorem N.chainLength_some (n : N) :
-    N.chainLength (some n) = N.chainLength n.Next + 1 := by
+@[simp, go_simp] theorem N.chainLength_some (x' : N) :
+    N.chainLength (some x') = N.chainLength x'.Next + 1 := by
   rw [N.chainLength]
 
 /-- `type List struct` -/

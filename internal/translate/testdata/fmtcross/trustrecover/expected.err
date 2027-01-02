@@ -1,0 +1,2 @@
+trustrecover.go:7:1: unsupported: the //lean:trusted function Run can write the memory of a value that it recovers, or keep it or give it back: the code that panics can have this memory too, and the model does not see the write (issue #1419)
+    Only read the value, or copy what you need from it.

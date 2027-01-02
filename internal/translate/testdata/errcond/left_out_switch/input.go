@@ -1,0 +1,23 @@
+package errcond
+
+type w struct {
+	cause error
+	msg   string
+}
+
+//lean:requires w != nil && w.cause != nil
+func (w *w) Error() string { return w.cause.Error() }
+
+func Bad(err error, c chan int) error {
+	select {
+	case <-c:
+	}
+	switch p := err.(type) {
+	case *w:
+		p.cause = nil
+	}
+	return err
+}
+
+//lean:requires err != nil
+func Text(err error) string { return err.Error() }

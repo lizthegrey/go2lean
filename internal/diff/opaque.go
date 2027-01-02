@@ -34,7 +34,8 @@ import (
 //     If its results are equal it is a comparison, as any other. A call
 //     where one side panics (or exits) and the other returns is a mismatch,
 //     unless the model stopped where Go returned and the call read an
-//     input at run time (inputStop, issue #660).
+//     input at run time (inputStop, issue #660), or the model does not know
+//     if Go panics there (partialSort, sliceCapacity).
 //   - What the spec promises is still checked. A function can have
 //     //diff:holds lines in its doc comment: a Go boolean expression of the
 //     parameters (by name) and of the results r0, r1, … It is evaluated on the
@@ -145,6 +146,7 @@ type Unknown struct {
 	Placeholders []string
 	Go           string
 	Lean         string
+	afterState   bool // the state of the package before the call is not known
 }
 
 // Coverage is what run-diff did for a model of the library, such as
@@ -156,8 +158,15 @@ type Coverage struct {
 	Differed int // calls whose result differed from Go's
 }
 
-var stdName = regexp.MustCompile(`\bStd\.[A-Za-z0-9_]+`)
-var identRe = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_.']*`)
+// stdName finds a model of the library. Go2Lean.osArgs is the one constant with a stand-in that the
+// translated code names itself (fixedOfModels, issue #660).
+var stdName = regexp.MustCompile(`\b(?:Std\.[A-Za-z0-9_]+|Go2Lean\.osArgs\b)`)
+
+// identRe finds a Lean name: parts with dots between them, and each can be in «».
+var identRe = regexp.MustCompile(`(?:[\p{L}_][\p{L}\p{N}_']*|«[^»]*»)(?:\.(?:[\p{L}_][\p{L}\p{N}_']*|«[^»]*»))*`)
+
+// defRe finds the definitions of a generated file.
+var defRe = regexp.MustCompile(`(?m)^(?:(?:private|partial|noncomputable|unsafe) )*def (\S+)`)
 
 // funcBodies gives the Lean definition of each function of the package in
 // the model: from "def Name" up to the next doc comment.
@@ -213,10 +222,36 @@ func ignoresParams(body string, fn translate.Func) bool {
 	return true
 }
 
+// depBodies adds the definitions of the model of an imported package to body,
+// by their full names, which the models of the other packages use.
+func depBodies(body map[string]string, d depModel) {
+	defs := defRe.FindAllStringSubmatchIndex(d.text, -1)
+	for _, m := range defs {
+		end := len(d.text)
+		if i := strings.Index(d.text[m[0]:], "\n/--"); i >= 0 {
+			end = m[0] + i
+		}
+		body[d.namespace+"."+d.text[m[2]:m[3]]] = d.text[m[0]:end]
+	}
+}
+
 // modelsReached gives, for each function of the package, the models of the
-// library (Std.xxx) that it uses, with the functions that it calls.
-func modelsReached(res *translate.Result) map[string][]string {
-	body := funcBodies(res)
+// library (Std.xxx, and Go2Lean.osArgs) that it uses, with the functions that it calls, in this
+// package and in the ones that it imports (issue #812).
+func modelsReached(res *translate.Result, deps []depModel) map[string][]string {
+	own := funcBodies(res)
+	body := map[string]string{}
+	namespace := map[string]string{} // of a definition of an imported package
+	for _, d := range deps {
+		one := map[string]string{}
+		depBodies(one, d)
+		for name, b := range one {
+			body[name], namespace[name] = b, d.namespace
+		}
+	}
+	for name, b := range own {
+		body[name], namespace[name] = b, res.Namespace
+	}
 	direct := map[string]map[string]bool{}
 	calls := map[string][]string{}
 	for name, b := range body {
@@ -226,15 +261,22 @@ func modelsReached(res *translate.Result) map[string][]string {
 				direct[name][m] = true
 			}
 		}
+		ns := namespace[name]
+		_, isOwn := own[name]
 		for _, id := range identRe.FindAllString(b, -1) {
-			id = strings.TrimPrefix(id, res.Namespace+".")
+			id = strings.TrimPrefix(id, "_root_.")
+			if isOwn {
+				id = strings.TrimPrefix(id, ns+".")
+			} else if _, ok := body[ns+"."+id]; ok {
+				id = ns + "." + id
+			}
 			if _, ok := body[id]; ok && id != name {
 				calls[name] = append(calls[name], id)
 			}
 		}
 	}
 	out := map[string][]string{}
-	for name := range body {
+	for name := range own {
 		set := map[string]bool{}
 		visited := map[string]bool{}
 		var walk func(string)
@@ -260,14 +302,20 @@ func modelsReached(res *translate.Result) map[string][]string {
 }
 
 // compare fills the report from the results of Go and of Lean.
-func (r *Report) compare(leanDir string, res *translate.Result, calls []call, goOut, leanOut map[int]string, goFails map[int][]string, phs, inputs [][]string) {
-	reach := modelsReached(res)
+func (r *Report) compare(leanDir string, res *translate.Result, deps []depModel, calls []call, goOut, leanOut map[int]string, goFails map[int][]string, phs, inputs [][]string) {
+	reach := modelsReached(res, deps)
 	bodies := funcBodies(res)
 	if r.Coverage == nil {
 		r.Coverage = map[string]*Coverage{}
 	}
 	earlier := map[string][]string{}   // the placeholders of an equal call
 	earlierIn := map[string][]string{} // and the inputs that it read
+	// The variables of the package that can have a value that the model does not
+	// know, since the state was new, and the placeholders of the calls that
+	// wrote them.
+	vars := stateVars(res, deps)
+	var unknown stateSet
+	var inState []string
 	for i, c := range calls {
 		r.Calls++
 		g, gok := goOut[i]
@@ -324,16 +372,56 @@ func (r *Report) compare(leanDir string, res *translate.Result, calls []call, go
 		var kind int // 0: compared and agrees, 1: differs, 2: unknown
 		switch {
 		case agree:
-		case !gok || !lok || len(ph) == 0 || (outcomeDiffers(g, l) && !inputStop(g, l, in) && !recursionStop(ph)):
+		case c.fn.MayBlock && (l == blocked || g == notRun):
+			// The model stopped a loop at its bound, or Go did not run the
+			// call: there is nothing to compare.
+			ph, kind = mergeNames(ph, []string{"loopBound"}), 2
+			r.Unknown = append(r.Unknown, Unknown{Call: name, Placeholders: ph, Go: g, Lean: l})
+		case !gok || !lok || len(ph) == 0 || (outcomeDiffers(g, l) && !inputStop(g, l, in) && !recursionStop(ph) && !slices.Contains(ph, partialSort) && !slices.Contains(ph, sliceCapacity) && !slices.Contains(ph, otherKey)):
 			// Go panics and the model returns, or the reverse: a
 			// difference (issue #660), unless the model stopped where Go
 			// returned and this call read an input, or it reached a
-			// recursive call whose measure does not get smaller.
+			// recursive call whose measure does not get smaller, a slice
+			// expression past the length of the slice, or a sort whose
+			// less function panics for a pair.
 			kind = 1
 			r.Mismatches = append(r.Mismatches, Mismatch{Call: name, Go: g, Lean: l})
 		default:
 			kind = 2
 			r.Unknown = append(r.Unknown, Unknown{Call: name, Placeholders: ph, Go: g, Lean: l})
+		}
+		if usesState := res.State && c.fn.Heap; usesState {
+			use := vars[c.fn.Name]
+			late := use.used.meets(unknown)
+			if kind == 1 && late && !outcomeDiffers(g, l) {
+				// The model and Go can have other states here (issue #866). A
+				// panic on one side only stays a difference, as for a call that
+				// reaches the stand-in itself (issue #660).
+				r.Mismatches = r.Mismatches[:len(r.Mismatches)-1]
+				kind, r.afterUnknown = 2, true
+				for _, p := range inState {
+					ph = mergeNames(ph, []string{"the state after " + p})
+				}
+				r.Unknown = append(r.Unknown, Unknown{Call: name, Placeholders: ph, Go: g, Lean: l, afterState: true})
+			}
+			if own := mergeNames(ph, in); late || len(own) > 0 {
+				// The call can write what it read. If only one side stopped, its
+				// state is new and the other one goes on: all of it can differ.
+				written := use.written
+				written.all = written.all || kind == 2 && outcomeDiffers(g, l)
+				unknown.add(written)
+				if written.some() {
+					r.unknownState = append(r.unknownState, i)
+					for _, p := range own {
+						if !strings.HasPrefix(p, "the state after ") {
+							inState = mergeNames(inState, []string{p})
+						}
+					}
+				}
+			}
+			if slices.Contains(r.restart, i) || abnormal(g) && abnormal(l) {
+				unknown, inState = stateSet{}, nil
+			}
 		}
 		if len(ph) > 0 && agree {
 			// The stand-in happens to give Go's value: not a comparison of
@@ -360,6 +448,22 @@ func (r *Report) compare(leanDir string, res *translate.Result, calls []call, go
 	}
 }
 
+// partialSort is the placeholder of a sort whose less or cmp function panics
+// for a pair of elements. Go calls it only on the pairs that it compares, so
+// the model does not know if the sort panics or returns, and a proof does not
+// either: the result is opaque (issue #668).
+const partialSort = "partialSort"
+
+// sliceCapacity is what the model does not know at a slice expression with an
+// end over the length (GoError.pastLen): Go returns if the end is not over the
+// capacity, and panics if it is. The model also stops there where a value becomes
+// an error whose Error method can panic, and Go goes on (toErrIf).
+const sliceCapacity = "the capacity of a slice, or an error whose Error method can panic"
+
+// otherKey is what the model does not know at an operation on a map[any]V with a key that
+// is not plain (GoError.otherKey, issue #340): Go panics, or compares the key.
+const otherKey = "a key of a map[any]V that is not plain"
+
 // cutStop splits the result of the model that diffResult' printed: a panic
 // of a recursive call whose measure does not get smaller has the name of its
 // placeholder after translate.StopPrefix, which no panic of the program has,
@@ -372,6 +476,8 @@ func (r *Report) compare(leanDir string, res *translate.Result, calls []call, go
 // method that stops (see recursionStop). If Go does not return there, that
 // call is reported as a difference: run-diff does not guess that a call
 // reached the recursion, since that would hide a true difference.
+//
+// A stop at sliceCapacity or otherKey has that name in the same way.
 func cutStop(l string) (string, []string) {
 	if name, ok := strings.CutPrefix(l, "panic "+translate.StopPrefix); ok {
 		return "panic", []string{name}
@@ -574,11 +680,10 @@ func (r *Report) printUnknown(w io.Writer) {
 // placeholderOn, whose compiled code reads them, so it is printed at each
 // call that reaches it (#660), as long as the code that calls it is not a
 // closed term: the harness turns those off in the model of the package
-// under test (noClosedTerms), but not in the packages that it imports
-// (#761), and a function that uses none of its parameters is computed once
+// under test and of the packages that it imports (harnessModel), and a function that uses none of its parameters is computed once
 // (ignoresParams). What is left closed in the library are the constants of the
-// library (osArgs, environList, flagArgList, flagParseExit), which have no
-// arguments: the fixed placeholders. libOpaque finds them in the source of
+// library (osArgs, environList, flagArgList, flagParseExit, cpuCount,
+// goVersionText), which have no arguments: the fixed placeholders. libOpaque finds them in the source of
 // the library: the models (Std.xxx) that use a placeholder directly or
 // through the definitions that they use, with the names of the
 // placeholders, and which placeholders are fixed. A call of a function that
@@ -820,7 +925,7 @@ func fixedOfModels(leanDir string, models []string) []string {
 	lib := libOpaque(leanDir)
 	set := map[string]bool{}
 	for _, m := range models {
-		for _, p := range lib.reach[strings.TrimPrefix(m, "Std.")] {
+		for _, p := range lib.reach[strings.TrimPrefix(strings.TrimPrefix(m, "Std."), "Go2Lean.")] {
 			if lib.fixed[p] {
 				set[p] = true
 			}
@@ -876,7 +981,9 @@ func recursionStop(ph []string) bool {
 // have no tick and are computed once, so a call cannot show that it read
 // one (issue #673).
 var inputPlaceholders = map[string]bool{
-	"ioError": true, "fileBytes": true, "statInfo": true, "getwdText": true, "uidAt": true, "gidAt": true,
+	"sprintlnBody": true,
+	"ioError":      true, "fileBytes": true, "statInfo": true, "getwdText": true, "uidAt": true, "gidAt": true,
+	"globNames": true, "lookPathText": true, "stackText": true, "callerPCs": true, "funcAtPC": true, "tempDirText": true,
 	"readerBytes": true, "readerCount": true, "readerByte": true, "readerStop": true, "readerAbort": true,
 	"flagNamesAt": true, "nowTime": true, "sinceValue": true, "untilValue": true,
 	"writerStop": true, "writerCount": true, "writerError": true,

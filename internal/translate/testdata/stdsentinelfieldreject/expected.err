@@ -1,0 +1,2 @@
+input.go:15:17: unsupported: the parameter s.err, which the caller gets back, holds memory that has a second name, errFailure: in Go a write through one name is seen through the other, and the model gives the caller two copies (store a new value)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

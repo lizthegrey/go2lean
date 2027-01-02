@@ -58,6 +58,9 @@ func Key(p P) {
 //lean:trusted
 func Closure(p P) { f := func() []int { return p.S }; f()[0] = 2 }
 
+//lean:trusted
+func ClosureNamed(p P) { f := func() (s []int) { s = p.S; return }; f()[0] = 2 }
+
 type cell struct{ s []int }
 
 //lean:trusted

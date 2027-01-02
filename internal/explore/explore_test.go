@@ -324,6 +324,10 @@ func safeAgrees(t *testing.T, dir string) {
 	src := res.Gen
 	for _, sys := range res.Systems {
 		src += fmt.Sprintf("\n#guard Go2Lean.Conc.check %s.%s.system 1000 == %t\n", res.Namespace, sys, strings.HasSuffix(sys, "OK"))
+		// The check of the certificate, which the proofs use, gives the same.
+		src += fmt.Sprintf("\n#guard (Go2Lean.Conc.certificate %[1]s 1000).map (Go2Lean.Conc.checkCert %[1]s · false) == some %[2]t\n"+
+			"\n#guard (Go2Lean.Conc.certificate %[1]s 1000).map (Go2Lean.Conc.checkCert %[1]s · true) == some (%[2]t && Go2Lean.Conc.checkTerm %[1]s 1000)\n",
+			res.Namespace+"."+sys+".system", strings.HasSuffix(sys, "OK"))
 	}
 	file := filepath.Join(t.TempDir(), "Safe.lean")
 	if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
@@ -336,15 +340,46 @@ func safeAgrees(t *testing.T, dir string) {
 	}
 }
 
-// TestSyncRules checks the rules of sync.WaitGroup (issue #933), of the
-// deferred calls and of the end of main: the end of the name of each program
+// TestCertificateLimit checks that conc_cert%, which computes the states for a
+// proof, gives an error for a program with no end of them, also if the states
+// get larger and larger. Its layers must come to an end for each graph. The
+// programs are not directly in testdata: TestSystems of internal/diff runs each
+// one that is, and these do not end.
+func TestCertificateLimit(t *testing.T) {
+	res, err := translate.Dir(filepath.Join("testdata", "limit", "endless"), translate.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := res.Gen + "\nopen Go2Lean.Conc in\n#guard layersOf #[[1, 1], [0, 0, 2], [3, 3], []] == #[0, 2, 1, 0]\n"
+	for _, sys := range res.Systems {
+		src += fmt.Sprintf("\nexample : Go2Lean.Conc.Safe %[1]s :=\n  Go2Lean.Conc.cert_safe _ (conc_cert%% %[1]s) false (by decide +kernel)\n",
+			res.Namespace+"."+sys+".system")
+	}
+	file := filepath.Join(t.TempDir(), "Endless.lean")
+	if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("lake", "env", "lean", file)
+	cmd.Dir = lean(t)
+	out, _ := cmd.CombinedOutput()
+	limit := strings.Count(string(out), "error: the program has more than 100000 reachable states")
+	if limit != 2 || strings.Count(string(out), "error") != limit {
+		t.Errorf("want the error of the limit for each of the 2 programs, and no other error:\n%.3000s", out)
+	}
+}
+
+// TestSyncRules checks the rules of sync.WaitGroup (issues #933 and #952), of the
+// deferred calls, of the end of main, and of assignments and arithmetic (issues
+// #949 to #951 and #990 to #993), of named results (issue #1128), of
+// context.WithCancel (issue #358), of switch and of a range over a map: the end of the name of each program
 // says what the search must find, and it is what Go does (see the comments of
 // the packages).
 func TestSyncRules(t *testing.T) {
 	for dir, c := range map[string]struct {
 		n    int
 		race string
-	}{"waitgroup": {13, "WAITGROUP RACE"}, "defers": {4, ""}, "mainend": {4, "DATA RACE"}} {
+	}{"waitgroup": {21, "WAITGROUP RACE"}, "defers": {4, ""}, "mainend": {5, "DATA RACE"}, "assigns": {31, "DATA RACE"},
+		"context": {31, "DATA RACE"}, "results": {9, ""}, "switches": {17, "DATA RACE"}, "callexprs": {10, "DATA RACE"}, "texts": {13, "DATA RACE"}, "maprange": {14, ""}} {
 		res, err := Run(filepath.Join("testdata", dir), lean(t))
 		if err != nil {
 			t.Fatal(err)
@@ -355,10 +390,13 @@ func TestSyncRules(t *testing.T) {
 		safeAgrees(t, filepath.Join("testdata", dir))
 		for _, r := range res {
 			want := ""
-			for suffix, w := range map[string]string{"OK": "no deadlock, no panic and no data race", "Race": c.race, "Panic": "PANIC", "Deadlock": "DEADLOCK"} {
+			for suffix, w := range map[string]string{"OK": "no deadlock, no panic and no data race", "Race": c.race, "Panic": "PANIC", "Unknown": "PANIC", "Deadlock": "DEADLOCK"} {
 				if strings.HasSuffix(r.System, suffix) {
 					want = w
 				}
+			}
+			if r.System == "Apart" || r.System == "Sibling" || r.System == "SecondFirst" {
+				want = "PANIC" // Go does it in very few runs
 			}
 			if want == "" || !strings.HasPrefix(r.Output, want) || r.OK != strings.HasSuffix(r.System, "OK") {
 				t.Errorf("%s.%s: want %q:\n%s", dir, r.System, want, r.Output)
@@ -373,6 +411,37 @@ func TestSyncRules(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestHiddenRace checks the data races that only the default case of a select
+// shows (issue #941): the end of the name of each program says what the search
+// must find. NeverFull and LateDefault have no race in Go, and the check
+// rejects them. LateReader has one that the race detector does not report.
+func TestHiddenRace(t *testing.T) {
+	dir := filepath.Join("testdata", "hiddenrace")
+	res, err := Run(dir, lean(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res) != 29 {
+		t.Errorf("%d programs, want 29", len(res))
+	}
+	for _, r := range res {
+		want := "DATA RACE\nthat the default case of a select hides"
+		switch {
+		case strings.HasSuffix(r.System, "Panic"):
+			want = "PANIC"
+		case r.System == "AddRace" || r.System == "BothRace":
+			want = "WAITGROUP RACE\nthat the default case of a select hides"
+		case strings.HasSuffix(r.System, "OK"):
+			want = "no deadlock, no panic and no data race"
+		}
+		if !strings.HasPrefix(r.Output, want) || r.OK != strings.HasSuffix(r.System, "OK") {
+			t.Errorf("%s: want %q:\n%s", r.System, want, r.Output)
+		}
+	}
+	// The checks that S.safe is a proof of.
+	safeAgrees(t, dir)
 }
 
 // TestReplicatedLog checks the replicated log (examples/replog), whose state

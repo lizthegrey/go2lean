@@ -1,0 +1,4 @@
+input.go:13:2: unsupported: defer of a method of the interface reflect.Type: Go panics at the defer statement if the value is nil, and the model would do it when the call runs (issue #1840)
+    Make the call before each return in place of the defer.
+input.go:19:2: unsupported: defer of a FileInfo method (a nil receiver panics at registration, issue #1838)
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

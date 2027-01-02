@@ -33,7 +33,7 @@ def Sum_add (total : (Option Int64)) (x : Int64) : GoM (Option Int64) := do
 /-- The contract of `Sum_add`. -/
 abbrev Sum_add.spec : Prop :=
   ∀ (total : (Option Int64)) (x : Int64),
-    ⦃ ((((x.toInt ≥ 0) ∧ (x.toInt ≤ 1000)) ∧ (((total.getD default).toInt) ≥ 0)) ∧ (((total.getD default).toInt) ≤ 1000000)) ∧ (total ≠ none) ⦄ Sum_add total x ⦃ fun total' => ((total'.getD default).toInt) = (((total.getD default).toInt) + x.toInt) ⦄
+    ⦃ ((((x.toInt ≥ 0) ∧ (x.toInt ≤ 1000)) ∧ (((total.getD default).toInt) ≥ 0)) ∧ (((total.getD default).toInt) ≤ 1000000)) ∧ (total ≠ none) ⦄ Sum_add total x ⦃ fun total' => (((total'.getD default).toInt) = (((total.getD default).toInt) + x.toInt)) ∧ (total' ≠ none) ⦄
 
 /-- `func Sum(a []int) int` (input.go:7) -/
 def Sum (a : (Slice Int64)) : GoM Int64 := do
@@ -106,12 +106,12 @@ decreasing_by all_goals exact rec_lt
 /-- The contract of `Down_f`. -/
 abbrev Down_f.spec : Prop :=
   ∀ (calls : (Option Int64)) (k : Int64),
-    ⦃ ((((k.toInt ≥ 0) ∧ (k.toInt ≤ 10)) ∧ (((calls.getD default).toInt) ≥ 0)) ∧ (((calls.getD default).toInt) ≤ (20 - k.toInt))) ∧ (calls ≠ none) ⦄ Down_f calls k ⦃ fun (result, calls') => (result.toInt = 0) ∧ (((calls'.getD default).toInt) = (((calls.getD default).toInt) + k.toInt)) ⦄
+    ⦃ ((((k.toInt ≥ 0) ∧ (k.toInt ≤ 10)) ∧ (((calls.getD default).toInt) ≥ 0)) ∧ (((calls.getD default).toInt) ≤ (20 - k.toInt))) ∧ (calls ≠ none) ⦄ Down_f calls k ⦃ fun (result, calls') => ((result.toInt = 0) ∧ (((calls'.getD default).toInt) = (((calls.getD default).toInt) + k.toInt))) ∧ (calls' ≠ none) ⦄
 
 /-- The contract of `Down_f` for the calls with a measure less than `bound`: a proof goes by induction on it. -/
 abbrev Down_f.specBelow (bound : Nat) : Prop :=
   ∀ (calls : (Option Int64)) (k : Int64), Down_f.measure calls k < bound →
-    ⦃ ((((k.toInt ≥ 0) ∧ (k.toInt ≤ 10)) ∧ (((calls.getD default).toInt) ≥ 0)) ∧ (((calls.getD default).toInt) ≤ (20 - k.toInt))) ∧ (calls ≠ none) ⦄ Down_f calls k ⦃ fun (result, calls') => (result.toInt = 0) ∧ (((calls'.getD default).toInt) = (((calls.getD default).toInt) + k.toInt)) ⦄
+    ⦃ ((((k.toInt ≥ 0) ∧ (k.toInt ≤ 10)) ∧ (((calls.getD default).toInt) ≥ 0)) ∧ (((calls.getD default).toInt) ≤ (20 - k.toInt))) ∧ (calls ≠ none) ⦄ Down_f calls k ⦃ fun (result, calls') => ((result.toInt = 0) ∧ (((calls'.getD default).toInt) = (((calls.getD default).toInt) + k.toInt))) ∧ (calls' ≠ none) ⦄
 
 /-- `func Down(n int) int` (input.go:35) -/
 def Down (n : Int64) : GoM Int64 := do
@@ -197,7 +197,7 @@ def Fields_set (p : (Option P)) (d : Int64) : GoM (Option P) := do
 /-- The contract of `Fields_set`. -/
 abbrev Fields_set.spec : Prop :=
   ∀ (p : (Option P)) (d : Int64),
-    ⦃ p ≠ none ⦄ Fields_set p d ⦃ fun _ => True ⦄
+    ⦃ p ≠ none ⦄ Fields_set p d ⦃ fun p' => p' ≠ none ⦄
 
 /-- `func Fields(k int) int` (input.go:85) -/
 def Fields (k : Int64) : GoM Int64 := do
@@ -226,7 +226,7 @@ def Nested_g (n : (Option Int64)) (m : (Option Int64)) : GoM ((Option Int64) × 
 /-- The contract of `Nested_g`. -/
 abbrev Nested_g.spec : Prop :=
   ∀ (n : (Option Int64)) (m : (Option Int64)),
-    ⦃ (n ≠ none) ∧ (m ≠ none) ⦄ Nested_g n m ⦃ fun _ => True ⦄
+    ⦃ (n ≠ none) ∧ (m ≠ none) ⦄ Nested_g n m ⦃ fun (n', m') => (n' ≠ none) ∧ (m' ≠ none) ⦄
 
 /-- `func Nested_f(n *int, x int) int` (input.go:101), a function literal in Nested -/
 def Nested_f (n : (Option Int64)) (x : Int64) : GoM (Int64 × (Option Int64)) := do
@@ -243,7 +243,7 @@ def Nested_f (n : (Option Int64)) (x : Int64) : GoM (Int64 × (Option Int64)) :=
 /-- The contract of `Nested_f`. -/
 abbrev Nested_f.spec : Prop :=
   ∀ (n : (Option Int64)) (x : Int64),
-    ⦃ n ≠ none ⦄ Nested_f n x ⦃ fun _ => True ⦄
+    ⦃ n ≠ none ⦄ Nested_f n x ⦃ fun (result, n') => n' ≠ none ⦄
 
 /-- `func Nested(k int) int` (input.go:99) -/
 def Nested (k : Int64) : GoM Int64 := do
@@ -311,22 +311,22 @@ end
 /-- The contract of `Mutual_even`. -/
 abbrev Mutual_even.spec : Prop :=
   ∀ (n : (Option Int64)) (i : Int64),
-    ⦃ n ≠ none ⦄ Mutual_even n i ⦃ fun _ => True ⦄
+    ⦃ n ≠ none ⦄ Mutual_even n i ⦃ fun (result, n') => n' ≠ none ⦄
 
 /-- The contract of `Mutual_even` for the calls with a measure less than `bound`: a proof goes by induction on it. -/
 abbrev Mutual_even.specBelow (bound : Nat) : Prop :=
   ∀ (n : (Option Int64)) (i : Int64), Mutual_even.measure n i < bound →
-    ⦃ n ≠ none ⦄ Mutual_even n i ⦃ fun _ => True ⦄
+    ⦃ n ≠ none ⦄ Mutual_even n i ⦃ fun (result, n') => n' ≠ none ⦄
 
 /-- The contract of `Mutual_odd`. -/
 abbrev Mutual_odd.spec : Prop :=
   ∀ (n : (Option Int64)) (i : Int64),
-    ⦃ n ≠ none ⦄ Mutual_odd n i ⦃ fun _ => True ⦄
+    ⦃ n ≠ none ⦄ Mutual_odd n i ⦃ fun (result, n') => n' ≠ none ⦄
 
 /-- The contract of `Mutual_odd` for the calls with a measure less than `bound`: a proof goes by induction on it. -/
 abbrev Mutual_odd.specBelow (bound : Nat) : Prop :=
   ∀ (n : (Option Int64)) (i : Int64), Mutual_odd.measure n i < bound →
-    ⦃ n ≠ none ⦄ Mutual_odd n i ⦃ fun _ => True ⦄
+    ⦃ n ≠ none ⦄ Mutual_odd n i ⦃ fun (result, n') => n' ≠ none ⦄
 
 /-- `func Mutual(k int) bool` (input.go:113) -/
 def Mutual (k : Int64) : GoM Bool := do
@@ -353,7 +353,7 @@ def InPlace_func1 (n : (Option Int64)) : GoM (Option Int64) := do
 /-- The contract of `InPlace_func1`. -/
 abbrev InPlace_func1.spec : Prop :=
   ∀ (n : (Option Int64)),
-    ⦃ n ≠ none ⦄ InPlace_func1 n ⦃ fun _ => True ⦄
+    ⦃ n ≠ none ⦄ InPlace_func1 n ⦃ fun n' => n' ≠ none ⦄
 
 /-- `func InPlace(a int) int` (input.go:136) -/
 def InPlace (a : Int64) : GoM Int64 := do
@@ -381,7 +381,7 @@ def Named_f (n : (Option Int64)) (xs : (Slice Int64)) : GoM (Int64 × Int64 × (
 /-- The contract of `Named_f`. -/
 abbrev Named_f.spec : Prop :=
   ∀ (n : (Option Int64)) (xs : (Slice Int64)),
-    ⦃ n ≠ none ⦄ Named_f n xs ⦃ fun _ => True ⦄
+    ⦃ n ≠ none ⦄ Named_f n xs ⦃ fun (q, r, n') => n' ≠ none ⦄
 
 /-- `func Named(a int) int` (input.go:148) -/
 def Named (a : Int64) : GoM Int64 := do
@@ -410,7 +410,7 @@ def PerPass_add (t : (Option Int64)) (k : (Option Int64)) : GoM ((Option Int64) 
 /-- The contract of `PerPass_add`. -/
 abbrev PerPass_add.spec : Prop :=
   ∀ (t : (Option Int64)) (k : (Option Int64)),
-    ⦃ (t ≠ none) ∧ (k ≠ none) ⦄ PerPass_add t k ⦃ fun _ => True ⦄
+    ⦃ (t ≠ none) ∧ (k ≠ none) ⦄ PerPass_add t k ⦃ fun (t', k') => (t' ≠ none) ∧ (k' ≠ none) ⦄
 
 /-- `func PerPass(a []int) int` (input.go:161) -/
 def PerPass (a : (Slice Int64)) : GoM Int64 := do
@@ -449,7 +449,9 @@ def Loop_count (a : (Slice Int64)) (i : (Option Int64)) (n : (Option Int64)) : G
   let mut i_2 : Int64 := 0
   while i_2 < a.len
     invariant done =>
-      ((i_2.toInt ≥ 0) ∧ ((((n_1.getD default).toInt) ≥ 0) ∨ (((n_1.getD default).toInt) < 0))) ∧
+      i_1 ≠ none ∧
+        n_1 ≠ none ∧
+        ((i_2.toInt ≥ 0) ∧ ((((n_1.getD default).toInt) ≥ 0) ∨ (((n_1.getD default).toInt) < 0))) ∧
         (done → ¬ (i_2 < a.len))
     decreasing ((a.size : Int) - i_2.toInt).toNat
   do
@@ -461,7 +463,7 @@ def Loop_count (a : (Slice Int64)) (i : (Option Int64)) (n : (Option Int64)) : G
 /-- The contract of `Loop_count`. -/
 abbrev Loop_count.spec : Prop :=
   ∀ (a : (Slice Int64)) (i : (Option Int64)) (n : (Option Int64)),
-    ⦃ (i ≠ none) ∧ (n ≠ none) ⦄ Loop_count a i n ⦃ fun _ => True ⦄
+    ⦃ (i ≠ none) ∧ (n ≠ none) ⦄ Loop_count a i n ⦃ fun (i', n') => (i' ≠ none) ∧ (n' ≠ none) ⦄
 
 /-- `func Loop(a []int) int` (input.go:174) -/
 def Loop (a : (Slice Int64)) : GoM Int64 := do

@@ -1,0 +1,10 @@
+input.go:28:1: unsupported: the //lean:trusted function array can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
+    Return the value or the node.
+input.go:32:1: unsupported: the //lean:trusted function text can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
+    Return the value or the node.
+input.go:52:1: unsupported: the //lean:trusted function dynamic can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
+    Return the value or the node.
+input.go:67:1: unsupported: the //lean:trusted function inMethod uses code that gives a slice or a map of a //lean:heap node a second name: the model copies it
+    Copy the elements in a loop.
+input.go:71:1: unsupported: the //lean:trusted function asAny can give back the address of a place in a //lean:heap node: it is a second name for the place, and the model gives a copy
+    Return the value or the node.
