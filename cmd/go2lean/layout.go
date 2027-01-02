@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -234,6 +236,17 @@ func (p *project) genOne(pkg *goPackage, stdout io.Writer, imported bool) (*tran
 	}
 	p.roots = append(p.roots, res.GenModule, res.ProofModule)
 	fmt.Fprintf(stdout, "%s → %s\n", displayPath(pkg.Dir), displayPath(genPath))
+	for _, fn := range res.Funcs {
+		if fn.MayBlock {
+			// The contract does not say that the function returns.
+			fmt.Fprintf(stdout, "  %s: %s has //lean:may_block: its contract says only \"if %s returns, then …\". The proof does not show that it returns.\n",
+				displayPath(fn.Pos.String()), fn.Name, fn.Name)
+		}
+	}
+	for _, f := range res.OmittedFields {
+		// The model has the other fields of the struct (issue #1789).
+		fmt.Fprintf(stdout, "  note: the model leaves out the field %s. A contract about a value of the struct says nothing about this field, and go2lean refuses the code that can see it (docs/trust.md).\n", f)
+	}
 	if len(res.ExportedVars) > 0 {
 		// Another module can write an exported variable (issue #721).
 		fmt.Fprintf(stdout, "  note: this model takes the exported variables %s as constants: no package of this module writes them outside its _test.go files, and the proofs assume that no package of another module does; they do not cover a test binary (docs/trust.md).\n", strings.Join(res.ExportedVars, ", "))
@@ -374,7 +387,15 @@ func (p *project) check(pkgs []*goPackage, stdout, stderr io.Writer) error {
 	// reach (issue #558), from the registry that this go2lean embeds.
 	statusFile := filepath.Join(".lake", "go2lean", "status.tsv")
 	axioms := []string{"lake", "env", "lean", "--run", filepath.Join(".lake", "go2lean", "CheckAxioms.lean"), "--status", statusFile}
+	files := map[string]string{} // the file of each module
+	// Only these models can have a trusted contract (issue #1328).
+	for path := range p.done {
+		pkg := p.pkgs[path]
+		axioms = append(axioms, "--generated", pkg.names().GenModule)
+		files[pkg.names().GenModule] = filepath.Join(pkg.Dir, translate.GenFile(pkg.Name))
+	}
 	for _, pkg := range pkgs {
+		files[pkg.names().ProofModule] = filepath.Join(pkg.Dir, translate.ProofFileName(pkg.Name))
 		build = append(build, pkg.names().ProofModule)
 		for _, f := range []string{translate.GenFile(pkg.Name), translate.ProofFileName(pkg.Name)} {
 			rel, err := filepath.Rel(p.dir, filepath.Join(pkg.Dir, f))
@@ -392,13 +413,18 @@ func (p *project) check(pkgs []*goPackage, stdout, stderr io.Writer) error {
 	}
 	for _, s := range [][]string{build, axioms} {
 		// The command writes its output and its errors at one time, from
-		// two goroutines: the buffer needs a lock.
-		var buf lockedBuffer
+		// two goroutines. One lock is for both, because stdout and stderr can
+		// be the same writer (issue #1501).
+		var mu sync.Mutex
+		var buf bytes.Buffer
 		cmd := exec.Command(s[0], s[1:]...)
 		cmd.Dir = p.dir
-		cmd.Stdout = io.MultiWriter(stdout, &buf)
-		cmd.Stderr = io.MultiWriter(stderr, &buf)
-		if err := cmd.Run(); err != nil {
+		out := &libraryProgress{w: stdout}
+		cmd.Stdout = lockedWriter{&mu, io.MultiWriter(out, &buf)}
+		cmd.Stderr = lockedWriter{&mu, io.MultiWriter(stderr, &buf)}
+		err := cmd.Run()
+		out.flush()
+		if err != nil {
 			if pos := goPositions(p.dir, buf.String()); len(pos) > 0 {
 				fmt.Fprintln(stderr, "\nThe Go functions with errors:")
 				for _, l := range pos {
@@ -413,28 +439,125 @@ func (p *project) check(pkgs []*goPackage, stdout, stderr io.Writer) error {
 			if d := displayPath(p.dir); d != "." {
 				name = d + ": " + name
 			}
-			return fmt.Errorf("%s: %w", name, err)
+			return fmt.Errorf("%s: %w%s", name, err, killedHint(err))
+		}
+		if s[1] == "build" {
+			if err := p.checkSources(files); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
 }
 
-// lockedBuffer is a buffer that two goroutines can write.
-type lockedBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
+// checkSources checks that Lake built each module from its file here. Lake finds the source of a
+// module by its name, and a srcDir of the lakefile can lead to another file, which go2lean did not
+// write: then the proofs are about another model (issue #2014).
+func (p *project) checkSources(files map[string]string) error {
+	modules := slices.Sorted(maps.Keys(files))
+	if len(modules) == 0 {
+		return nil
+	}
+	args := []string{"query"}
+	for _, m := range modules {
+		args = append(args, "+"+m+":lean")
+	}
+	cmd := exec.Command("lake", args...)
+	cmd.Dir = p.dir
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("lake query, for the source file of each Lean module: %w\n%s%s", err, out, stderr.String())
+	}
+	got := strings.Split(strings.TrimRight(string(out), "\r\n"), "\n")
+	if len(got) != len(modules) {
+		return fmt.Errorf("lake query gave %d source files for %d Lean modules:\n%s", len(got), len(modules), out)
+	}
+	for i, m := range modules {
+		path := strings.TrimSpace(got[i])
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(p.dir, path)
+		}
+		if !sameFile(path, files[m]) {
+			return fmt.Errorf("Lake builds the module %s from %s, and not from %s: the proofs are not about the model of this Go code. Set srcDir to the directory of go.mod in the lakefile (go2lean init writes srcDir = \".\")",
+				m, displayPath(path), displayPath(files[m]))
+		}
+	}
+	return nil
 }
 
-func (b *lockedBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.Write(p)
+func sameFile(a, b string) bool {
+	x, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	y, err := os.Stat(b)
+	return err == nil && os.SameFile(x, y)
 }
 
-func (b *lockedBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.String()
+// killedHint says why the system can have killed a command, if it did: the exit
+// status alone (137) does not tell a user that the memory was full (issue #1554).
+func killedHint(err error) string {
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 137 && exit.String() != "signal: killed" {
+		return ""
+	}
+	return " (the system killed it: it is likely that there was not enough memory. The axiom check of a small package needs about 4 GB. Run one check at a time, or check fewer packages)"
+}
+
+// libraryProgress writes the output of lake to w, with one line in place of the
+// lines that say that a module of the library is built: the first check of a
+// project has about 90 of these before its result (issue #1593). Every other line
+// stays: a warning or an error of the library too, and each line about the project.
+type libraryProgress struct {
+	w    io.Writer
+	line []byte // the last line, which has no end yet
+	said bool
+}
+
+// builtLibraryRE is a line of lake for a module of the library that is built with
+// nothing to say about it: a warning has another mark than this one.
+var builtLibraryRE = regexp.MustCompile(`^✔ \[\d+/\d+\] (?:Built|Replayed|Ran) Go2Lean(?:[.:][\w.:]*)? ?(?:\([^()]*\))?\r?\n$`)
+
+func (p *libraryProgress) Write(b []byte) (int, error) {
+	p.line = append(p.line, b...)
+	for {
+		i := bytes.IndexByte(p.line, '\n')
+		if i < 0 {
+			return len(b), nil
+		}
+		line := p.line[:i+1]
+		p.line = p.line[i+1:]
+		if builtLibraryRE.Match(line) {
+			if p.said {
+				continue
+			}
+			p.said = true
+			line = []byte("Building the Lean library of go2lean. This happens once for each version, and takes a minute or more.\n")
+		}
+		if _, err := p.w.Write(line); err != nil {
+			return 0, err
+		}
+	}
+}
+
+// flush writes a last line that has no end.
+func (p *libraryProgress) flush() {
+	_, _ = p.w.Write(p.line)
+	p.line = nil
+}
+
+// lockedWriter holds mu while it writes to w.
+type lockedWriter struct {
+	mu *sync.Mutex
+	w  io.Writer
+}
+
+func (l lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
 }
 
 // genAndCheck runs gen (and check, if check is true) on the packages, with

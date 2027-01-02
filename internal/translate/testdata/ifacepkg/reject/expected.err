@@ -1,0 +1,4 @@
+reject.go:7:26: unsupported: a call of lib.V.M, a method of an interface of another package: that package has the method in its model only if a function of the model calls it through V
+    Add a function to the package lib that calls the method, and call that function.
+reject.go:11:8: unsupported: a call of lib.V.M, a method of an interface of another package: that package has the method in its model only if a function of the model calls it through V
+    Add a function to the package lib that calls the method, and call that function.

@@ -101,8 +101,8 @@ func (f *funcCtx) facts() *sharedFacts {
 		odd:     map[types.Object]bool{},
 	}
 	t.shared[f.fd] = s
-	if f.fd.Body == nil {
-		return s
+	if f.fd == nil || f.fd.Body == nil {
+		return s // f.fd is nil in the value of a package-level variable (issue #1132)
 	}
 	obj := func(id *ast.Ident) types.Object {
 		if o := t.info.Defs[id]; o != nil {
@@ -171,7 +171,11 @@ func (f *funcCtx) facts() *sharedFacts {
 				}
 				if len(n.Lhs) != len(n.Rhs) {
 					if o := obj(id); o != nil {
-						s.odd[o] = true // x, ok := m[k]
+						if i == 0 && t.isPoolCall(n.Rhs[0]) {
+							s.sources[o] = append(s.sources[o], n.Rhs[0]) // new memory
+						} else {
+							s.odd[o] = true // x, ok := m[k]
+						}
 					}
 				}
 				if len(n.Lhs) == len(n.Rhs) {
@@ -527,7 +531,7 @@ func (f *funcCtx) ruleOfView(n, root ast.Expr) string {
 			_, isID := ast.Unparen(p.Lhs[i]).(*ast.Ident)
 			switch {
 			case isID && lv != nil && lv == rv,
-				types.ExprString(p.Lhs[i]) == types.ExprString(root):
+				types.ExprString(ast.Unparen(p.Lhs[i])) == types.ExprString(ast.Unparen(root)):
 				return RuleMove // a = a[1:]: the old a has no other name
 			case isID && lv != nil:
 				return f.aliasRuleOf(lv)
@@ -643,6 +647,15 @@ func (f *funcCtx) ruleOfSliceCopy(r, lhs ast.Expr, at ast.Node) string {
 	}
 	if !f.liveAfter(src, at) {
 		if f.isParamVar(src) {
+			// The caller can use it again, so nothing may write the copy
+			// either: it is a copy that is not written. The copy must not
+			// live after the call, as in a variable of the package.
+			if lhs != nil && isIdent(lhs) {
+				dst := f.rootVar(lhs)
+				if dst != nil && (f.isLocalVar(dst) || f.isParamVar(dst)) && !f.facts().written[src] && !f.facts().written[dst] {
+					return RuleNoWrite
+				}
+			}
 			return RuleSummary // the caller must not use it again
 		}
 		return RuleMove

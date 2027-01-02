@@ -1,0 +1,8 @@
+input.go:13:33: unsupported: a deferred text call with a slice or map, also inside an array or struct (compute the text before the defer) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:20:20: unsupported: a deferred text call with a slice or map, also inside an array or struct (compute the text before the defer) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:27:25: unsupported: a deferred text call with a slice or map, also inside an array or struct (compute the text before the defer) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:33:21: unsupported: a deferred text call with a slice or map, also inside an array or struct (compute the text before the defer) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

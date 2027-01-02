@@ -13,40 +13,13 @@ structure S where
   X : Int64 := 0
   deriving Repr, DecidableEq, Inhabited
 
-/-- `any`: the dynamic types that go2lean knows: the basic types, the struct types and
-the named types of the package, and an error. -/
-inductive GoAny where
-  | nil
-  | bool (v : Bool)
-  | int (v : Int64)
-  | int8 (v : Int8)
-  | int16 (v : Int16)
-  | int32 (v : Int32)
-  | int64 (v : Int64)
-  | uint (v : UInt64)
-  | uint8 (v : UInt8)
-  | uint16 (v : UInt16)
-  | uint32 (v : UInt32)
-  | uint64 (v : UInt64)
-  | uintptr (v : UInt64)
-  | string (v : GoString)
-  | S (v : S)
-  | err (v : Go2Lean.Err)
-  deriving Inhabited
-
-@[simp, go_simp] def GoAny.isNil : GoAny → Bool
-  | .nil => true
-  | _ => false
-
-/-- An `error` as an `any`: a nil error is a nil `any`. -/
-@[simp, go_simp] def GoAny.ofError : Option Go2Lean.Err → GoAny
-  | none => .nil
-  | some e => .err e
-
-/-- The error that an `any` holds, if its dynamic type implements `error`. -/
-@[simp, go_simp] def GoAny.toError : GoAny → Option Go2Lean.Err
-  | .err e => some e
-  | _ => none
+/-- The form of `S` in an `any`. -/
+@[simp, go_simp] def S.anyForm : AnyForm S where
+  to x := .named "example.com/fmtcross/handoutok.S" [AnyForm.int.to x.X]
+  of
+    | .named n [f0] => if n = "example.com/fmtcross/handoutok.S" then do return { X := ← AnyForm.int.of f0 } else none
+    | _ => none
+  of_to x := by simp only [AnyForm.of_to, _root_.ite_true]; rfl
 
 /-- `type I interface`: the struct types of the package that implement it, or nil. -/
 inductive I where
@@ -72,8 +45,8 @@ def Run : GoM Unit := do
   let _ := (← _root_.dephandout.Get (T := S) (GoAny.int 1))
   let _ := (← _root_.dephandout.Via (T := Int64))
   let _ := (← _root_.dephandout.Box.Get ({} : (_root_.dephandout.Box Int64)))
-  let _ := (← _root_.dephandout.Kept (T := I) ({ X := 1 } : S))
-  let _ ← _root_.dephandout.Each (some (fun (_ : Unit) => do
+  let _ := (← _root_.dephandout.Kept (T := I) (I.S ({ X := 1 } : S)))
+  let _ ← _root_.dephandout.Each (F := (Option (Unit → GoM I))) (some (fun (_ : Unit) => do
       return I.S ({ X := 1 } : S)))
   pure ()
 

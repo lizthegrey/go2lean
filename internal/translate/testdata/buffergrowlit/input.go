@@ -2,10 +2,14 @@ package main
 
 import "bytes"
 
-// Grow in a function literal cannot read an input: rejected (issue #482).
+func call(f func() int) int { return f() }
+
+// Grow in a function literal that is a value cannot read an input: rejected
+// (issue #482). In a literal that the function only calls it can (bufferarg).
 func Check() int {
-	var b bytes.Buffer
-	f := func() { b.Grow(1024) }
-	f()
-	return b.Len()
+	return call(func() int {
+		var b bytes.Buffer
+		b.Grow(1024)
+		return b.Len()
+	})
 }

@@ -1,0 +1,29 @@
+# Inputs that make corpus runs through go2lean refute: it runs each call in Go
+# and in the Lean model, and the two results must be the same. The random
+# strings of run-diff are almost never a size, so these cover the paths that
+# parse, and the errors after them. One call on each line: the function, then
+# its argument as a Go literal. The model does not know the value of a number
+# with a decimal point, so the script does not compare those ("not compared").
+humanize.ParseBytes "0"
+humanize.ParseBytes "42 MB"
+humanize.ParseBytes "42 mib"
+humanize.ParseBytes "42MiB"
+humanize.ParseBytes "7 kB"
+humanize.ParseBytes "1 EiB"
+humanize.ParseBytes "15 EiB"
+humanize.ParseBytes "16 EiB"
+humanize.ParseBytes "18 EB"
+humanize.ParseBytes "19 EB"
+humanize.ParseBytes "18446744073709551615"
+humanize.ParseBytes "18446744073709551615 B"
+humanize.ParseBytes "18446744073709551615 K"
+humanize.ParseBytes "007 b"
+humanize.ParseBytes "1,234 kb"
+humanize.ParseBytes "12  gb  "
+humanize.ParseBytes "12 zz"
+humanize.ParseBytes ""
+humanize.ParseBytes "MB"
+humanize.ParseBytes " 1 MB"
+humanize.ParseBytes "-1 MB"
+humanize.ParseBytes "1.2.3 MB"
+humanize.ParseBytes "1.5 MB"

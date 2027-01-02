@@ -1,0 +1,42 @@
+input.go:11:2: unsupported: the slice or map parameter g in a function literal (copy it with slices.Clone or maps.Clone first) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:26:2: unsupported: the slice or map parameter g in a function literal (copy it with slices.Clone or maps.Clone first) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:40:2: unsupported: the slice or map parameter g in a function literal (copy it with slices.Clone or maps.Clone first) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:46:2: unsupported: defer of a function of the package in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:54:11: unsupported: a slice or a map for a new goroutine that this one can still change (use slices.Clone or maps.Clone) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:76:13: unsupported: a slice or a map for a new goroutine that this one can still change (use slices.Clone or maps.Clone) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:81:1: unsupported: a parameter that is a struct with a lock in it, or one that the function shares (use a pointer to it) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:86:1: unsupported: a parameter that is a struct with a lock in it, or one that the function shares (use a pointer to it) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:91:1: unsupported: a parameter that is a struct with a lock in it, or one that the function shares (use a pointer to it) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:95:1: unsupported: a parameter that is a struct with a lock in it, or one that the function shares (use a pointer to it) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:96:2: unsupported: the variable g in a function literal, which the program assigns after its declaration (only an integer, a boolean, a string, an array, a slice, a map, a context, a CancelFunc or an error can be shared this way) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:97:2: unsupported: an assignment to the whole struct g, which is shared or has a lock in it (assign its fields) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:100:1: unsupported: a parameter that is a struct with a lock in it, or one that the function shares (use a pointer to it) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:105:1: unsupported: a parameter that is a struct with a lock in it, or one that the function shares (use a pointer to it) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:128:3: unsupported: the slice or map parameter m in a function literal (copy it with slices.Clone or maps.Clone first) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:134:2: unsupported: the slice or map parameter xs in a function literal (copy it with slices.Clone or maps.Clone first) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:152:2: unsupported: the variable set of the type func(m map[string]int) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:152:9: unsupported: this expression in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:153:2: unsupported: a call other than go, close, panic, delete, a function of the package, a CancelFunc and the methods of sync.WaitGroup, sync.Mutex, sync.RWMutex and the atomic types in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:159:2: unsupported: the slice or map parameter m in a function literal (copy it with slices.Clone or maps.Clone first) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+input.go:163:18: unsupported: a change of the parameter m, which is a slice or a map or has one in it (copy it with slices.Clone or maps.Clone first) in a concurrent program
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

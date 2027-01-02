@@ -1,0 +1,2 @@
+app.go:8:31: unsupported: io/fs.ErrNotExist in a program that can change an error variable of the standard library: the program can have the package example.com/other, which changes io/fs.ErrNotExist. The model takes these variables as fixed errors, and a proof about them would not hold for Go (issue #1184)
+    Do not write a variable of the standard library

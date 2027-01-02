@@ -1,0 +1,8 @@
+input.go:17:1: unsupported: the //lean:trusted function Reader can give io.Reader a value of the program whose method reader.Read can give the memory of its argument back in an error, a function or an interface: the model of a call of the method has only its result, as a function of the value (issue #905)
+    Change the method so that it only reads its receiver, or do not give the value back.
+input.go:29:12: unsupported: a call of Read in a program with the method reader.Read, which can give the memory of its argument back in an error, a function or an interface: the model does not see that the error and b share memory (issue #978)
+    Give a copy of the argument back.
+input.go:42:12: unsupported: a call of Read in a program with the method reader.Read, which can give the memory of its argument back in an error, a function or an interface: the model does not see that the error and b share memory (issue #978)
+    Give a copy of the argument back.
+input.go:50:53: unsupported: a call of ReadFull in a program with the method reader.Read, which can give the memory of its argument back in an error, a function or an interface: the model does not see that the error and b share memory (issue #978)
+    Give a copy of the argument back.

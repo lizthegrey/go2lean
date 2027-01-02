@@ -43,10 +43,6 @@ theorem le_of_not_lt {a b : α} (h : ¬ a < b) : b ≤ a := (le_iff b a).2 h
 end GoOrdered
 
 /-- The elements of a slice literal. -/
-theorem Slice.ofList_data_size {α : Type} (l : List α) (h : l.length < 2 ^ 63) :
-    (Slice.ofList l h).data.size = l.length := by
-  simp [Slice.ofList]
-
 theorem Slice.ofList_data_getElem! {α : Type} [Inhabited α] (l : List α) (h : l.length < 2 ^ 63)
     (k : Nat) : (Slice.ofList l h).data[k]! = l[k]! := by
   simp [Slice.ofList]
@@ -365,7 +361,7 @@ theorem slicesRepeat_overflow (s : Slice α) (count : GoInt)
   refine triple_of fun ⟨h0, h⟩ => ?_
   have hn : ¬ count.toInt < 0 := by omega
   unfold slicesRepeat
-  rw [if_neg hn, dif_pos h]
+  rw [ite_eq_right hn, dite_eq_left h]
   refine ⟨_, rfl, ?_, fun k hk => ?_⟩
   · show (List.replicate _ s.data.toList).flatten.toArray.size = _
     rw [List.size_toArray, length_flatten_replicate, Array.length_toList]
@@ -419,7 +415,7 @@ def slicesCompact [DecidableEq α] (s : Slice α) : GoM (Slice α) :=
   pure ⟨(compactList s.data.toList).toArray, by
     have := (compactList_spec s.data.toList).1
     have := s.size_lt
-    simp only [List.size_toArray, Array.length_toList, Slice.size_eq] at *; omega⟩
+    simp only [List.size_toArray, Array.length_toList] at *; omega⟩
 
 @[spec] theorem slicesCompact_spec [DecidableEq α] (s : Slice α) :
     ⦃ True ⦄ slicesCompact s
@@ -447,10 +443,10 @@ theorem bsearch_bounds [GoOrdered α] [Inhabited α] (s : Slice α) (v : α) (i 
     i ≤ bsearch s v i j ∧ bsearch s v i j ≤ j := by
   induction i, j using bsearch.induct s v with
   | case1 i j hij hlt ih =>
-    rw [bsearch, if_pos hij, if_pos hlt]; have := ih (by omega); omega
+    rw [bsearch, ite_eq_left hij, ite_eq_left hlt]; have := ih (by omega); omega
   | case2 i j hij hlt ih =>
-    rw [bsearch, if_pos hij, if_neg hlt]; have := ih (by omega); omega
-  | case3 i j hij => rw [bsearch, if_neg hij]; omega
+    rw [bsearch, ite_eq_left hij, ite_eq_right hlt]; have := ih (by omega); omega
+  | case3 i j hij => rw [bsearch, ite_eq_right hij]; omega
 
 theorem bsearch_sorted [GoOrdered α] [Inhabited α] (s : Slice α) (v : α) (hs : Sorted s) (i j : Nat)
     (hij : i ≤ j) (hj : j ≤ s.size)
@@ -458,7 +454,7 @@ theorem bsearch_sorted [GoOrdered α] [Inhabited α] (s : Slice α) (v : α) (hs
     (∀ k, k < bsearch s v i j → s.at! k < v) ∧ (∀ k, bsearch s v i j ≤ k → k < s.size → v ≤ s.at! k) := by
   induction i, j using bsearch.induct s v with
   | case1 i j hlt hm ih =>
-    rw [bsearch, if_pos hlt, if_pos hm]
+    rw [bsearch, ite_eq_left hlt, ite_eq_left hm]
     refine ih (by omega) hj (fun k hk => ?_) hhi
     by_cases e : k = (i + j) / 2
     · rw [e]; exact hm
@@ -466,12 +462,12 @@ theorem bsearch_sorted [GoOrdered α] [Inhabited α] (s : Slice α) (v : α) (hs
       simp only [Int.toNat_natCast] at this
       exact GoOrdered.lt_of_le_of_lt this hm
   | case2 i j hlt hm ih =>
-    rw [bsearch, if_pos hlt, if_neg hm]
+    rw [bsearch, ite_eq_left hlt, ite_eq_right hm]
     refine ih (by omega) (by omega) hlo (fun k hk hk' => ?_)
     have := hs ((i + j) / 2) k ⟨⟨by omega, by omega⟩, by omega⟩
     simp only [Int.toNat_natCast] at this
     exact GoOrdered.le_trans (GoOrdered.le_of_not_lt hm) this
-  | case3 i j hij' => rw [bsearch, if_neg hij']; exact ⟨hlo, fun k hk hk' => hhi k (by omega) hk'⟩
+  | case3 i j hij' => rw [bsearch, ite_eq_right hij']; exact ⟨hlo, fun k hk hk' => hhi k (by omega) hk'⟩
 
 /-- The facts of the index that `bsearch` gives on the whole slice. -/
 theorem bsearch_spec [GoOrdered α] [Inhabited α] (s : Slice α) (v : α) :

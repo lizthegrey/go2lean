@@ -41,13 +41,13 @@ abbrev Count.spec : Prop :=
     ⦃ True ⦄ Count words ⦃ fun result => ((result.size : Int) ≤ (words.size : Int)) ∧ (∀ (j : Int), ((0 ≤ j) ∧ (j < (words.size : Int))) → (result.has (words.at! j.toNat) = true)) ∧ (∀ (j : Int), ((0 ≤ j) ∧ (j < (words.size : Int))) → ((1 ≤ ((result.find (words.at! j.toNat)).toInt)) ∧ (((result.find (words.at! j.toNat)).toInt) ≤ (words.size : Int)))) ⦄
 
 /-- `func Total(counts map[string]int) int` (wordcount.go:27) -/
-def Total (counts : (GoMap GoString Int64)) : GoM Int64 := do
+def Total (counts : (GoMap GoString Int64)) : GoIO Int64 := do
   let mut t : Int64 := 0
-  let xs := counts.orderSlice
+  let xs ← counts.rangeSlice
   let n := xs.len
   let mut i : Int64 := 0
   while i < n
-    invariant done =>
+    invariant done _w =>
       (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
         ((xs.size : Int) = n.toInt) ∧
         (0 ≤ t.toInt) ∧
@@ -65,16 +65,16 @@ def Total (counts : (GoMap GoString Int64)) : GoM Int64 := do
 /-- The contract of `Total`. -/
 abbrev Total.spec : Prop :=
   ∀ (counts : (GoMap GoString Int64)),
-    ⦃ (counts.size : Int) ≤ 1000000 ⦄ Total counts ⦃ fun result => result.toInt ≥ 0 ⦄
+    ⦃ fun _ => (counts.size : Int) ≤ 1000000 ⦄ Total counts ⦃ fun result _ => result.toInt ≥ 0 ⦄
 
 /-- `func StockTotal(s Stock) int` (wordcount.go:49) -/
-def StockTotal (s : Stock) : GoM Int64 := do
+def StockTotal (s : Stock) : GoIO Int64 := do
   let mut t : Int64 := 0
-  let xs := s.Counts.orderSlice
+  let xs ← s.Counts.rangeSlice
   let n := xs.len
   let mut i : Int64 := 0
   while i < n
-    invariant done =>
+    invariant done _w =>
       (0 ≤ i.toInt ∧ i.toInt ≤ n.toInt) ∧
         ((xs.size : Int) = n.toInt) ∧
         (0 ≤ t.toInt) ∧
@@ -92,7 +92,7 @@ def StockTotal (s : Stock) : GoM Int64 := do
 /-- The contract of `StockTotal`. -/
 abbrev StockTotal.spec : Prop :=
   ∀ (s : Stock),
-    ⦃ (s.Counts.size : Int) ≤ 1000000 ⦄ StockTotal s ⦃ fun result => result.toInt ≥ 0 ⦄
+    ⦃ fun _ => (s.Counts.size : Int) ≤ 1000000 ⦄ StockTotal s ⦃ fun result _ => result.toInt ≥ 0 ⦄
 
 /-- `func NameRunes(s Stock) int` (wordcount.go:66) -/
 def NameRunes (s : Stock) : GoM Int64 := do

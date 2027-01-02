@@ -12,6 +12,8 @@ Models of the `errors` package: `errors.Is`, `errors.As`, `errors.Unwrap` and
 | `errors.Unwrap(err)` | `Std.errorsUnwrap` (`errorsUnwrap`) |
 | `errors.Join(errs...)` | `Std.errorsJoin` (`errorsJoin`) |
 | `err == ErrX` for a sentinel `ErrX` | `Err.isSentinel` |
+| `errors.Is(err, x)` for a value `x` of a string error type | `Err.hasStr` |
+| `err == x` for a value `x` of a string error type | `Err.isStr` |
 | a value `x` of an error type `T` of a package, as an `error` | `toErr x` |
 
 Identity. In Go, `errors.New` gives a new pointer, and `errors.Is` compares
@@ -23,14 +25,15 @@ library (`"io.EOF"`), so each use of `ErrX` has it and no other error has
 it (issue #776: the Lean namespace follows the directory, so it is not
 used). An `errors.New` in a function makes an error with no identity
 (`.new none msg`): each call makes a new pointer, which no later
-`errors.Is` target can be, because the translator permits only sentinels (and
-nil) as targets. So `errorsIs` is exact on each target that the translator
+`errors.Is` target can be, because the translator permits only sentinels, nil
+and values of string error types as targets. So `errorsIs` is exact on each target that the translator
 permits.
 
 The walk. `errors.Is` and `errors.As` visit the error and then the errors
 that it wraps, depth first, in the order of `Unwrap()` (`Err.chain`).
 -/
 import Go2Lean.Strings
+import Go2Lean.Ptr
 
 open Std.WP
 
@@ -74,6 +77,13 @@ def GoM.valueD {α : Type} (x : GoM α) (d : α) : α :=
 @[simp, go_simp] theorem GoM.valueD_throw {α : Type} (e : GoError) (d : α) :
     GoM.valueD (throw e) d = d := rfl
 
+/-- The variables of the package `pkg` that its init functions write, if the
+model of an init function fails. If Go fails there too, no function of the
+package runs. But the model can also fail where Go does not (a slice expression
+up to the capacity, `time.Unix` out of its range), so the value is unknown. -/
+opaque GoM.initFailed {α : Type} [Inhabited α] (pkg : String) : α :=
+  placeholder pkg fun _ => default
+
 /-- A value of an error type, as an `error`. -/
 def toErr {α : Type} [ErrType α] (x : α) : Option Err :=
   some (.val (ErrType.name α) false (ErrType.fields x) (ErrType.errs x) (ErrType.error x) (ErrType.unwrap x))
@@ -83,6 +93,20 @@ is a new value with one owner in the model, so `Err.val` keeps the value, and
 a flag that tells it from a value of the type. -/
 def toErrPtr {α : Type} [ErrType α] (x : α) : Option Err :=
   some (.val (ErrType.name α) true (ErrType.fields x) (ErrType.errs x) (ErrType.error x) (ErrType.unwrap x))
+
+/-- `conv x` (`toErr` or `toErrPtr`) for an error type with a `//lean:requires` on
+its `Error` or `Unwrap` method, `ok`. The model has the text of the error from
+here on, also where the method would panic, so it stops for a value for which
+`ok` is false. Go does not panic there: `GoError.pastLen` is not a panic, no
+contract permits it, and nothing recovers it (issue #1630). -/
+def toErrIf {α : Type} (ok : α → Prop) [DecidablePred ok] (conv : α → Option Err) (x : α) :
+    GoM (Option Err) :=
+  if ok x then pure (conv x) else throw .pastLen
+
+@[spec] theorem toErrIf_spec {α : Type} (ok : α → Prop) [DecidablePred ok] (conv : α → Option Err) (x : α) :
+    ⦃ ok x ⦄ toErrIf ok conv x ⦃ fun r => r = conv x ⦄ := by
+  vcgen [toErrIf]
+  contradiction
 
 @[simp, go_simp] theorem toErrPtr_ne_none {α : Type} [ErrType α] (x : α) : (toErrPtr x = none) ↔ False := by
   simp [toErrPtr]
@@ -233,6 +257,110 @@ theorem errorsIs_errorfW_of_isSentinel {e : Option Err} {sid : String}
     errorsIs (errorfW format args e) (errorsSentinel sid msg) = true := by
   simp [Err.hasId_of_sentinel_eq h]
 
+/-! ## Values of a string error type
+
+Go compares two interface values by their dynamic types and their values. For
+an error type that is a named string (`type Error string`), that is the name of
+the type and the text, so the model needs no identity. The translator permits
+no error type with an `Is` method. -/
+
+/-- The fields of a string error type (`ErrType.fields`, `ErrType.errs`) are
+the string `s`. -/
+def ErrField.isText (fields : List ErrField) (errs : List (Option Err)) (s : GoString) : Bool :=
+  match fields, errs with
+  | [.str x], [] => decide (x = s)
+  | _, _ => false
+
+/-- The error is the value `s` of the string error type `ty`, not a pointer to
+one, nor an error that wraps it. -/
+def Err.isStrVal (e : Err) (ty : String) (s : GoString) : Bool :=
+  match e with
+  | .val t p fs es _ _ => t == ty && !p && ErrField.isText fs es s
+  | _ => false
+
+/-- Go `err == x`, for the value `x = s` of the string error type `ty`. -/
+def Err.isStr (e : Option Err) (ty : String) (s : GoString) : Bool :=
+  e.any (·.isStrVal ty s)
+
+/-- Go `errors.Is(err, x)`, for the value `x = s` of the string error type
+`ty`: the error, or an error that it wraps, is `x`. -/
+def Err.hasStr (e : Option Err) (ty : String) (s : GoString) : Bool :=
+  e.any (fun x => x.chain.any (·.isStrVal ty s))
+
+section
+variable (ty : String) (s : GoString)
+
+@[simp, go_simp] theorem Err.isStr_none : Err.isStr none ty s = false := rfl
+
+@[simp, go_simp] theorem Err.isStr_sentinel (sid : String) (msg : GoString) :
+    Err.isStr (errorsSentinel sid msg) ty s = false := rfl
+
+@[simp, go_simp] theorem Err.isStr_errorsNew (msg : GoString) :
+    Err.isStr (errorsNew msg) ty s = false := rfl
+
+@[simp, go_simp] theorem Err.isStr_errorf (format : GoString) (args : List FmtArg) :
+    Err.isStr (errorf format args) ty s = false := rfl
+
+@[simp, go_simp] theorem Err.isStr_errorfW (format : GoString) (args : List FmtArg) (w : Option Err) :
+    Err.isStr (errorfW format args w) ty s = false := rfl
+
+@[simp, go_simp] theorem Err.isStr_errorfWs (format : GoString) (args : List FmtArg)
+    (ws : List (Option Err)) : Err.isStr (errorfWs format args ws) ty s = false := rfl
+
+@[simp, go_simp] theorem Err.isStr_toErr {α : Type} [ErrType α] (x : α) :
+    Err.isStr (toErr x) ty s =
+      (ErrType.name α == ty && ErrField.isText (ErrType.fields x) (ErrType.errs x) s) := by
+  simp [Err.isStr, toErr, Err.isStrVal]
+
+@[simp, go_simp] theorem Err.isStr_toErrPtr {α : Type} [ErrType α] (x : α) :
+    Err.isStr (toErrPtr x) ty s = false := by
+  simp [Err.isStr, toErrPtr, Err.isStrVal]
+
+@[simp, go_simp] theorem Err.hasStr_none : Err.hasStr none ty s = false := rfl
+
+@[simp, go_simp] theorem Err.hasStr_sentinel (sid : String) (msg : GoString) :
+    Err.hasStr (errorsSentinel sid msg) ty s = false := by
+  simp [Err.hasStr, errorsSentinel, Err.chain, Err.isStrVal]
+
+@[simp, go_simp] theorem Err.hasStr_errorsNew (msg : GoString) :
+    Err.hasStr (errorsNew msg) ty s = false := by
+  simp [Err.hasStr, errorsNew, Err.chain, Err.isStrVal]
+
+@[simp, go_simp] theorem Err.hasStr_errorf (format : GoString) (args : List FmtArg) :
+    Err.hasStr (errorf format args) ty s = false := by
+  simp [Err.hasStr, errorf, Err.chain, Err.isStrVal]
+
+@[simp, go_simp] theorem Err.hasStr_errorfW (format : GoString) (args : List FmtArg) (w : Option Err) :
+    Err.hasStr (errorfW format args w) ty s = Err.hasStr w ty s := by
+  cases w <;> simp [Err.hasStr, errorfW, Err.chain, Err.isStrVal]
+
+@[simp, go_simp] theorem Err.hasStr_errorfWs (format : GoString) (args : List FmtArg)
+    (ws : List (Option Err)) :
+    Err.hasStr (errorfWs format args ws) ty s = ws.any (fun w => Err.hasStr w ty s) := by
+  simp only [Err.hasStr, errorfWs, Err.chain, Err.isStrVal, Option.any_some, List.any_cons,
+    any_flatten_chain, any_filterMap_some]
+  simp
+
+@[simp, go_simp] theorem Err.hasStr_toErr {α : Type} [ErrType α] (x : α) :
+    Err.hasStr (toErr x) ty s =
+      (ErrType.name α == ty && ErrField.isText (ErrType.fields x) (ErrType.errs x) s ||
+        Err.hasStr (ErrType.unwrap x) ty s) := by
+  cases h : ErrType.unwrap x <;> simp [Err.hasStr, toErr, Err.chain, Err.isStrVal, h]
+
+@[simp, go_simp] theorem Err.hasStr_toErrPtr {α : Type} [ErrType α] (x : α) :
+    Err.hasStr (toErrPtr x) ty s = Err.hasStr (ErrType.unwrap x) ty s := by
+  cases h : ErrType.unwrap x <;> simp [Err.hasStr, toErrPtr, Err.chain, Err.isStrVal, h]
+
+/-- An error that is the value is also one for `errors.Is`. -/
+theorem Err.hasStr_of_isStr {e : Option Err} (h : Err.isStr e ty s = true) :
+    Err.hasStr e ty s = true := by
+  match e, h with
+  | some (.val t p fs es m u), h =>
+    simp only [Err.isStr, Option.any_some] at h
+    cases u <;> simp [Err.hasStr, Err.chain, h]
+
+end
+
 /-! ## errors.As -/
 
 /-- The value of type `α` (`ptr` false), or the pointer `*α` (`ptr` true),
@@ -253,6 +381,139 @@ def Err.asType (α : Type) [ErrType α] (p : Bool) : Err → Option α
     Err.asType α true (.val (ErrType.name α) true (ErrType.fields x) (ErrType.errs x)
       (ErrType.error x) (ErrType.unwrap x)) = some x := by
   simp [Err.asType, ErrType.ofFields_fields]
+
+/-- `x.(I)` for an error `e` of a type that the package does not know: a
+package that imports it, or an opaque writer, can give one (issue #1071). The
+model does not know if the type implements `I`, whose methods are the text
+`iface`. The compiled stand-in says that it does not. -/
+opaque Err.dynImplements : String → Err → Bool :=
+  fun iface e => placeholderOn "dynImplements" (iface, e) fun _ => false
+
+/-- The model knows that the dynamic type of the error does not implement the
+interface: the types of `errors.New`, `fmt.Errorf` and `errors.Join`, and the
+types in `no` (the name, and if it is a pointer). -/
+@[simp, go_simp] def Err.notIn (no : List (String × Bool)) : Err → Bool
+  | .val ty p _ _ _ _ => no.contains (ty, p)
+  | _ => true
+
+/-- An error in an `any` implements an interface that the model has no type for. -/
+@[simp, go_simp] def Err.implements (no : List (String × Bool)) (iface : String) (e : Err) : Bool :=
+  if e.notIn no then false else Err.dynImplements iface e
+
+/-- The type `ty` (a pointer to it, if `p`) is in the list. -/
+def Err.inTypes : List (String × Bool) → String → Bool → Bool
+  | [], _, _ => false
+  | (n, q) :: l, ty, p => decide (n = ty ∧ q = p) || Err.inTypes l ty p
+
+@[simp, go_simp] theorem Err.inTypes_nil (ty : String) (p : Bool) : Err.inTypes [] ty p = false := rfl
+
+@[simp, go_simp] theorem Err.inTypes_cons (n : String) (q : Bool) (l : List (String × Bool)) (ty : String) (p : Bool) :
+    Err.inTypes ((n, q) :: l) ty p = (decide (n = ty ∧ q = p) || Err.inTypes l ty p) := rfl
+
+/-- The dynamic type of the error implements the interface whose methods are the
+text `iface`: the error types `yes` of the package do (the name, and if it is a
+pointer), and the types `no`, and those of `errors.New`, `fmt.Errorf` and
+`errors.Join`, do not. For another type the model does not know it. -/
+def Err.has (yes no : List (String × Bool)) (iface : String) : Err → Bool
+  | .val ty p fs es m u => Err.inTypes yes ty p ||
+      (!Err.inTypes no ty p && Err.dynImplements iface (.val ty p fs es m u))
+  | _ => false
+
+/-- `c, ok := err.(I)` for an interface `I` that an error type of the package
+implements, where `has` tells if the type of an error does: the error itself and
+true, or nil and false. -/
+def Err.assertIface (has : Err → Bool) : Option Err → Option Err × Bool
+  | some e => if has e then (some e, true) else (none, false)
+  | none => (none, false)
+
+/-- The value of type `α`, or the pointer `*α`, that an `error` is, if it is one:
+`Err.asType` of an error that can be nil. -/
+def Err.asTypeOf (α : Type) [ErrType α] (p : Bool) (err : Option Err) : Option α :=
+  err.bind (Err.asType α p)
+
+@[simp, go_simp] theorem Err.assertIface_snd (has : Err → Bool) (err : Option Err) :
+    (Err.assertIface has err).2 = err.any has := by
+  cases err with
+  | none => rfl
+  | some e => by_cases h : has e = true <;> simp [Err.assertIface, h]
+
+@[simp, go_simp] theorem Err.assertIface_eq_none (has : Err → Bool) (err : Option Err) :
+    (Err.assertIface has err).1 = none ↔ err.any has = false := by
+  cases err with
+  | none => simp [Err.assertIface]
+  | some x => by_cases h : has x = true <;> simp [Err.assertIface, h]
+
+@[simp, go_simp] theorem Err.assertIface_isNone (has : Err → Bool) (err : Option Err) :
+    (Err.assertIface has err).1.isNone = !err.any has := by
+  cases err with
+  | none => rfl
+  | some e => by_cases h : has e = true <;> simp [Err.assertIface, h]
+
+@[simp, go_simp] theorem Err.assertIface_some (has : Err → Bool) (err : Option Err) (e : Err) :
+    (Err.assertIface has err).1 = some e ↔ err = some e ∧ has e = true := by
+  cases err with
+  | none => simp [Err.assertIface]
+  | some x =>
+    by_cases h : has x = true <;> simp [Err.assertIface, h]
+    · rintro rfl; exact h
+    · rintro rfl; simpa using h
+
+@[simp, go_simp] theorem Err.asTypeOf_assertIface {α : Type} [ErrType α] (p : Bool) (has : Err → Bool)
+    (err : Option Err) : Err.asTypeOf α p (Err.assertIface has err).1 =
+      if err.any has then Err.asTypeOf α p err else none := by
+  cases err with
+  | none => rfl
+  | some e => by_cases h : has e = true <;> simp [Err.assertIface, Err.asTypeOf, h]
+
+@[simp, go_simp] theorem Err.asTypeOf_none {α : Type} [ErrType α] (p : Bool) :
+    Err.asTypeOf α p none = none := rfl
+
+@[simp, go_simp] theorem Err.asTypeOf_some {α : Type} [ErrType α] (p : Bool) (e : Err) :
+    Err.asTypeOf α p (some e) = Err.asType α p e := rfl
+
+/-- The fields of a value give it back (`ErrType.ofFields_fields`). -/
+@[go_simp] theorem ErrType.ofFields_self {α : Type} [ErrType α] (x : α) :
+    (ErrType.ofFields (ErrType.fields x) (ErrType.errs x) : Option α) = some x :=
+  ErrType.ofFields_fields x
+
+/-- The type of a value that was made an `error` (`toErr`) is known. -/
+@[simp, go_simp] theorem Err.asTypeOf_toErr {α β : Type} [ErrType α] [ErrType β] (p : Bool) (x : β) :
+    Err.asTypeOf α p (toErr x) = if ErrType.name β = ErrType.name α ∧ p = false then
+      ErrType.ofFields (ErrType.fields x) (ErrType.errs x) else none := by
+  cases p <;> simp [Err.asTypeOf, toErr, Err.asType]
+
+@[simp, go_simp] theorem Err.asTypeOf_toErrPtr {α β : Type} [ErrType α] [ErrType β] (p : Bool) (x : β) :
+    Err.asTypeOf α p (toErrPtr x) = if ErrType.name β = ErrType.name α ∧ p = true then
+      ErrType.ofFields (ErrType.fields x) (ErrType.errs x) else none := by
+  cases p <;> simp [Err.asTypeOf, toErrPtr, Err.asType]
+
+@[simp, go_simp] theorem Err.any_has_toErr {α : Type} [ErrType α] (x : α)
+    (yes no : List (String × Bool)) (iface : String) :
+    (toErr x).any (Err.has yes no iface) = (Err.inTypes yes (ErrType.name α) false ||
+      (!Err.inTypes no (ErrType.name α) false && Err.dynImplements iface (.val (ErrType.name α) false
+        (ErrType.fields x) (ErrType.errs x) (ErrType.error x) (ErrType.unwrap x)))) := rfl
+
+@[simp, go_simp] theorem Err.any_has_toErrPtr {α : Type} [ErrType α] (x : α)
+    (yes no : List (String × Bool)) (iface : String) :
+    (toErrPtr x).any (Err.has yes no iface) = (Err.inTypes yes (ErrType.name α) true ||
+      (!Err.inTypes no (ErrType.name α) true && Err.dynImplements iface (.val (ErrType.name α) true
+        (ErrType.fields x) (ErrType.errs x) (ErrType.error x) (ErrType.unwrap x)))) := rfl
+
+@[simp, go_simp] theorem Err.any_has_none (has : Err → Bool) : (none : Option Err).any has = false := rfl
+
+@[simp, go_simp] theorem Err.any_has_errorsNew (msg : GoString) (yes no : List (String × Bool)) (iface : String) :
+    (errorsNew msg).any (Err.has yes no iface) = false := rfl
+
+@[simp, go_simp] theorem Err.any_has_sentinel (id : String) (msg : GoString) (yes no : List (String × Bool))
+    (iface : String) : (errorsSentinel id msg).any (Err.has yes no iface) = false := rfl
+
+@[simp, go_simp] theorem Err.any_has_errorf (format : GoString) (args : List FmtArg) (yes no : List (String × Bool))
+    (iface : String) : (errorf format args).any (Err.has yes no iface) = false := rfl
+
+@[simp, go_simp] theorem Err.any_has_errorfW (format : GoString) (args : List FmtArg) (w : Option Err)
+    (yes no : List (String × Bool)) (iface : String) :
+    (errorfW format args w).any (Err.has yes no iface) = false := by
+  cases w <;> rfl
 
 /-- Go `errors.As(err, &target)` for a target of an error type `α` of a
 package (`ptr` false), or of the type `*α` (`ptr` true): the first error of
@@ -294,12 +555,12 @@ if the types are the same, else what its `Unwrap` method gives. -/
 @[simp, go_simp] theorem errorsAsPtr_toErr {α β : Type} [ErrType α] [ErrType β] (x : β) :
     errorsAsF α true (toErr x) = errorsAsF α true (ErrType.unwrap x) := by
   cases hu : ErrType.unwrap x <;>
-    simp [errorsAsF, toErr, Err.chain, Err.asType, hu, List.findSome?_cons]
+    simp [errorsAsF, toErr, Err.chain, Err.asType, hu]
 
 @[simp, go_simp] theorem errorsAs_toErrPtr {α β : Type} [ErrType α] [ErrType β] (x : β) :
     errorsAsF α false (toErrPtr x) = errorsAsF α false (ErrType.unwrap x) := by
   cases hu : ErrType.unwrap x <;>
-    simp [errorsAsF, toErrPtr, Err.chain, Err.asType, hu, List.findSome?_cons]
+    simp [errorsAsF, toErrPtr, Err.chain, Err.asType, hu]
 
 @[simp, go_simp] theorem errorsAsPtr_toErrPtr' {α β : Type} [ErrType α] [ErrType β] (x : β) :
     errorsAsF α true (toErrPtr x) =
@@ -447,6 +708,22 @@ def errorsJoin (errs : List (Option Err)) : Option Err :=
     rfl
   · simp only [errorsAsF_some, Err.chain, List.findSome?_cons, Err.asType, findSome?_flatten_chain]
 
+@[simp, go_simp] theorem Err.isStr_errorsJoin (errs : List (Option Err)) (ty : String) (s : GoString) :
+    Err.isStr (errorsJoin errs) ty s = false := by
+  unfold errorsJoin
+  split <;> rfl
+
+@[simp, go_simp] theorem Err.hasStr_errorsJoin (errs : List (Option Err)) (ty : String) (s : GoString) :
+    Err.hasStr (errorsJoin errs) ty s = errs.any (fun e => Err.hasStr e ty s) := by
+  have h := any_filterMap_some errs (fun x => x.chain.any (·.isStrVal ty s))
+  unfold errorsJoin
+  split
+  · rename_i hl
+    rw [hl] at h
+    simpa [Err.hasStr] using h.symm
+  · simp only [Err.hasStr, Err.chain, Err.isStrVal, Option.any_some, List.any_cons, any_flatten_chain] at h ⊢
+    simp [h]
+
 /-! ## Error types and sentinels of the standard library -/
 
 /-- `*strconv.NumError`, the error of the `strconv` functions that parse.
@@ -464,6 +741,35 @@ instance : ErrType Strconv.NumError where
 
 @[simp, go_simp] theorem Strconv.NumError.toErr_eq (x : Strconv.NumError) :
     x.toErr = toErrPtr x := rfl
+
+/-- `*exec.ExitError`, the error of a command that ran and did not succeed.
+Its `Error` and `ExitCode` methods are those of the `*os.ProcessState` in it,
+so the model keeps their results. Its other fields and methods (`Stderr`,
+`ProcessState`, `Pid`) are not in the model. The defaults are the results for
+a nil `*os.ProcessState`, as in `exec.ExitError{}`.
+[Go 1.24.11, os/exec/exec.go:876–895](https://github.com/golang/go/blob/go1.24.11/src/os/exec/exec.go#L876-L895),
+[os/exec_posix.go:108–146](https://github.com/golang/go/blob/go1.24.11/src/os/exec_posix.go#L108-L146) -/
+structure Exec.ExitError where
+  /-- What `ExitCode()` gives: the exit code, or -1 if a signal ended the process. -/
+  code : Int64 := -1
+  /-- What `Error()` gives, such as `exit status 1`. -/
+  text : GoString := GoString.ofString "<nil>"
+  deriving DecidableEq, Repr
+
+instance : Inhabited Exec.ExitError := ⟨{}⟩
+
+/-- `errors.As(err, &e)` with `var e *exec.ExitError` finds an `*exec.ExitError`.
+It has no `Unwrap` method. -/
+instance : ErrType Exec.ExitError where
+  name := "os/exec.ExitError"
+  fields x := [.int64 x.code, .str x.text]
+  errs _ := []
+  ofFields fs es := match fs, es with
+    | [.int64 c, .str s], [] => some { code := c, text := s }
+    | _, _ => none
+  ofFields_fields _ := rfl
+  error x := x.text
+  unwrap _ := none
 
 namespace Io
 
@@ -517,6 +823,33 @@ namespace Std
 [Go 1.24.11, flag](https://github.com/golang/go/blob/go1.24.11/src/flag/flag.go#L98-L101) -/
 @[go_simp] def flagErrHelp : Option Err :=
   errorsSentinel "flag.ErrHelp" (GoString.ofString "flag: help requested")
+
+/-- Go `context.Canceled`, a sentinel.
+[Go 1.24.11, context](https://github.com/golang/go/blob/go1.24.11/src/context/context.go#L165-L167) -/
+@[go_simp] def contextCanceled : Option Err :=
+  errorsSentinel "context.Canceled" (GoString.ofString "context canceled")
+
+/-- Go `context.DeadlineExceeded`. It is the only value of a type that no
+other package can name, so it has an identity as an `errors.New` variable has.
+[Go 1.24.11, context](https://github.com/golang/go/blob/go1.24.11/src/context/context.go#L169-L177) -/
+@[go_simp] def contextDeadlineExceeded : Option Err :=
+  errorsSentinel "context.DeadlineExceeded" (GoString.ofString "context deadline exceeded")
+
+/-- Go `http.ErrServerClosed`, a sentinel.
+[Go 1.24.11, net/http](https://github.com/golang/go/blob/go1.24.11/src/net/http/server.go#L3380-L3382) -/
+@[go_simp] def httpErrServerClosed : Option Err :=
+  errorsSentinel "net/http.ErrServerClosed" (GoString.ofString "http: Server closed")
+
+/-- Go `e.ExitCode()` for an `*exec.ExitError`: the promoted method of the
+`*os.ProcessState` in it. A nil `e` panics.
+[Go 1.24.11, os/exec_posix.go:138–146](https://github.com/golang/go/blob/go1.24.11/src/os/exec_posix.go#L138-L146) -/
+def exitErrorExitCode (e : Option Exec.ExitError) : GoM Int64 := do
+  return (← Ptr.get e).code
+
+@[spec] theorem exitErrorExitCode_spec (e : Option Exec.ExitError) :
+    ⦃ e ≠ none ⦄ exitErrorExitCode e ⦃ fun r => ∃ x, e = some x ∧ r = x.code ⦄ := by
+  vcgen [exitErrorExitCode]
+  all_goals grind
 
 /-- Go `errors.Is(err, target)`. -/
 def errorsIs (e target : Option Err) : GoM Bool := pure (Go2Lean.errorsIs e target)

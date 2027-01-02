@@ -3,6 +3,7 @@ package translate
 import (
 	"fmt"
 	"go/types"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -11,19 +12,33 @@ import (
 func ProofStub(fn Func) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "theorem %s.correct : %s.spec := by\n", fn.Name, fn.Name)
-	if len(fn.Params) > 0 {
-		fmt.Fprintf(&b, "  intro %s\n", strings.Join(fn.Params, " "))
+	params, cases, defs := slices.Clone(fn.Params), "", []string{fn.Name}
+	for _, i := range fn.Switches {
+		// A goal for each type, in which the type switch is gone.
+		params[i] = unusedName("ty", params)
+		cases += "cases " + params[i] + " <;> "
+	}
+	if cases != "" {
+		cases += "simp only [" + strings.Join(append(defs, fn.SwitchDefs...), ", ") + "] <;> "
+		defs = nil
+	}
+	if len(params) > 0 {
+		fmt.Fprintf(&b, "  intro %s\n", strings.Join(params, " "))
 	}
 	b.WriteString(funcParamHyps(fn))
 	if fn.Heap {
 		// The contract holds for each heap h0 at the call (issue #90). The
 		// proof unfolds the //lean:def functions that the contract calls.
 		b.WriteString("  intro h0\n")
-		fmt.Fprintf(&b, "  go_verify_heap [%s]\n", strings.Join(append([]string{fn.Name}, fn.Defs...), ", "))
+		fmt.Fprintf(&b, "  %sgo_verify_heap [%s]\n", cases, strings.Join(append(defs, fn.Defs...), ", "))
 		fmt.Fprintf(&b, "go_spec %s.correct\n", fn.Name)
 		return b.String()
 	}
-	fmt.Fprintf(&b, "  go_verify [%s]\n", fn.Name)
+	tactic := "go_verify"
+	if fn.OnPanic != "" || fn.Recovers {
+		tactic = "go_verify_panic" // a panic is a path of the proof
+	}
+	fmt.Fprintf(&b, "  %s%s [%s]\n", cases, tactic, strings.Join(defs, ", "))
 	fmt.Fprintf(&b, "go_spec %s.correct\n", fn.Name)
 	return b.String()
 }
@@ -45,15 +60,16 @@ func funcParamHyps(fn Func) string {
 	names := fn.Params[len(fn.Params)-len(ps):]
 	var b strings.Builder
 	for i, p := range ps {
-		funcHyps(&b, p.Type(), names[i], strings.Trim(names[i], "«»"), 3)
+		fn.funcHyps(&b, p.Type(), names[i], strings.Trim(names[i], "«»"), 3)
 	}
 	return b.String()
 }
 
 // funcHyps writes the hypothesis of funcParamHyps for the value term of
 // type ty, named name in the hypothesis: for a function, and for each field
-// of a function type of a struct (issue #91), to depth levels of fields.
-func funcHyps(b *strings.Builder, ty types.Type, term, name string, depth int) {
+// of a function type of a struct (issue #91), to depth levels of fields. A field that the
+// model leaves out has none (issue #1886).
+func (fn Func) funcHyps(b *strings.Builder, ty types.Type, term, name string, depth int) {
 	switch u := ty.Underlying().(type) {
 	case *types.Signature:
 		n := u.Params().Len()
@@ -77,10 +93,10 @@ func funcHyps(b *strings.Builder, ty types.Type, term, name string, depth int) {
 		}
 		for i := 0; i < u.NumFields(); i++ {
 			f := u.Field(i)
-			if f.Embedded() || !holdsFunc(f.Type()) {
+			if f.Embedded() || !holdsFunc(f.Type()) || fn.omits != nil && fn.omits(ty, f.Name()) {
 				continue
 			}
-			funcHyps(b, f.Type(), term+"."+leanField(f.Name()), name+"_"+f.Name(), depth-1)
+			fn.funcHyps(b, f.Type(), term+"."+leanField(f.Name()), name+"_"+f.Name(), depth-1)
 		}
 	}
 }

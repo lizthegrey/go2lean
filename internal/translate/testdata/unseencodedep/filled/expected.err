@@ -1,0 +1,4 @@
+filled.go:8:1: unsupported: the //lean:trusted function Get reads an input (or which empty slice it has), and it can give a function value that does: a function value of the model gives the same result for the same arguments
+    Give the values, not a function, or make the function value in code that go2lean translates.
+filled.go:10:7: unsupported: the //lean:trusted function Get can give the translated code the function in It, which go2lean does not know: a function value of the model never writes its arguments, so the caller does not see the write (issue #1393)
+    Give a function that returns the new value, or write the memory in the trusted function itself, through a parameter that is a slice, a map or a pointer.

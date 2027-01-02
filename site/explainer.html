@@ -1,0 +1,38 @@
+<h1>Prove that your Go code does what you say it does</h1>
+<p class="lead"><strong>{NAME}</strong> checks a Go function for every input, and not only for the inputs of your tests. You write what the function must do in a comment, and <a href="https://lean-lang.org">Lean</a>, a proof checker, checks that it is true.</p>
+<h2>A bug that tests miss</h2>
+<pre><code>func Abs(x int64) int64 {
+	if x &lt; 0 {
+		return -x
+	}
+	return x
+}</code></pre>
+<p>It looks right. But <code>Abs(-9223372036854775808)</code> returns <code>-9223372036854775808</code>, a negative number, because an <code>int64</code> has no room for the positive one. A test finds this only if somebody thinks of that input. A proof covers all 2<sup>64</sup> of them.</p>
+<h2>How it works</h2>
+<ol class="steps">
+<li><strong>Say what must be true.</strong> A <code>//lean:</code> comment above the function is its contract. It uses Go expressions, and the file stays ordinary Go.
+<pre><code>//lean:ensures result &gt;= 0
+func Abs(x int64) int64 {</code></pre></li>
+<li><strong>Run <code>go2lean check</code>.</strong> It translates the function to Lean, and Lean looks for a proof. This contract is false, so the check fails, and <code>go2lean refute</code> proves that the input above breaks it.</li>
+<li><strong>Fix the code or the contract.</strong> Here we say that a caller must not pass that value:
+<pre><code>//lean:requires x != -1 &lt;&lt; 63
+//lean:ensures result &gt;= 0</code></pre>
+The check passes, and nobody wrote any Lean. It also shows that <code>Abs</code> never panics and always returns.</li>
+</ol>
+<p>When Lean can't find a proof by itself, you or your coding agent writes it.</p>
+<h2>What to use it for</h2>
+<ul>
+<li><strong>Code where a bug is costly:</strong> parsers, validators, authorization checks, schedulers.</li>
+<li><strong>Concurrent code:</strong> no deadlock and no data race, in any order that the goroutines can run.</li>
+<li><strong>Code that agents write:</strong> put the check in CI, lock the contracts, and have a person review each change of the lock file. Then an agent can't weaken a contract without your knowledge.</li>
+</ul>
+<h2>Try it</h2>
+<p>You need Go 1.24 or later, and <a href="https://github.com/leanprover/elan">elan</a>, which installs Lean. In the root of your Go module:</p>
+<pre><code>go get -tool github.com/{REPO}/cmd/go2lean@latest
+go tool go2lean init
+go tool go2lean check ./...</code></pre>
+<p>The first run downloads Lean and builds a library, so it takes some minutes. The <a href="{URL}#readme">README</a> has the whole example, and the <a href="{URL}/blob/main/docs/tutorial.md">tutorial</a> goes on from there.</p>
+<h2>What a proof does not say</h2>
+<p>A proof is about the translation of your code. You trust that the translation does what Go does, and we test that but don't prove it. {NAME} is not finished: it can't translate all of Go, and <a href="progress.html">{UNSOUND} known cases are open</a> where the translation is wrong and Lean can prove something false. <a href="{URL}/blob/main/docs/trust.md">What you must trust</a> has the details.</p>
+<h2>What we have so far</h2>
+<p><a href="libraries.html">{PROVED} popular Go libraries have proved theorems.</a> On the way we <a href="findings.html">found bugs</a>, in other projects and in our own claims. The <a href="progress.html">progress page</a> says what is left.</p>

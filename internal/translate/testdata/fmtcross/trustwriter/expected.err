@@ -1,0 +1,2 @@
+trustwriter.go:12:1: unsupported: the //lean:trusted function Mk can give io.Writer a value of the program whose method depwriter.W.Write can write its argument: the model of a call of the method has only its result, as a function of the value (issue #905)
+    Change the method so that it only reads its argument, or do not give the value back.

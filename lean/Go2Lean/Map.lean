@@ -10,11 +10,11 @@ The model is a list of the entries, with no key two times. `get?` is what
 specifications use. A nil map (`var m map[K]V`) is a map with `live = false`:
 it has no entries, and a write to it panics, as in Go.
 
-`range` over a map uses `order`, which is a permutation of the entries that
-the proofs do not know: its only property is `order_perm`. So a proof of a
-function with `range` over a map is a proof for each order of the entries,
-as Go requires. The compiled code (for the differential test) uses the
-order of the entries.
+`range` over a map uses `orderAt k`, which is a permutation of the entries
+that the proofs do not know. `k` is the tick of the run of the loop, so each run
+has an order of its own, as in Go, also two runs over one map (issue #1578): the
+order is an input, and the loop runs in `GoIO` (`rangeSlice`). The compiled code
+(for the differential test) uses the order of the entries.
 -/
 import Go2Lean.Monad
 import Go2Lean.Int
@@ -99,7 +99,7 @@ theorem keys_putList (l : List (K × V)) (k : K) (v : V) :
   | cons e l ih =>
     by_cases h : e.1 = k
     · simp [putList, h]
-    · simp only [putList, h, if_false, List.map_cons, ih, List.mem_cons]
+    · simp only [putList, h, ite_false, List.map_cons, ih, List.mem_cons]
       by_cases hk : k ∈ l.map Prod.fst
       · simp [hk]
       · simp [hk, Ne.symm h]
@@ -114,10 +114,10 @@ theorem find?_putList (l : List (K × V)) (k j : K) (v : V) :
     · simp [putList, Ne.symm h, h]
   | cons e l ih =>
     by_cases h : e.1 = k
-    · simp only [putList, h, if_true]
+    · simp only [putList, h, ite_true]
       rw [get?_cons, get?_cons (k := e.1) (v := e.2)]
       by_cases hj : j = k <;> simp_all [eq_comm]
-    · simp only [putList, h, if_false]
+    · simp only [putList, h, ite_false]
       rw [get?_cons, get?_cons, ih]
       by_cases hj : j = k <;> by_cases he : e.1 = j <;> simp_all
 
@@ -179,18 +179,18 @@ def insert (m : GoMap K V) (k : K) (v : V) : GoM (GoMap K V) :=
 
 theorem get?_put (m : GoMap K V) (k j : K) (v : V) (h : canPut m k) :
     (m.put k v).get? j = if j = k then some v else m.get? j := by
-  rw [put, dif_pos h]
+  rw [put, dite_eq_left h]
   exact find?_putList _ _ _ _
 
 theorem size_put (m : GoMap K V) (k : K) (v : V) (h : canPut m k) :
     (m.put k v).size = if m.has k = true then m.size else m.size + 1 := by
-  rw [put, dif_pos h]
+  rw [put, dite_eq_left h]
   simp only [size]
   rw [length_putList]
   simp only [mem_keys_iff]
 
 theorem live_put (m : GoMap K V) (k : K) (v : V) (h : canPut m k) : (m.put k v).live = true := by
-  rw [put, dif_pos h]
+  rw [put, dite_eq_left h]
 
 @[spec] theorem insert_spec (m : GoMap K V) (k : K) (v : V) :
     ⦃ m.live = true ∧ (m.has k = true ∨ m.size + 1 < 2 ^ 63) ⦄ m.insert k v
@@ -200,8 +200,8 @@ theorem live_put (m : GoMap K V) (k : K) (v : V) (h : canPut m k) : (m.put k v).
   case vc1 hpre hnil => simp_all
   case vc2 hpre _ _ => exact live_put m k v hpre
   case vc3 hpre _ _ j => exact get?_put m k j v hpre
-  case vc4 hpre _ _ hk => rw [size_put m k v hpre, if_pos hk]
-  case vc5 hpre _ _ hk => rw [size_put m k v hpre, if_neg (by simp [hk])]
+  case vc4 hpre _ _ hk => rw [size_put m k v hpre, ite_eq_left hk]
+  case vc5 hpre _ _ hk => rw [size_put m k v hpre, ite_eq_right (by simp [hk])]
   case vc6 hpre _ hno => exact absurd hpre.2 hno
 
 /-- Go `delete(m, k)`. It does nothing if `k` is not in the map, or the map is nil. -/
@@ -264,28 +264,41 @@ theorem size_erase (m : GoMap K V) (k : K) :
   rw [length_filter_ne _ m.nodup]
   simp only [mem_keys_iff]
 
-/-- The entries in the order of a `range` loop: a permutation of the entries
-that the proofs do not know. The compiled code uses `entries` (see
-`orderImpl`), so the differential test can run it; it is a `placeholder`, so
-`go2lean refute` does not decide with it. -/
-def orderImpl (m : GoMap K V) : List (K × V) := placeholder "GoMap.order" fun _ => m.entries
+/-- The entries in the order of one run of a `range` loop, the one at the tick
+`k` of the world: a permutation of the entries that the proofs do not know.
+Each run has a tick of its own (`GoMap.rangeSlice`), so a proof cannot equate the
+orders of two runs, also not over one map: Go gives them two orders (issue
+#1578). The compiled code uses `entries`, so the differential test can run it;
+it is a `placeholder`, so `go2lean refute` does not decide with it. -/
+opaque orderAt (k : Nat) (m : GoMap K V) : { l : List (K × V) // l.Perm m.entries } :=
+  ⟨placeholderAt "GoMap.order" k fun _ => m.entries, List.Perm.refl _⟩
 
-@[implemented_by orderImpl]
-noncomputable def order (m : GoMap K V) : List (K × V) :=
-  Classical.choose (⟨m.entries, List.Perm.refl _⟩ : ∃ l : List (K × V), l.Perm m.entries)
-
-theorem order_perm (m : GoMap K V) : m.order.Perm m.entries :=
-  Classical.choose_spec (⟨m.entries, List.Perm.refl _⟩ : ∃ l : List (K × V), l.Perm m.entries)
-
-/-- The entries of a `range` loop, as a slice: in the order `order`. -/
-def orderSlice (m : GoMap K V) : Slice (K × V) :=
-  ⟨m.order.toArray, by
-    have := (order_perm m).length_eq
+/-- The entries of one run of a `range` loop, as a slice: in the order
+`orderAt k`. -/
+def orderSlice (k : Nat) (m : GoMap K V) : Slice (K × V) :=
+  ⟨(m.orderAt k).1.toArray, by
+    have := (m.orderAt k).2.length_eq
     have := m.size_lt
     simp only [List.size_toArray]; omega⟩
 
-@[simp, go_simp] theorem size_orderSlice (m : GoMap K V) : m.orderSlice.size = m.size := by
-  simp [orderSlice, Slice.size, size, (order_perm m).length_eq]
+theorem orderSlice_perm (k : Nat) (m : GoMap K V) :
+    (m.orderSlice k).data.toList.Perm m.entries := (m.orderAt k).2
+
+@[simp, go_simp] theorem size_orderSlice (k : Nat) (m : GoMap K V) :
+    (m.orderSlice k).size = m.size := by
+  simp [orderSlice, Slice.size, size, (m.orderAt k).2.length_eq]
+
+/-- The start of a `range` loop over a map: the entries, in an order that is
+new for each run, so it is an input (issue #1578). -/
+def rangeSlice (m : GoMap K V) : GoIO (Slice (K × V)) := do
+  return m.orderSlice (← World.fresh)
+
+/-- The entries of a `range` loop: each entry of the map once. The order is not
+known. -/
+@[spec] theorem rangeSlice_spec (m : GoMap K V) :
+    ⦃ fun _ => True ⦄ m.rangeSlice ⦃ fun r _ => r.size = m.size ∧ r.data.toList.Perm m.entries ⦄ := by
+  vcgen [rangeSlice, World.fresh]
+  all_goals first | exact size_orderSlice _ m | exact orderSlice_perm _ m
 
 /-- A map literal `map[K]V{k1: v1, …}`. -/
 def ofList (l : List (K × V)) : GoMap K V := l.foldl (fun m (k, v) => m.put k v) make
@@ -311,7 +324,7 @@ theorem get?_foldl_put (l : List (K × V)) : ∀ (m : GoMap K V), m.live = true 
     by_cases h : j = k
     · subst h; simp
     · have hb : (j == k) = false := by simpa using h
-      simp only [h, if_false, hb]
+      simp only [h, ite_false, hb]
       rfl
 
 /-- A lookup in a map literal: the last entry of the key, as Go keeps the

@@ -30,11 +30,14 @@ type Session struct {
 type sharedDeps struct {
 	depFuncs  map[string]map[string][]int
 	depDeep   map[string]map[string]map[int]bool
+	depGrow   map[string]map[string]*growth
 	depRes    map[string]map[string][]map[int]bool
 	depSum    map[string]map[string]*funcSummary
-	depPairs  map[string]map[string]shareState
+	depPairs  map[string]*shareSums
 	depInputs map[string]map[string]bool
 	depModels map[string]*depModel
+	depFacts  map[factsKey]*depFacts
+	nodeText  map[string]bool
 
 	// fset and imp read each export file once: imp is an importer that
 	// keeps the packages that it has read, and the positions of what it
@@ -47,6 +50,17 @@ type sharedDeps struct {
 	// go.mod file, with their positions in modFset (extwrites.go).
 	modFiles map[string][]*ast.File
 	modFset  *token.FileSet
+
+	// outside are the files of the packages that the files of a module import,
+	// by the directory of its go.mod file (outside.go).
+	outside map[string]*outsideFiles
+	// sentinelWrites are the results of moduleSentinelWrites, by the same
+	// directory.
+	sentinelWrites map[string][]sentinelWrite
+	// looks are the packages that import a checked one, and the graphs (omitted_importer.go).
+	looks *importerLooks
+	// importers are the packages of importerOf, by directory.
+	importers map[string]*importerPkg
 }
 
 // NewSession makes a session with nothing analysed yet.
@@ -69,11 +83,14 @@ func (s *Session) attach(opts *Options) {
 		sh = &sharedDeps{
 			depFuncs:  map[string]map[string][]int{},
 			depDeep:   map[string]map[string]map[int]bool{},
+			depGrow:   map[string]map[string]*growth{},
 			depRes:    map[string]map[string][]map[int]bool{},
 			depSum:    map[string]map[string]*funcSummary{},
-			depPairs:  map[string]map[string]shareState{},
+			depPairs:  map[string]*shareSums{},
 			depInputs: map[string]map[string]bool{},
 			depModels: map[string]*depModel{},
+			depFacts:  map[factsKey]*depFacts{},
+			nodeText:  map[string]bool{},
 			fset:      token.NewFileSet(),
 			exports:   map[string]string{},
 		}
@@ -90,7 +107,8 @@ func (s *Session) attach(opts *Options) {
 	opts.shared = sh
 	opts.depFuncs, opts.depDeep, opts.depRes = sh.depFuncs, sh.depDeep, sh.depRes
 	opts.depSum, opts.depInputs, opts.depModels = sh.depSum, sh.depInputs, sh.depModels
-	opts.depPairs = sh.depPairs
+	opts.depPairs, opts.depGrow, opts.depFacts = sh.depPairs, sh.depGrow, sh.depFacts
+	opts.nodeText = sh.nodeText
 }
 
 // moduleRoot gives the directory of the go.mod file at or above dir, or "".

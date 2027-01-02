@@ -1,0 +1,21 @@
+# Inputs that make corpus runs through go2lean refute: it runs each call in Go
+# and in the Lean model, and the two results must be the same. One call on each
+# line: the function, then its argument as a Go literal.
+#
+# No probe is of NewVersion: refute cannot print the *Version of the model.
+semver.validatePrerelease "a"
+semver.validatePrerelease "0"
+semver.validatePrerelease "10.a-b.0x"
+semver.validatePrerelease "01"
+semver.validatePrerelease "a.01"
+semver.validatePrerelease "00"
+semver.validatePrerelease ""
+semver.validatePrerelease "a..b"
+semver.validatePrerelease "a_b"
+semver.validatePrerelease "é"
+semver.validatePrerelease "99999999999999999999"
+semver.validatePrerelease "099999999999999999999"
+semver.validateMetadata "01.a"
+semver.validateMetadata ""
+semver.validateMetadata "a."
+semver.validateMetadata "a+b"

@@ -38,8 +38,7 @@ opaque Hook : (HeapM Mem) Unit :=
 abbrev Hook.spec : Prop :=
   ∀ (h0 : Mem),
     ⦃ fun h => h = h0 ∧ True ⦄ Hook
-    ⦃ fun _ h => True ∧
-        (h.world = h0.world) ⦄
+    ⦃ fun _ h => True ∧ True ⦄
 
 /-- The contract of `Hook` is trusted (//lean:trusted). -/
 axiom Hook.trusted : Hook.spec

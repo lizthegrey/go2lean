@@ -1,5 +1,6 @@
 // Package crossinsideok is crossinside with a pure String, next to a package with
-// an error that wraps an error: it is accepted.
+// an error that wraps an error: the String is no error. The Error prints an
+// interface, which can hold an address, so the trusted function cannot give it (issue #1956).
 package crossinsideok
 
 import (

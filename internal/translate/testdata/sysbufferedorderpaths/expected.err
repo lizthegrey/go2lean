@@ -1,0 +1,2 @@
+input.go:9:1: unsupported: a concurrent program with a channel that has a buffer and with so many calls of functions in functions
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues

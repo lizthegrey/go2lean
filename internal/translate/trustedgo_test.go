@@ -37,6 +37,8 @@ func TestTargetWaitGroupGo(t *testing.T) {
 		{start + "if len(s) > 1 { return }; w.Wait()", late},
 		{start + "if len(s) > 1 { w.Wait() }", late},
 		{start + "go func() { w.Wait() }()", late},
+		{"var w sync.WaitGroup; defer w.Go(func() { s[0] = 7 }); w.Wait()", late},
+		{"var w sync.WaitGroup; if len(s) > 1 { defer w.Go(func() { s[0] = 7 }) }; w.Wait()", late},
 	} {
 		dir := t.TempDir()
 		src := "package p\n\nimport \"sync\"\n\nvar p *sync.WaitGroup\n\n//lean:trusted\nfunc F(s []int) { " + tc.body + " }\n"

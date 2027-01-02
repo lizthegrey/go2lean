@@ -15,41 +15,16 @@ structure Point where
   X : Int64 := 0
   deriving Repr, DecidableEq, Inhabited
 
-/-- `any`: the dynamic types that go2lean knows: the basic types, the struct types and
-the named types of the package, and an error. -/
-inductive GoAny where
-  | nil
-  | bool (v : Bool)
-  | int (v : Int64)
-  | int8 (v : Int8)
-  | int16 (v : Int16)
-  | int32 (v : Int32)
-  | int64 (v : Int64)
-  | uint (v : UInt64)
-  | uint8 (v : UInt8)
-  | uint16 (v : UInt16)
-  | uint32 (v : UInt32)
-  | uint64 (v : UInt64)
-  | uintptr (v : UInt64)
-  | string (v : GoString)
-  | Name (v : Name)
-  | Point (v : Point)
-  | err (v : Go2Lean.Err)
-  deriving Inhabited
+/-- The form of `Name` in an `any`. -/
+@[simp, go_simp] def Name.anyForm : AnyForm Name := .named "local:fprintbuf.Name" AnyForm.string
 
-@[simp, go_simp] def GoAny.isNil : GoAny → Bool
-  | .nil => true
-  | _ => false
-
-/-- An `error` as an `any`: a nil error is a nil `any`. -/
-@[simp, go_simp] def GoAny.ofError : Option Go2Lean.Err → GoAny
-  | none => .nil
-  | some e => .err e
-
-/-- The error that an `any` holds, if its dynamic type implements `error`. -/
-@[simp, go_simp] def GoAny.toError : GoAny → Option Go2Lean.Err
-  | .err e => some e
-  | _ => none
+/-- The form of `Point` in an `any`. -/
+@[simp, go_simp] def Point.anyForm : AnyForm Point where
+  to x := .named "local:fprintbuf.Point" [AnyForm.int.to x.X]
+  of
+    | .named n [f0] => if n = "local:fprintbuf.Point" then do return { X := ← AnyForm.int.of f0 } else none
+    | _ => none
+  of_to x := by simp only [AnyForm.of_to, _root_.ite_true]; rfl
 
 /-- `func Basic(n int, u uint8, s string, ok bool, f float64) string` (input.go:12) -/
 def Basic (n : Int64) (u : UInt8) (s : GoString) (ok : Bool) (f : Float) : GoM GoString := do

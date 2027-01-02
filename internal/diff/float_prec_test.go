@@ -2,9 +2,11 @@ package diff
 
 import (
 	"fmt"
+	"go/version"
 	"math"
 	"math/rand"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -33,7 +35,18 @@ example : Std.strconvFormatFloat 1.0 102 Int64.maxValue 64 =
 def checkFormat (bits : UInt64) (fmt : UInt8) (prec size : Int64) : IO Unit := do
   match Std.strconvFormatFloat (Float.ofBits bits) fmt prec size with
   | .ok _ => IO.println "return"
-  | .error (.panic msg) => IO.println s!"panic {msg}"
+  | .error (.panic msg) => IO.println (if size == 32 || size == 64 then s!"panic {msg}" else "panic")
+  | .error _ => throw (IO.userError "unexpected error")
+
+-- AppendFloat checks bit size before any work with the precision.
+example : Std.strconvAppendFloat (Slice.ofList [42]) 1.0 102 Int64.maxValue 64 =
+    Std.extremeAppendFloat (Slice.ofList [42]) 1.0 102 Int64.maxValue 64 := by
+  rfl
+
+def checkAppend (fmt : UInt8) (prec size : Int64) : IO Unit := do
+  match Std.strconvAppendFloat (Slice.ofList [42]) 1.25 fmt prec size with
+  | .ok b => IO.println s!"prefix {b.data[0]!}"
+  | .error (.panic _) => IO.println "panic"
   | .error _ => throw (IO.userError "unexpected error")
 
 def main : IO Unit := do
@@ -43,6 +56,11 @@ def main : IO Unit := do
 		fmt.Fprintf(&src, "  checkFormat %d %d (%d) (%d)\n", math.Float64bits(x), fmtByte, prec, size)
 		defer func() {
 			if p := recover(); p != nil {
+				if size != 32 && size != 64 {
+					// Go 1.27 changed the text, and checks the size first.
+					want = append(want, "panic")
+					return
+				}
 				want = append(want, "panic "+strings.TrimPrefix(fmt.Sprint(p), "runtime error: "))
 			}
 		}()
@@ -50,12 +68,36 @@ def main : IO Unit := do
 		want = append(want, "return")
 	}
 	maxInt := int(^uint(0) >> 1)
+	checkAppend := func(format byte, prec, size int) {
+		fmt.Fprintf(&src, "  checkAppend %d (%d) (%d)\n", format, prec, size)
+		defer func() {
+			if recover() != nil {
+				want = append(want, "panic")
+			}
+		}()
+		b := strconv.AppendFloat([]byte{42}, 1.25, format, prec, size)
+		want = append(want, fmt.Sprintf("prefix %d", b[0]))
+	}
+	for _, size := range []int{32, 64, 0, 16} {
+		checkAppend('f', -1, size)
+		checkAppend('f', 2, size)
+		if size == 0 || size == 16 {
+			checkAppend('f', maxInt-4, size)
+		}
+	}
+	oldGo := version.Compare(runtime.Version(), "go1.26") < 0
 	for _, size := range []int{32, 64, 0, 16} {
 		check(1, 'g', -1, size)
 		check(1, 'g', maxInt-4, size)
 		check(1, 'g', maxInt-3, size) // prec+4 wraps, no padding
 		check(math.Inf(1), 'f', maxInt, size)
-		check(1, 'e', maxInt, size) // digits++ wraps before formatting
+		// digits++ wraps before formatting, and Go panics. From Go 1.26 it
+		// writes zeros until the memory is full (32 and 64 are the valid sizes).
+		if oldGo || size != 32 && size != 64 {
+			check(1, 'e', maxInt, size)
+			checkAppend('e', maxInt, size)
+			checkAppend('E', maxInt, size)
+		}
 	}
 	rng := rand.New(rand.NewSource(507))
 	for range 12 {

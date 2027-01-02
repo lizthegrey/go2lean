@@ -22,11 +22,7 @@ Code from other modules, which go2lean does not translate: 2, at 3 places
        issue: https://github.com/kitproj/go2lean/issues/78
        at: acme/acme.go:11:1
 
-Unsupported constructs: 13, at 19 places
-
-    3  a copy of a pointer in a function that writes through a pointer
-       shared memory, by rule: list-walk 1, level-2 2
-       at: shared/shared.go:62:11, shared/shared.go:113:7, shared/shared.go:115:7
+Unsupported constructs: 14, at 18 places
 
     3  channels
        at: shapes/shapes.go:27:2, shapes/shapes.go:28:2, shapes/shapes.go:29:9
@@ -63,6 +59,14 @@ Unsupported constructs: 13, at 19 places
        shared memory, by rule: level-2 1
        at: shared/shared.go:154:2
 
+    1  a write to memory that has a second name, l.head: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+       shared memory, by rule: level-2 1
+       at: shared/shared.go:63:3
+
+    1  a write to memory that has a second name, x: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+       shared memory, by rule: level-2 1
+       at: shared/shared.go:117:2
+
     1  an assignment to a pointer, slice or map parameter that the function writes: in Go the caller keeps its own value, and the model gives the caller the value of the new one (use a new variable)
        shared memory, by rule: not-shared 1
        at: shared/shared.go:124:2
@@ -74,7 +78,7 @@ Unsupported constructs: 13, at 19 places
     1  make of this type
        at: shapes/shapes.go:27:8
 
-Shared memory, by the rule of docs/design/shared-memory.md that would accept the use: 15 places
+Shared memory, by the rule of docs/design/shared-memory.md that would accept the use: 14 places
 
     1  alias: a new name for a known place (design 3.2)
           1  a slice expression in a function that writes a slice (the copy and the slice share memory)
@@ -91,17 +95,14 @@ Shared memory, by the rule of docs/design/shared-memory.md that would accept the
           1  a write through a slice, a map or a pointer in a parameter that is a struct or an array: in Go the caller sees the write, and the model writes a copy (pass a pointer)
        at: shared/shared.go:108:21, shared/shared.go:131:2, shared/shared.go:167:2, shared/shared.go:180:12
 
-    1  list-walk: a pointer that walks a list in a function that writes (design 3.6)
-          1  a copy of a pointer in a function that writes through a pointer
-       at: shared/shared.go:62:11
-
     6  level-2: two names that live on or that the program chooses at run time: a heap (design 4)
-          2  a copy of a pointer in a function that writes through a pointer
           1  a slice, a map or a pointer that shares memory with another place, stored in a field, an element, a map, an append, a variable of the package or a channel: in Go a write through one place is seen through the other, and the model has two copies (use one name, or store a new value)
           1  a write through a slice, a map or a pointer in a copy of a struct or an array value: in Go the value that it was copied from sees the write, and the model writes only the copy (use a pointer)
           1  a write to memory that a copy made before shares: in Go the copy sees the write, and the model writes only the place (use one name, or a pointer)
+          1  a write to memory that has a second name, l.head: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
+          1  a write to memory that has a second name, x: in Go the write is seen through both names, and the model writes only one of two copies (use one name, or copy the memory)
           1  comparison of two pointers (the model has no pointer identity)
-       at: shared/shared.go:69:9, shared/shared.go:113:7, shared/shared.go:115:7, shared/shared.go:138:2, shared/shared.go:154:2 and 1 more
+       at: shared/shared.go:63:3, shared/shared.go:69:9, shared/shared.go:117:2, shared/shared.go:138:2, shared/shared.go:154:2 and 1 more
 
     1  not-shared: no shared memory: a translation that is missing
           1  an assignment to a pointer, slice or map parameter that the function writes: in Go the caller keeps its own value, and the model gives the caller the value of the new one (use a new variable)
@@ -131,7 +132,7 @@ Functions that translate, by package:
     Same (shared/shared.go:68:1): comparison of two pointers
     Unclassified (shared/shared.go:80:1): a copy of a slice or map shares its memory
     Keep (shared/shared.go:107:1): a slice in a struct or a slice shares its memory
-    Choose (shared/shared.go:112:1): a copy of a pointer in a function that writes through a pointer (and 1 more)
+    Choose (shared/shared.go:112:1): a write to memory that has a second name, x
     SetParam (shared/shared.go:122:1): an assignment to a pointer, slice or map parameter that the function writes
     WriteCopy (shared/shared.go:130:1): a write through a slice, a map or a pointer in a parameter that is a struct or an array
     CopyDeref (shared/shared.go:136:1): a write through a slice, a map or a pointer in a copy of a struct or an array value

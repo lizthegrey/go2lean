@@ -1,0 +1,4 @@
+app.go:9:1: unsupported: a concurrent program that uses errors, and the package example.com/other, which a file of the module imports, directly or not, and which changes context.Canceled
+    Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, search for an issue or open one: https://github.com/kitproj/go2lean/issues
+app.go:10:13: unsupported: context.Canceled in a program that can change an error variable of the standard library: the program can have the package example.com/other, which changes context.Canceled. The model takes these variables as fixed errors, and a proof about them would not hold for Go (issue #1184)
+    Do not write a variable of the standard library

@@ -1,2 +1,2 @@
-input.go:3:34: unsupported: comparison of two error values, other than with nil or a package-level variable with an errors.New value (each errors.New makes a new error)
+input.go:3:34: unsupported: comparison of two error values, other than with nil, a package-level variable with an errors.New value or a value of a string error type (each errors.New makes a new error)
     Upgrade go2lean: go get -tool github.com/kitproj/go2lean/cmd/go2lean@latest. If it is still unsupported, add a 👍 to its issue: https://github.com/kitproj/go2lean/issues/40

@@ -1,0 +1,2 @@
+mutex.go:9:2: unsupported: //lean:system on main, with init functions or package-level variables that can wait, panic or start a goroutine: it calls a method of sync (or of a package whose body is not known). Go runs them before main, and the model starts at main, so a proof would not hold for the program (issue #1424)
+    Do this in main. Or put //lean:system on a function that main calls: its proof is about the program from that function on
